@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 sys.path.insert(0, str(ROOT / "tools/ground_tiles"))
 from build_road_pavement import pavement  # noqa: E402
+from build_street_lights import REGIONS, Frame, road_segments  # noqa: E402
 from building_fit import LocalDem, rendered_ground  # noqa: E402
 from tree_tiles import ecef, enu_frame, tree_glb  # noqa: E402
 
@@ -25,6 +26,16 @@ DEST = ROOT / "models/visual_assets/environment/road_bridges"
 CROSSING = ((59054160, 59054156, 59054157), (59054163, 59054158, 59054159))
 APPROACH = 105.
 RISE = 6.4
+STRIPE = .15
+DASH = 10.
+PERIOD = 20.
+EDGE = .45
+# The concrete foot of the parapet extends 44 cm onto the deck. Leave
+# enough room for the entire shoulder stripe on the horizontal surface.
+SHOULDER = .52
+SIZE = 512
+ACROSS = 28.  # texels per metre across the carriageway
+CENTRE_ROW = 192
 
 
 def read_crossing(pbf):
@@ -34,6 +45,63 @@ def read_crossing(pbf):
             .with_filter(osm.filter.EntityFilter(osm.osm.WAY))
             .with_filter(osm.filter.IdFilter(list(ids))))
     return {way.id: ([(n.lon, n.lat) for n in way.nodes], dict(way.tags)) for way in ways}
+
+
+def lane_profile(ways):
+    """Both spans and all four approaches must agree to share the same UV layout."""
+    profiles = set()
+    for route in CROSSING:
+        for key in route:
+            tags = ways[key][1]
+            spec = pavement(tags)
+            if not spec or not spec[0].one_way or spec[0].reverse:
+                raise ValueError("Recheck the travel direction")
+            # The conditional tag has an extra field. Take only its explicit
+            # designation of the median-side lane. Count lanes from lanes=*.
+            bus = tags.get("bus:lanes:conditional", "").startswith("designated|")
+            profiles.add((spec[0].lanes, spec[1] / 8., bus))
+    if len(profiles) != 1:
+        raise ValueError("Different lane layouts at the bridge joins")
+    lanes, half, bus = profiles.pop()
+    if lanes < 2 or (half - SHOULDER) * ACROSS > CENTRE_ROW - 8:
+        raise ValueError("Recheck the bridge texture extent")
+    return lanes, half, bus
+
+
+def deck_texture(stone, lanes, half, bus):
+    """One repeating material for the road and the existing concrete faces."""
+    y, x = np.indices((SIZE, SIZE))
+    along = (x + .5) * PERIOD / SIZE
+    left = (y + .5 - CENTRE_ROW) / ACROSS
+    gravel = np.tile(np.frombuffer(stone, np.uint8).reshape(256, 256), (2, 2)).astype(float) - 127.5
+    # The upper three quarters contain the asphalt. Wheel paths are slightly
+    # darker than the rough, less trafficked aggregate between the tyres.
+    width = 2 * (half - EDGE) / lanes
+    offset = abs((left + half - EDGE) % width - width / 2)
+    rubber = np.exp(-((offset - .86) / .24)**2)
+    base = 115 + gravel * .67 - 7 * rubber
+    pixels = base[:, :, None] + [-1., 0., 3.]
+    rng = np.random.default_rng(59054156)
+    # Edge abrasion, patchy fading and occasional missing paint on coarse stone.
+    wear = np.clip(.98 + gravel * .004 + rng.normal(0., .045, x.shape), .65, 1.)
+    wear[rng.random(x.shape) < .034] *= .24
+    abrasion = rng.normal(0., .007, x.shape)
+    for i in range(lanes + 1):
+        shoulder = i in (0, lanes)
+        reserved = bus and i == lanes - 1
+        lateral = (i - lanes / 2) * width
+        if shoulder:
+            lateral = np.sign(lateral) * (half - SHOULDER)
+        coverage = np.clip(.5 + (STRIPE / 2 - abs(left - lateral) + abrasion) * ACROSS, 0., 1.)
+        if not shoulder and not reserved:
+            coverage *= along < DASH
+        paint = np.array([33., 147., 251.] if reserved else [247., 244., 224.])
+        pixels += (coverage * wear)[:, :, None] * (paint - pixels)
+    # Keep a separate unpainted strip for parapets, abutments and soffits.
+    pixels[384:] = (gravel[384:] + 190.5)[:, :, None]
+    image = io.BytesIO()
+    Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8)).save(image, "JPEG", quality=90, subsampling=0)
+    return image.getvalue()
 
 
 def alignment(ways, route, centre, scale):
@@ -58,6 +126,30 @@ def alignment(ways, route, centre, scale):
     direction = np.gradient(path, at, axis=0)
     left = direction[:, ::-1] * [-1., 1.] / np.linalg.norm(direction, axis=1)[:, None]
     return at, path, left, length, pavement(span[1])[1] / 8.
+
+
+def paint_offset(ways, route, centre, midpoint, at, length):
+    """Match the ground marking shader's quarter-metre centreline through both ramps."""
+    lon, lat, *_ = REGIONS["capital"]
+    frame = Frame(lon, lat)
+    world = midpoint @ enu_frame(*centre) + ecef(*centre, 0.)
+    xy = ((world - ecef(lon, lat, 0.)) @ np.asarray(enu_frame(lon, lat)).T)[:, :2]
+    offset = np.zeros_like(at)
+    for way, mask in ((route[0], at <= 0.), (route[2], at >= length)):
+        line, tags = ways[way]
+        segments = list(road_segments([frame.local(*p) for p in line], pavement(tags)[0]))
+        points = np.asarray([segments[0][:2]] + [s[2:4] for s in segments])
+        grid = np.rint(points * 4) / 4
+        vector = np.diff(grid, axis=0)
+        size = np.linalg.norm(vector, axis=1)
+        axis = vector / size[:, None]
+        delta = xy[mask, None] - grid[:-1]
+        along = np.clip((delta * axis).sum(axis=2), 0., size)
+        nearest = np.linalg.norm(delta - along[:, :, None] * axis, axis=2).argmin(axis=1)
+        left = axis[:, ::-1] * [-1., 1.]
+        offset[mask] = (delta[np.arange(len(nearest)), nearest] * left[nearest]).sum(axis=1)
+    ramps = (at <= 0.) | (at >= length)
+    return np.interp(at, at[ramps], offset[ramps])
 
 
 def deck(ways, route, centre, dem):
@@ -100,22 +192,31 @@ def deck(ways, route, centre, dem):
     if np.any(np.linalg.norm(normal, axis=1) < 1e-7):
         raise ValueError("Degenerate deck face")
     normal /= np.linalg.norm(normal, axis=1)[:, None]
-    uv = np.zeros_like(xy)
-    uv[:, :, 0] = at[:, None] / 6.
-    uv[:, 1:, 1] = np.linalg.norm(np.diff(profile[:, :2], axis=0), axis=1).cumsum() / 6.
-    # Retaining wall height varies along the approach.
-    uv[:, 0, 1] = uv[:, 1, 1] - (z[:, 1] - z[:, 0]) / 6.
-    uv[:, -1, 1] = uv[:, -2, 1] + (z[:, -2] - z[:, -1]) / 6.
+    columns = quads % n
+    station = at[quads // n]
+    road = ((columns >= 8) & (columns < n - 8)).all(axis=1)
+    uv = np.empty((*quads.shape, 2))
+    uv[:, :, 0] = station / 6.
+    uv[:, :, 1] = .765
+    depth = np.linalg.norm(xyz[:, [2, 3]] - xyz[:, [1, 0]], axis=2)
+    uv[:, 2:, 1] += np.minimum(.22, depth * .055)
+    # Station zero is the first mapped bridge node. One painted length of
+    # phase there matches the ground network at both 105 m approach ends.
+    uv[road, :, 0] = (station[road] + DASH) / PERIOD
+    offset = paint_offset(ways, route, centre, enu[:, n // 2], at, length)
+    lateral = profile[columns[road], 0]
+    # Anchor the shoulder to the actual parapet. Move only the asphalt UVs,
+    # tapering across the strip just before the drainage channel.
+    adjust = np.clip((half - .78 - abs(lateral)) / .26, 0., 1.)
+    lateral += adjust * offset[quads[road] // n]
+    uv[road, :, 1] = (CENTRE_ROW + lateral * ACROSS) / SIZE
     color = np.ones((len(quads), 4, 4))
-    color[:, :, :3] = profile[quads % n, 2, None]
-    # Sun-faded shoulder strip at either parapet. No painted lane dividers.
-    strip = np.isin(quads % n, [11, 12, n-12, n-13])
-    wear = .55 + .45 * np.minimum(1., (APPROACH - dist) / 18.)
-    color[strip, :3] *= wear[quads // n][strip, None]
+    color[~road, :, :3] = profile[columns[~road], 2, None]
+    color[road, :, :3] = (.97 + .03 * np.sin(station[road] * .13))[:, :, None]
     joints = np.minimum(abs(at), abs(at-length)) < .01
     color[joints[quads // n], :3] *= .17
     arrays = dict(position=xyz.reshape(-1, 3), normal=normal.repeat(4, axis=0), color=color.reshape(-1, 4),
-                  uv=uv.reshape(-1, 2)[quads].reshape(-1, 2),
+                  uv=uv.reshape(-1, 2),
                   index=(np.arange(len(quads))[:, None]*4 + [0, 1, 2, 0, 2, 3]).ravel())
     return arrays, enu.reshape(-1, 3), length
 
@@ -128,12 +229,8 @@ def build(pbf, workspace, dest):
     centre = np.asarray([place["longitude"], place["latitude"]])
     # Reuse the same CC0 asphalt aggregate as the adjacent draped pavement.
     stone = (DEST.parent / "street_lights/road_stone.bin").read_bytes()
-    image = io.BytesIO()
-    # A common aggregate map, with the concrete and asphalt albedos supplied
-    # by the per-vertex colours. Preserve the pale concrete highlights.
-    texture = Image.frombytes("L", (256, 256), stone).point(lambda x: x + 63)
-    texture.convert("RGB").save(image, "JPEG", quality=90)
-    palette = {"deck": {"image": image.getvalue(), "mime": "image/jpeg", "wrap": 10497,
+    lanes, half, bus = lane_profile(ways)
+    palette = {"deck": {"image": deck_texture(stone, lanes, half, bus), "mime": "image/jpeg", "wrap": 10497,
                         "roughness": .92, "mask": False}}
     nodes, bounds, lengths = [], [], []
     for route in CROSSING:
@@ -157,13 +254,13 @@ def build(pbf, workspace, dest):
     doc = {"asset": {"version": "1.1"}, "geometricError": 100, "root": root}
     (folder / "tileset.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf8")
     entry = dict(center=centre.tolist(), version=version, length_m=round(sum(lengths)),
-                 bridges=[r[1] for r in CROSSING],
+                 bridges=[r[1] for r in CROSSING], lanes_per_direction=lanes,
                  triangles=sum(len(n["parts"][0][0]["index"]) // 3 for n in nodes))
     with pbf.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     index = {"attribution": "© OpenStreetMap contributors via Geofabrik", "license": "https://opendatacommons.org/licenses/odbl/1-0/",
              "source": pbf.name, "source_sha256": digest, "radius_m": 540, "places": {"vp013": entry},
-             "description": "Gyeongbu Expressway above Saimdang-ro. Estimated deck sections and heights fitted to FABDEM.",
+             "description": "Gyeongbu Expressway above Saimdang-ro. Mapped lane counts, estimated paint, deck sections and heights fitted to FABDEM.",
              "texture": "Poly Haven asphalt_04 (CC0)"}
     (dest / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
 

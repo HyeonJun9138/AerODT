@@ -10,15 +10,16 @@
         127.022469,
         37.489791
       ],
-      "version": "fd75712c526b",
+      "version": "9a856f0f6c9c",
       "length_m": 82,
       "bridges": [
         59054156,
         59054158
       ],
+      "lanes_per_direction": 4,
       "triangles": 12064
     }
   },
-  "description": "Gyeongbu Expressway above Saimdang-ro. Estimated deck sections and heights fitted to FABDEM.",
+  "description": "Gyeongbu Expressway above Saimdang-ro. Mapped lane counts, estimated paint, deck sections and heights fitted to FABDEM.",
   "texture": "Poly Haven asphalt_04 (CC0)"
 }

@@ -33,6 +33,26 @@ python -m pytest -q tests/visual_assets/test_street_lights.py
 node --test tests/web_live/browser/night_roads.test.mjs
 ```
 
+## 수도권 노면 표시
+
+아스팔트와 동일한 [OpenStreetMap 기여자 자료](https://www.openstreetmap.org/copyright)를 사용한다. 세 RL01 파생 데이터베이스에도 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 적용한다. [차선과 화살표](lane_sources.json), [횡단보도와 정지선](crossing_sources.json)에 원본, 해시, 필드와 개수를 기록했다.
+
+- `capital_crossings.bin`은 차도와 같은 노드를 공유하는 보행 횡단 지점을 담는다. 그려진 보행 경로가 있으면 그 방향을 따르고 없으면 차도에 직각으로 둔다. 신호등만으로 횡단보도를 추가하지 않는다. 연결된 도로를 따라 신호가 있는 횡단보도의 진입 방향을 판별하고, 방향이 모호하거나 교차로에 걸치는 급한 사선에서는 정지선을 생략한다.
+- `capital_lanes.bin`은 지상 도로 양방향의 차로 수, 도로 폭, 버스전용차로 위치와 점선 시작 거리를 담는다. 도로 등급과 차로 수를 이용한 추정이 포함된다. 교차로 경계와 인접 횡단보도에서 선을 끊는다. 경부간선도로 사임당로 상부의 두 교량은 별도 모델 재질을 사용한다.
+- `capital_arrows.bin`은 방향이 명시된 `turn:lanes` 계열에서 추출한 차로별 진행 표시다. 차로 중앙의 직선 구간에 화살표를 놓고 횡단보도와 겹치면 뒤로 물리거나 생략한다.
+- 선의 폭, 색, 마모, 정지선과 화살표의 위치는 시각화용 추정이다. 점선의 기본 길이와 간격은 [국내 도로 노면표시 규격표 1-1](https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20240301358&bidPbancOrd=000&fileSeq=23&fileType=&prcmBsneSeCd=07#page=96)을 참고했다. 시간제 버스전용차로의 운영 시간, 도로 통행 가능 여부와 충돌 판정은 반영하지 않는다.
+
+같은 추출본으로 아스팔트 자료를 만든 뒤 다음 순서로 생성한다. 차선 생성 시 앞에서 만든 횡단보도 자료를 읽는다.
+
+```powershell
+python tools/visual_assets/build_road_crossings.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python tools/visual_assets/build_road_lanes.py data/workspace/datasets/night_roads/south-korea-261211.osm.pbf
+python -m pytest -q tests/visual_assets/test_road_crossings.py tests/visual_assets/test_road_lanes.py tests/visual_assets/test_road_bridges.py
+node --test tests/web_live/browser/road_markings.test.mjs
+```
+
+브라우저는 카메라 근처의 4,096 m 구역만 범위 요청으로 읽고, 아스팔트 작업 스레드에서 1,016 m 단위로 표시할 선분을 고른다. 2 m 격자에는 선분 번호만 둔다. 실사 화면에서 실제 선분까지의 거리를 픽셀마다 구해 페인트 폭을 유지한다. 한 격자에 겹친 대각선 두 개도 각각 표시할 수 있다. 전용 텍스처는 PC 기준 3 × 3장(9.56 MiB), 휴대폰은 2 × 2장(4.25 MiB)이다. 높이 올라가면 해제한다. 표시용 자료를 받지 못해도 아스팔트는 계속 그린다.
+
 ## 주야간 원거리 고층 건물
 
 `capital_skyline.json`과 `ulsan_skyline.json`도 동일한 한국 추출본으로 만든 ODbL 1.0 파생 데이터베이스다. [skyline_sources.json](skyline_sources.json)에 원본과 출력 해시, 열 이름, 추정 건수를 기록한다. 바닥 윤곽을 감싸는 직사각형 중심을 경위도로 담고 장축의 회전은 동쪽에서 북쪽이 양수다. 음수 ID는 노드, 양수 ID는 웨이다. 지상 높이가 96~590m인 폐합 건물 윤곽 중 면적과 폭 조건을 통과한 것을 담았다. 원본 높이가 없으면 주거 등은 층당 3m, 업무·상업은 3.6m로 추정한다. 이 값은 마지막 열이 1이다.

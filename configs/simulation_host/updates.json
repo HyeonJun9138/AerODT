@@ -814,5 +814,17 @@
       "Two modeled spans connect the Gyeongbu roadway over Saimdang-ro in Gangnam.",
       "Roads near the camera load first. Phones also load street features over a shorter range to limit memory use."
     ]
+  },
+  {
+    "ko": [
+      "수도권 도로에 흰색 차선과 황색 중앙선, 청색 버스전용차로 표시를 더했습니다. 차로 수가 없는 주요 구간은 도로 등급을 기준으로 추정합니다.",
+      "지도에 표시된 횡단보도의 위치와 방향을 반영하고, 교차로 진입 방향에 맞춰 정지선과 진행 방향 화살표를 표시합니다.",
+      "강남 경부간선도로 교량과 진입로의 차선을 연결했습니다. 휴대폰에서는 가까운 구간 위주로 노면 표시를 불러옵니다."
+    ],
+    "en": [
+      "Added white lane lines, yellow centerlines and blue bus lane markings in the capital region. Road class supplies missing lane counts on major roads.",
+      "Crosswalks follow mapped positions and paths. Stop bars and turn arrows reflect traffic direction on intersection approaches.",
+      "Gyeongbu bridge markings in Gangnam connect to the approaches. Phones load markings over a shorter range around the camera."
+    ]
   }
 ]

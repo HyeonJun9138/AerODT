@@ -1,3 +1,4 @@
+import {markingAtlas} from './road_marking_atlas.js';
 import {eachRoad,eachRoadCell,readLightPaths} from './road_light_paths.js';
 
 const PAVEMENT_URL='/visual-assets/environment/street_lights/capital_pavement.bin';
@@ -13,9 +14,9 @@ function checked(data,total){
 // Standard byte ranges on the same RL01 file. Require a stable validator
 // across requests so a map replacement never splices two revisions.
 export class PavementSource{
-  constructor(request=globalThis.fetch.bind(globalThis)){this.request=request;}
+  constructor(request=globalThis.fetch.bind(globalThis),url=PAVEMENT_URL){this.request=request;this.url=url;}
   async full(){
-    const r=await this.request(PAVEMENT_URL);
+    const r=await this.request(this.url);
     if(!r.ok)throw Error('No pavement map');
     this.map=checked(await r.arrayBuffer());
   }
@@ -23,7 +24,7 @@ export class PavementSource{
     if(first===end){this.map.cells.set(cell,new Int16Array());return;}
     const headers={Range:'bytes='+first+'-'+(end-1)};
     if(this.tag)headers['If-Range']=this.tag;
-    const r=await this.request(PAVEMENT_URL,{headers});
+    const r=await this.request(this.url,{headers});
     if(r.status===200){
       if(!this.map?.segments)this.map=checked(await r.arrayBuffer());
       else await r.body?.cancel();
@@ -129,7 +130,33 @@ export function paintPavement(map,patch){
 }
 
 let source;
+const paintMaps=['lanes','crossings','arrows'].map(name=>
+  new PavementSource(undefined,'/visual-assets/environment/street_lights/capital_'+name+'.bin'));
+async function optionalMap(source,patch){
+  if(source.failed)return null;
+  try{return await source.around(patch);}
+  catch{source.failed=true;return null;}
+}
+// Only one patch at a time may change these range caches, including when
+// the camera temporarily climbs out of range during a download.
+let queue=Promise.resolve();
+async function marks(patch){
+  const [roads,walks,arrows]=await Promise.all(paintMaps.map(source=>optionalMap(source,patch)));
+  if(!roads&&!walks)throw Error('Road markings unavailable');
+  return markingAtlas(roads,walks,patch,arrows);
+}
+
 if(typeof self!=='undefined')self.onmessage=async({data:patch})=>{
+  if(patch.kind==='paint'){
+    const {kind,id,ticket}=patch;
+    try{
+      const job=queue.then(()=>marks(patch));
+      queue=job.then(()=>{},()=>{});
+      const pixels=await job;
+      self.postMessage({kind,id,ticket,pixels},[pixels.buffer]);
+    }catch{self.postMessage({kind,id,ticket,error:true});}
+    return;
+  }
   try{
     source??=new PavementSource();
     const map=await source.around(patch);

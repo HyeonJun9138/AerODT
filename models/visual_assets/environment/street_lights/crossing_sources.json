@@ -1,0 +1,18 @@
+{
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "pavement_sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72",
+  "description": "Painted pedestrian crossings on shared OSM road nodes. Direction follows the marked footway where mapped, otherwise perpendicular. Band widths and stop bar placement are illustrative where exact markings are not surveyed.",
+  "format": "RL01, crossing endpoints in quarter metres. Road angle CCW from east in 1/65536 turn. Flags 0-3 backward share in sixteenths, 4 signal, 5 one-way, 6 forward stop, 7 backward stop, 8-15 band width in quarter metres.",
+  "capital": {
+    "count": 19511,
+    "sha256": "11fd1be0758e19c29ebf79a9b6ca6a9f6849739968ae1fbf02373393cb113ea4",
+    "traced": 16948,
+    "signals": 1987,
+    "forward_stops": 971,
+    "backward_stops": 446
+  }
+}

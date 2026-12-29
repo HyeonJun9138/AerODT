@@ -1,0 +1,25 @@
+{
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "pavement_sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72",
+  "description": "Ground lane boundaries inferred from mapped lane counts or arterial defaults. Direction split estimated where omitted. Bus lane paint includes conditional designations. Bus lane defaults to the outside where only its count is given.",
+  "layout": "RL01. Word 4 low 10 bits: phase in 1/32 m modulo 20 m for rank 3, 8 m otherwise. Bits 10-11: rank. Bits 12-15: forward outer, forward inner, backward outer, backward inner bus. Word 5: lane count, backward count in 4-bit fields, then full width in quarter metres.",
+  "capital": {
+    "count": 140882,
+    "sha256": "2db0f09fd3e921aa630181535e36c9abb80aabd301133d8d641cb6650e7b3317",
+    "bus_segments": 1759,
+    "lane_counts": {
+      "mapped": 55452,
+      "estimated": 85430
+    }
+  },
+  "arrows": {
+    "count": 1062,
+    "sha256": "bc2dac41575bbd1499bfec609127a4c31e54393625357e5c285c6c3de69eb6c7",
+    "crossings_sha256": "11fd1be0758e19c29ebf79a9b6ca6a9f6849739968ae1fbf02373393cb113ea4",
+    "description": "Mapped turn:lanes only. RL01 tail to tip, width in quarter metres in high byte, low nibble left 1, through 2, right 4, U-turn 8. Setbacks are simulated."
+  }
+}

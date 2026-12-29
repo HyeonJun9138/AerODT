@@ -1,5 +1,7 @@
 // The WGS84 frame and road cells used by build_street_lights.py. Reconstruct
 // positions relative to the camera so the asphalt stays still on a flyby.
+import {RoadMarkings} from './road_markings.js';
+import {ROAD_MARKING_GLSL} from './road_marking_shader.js';
 import {siteFrame} from './skyline_mesh.js';
 
 const frame=siteFrame(126.85,37.55);
@@ -8,6 +10,7 @@ export const PAVEMENT_GLSL=`
 uniform vec3 u_roadEye;
 uniform sampler2D u_roadField;
 uniform sampler2D u_roadStone;
+${ROAD_MARKING_GLSL}
 vec3 roadPavement(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     if(u_roadEye.z<.5||survey.x>.04||d<2.)return color;
     vec3 delta=czm_inverseViewRotation*ec;
@@ -62,6 +65,12 @@ vec3 roadPavement(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     tone+=.019*wear-.101*seam*close;
     vec3 asphalt=vec3(.99,1.006,1.036)*(tone+grain);
     asphalt=mix(asphalt,vec3(.454,.452,.435)+grain+age*.055,shoulder);
+    if(u_markGrid.z>0.&&inside>-.35&&pixel<3.8){
+        vec2 across=vec2(dot(surfaceAcross,${axis(frame.east)}),dot(surfaceAcross,${axis(frame.north)}));
+        vec2 along=vec2(dot(surfaceAlong,${axis(frame.east)}),dot(surfaceAlong,${axis(frame.north)}));
+        float fade=(1.-smoothstep(1.3,3.8,pixel));
+        asphalt=mix(asphalt,roadMarkings(asphalt,site,cell,across,along,d,grain,patina),fade);
+    }
     asphalt*=mix(.69,1.,smoothstep(.05,.22,light));
     return mix(color,asphalt,weight*.962);
 }
@@ -112,7 +121,9 @@ export class RoadPavement{
   }={}){
     Object.assign(this,{C,viewer,credit,createWorker,createField,stone});
     this.eye=new C.Cartesian3();
+    this.marks=new RoadMarkings(C,viewer);
     this.uniforms={
+      ...this.marks.uniforms,
       u_roadEye:()=>{
         if(this.eye.z)roadOffset(viewer.camera.positionWC,this.eye);
         return this.eye;
@@ -129,6 +140,7 @@ export class RoadPavement{
     };
     worker.onmessage=({data})=>{
       if(worker!==this.worker)return;
+      if(data.kind==='paint'){this.marks.receive(data);return;}
       if(data.error){this.clear(true);return;}
       if(this.pending?.id!==data.id)return;
       this.result=data.pixels;
@@ -136,6 +148,7 @@ export class RoadPavement{
     };
   }
   clear(failed=false){
+    this.marks.clear();
     this.worker?.terminate();this.worker=null;
     this.abort?.abort();this.abort=null;
     this.field?.destroy();this.field=null;
@@ -177,7 +190,10 @@ export class RoadPavement{
         this.i=i;this.j=j;
         for(const p of this.blocks)if(!previous?.some(block=>block.id===p.id))eye.z&=~(1<<p.slot);
       }
-      if(this.result){
+      // Interleave two queues. A paint and a surface upload never share a frame.
+      const paintTurn=this.surfaceLast&&this.marks.ready;
+      const uploaded=Boolean(this.result&&!paintTurn);
+      if(uploaded){
         if(this.blocks.some(block=>block.id===this.pending.id))this.upload();
         this.pending=this.result=null;
       }
@@ -185,6 +201,9 @@ export class RoadPavement{
         this.pending=this.blocks.find(p=>!(eye.z&(1<<p.slot)));
         this.worker.postMessage(this.pending);
       }
+      this.surfaceLast=uploaded;
+      this.marks.update(this.worker,eye,camera.positionCartographic.height,!uploaded);
+      if(this.marks.ready||this.result)this.viewer.scene.requestRender();
     }catch{this.clear(true);}
   }
 }
