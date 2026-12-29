@@ -350,7 +350,8 @@ export class LiveGlobe {
     this.buildingProvider=['vworld','vworld_3d','vworld_hybrid'].includes(opening?.buildings)?opening.buildings:'osm';
     this.buildingsEnabled=opening?.buildingsEnabled!==false;
     this.groundPlaces=new GroundPlaces(C,v,{error:treeDetail('auto',{handheld:this.handheld}),enabled:()=>this.buildingsEnabled && !this.is2D()
-      && this.terrain?.ready && !this.terrainFlat && this.viewHeight()<6500});
+      && this.terrain?.ready && !this.terrainFlat && this.viewHeight()<6500,
+      streets:()=>this.activeTerrainSource==='bare_earth_dem' && this.cityLights?.realistic});
     this.buildingAppearance={quality:'balanced',opacity:.9,distance:'auto',tint:'neutral',brightness:1,vworld_height_offset:VWORLD_HEIGHT_OFFSET};
     this.buildings=new BuildingLayer({load:()=>loadOsmBuildings(C),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,
       attach:tiles=>{

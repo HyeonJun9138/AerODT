@@ -13,18 +13,19 @@ export function lightBlocks(east,north){
   }
   return blocks;
 }
-export function readLightPaths(data){
+export function readLightPaths(data,total=data.byteLength){
   const view=new DataView(data);
   if(data.byteLength<36||view.getUint32(0)!==0x524c3031)throw Error('Unknown road profile');
   const cols=view.getUint32(4,true),rows=view.getUint32(8,true),count=view.getUint32(12,true);
   const longitude=view.getFloat64(16,true),latitude=view.getFloat64(24,true);
   const start=32+4*(cols*rows+1);
   if(!(cols>0&&cols<=20&&rows>0&&rows<=10&&Math.abs(longitude)<=180&&Math.abs(latitude)<=90)
-      ||start+count*12!==data.byteLength)throw Error('Invalid road extent');
+      ||start+count*12!==total||!(data.byteLength===total||data.byteLength===start))throw Error('Invalid road extent');
   const offsets=new Uint32Array(data,32,cols*rows+1);
   if(offsets[0]!==0||offsets[cols*rows]!==count||offsets.some((v,i)=>i&&v<offsets[i-1]))
     throw Error('Invalid road index');
-  return {cols,rows,count,longitude,latitude,offsets,segments:new Int16Array(data,start)};
+  const index={cols,rows,count,longitude,latitude,offsets};
+  return data.byteLength===total?{...index,segments:new Int16Array(data,start)}:{...index,start,cells:new Map()};
 }
 
 // RG holds the travel direction weighted by the lateral light footprint.
@@ -74,19 +75,27 @@ export function paintLightPaths(map,patch){
   return bytes;
 }
 
-export function eachRoad(map,patch,extent,visit){
-  const {cols,rows,segments:s,offsets}=map;
+export function eachRoadCell(map,patch,extent,visit){
+  const {cols,rows}=map;
   const west=patch.west+cols*2048,south=patch.south+rows*2048;
   // Each segment's midpoint owns it; the longest half plus light spill
   // extends by less than 160 m. Read the gutter from both sides of a seam.
   for(let j=Math.max(0,Math.floor((south-160)/4096));j<rows&&j*4096<south+extent+160;j++){
     for(let i=Math.max(0,Math.floor((west-160)/4096));i<cols&&i*4096<west+extent+160;i++){
-      const cell=j*cols+i,dx=i*4096-west,dy=j*4096-south;
-      for(let k=offsets[cell]*6;k<offsets[cell+1]*6;k+=6){
-        const x=dx+s[k]*.25,y=dy+s[k+1]*.25;
-        if(x< -284||x>extent+284||y< -284||y>extent+284)continue;
-        visit(x,y,dx+s[k+2]*.25,dy+s[k+3]*.25,(s[k+4]&65535)/256,s[k+5]);
-      }
+      visit(j*cols+i,i*4096-west,j*4096-south);
     }
   }
+}
+
+export function eachRoad(map,patch,extent,visit){
+  const {segments,offsets}=map;
+  eachRoadCell(map,patch,extent,(cell,dx,dy)=>{
+    const s=segments??map.cells.get(cell);
+    const end=segments?offsets[cell+1]*6:s.length;
+    for(let k=segments?offsets[cell]*6:0;k<end;k+=6){
+      const x=dx+s[k]*.25,y=dy+s[k+1]*.25;
+      if(x< -284||x>extent+284||y< -284||y>extent+284)continue;
+      visit(x,y,dx+s[k+2]*.25,dy+s[k+3]*.25,(s[k+4]&65535)/256,s[k+5]);
+    }
+  });
 }

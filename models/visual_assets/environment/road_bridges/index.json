@@ -1,0 +1,24 @@
+{
+  "attribution": "© OpenStreetMap contributors via Geofabrik",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "south-korea-261211.osm.pbf",
+  "source_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "radius_m": 540,
+  "places": {
+    "vp013": {
+      "center": [
+        127.022469,
+        37.489791
+      ],
+      "version": "fd75712c526b",
+      "length_m": 82,
+      "bridges": [
+        59054156,
+        59054158
+      ],
+      "triangles": 12064
+    }
+  },
+  "description": "Gyeongbu Expressway above Saimdang-ro. Estimated deck sections and heights fitted to FABDEM.",
+  "texture": "Poly Haven asphalt_04 (CC0)"
+}

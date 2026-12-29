@@ -1,0 +1,246 @@
+{
+ "attribution": "© OpenStreetMap contributors, via Geofabrik",
+ "copyright": "https://www.openstreetmap.org/copyright",
+ "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+ "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+ "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+ "schema_version": 1,
+ "places": {
+  "vp001": {
+   "center": [
+    126.920426,
+    37.52479
+   ],
+   "version": "e081d07f6411",
+   "stops": 13,
+   "shelters": 5,
+   "benches": 5,
+   "lights": 5,
+   "draws": 7,
+   "bytes": 633528
+  },
+  "vp002": {
+   "center": [
+    127.07181,
+    37.512246
+   ],
+   "version": "be9aaf87c6c8",
+   "stops": 7,
+   "shelters": 3,
+   "benches": 3,
+   "lights": 2,
+   "draws": 7,
+   "bytes": 538468
+  },
+  "vp003": {
+   "center": [
+    126.890764,
+    37.561906
+   ],
+   "version": "c9cc94d16873",
+   "stops": 3,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 96800
+  },
+  "vp004": {
+   "center": [
+    126.959954,
+    37.529999
+   ],
+   "version": "8f04fa33589e",
+   "stops": 24,
+   "shelters": 4,
+   "benches": 3,
+   "lights": 1,
+   "draws": 7,
+   "bytes": 863560
+  },
+  "vp005": {
+   "center": [
+    126.880798,
+    37.519372
+   ],
+   "version": "a898334bf471",
+   "stops": 18,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 275964
+  },
+  "vp006": {
+   "center": [
+    127.026852,
+    37.628118
+   ],
+   "version": "08fe790d6b2b",
+   "stops": 3,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 102084
+  },
+  "vp007": {
+   "center": [
+    126.940025,
+    37.483626
+   ],
+   "version": "f4b90e48edc5",
+   "stops": 18,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 318304
+  },
+  "vp008": {
+   "center": [
+    126.983381,
+    37.475337
+   ],
+   "version": "a21021b076d5",
+   "stops": 28,
+   "shelters": 6,
+   "benches": 5,
+   "lights": 2,
+   "draws": 7,
+   "bytes": 953036
+  },
+  "vp009": {
+   "center": [
+    127.042222,
+    37.539621
+   ],
+   "version": "ea68f38a1ee6",
+   "stops": 15,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 218332
+  },
+  "vp010": {
+   "center": [
+    126.903715,
+    37.619197
+   ],
+   "version": "430678cea787",
+   "stops": 11,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 179460
+  },
+  "vp011": {
+   "center": [
+    127.119295,
+    37.547429
+   ],
+   "version": "06a9f8e2bfe7",
+   "stops": 3,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 84428
+  },
+  "vp012": {
+   "center": [
+    126.970144,
+    37.55833
+   ],
+   "version": "b3c23c58d85c",
+   "stops": 31,
+   "shelters": 7,
+   "benches": 7,
+   "lights": 2,
+   "draws": 7,
+   "bytes": 901060
+  },
+  "vp013": {
+   "center": [
+    127.022469,
+    37.489791
+   ],
+   "version": "47466dc67794",
+   "stops": 28,
+   "shelters": 6,
+   "benches": 4,
+   "lights": 1,
+   "draws": 7,
+   "bytes": 963640
+  },
+  "vp014": {
+   "center": [
+    126.8735,
+    37.490126
+   ],
+   "version": "195a7e942062",
+   "stops": 32,
+   "shelters": 3,
+   "benches": 3,
+   "lights": 0,
+   "draws": 6,
+   "bytes": 789084
+  },
+  "vp015": {
+   "center": [
+    126.790939,
+    37.564262
+   ],
+   "version": "616fa3cc7947",
+   "stops": 1,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 79216
+  },
+  "vp016": {
+   "center": [
+    127.080699,
+    37.600617
+   ],
+   "version": "fc6dc6b406cb",
+   "stops": 19,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 328664
+  },
+  "vp017": {
+   "center": [
+    127.099741,
+    37.496853
+   ],
+   "version": "c09d5dfc6a01",
+   "stops": 5,
+   "shelters": 1,
+   "benches": 1,
+   "lights": 1,
+   "draws": 7,
+   "bytes": 477872
+  },
+  "vp018": {
+   "center": [
+    126.465438,
+    37.47895
+   ],
+   "version": "5b10adfa5a5e",
+   "stops": 1,
+   "shelters": 0,
+   "benches": 0,
+   "lights": 0,
+   "draws": 2,
+   "bytes": 59916
+  }
+ },
+ "pavement_sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72",
+ "description": "ODbL 1.0 derived database. Platform names and positions are mapped. Sign designs, orientation and shelter geometry are illustrative. Not a current transit schedule."
+}

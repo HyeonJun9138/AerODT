@@ -800,5 +800,19 @@
       "Clear and partly cloudy skies are brighter. Cloud edges, rain, snow, distant hills and buildings have more natural detail.",
       "Distant aircraft now show silhouettes from your viewing angle. On PCs with capacity to spare, nearby scenery blurs slightly with flight speed."
     ]
+  },
+  {
+    "ko": [
+      "수도권 도로에 진입로와 버스 전용도로를 더하고 차로 수와 도로 폭을 반영해 아스팔트와 교차로 가장자리를 다듬었습니다.",
+      "실사 모드에서 버티포트 주변을 가까이 보면 지도 자료에 따라 입체 보도와 연석, 버스 정류장, 도로 난간이 보입니다.",
+      "강남 사임당로 위 경부간선도로 양방향의 끊긴 구간을 입체 교량으로 연결했습니다.",
+      "카메라 주변 도로부터 불러옵니다. 휴대폰에서는 도로 시설의 표시 거리도 줄여 한 번에 불러오는 자료를 제한합니다."
+    ],
+    "en": [
+      "Added access roads and busways in the capital region. Lane counts and road widths shape the asphalt and junction edges.",
+      "Realistic mode adds raised sidewalks, curbs, bus stops and railings at close range around vertiports where map data is available.",
+      "Two modeled spans connect the Gyeongbu roadway over Saimdang-ro in Gangnam.",
+      "Roads near the camera load first. Phones also load street features over a shorter range to limit memory use."
+    ]
   }
 ]

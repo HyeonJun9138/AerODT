@@ -6,6 +6,14 @@
 export const GROUND_TREES_ROOT = '/visual-assets/environment/ground_trees';
 const PLACE = /^[a-z0-9_]{1,64}$/;
 const MIB = 1024 * 1024;
+// Baked on the bare-earth surface. Per viewer, keep at most one district of
+// each kind. Railings use their own close-range viewer request volumes.
+const STREET_LAYERS = [
+  {name: 'road_bridges', range: 1800, light: 1430, height: 1250},
+  {name: 'road_curbs', range: 1010, light: 770},
+  {name: 'road_signals', range: 1070, light: 865},
+  {name: 'road_barriers', range: 1750, light: 1620},
+];
 
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const seasonOverrides = new WeakMap();
@@ -33,6 +41,18 @@ export function setVegetationSeason(viewer, season) {
 // Keep the bark, evergreen needles and the opaque hill canopy distinct. Vary
 // pigments across each crown without another texture or a draw per tree.
 const FOLIAGE = `
+// The same atlas clump can be a tiny part of a near tree or a complete
+// crown. Give it gaps between sprays without another texture fetch. Smooth
+// the four neighbours in leaf space so the pattern stays put during flight.
+float sprayDensity(vec2 p) {
+    vec2 cell = floor(p), w = fract(p);
+    w = w * w * (3. - 2. * w);
+    vec4 h = fract(dot(cell, vec2(.1031, .11369)) + vec4(0., .1031, .11369, .21679));
+    h *= h + 33.33;
+    h = fract(h * (h + h));
+    return mix(mix(h.x, h.y, w.x), mix(h.z, h.w, w.x), w.y);
+}
+
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial m) {
     vec3 worldOffset = mat3(czm_model) * fsInput.attributes.positionMC;
     // Only a supplementary stand has a non-zero exclusion square. Keep the
@@ -73,13 +93,24 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial m) {
         vec3 fall = ginkgo ? vec3(2.33, 1.68, .13) : grass ? vec3(1.41, 1.14, .45) : russet;
         leaves = mix(leaves, lightness * fall, ginkgo ? .96 : smoothstep(.18, .77, patchTone));
     }
+    // Even on the closest tile, dense woods use crossed clumps for speed.
+    // Thin their rims, shade each spray and tilt some of the leaf normals
+    // skyward. Fade the detail before it becomes subpixel in distant trees.
+    float detail = 1. - smoothstep(38., 112., length(fsInput.attributes.positionEC));
+    if (detail > 0. && !spray && !grass && m.roughness < .9) {
+        vec2 card = fract(uv * 4.) - .5;
+        float rim = smoothstep(.03, .265, dot(card, card));
+        float cluster = sprayDensity(card * 10. + kind * 5.);
+        vec2 slant = mat2(.8, .6, -.6, .8) * card;
+        float tips = sprayDensity(slant * vec2(34., 49.) + cluster * 1.2);
+        float density = mix(cluster, tips, .62);
+        if (density < detail * (.235 + .425 * rim)) discard;
+        vec3 up = czm_viewRotation * normalize(czm_viewerPositionWC);
+        m.normalEC = normalize(m.normalEC + up * (detail * (.06 + .81 * tips)));
+        leaves *= 1. + detail * (1.16 * (tips - .54) + .36 * (cluster - .5) - .18 * rim);
+    }
     // Light passing through thin leaves on the side facing away from the key.
     float back = max(0., -dot(normalize(fsInput.attributes.normalEC), czm_lightDirectionEC));
-    // Small sunlit sprays alternate with shaded ones. Anchor the variation
-    // in the atlas so a camera pan does not move the highlights.
-    vec2 leafPhase = uv * vec2(73., 91.);
-    float fleck = sin(leafPhase.x) * sin(leafPhase.y + 2. * patchTone);
-    leaves *= 1. + .115 * fleck * (1. - smoothstep(55., 175., length(fsInput.attributes.positionEC)));
     m.diffuse = leaves;
     m.emissive += leaves * (.12 * back) * min(vec3(1.), czm_lightColor);
 }`;
@@ -136,9 +167,10 @@ export function treeDetail(quality = 'auto', {handheld = false} = {}) {
 // buildings, the trees are asked for at the level a picture wants, whether or not the camera is moving.
 export async function addGroundTrees(C, viewer, trees, {cacheMiB = 96, error = TREE_DETAIL.auto, foliage = true} = {}) {
   const tileset = await C.Cesium3DTileset.fromUrl(new C.Resource({url: trees.url}), {
-    maximumScreenSpaceError: error, cacheBytes: cacheMiB * MIB, maximumCacheOverflowBytes: (trees.supplement ? 6 : 32) * MIB,
+    maximumScreenSpaceError: error, cacheBytes: cacheMiB * MIB, maximumCacheOverflowBytes: (trees.street ? 2 : trees.supplement ? 6 : 32) * MIB,
+    ...(trees.street ? {allowPicking: false, shadows: C.ShadowMode?.DISABLED} : {}),
     foveatedScreenSpaceError: false, cullRequestsWhileMoving: false, dynamicScreenSpaceError: false,
-    preloadFlightDestinations: !trees.supplement, enableCollision: false,
+    preloadFlightDestinations: !trees.supplement && !trees.street, enableCollision: false,
   });
   if (viewer.isDestroyed?.()) {tileset.destroy(); return null;}
   if (foliage && C.CustomShader && C.UniformType?.VEC4 && C.Cartesian4) {
@@ -188,7 +220,7 @@ export async function addGroundStructure(C, viewer, site, options = {}) {
   return addGroundTrees(C, viewer, site, {...options, foliage: false});
 }
 
-// Every Cesium context has its own primitives. Only the two small indices are shared by
+// Every Cesium context has its own primitives. Only index reads are shared by
 // simultaneous viewers, never a WebGL resource. Failed reads may retry on a later update.
 const pendingIndices = new Map();
 function releaseGroundTiles(viewer, tileset) {
@@ -206,9 +238,13 @@ function requestIndex(root) {
 
 export class GroundPlaces {
   constructor(C, viewer, {home = null, enabled = () => true, error = TREE_DETAIL.handheld,
-    index = requestIndex, trees = true} = {}) {
+    index = requestIndex, trees = true, streets = null} = {}) {
     Object.assign(this, {C, viewer, home, enabled, error, index});
     this.layers = [{root: GROUND_STRUCTURES_ROOT, range: 4800}];
+    this.streets = streets;
+    if (streets) for (const spec of STREET_LAYERS) {
+      this.layers.push({...spec, street: true, root: '/visual-assets/environment/' + spec.name});
+    }
     if (trees) this.layers.push({root: GROUND_TREES_ROOT, range: 1550, forest: true});
     this.active = new Map();
     this.retry = new Map();
@@ -227,7 +263,7 @@ export class GroundPlaces {
         if (!tile || !Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) continue;
         const supplement = layer.forest && /^vp[0-9]+$/.test(place);
         const half = Number.isFinite(record.coverage_half_m) ? record.coverage_half_m : 950;
-        layer.sites.push({...tile, forest: layer.forest, supplement, half, center: this.C.Cartesian3.fromDegrees(lon, lat)});
+        layer.sites.push({...tile, forest: layer.forest, street: layer.street, supplement, half, center: this.C.Cartesian3.fromDegrees(lon, lat)});
       }
       this.next = 0;
       this.viewer.scene.requestRender();
@@ -240,19 +276,26 @@ export class GroundPlaces {
     const eye = this.viewer.scene.camera?.positionWC;
     const wanted = new Set();
     const visible = this.enabled();
+    const light = this.error >= TREE_DETAIL.handheld;
+    const camera = this.viewer.scene.camera?.positionCartographic;
+    const degrees = 180 / Math.PI;
+    const streets = visible && this.streets?.() && camera &&
+      Math.abs(camera.longitude * degrees - 126.85) < .55 && Math.abs(camera.latitude * degrees - 37.55) < .25;
     for (const layer of this.layers) {
       if (!visible) break;
+      if (layer.street && (!streets || camera.height > (layer.height ?? (light ? 320 : 530)))) continue;
+      const range = light && layer.street ? layer.light : layer.range;
       if (!layer.sites) {this.read(layer, now); continue;}
       let nearest, best = Infinity, port, portBest = Infinity;
       for (const site of layer.sites) {
         const distance = eye ? this.C.Cartesian3.distance(eye, site.center) : Infinity;
         const held = this.active.has(site.url);
-        const home = site.place === this.home;
-        if (!home && distance > layer.range * (held ? 1.18 : 1)) continue;
+        const home = !layer.street && site.place === this.home;
+        if (!home && distance > range * (held ? 1.18 : 1)) continue;
         if (site.supplement) {
           const score = distance - (held ? 120 : 0);
           if (score < portBest) {portBest = score; port = site;}
-        } else if (layer.forest) {
+        } else if (layer.forest || layer.street) {
           // Adjacent surveys include some of the same trees and hills. Keep one, with hysteresis.
           const score = (home && distance > 2200 ? 2200 : distance) - (held ? 120 : 0);
           if (score < best) {best = score; nearest = site;}
@@ -287,8 +330,10 @@ export class GroundPlaces {
       if (this.active.has(site.url) || now < this.retry.get(site.url)) continue;
       const item = {site};
       this.active.set(site.url, item);
-      const attach = site.forest ? addGroundTrees : addGroundStructure;
-      attach(this.C, this.viewer, site, {error: this.error, cacheMiB: site.supplement ? 12 : 48}).then(tileset => {
+      const attach = site.forest || site.street ? addGroundTrees : addGroundStructure;
+      const options = site.street ? {foliage: false, error: light ? 7 : 4, cacheMiB: light ? 3 : 6} :
+        {error: this.error, cacheMiB: site.supplement ? 12 : 48};
+      attach(this.C, this.viewer, site, options).then(tileset => {
         if (!tileset || this.viewer.isDestroyed?.()) return;
         if (this.active.get(site.url) !== item) {
           releaseGroundTiles(this.viewer, tileset);
@@ -322,7 +367,10 @@ export class GroundPlaces {
 
   setDetail(error) {
     this.error = error;
-    for (const item of this.active.values()) if (item.site.forest && item.tileset) this.fitStand(item);
+    for (const item of this.active.values()) {
+      if (item.site.forest && item.tileset) this.fitStand(item);
+      if (item.site.street && item.tileset) item.tileset.maximumScreenSpaceError = error >= TREE_DETAIL.handheld ? 7 : 4;
+    }
   }
 
   destroy() {

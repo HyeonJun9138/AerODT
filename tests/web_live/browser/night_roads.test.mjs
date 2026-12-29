@@ -415,6 +415,33 @@ test('pavement follows road widths through a junction, skips raised spans and ag
   assert.match(PAVEMENT_GLSL,/survey.x>\.04/);
 });
 
+test('a narrow motorway divider stays closed without removing broad islands or joining dead ends',()=>{
+  const east=pavementBlocks(0,0).find(p=>p.id==='0/0'),code=(32<<8)|2;
+  const lines=[[1,40,151,40,0,code],[1,50,151,50,0,code],[1,66,151,66,0,code],
+    [1,111,71,111,0,code],[83,111,151,111,0,code]];
+  const field=paintPavement(readLightPaths(lightData(lines)),east);
+  const at=(x,y)=>field[(y+3)/2*512+(x+3)/2];
+  assert.ok(at(45,45)>155);
+  assert.ok(at(45,57)<40);
+  assert.ok(at(77,111)<115);
+  assert.deepEqual(paintPavement(readLightPaths(lightData(lines.reverse())),east),field);
+});
+
+test('only mapped bridge approaches stop flush at both abutments, leaving the road below open',()=>{
+  const patch=pavementBlocks(0,0).find(p=>p.id==='0/0'),code=(56<<8)|4;
+  const lines=[[1,41,41,41,0,code],[81,41,121,41,0,code],[61,1,61,81,0,code],
+    [41,41,81,41,0,code|16]];
+  const pixels=paintPavement(readLightPaths(lightData(lines)),patch);
+  const at=(x,y)=>pixels[((y+3)/2)*512+(x+3)/2];
+  assert.equal(at(41,41),128);
+  assert.equal(at(81,41),128);
+  assert.equal(at(45,41),0);
+  assert.equal(at(77,41),0);
+  assert.equal(at(61,41),255);
+  assert.ok(at(125,41)>128,'ordinary dead end retains its round cap');
+  assert.deepEqual(paintPavement(readLightPaths(lightData(lines.reverse())),patch),pixels);
+});
+
 test('the pavement atlas has real mapped roads near Seoul vertiports in the OSM tangent frame',async()=>{
   const bytes=await readFile(new URL('../../../models/visual_assets/environment/street_lights/capital_pavement.bin',import.meta.url));
   const map=readLightPaths(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
@@ -465,4 +492,68 @@ test('a single pavement worker covers daylight and night, rejects stale slots, a
   update();assert.equal(uploads,16);
   workers.at(-1).onerror({});update();
   assert.equal(workers.length,2,'failure never triggers a per-frame retry');
+});
+
+test('range delivery and full downloads paint identical roads around all capital sites', async () => {
+  const {PavementSource}=await import('../../../visualization/web/road_pavement_worker.js');
+  const file=await readFile(new URL('../../../models/visual_assets/environment/street_lights/capital_pavement.bin',import.meta.url));
+  const full=readLightPaths(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength));
+  const {vertiports}=JSON.parse(await readFile(new URL('../../../data/simulation/examples/seoul_uam/vertiports.json',import.meta.url)));
+  const sites=vertiports.filter(v=>v.group==='수도권');
+  assert.equal(sites.length,18);
+  let bytes=0,requests=0;
+  const source=new PavementSource(async(url,{headers})=>{
+    const [,lo,hi]=headers.Range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+    if(lo)assert.equal(headers['If-Range'],'"roads"');
+    requests++;
+    bytes+=hi-lo+1;
+    return new Response(file.subarray(lo,hi+1),{status:206,headers:{ETag:'"roads"','Content-Range':'bytes '+lo+'-'+hi+'/'+file.length}});
+  });
+  for(const site of sites){
+    const p={},[x,y,z]=siteFrame(site.longitude,site.latitude).point;
+    roadOffset({x,y,z},p);
+    const before=bytes;
+    const blocks=pavementBlocks(p.x,p.y);
+    for(const block of blocks){
+      const map=await source.around(block);
+      assert.ok(map.cells.size<=12);
+      assert.deepEqual(paintPavement(map,block),paintPavement(full,block),site.id+' '+block.id);
+    }
+    assert.ok(bytes-before<file.length*.25);
+    const previous=requests;
+    for(const block of blocks)await source.around(block);
+    assert.equal(requests,previous,'resident patches are not re-fetched');
+  }
+});
+
+test('a full HTTP response or a changed ETag switches the road worker to a single coherent map',async()=>{
+  const {PavementSource}=await import('../../../visualization/web/road_pavement_worker.js');
+  const file=await readFile(new URL('../../../models/visual_assets/environment/street_lights/capital_pavement.bin',import.meta.url));
+  const [patch]=pavementBlocks(0,0);
+  for(const ranged of [true,false]){
+    let full=0;
+    const source=new PavementSource(async(url,options)=>{
+      if(!ranged||!options){full++;return new Response(file);}
+      const [,lo,hi]=options.headers.Range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+      return new Response(file.subarray(lo,hi+1),{status:206,headers:{ETag:lo?'"new"':'"old"','Content-Range':'bytes '+lo+'-'+hi+'/'+file.length}});
+    });
+    const map=await source.around(patch);
+    assert.ok(map.segments);
+    assert.equal(await source.around(patch),map);
+    assert.equal(full,1);
+  }
+});
+
+test('the default pavement request keeps the browser worker as its fetch receiver',async()=>{
+  const {PavementSource}=await import('../../../visualization/web/road_pavement_worker.js');
+  const file=await readFile(new URL('../../../models/visual_assets/environment/street_lights/capital_pavement.bin',import.meta.url));
+  const original=globalThis.fetch;
+  try{
+    globalThis.fetch=function(){
+      assert.equal(this,globalThis);
+      return Promise.resolve(new Response(file));
+    };
+    const map=await new PavementSource().around(pavementBlocks(0,0)[0]);
+    assert.ok(map.segments.length);
+  }finally{globalThis.fetch=original;}
 });

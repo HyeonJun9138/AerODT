@@ -1,0 +1,154 @@
+{
+  "attribution": "© OpenStreetMap contributors via Geofabrik",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "south-korea-261211.osm.pbf",
+  "radius_m": 540,
+  "description": "Estimated sidewalks from mapped streets. DEM-fitted visual detail.",
+  "places": {
+    "vp001": {
+      "center": [
+        126.920426,
+        37.52479
+      ],
+      "version": "6efbe8a92855",
+      "length_m": 10082,
+      "triangles": 40059
+    },
+    "vp002": {
+      "center": [
+        127.07181,
+        37.512246
+      ],
+      "version": "02384aebb6a1",
+      "length_m": 3040,
+      "triangles": 11618
+    },
+    "vp003": {
+      "center": [
+        126.890764,
+        37.561906
+      ],
+      "version": "68efd5221b53",
+      "length_m": 964,
+      "triangles": 3814
+    },
+    "vp004": {
+      "center": [
+        126.959954,
+        37.529999
+      ],
+      "version": "5518bad50a2a",
+      "length_m": 5053,
+      "triangles": 21352
+    },
+    "vp005": {
+      "center": [
+        126.880798,
+        37.519372
+      ],
+      "version": "c85b2a07eac5",
+      "length_m": 5997,
+      "triangles": 25278
+    },
+    "vp006": {
+      "center": [
+        127.026852,
+        37.628118
+      ],
+      "version": "1c738308c1fc",
+      "length_m": 2328,
+      "triangles": 9798
+    },
+    "vp007": {
+      "center": [
+        126.940025,
+        37.483626
+      ],
+      "version": "bfa1d5595786",
+      "length_m": 4532,
+      "triangles": 19713
+    },
+    "vp008": {
+      "center": [
+        126.983381,
+        37.475337
+      ],
+      "version": "fa7eec549360",
+      "length_m": 5731,
+      "triangles": 24204
+    },
+    "vp009": {
+      "center": [
+        127.042222,
+        37.539621
+      ],
+      "version": "be5a0743ac56",
+      "length_m": 3322,
+      "triangles": 13577
+    },
+    "vp010": {
+      "center": [
+        126.903715,
+        37.619197
+      ],
+      "version": "959a736a646c",
+      "length_m": 1801,
+      "triangles": 7124
+    },
+    "vp011": {
+      "center": [
+        127.119295,
+        37.547429
+      ],
+      "version": "02d23037655f",
+      "length_m": 460,
+      "triangles": 2115
+    },
+    "vp012": {
+      "center": [
+        126.970144,
+        37.55833
+      ],
+      "version": "adbc63cbced0",
+      "length_m": 9342,
+      "triangles": 40397
+    },
+    "vp013": {
+      "center": [
+        127.022469,
+        37.489791
+      ],
+      "version": "8c916261f18a",
+      "length_m": 4539,
+      "triangles": 18686
+    },
+    "vp014": {
+      "center": [
+        126.8735,
+        37.490126
+      ],
+      "version": "c6f33ebdef8a",
+      "length_m": 6306,
+      "triangles": 25225
+    },
+    "vp016": {
+      "center": [
+        127.080699,
+        37.600617
+      ],
+      "version": "644b81384b09",
+      "length_m": 4580,
+      "triangles": 20921
+    },
+    "vp017": {
+      "center": [
+        127.099741,
+        37.496853
+      ],
+      "version": "467f03cd6b74",
+      "length_m": 4106,
+      "triangles": 16586
+    }
+  },
+  "source_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288"
+}

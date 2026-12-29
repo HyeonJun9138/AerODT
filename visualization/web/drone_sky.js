@@ -127,7 +127,10 @@ export class DroneGround {
           drawn.aerodtGround = true;
           this.atmospheres[index].styleLayer(drawn);
         }
-        if (place) this.groundPlaces.push(new GroundPlaces(C, viewer, {home: place, error: this.treeError ?? treeDetail()}));
+        if (place || this.atmospheres[index].streets) {
+          this.groundPlaces.push(new GroundPlaces(C, viewer, {home: place, error: this.treeError ?? treeDetail(),
+            streets: () => viewer.scene.terrainProvider instanceof LocalTerrainProvider && this.atmospheres[index].streets?.realistic}));
+        }
       }
       if (!imagery) this.watchOpening(images, photos, overviews, origin, photo === 'vworld');
       return ground?.height ?? 0;

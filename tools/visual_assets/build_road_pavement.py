@@ -3,9 +3,19 @@ import argparse
 import hashlib
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from build_street_lights import DEST, RANKS, REGIONS, SOURCE, Grid, road_segments, road_type
+
+# A carriageway may be a separate mapped busway. Small access roads are
+# common around the airports, stations and apartment complexes.
+PAVED_CLASSES = frozenset(RANKS) | {"service", "busway"}
+LANE_WIDTH = {"motorway": 3.5, "trunk": 3.3, "primary": 3.3, "secondary": 3.2, "tertiary": 3.1,
+              "unclassified": 2.9, "residential": 2.9, "living_street": 2.8, "service": 3., "busway": 3.3}
+DEFAULT_LANES = {"motorway": (6, 3), "trunk": (4, 3), "primary": (4, 3), "secondary": (4, 2), "tertiary": (2, 2),
+                 "unclassified": (2, 1), "residential": (2, 1), "living_street": (1, 1), "service": (1, 1), "busway": (2, 1)}
+ACCESS_WIDTH = {"parking_aisle": 5.5, "alley": 3., "driveway": 3.5}
 
 
 def stone_samples(dest):
@@ -20,22 +30,63 @@ def stone_samples(dest):
             "sha256": hashlib.sha256(values).hexdigest()}
 
 
-def pavement(tags):
-    # Absence of a surface tag is common on Seoul city streets. Respect explicit
-    # surfaces, private access, buried roads and short cuts under buildings.
-    road = road_type(tags, lighting=False)
-    if road is None or tags.get("surface") not in (None, "paved", "asphalt", "concrete"):
-        return None
-    if tags.get("layer", "0").startswith("-") or tags.get("indoor") == "yes":
-        return None
+def _metres(value):
     try:
-        width = float(tags.get("width", "").strip().removesuffix("m"))
+        width = float((value or "").strip().removesuffix("m"))
+        return width if math.isfinite(width) and 2 <= width <= 42 else None
     except ValueError:
-        width = 0
-    if not math.isfinite(width) or not 2 <= width <= 42:
-        width = road.lanes * (2.8, 2.95, 3.15, 3.42)[road.rank] + (.5, .55, .72, 1.)[road.rank]
-        if not road.rank and "lanes" not in tags:
-            width = 3.8 if road.one_way or tags.get("highway") == "living_street" else 5.2
+        return None
+
+
+def _lanes(tags, base, link, one):
+    total = tags.get("lanes", "")
+    if total.isdigit() and 1 <= int(total) <= 10:
+        return int(total)
+    forward, backward = tags.get("lanes:forward", ""), tags.get("lanes:backward", "")
+    if forward.isdigit() and backward.isdigit() and 1 <= int(forward) + int(backward) <= 10:
+        return int(forward) + int(backward)
+    return 1 if link else DEFAULT_LANES[base][one]
+
+
+def pavement(tags):
+    """Return the mapped road and its full paved width in quarter metres."""
+    highway = tags.get("highway")
+    if highway not in PAVED_CLASSES or tags.get("surface") not in (None, "paved", "asphalt", "concrete", "concrete:lanes"):
+        return None
+    if (tags.get("indoor") == "yes" or tags.get("parking") in ("underground", "multi-storey")
+            or tags.get("access") in ("military", "permit", "emergency")
+            or tags.get("motor_vehicle") in ("no", "private") or tags.get("vehicle") in ("no", "private")
+            or tags.get("service") in ("emergency_access", "driving_learning", "building_passage", "slipway")):
+        return None
+    # Reuse the lighting builder's tunnel, access and bridge rules. Only
+    # the pavement layer uses these two additional road classes.
+    aligned = tags
+    if highway in ("service", "busway"):
+        aligned = dict(tags, highway="residential" if highway == "service" else "tertiary")
+    road = road_type(aligned, lighting=False)
+    if road is None:
+        return None
+    base = highway.removesuffix("_link")
+    link = highway != base
+    try:
+        layer = int(tags.get("layer", "0"))
+    except ValueError:
+        layer = 0
+    if layer < 0:
+        return None
+    elevated = road.bridge or (layer > 0 and tags.get("embankment") != "yes")
+    one = road.one_way or (tags.get("oneway") is None and (link or tags.get("junction") in ("roundabout", "circular")))
+    lanes = _lanes(tags, base, link, one)
+    road = replace(road, lanes=lanes, one_way=one, bridge=elevated)
+    width = _metres(tags.get("width:carriageway")) or _metres(tags.get("width")) or _metres(tags.get("est_width"))
+    if width is None:
+        if base == "service" and "lanes" not in tags:
+            width = ACCESS_WIDTH.get(tags.get("service"), 4.)
+        elif not road.rank and "lanes" not in tags:
+            width = 3.8 if one or base == "living_street" else 5.2
+        else:
+            gutter = .5 if base == "motorway" else .3 if road.rank else .2
+            width = lanes * LANE_WIDTH[base] + gutter * 2
     return road, round(width * 4)
 
 
@@ -45,7 +96,7 @@ def build(pbf, dest=DEST):
     grid = Grid(*REGIONS["capital"])
     ways = (osm.FileProcessor(str(pbf)).with_locations()
             .with_filter(osm.filter.EntityFilter(osm.osm.WAY))
-            .with_filter(osm.filter.TagFilter(*[("highway", v) for v in RANKS])))
+            .with_filter(osm.filter.TagFilter(*[("highway", v) for v in sorted(PAVED_CLASSES)])))
     for way in ways:
         if len(way.nodes) < 2 or not way.nodes[0].location.valid():
             continue

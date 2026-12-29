@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "places": {
+    "vp002": {
+      "version": "f8383e954e33",
+      "center": [
+        127.07181,
+        37.512246
+      ],
+      "bays": {
+        "mesh": 234,
+        "fence": 143
+      },
+      "ways": [
+        259578150,
+        631732584,
+        801342956,
+        801342957,
+        802012384,
+        802012385,
+        802012387,
+        802097685,
+        802097686,
+        803166563,
+        804370465,
+        806575762,
+        806575764,
+        806575765,
+        806625725,
+        806625726,
+        806768362,
+        1460022706
+      ]
+    },
+    "vp003": {
+      "version": "f7f2841e2871",
+      "center": [
+        126.890764,
+        37.561906
+      ],
+      "bays": {
+        "fence": 70
+      },
+      "ways": [
+        463370229
+      ]
+    },
+    "vp005": {
+      "version": "4a9868507e44",
+      "center": [
+        126.880798,
+        37.519372
+      ],
+      "bays": {
+        "guard_rail": 67
+      },
+      "ways": [
+        1133136522
+      ]
+    },
+    "vp007": {
+      "version": "6dbfc400e5c8",
+      "center": [
+        126.940025,
+        37.483626
+      ],
+      "bays": {
+        "fence": 84
+      },
+      "ways": [
+        814425797,
+        814425798,
+        814425800
+      ]
+    },
+    "vp008": {
+      "version": "d9169449ea17",
+      "center": [
+        126.983381,
+        37.475337
+      ],
+      "bays": {
+        "fence": 23
+      },
+      "ways": [
+        986088455,
+        1495774874
+      ]
+    },
+    "vp011": {
+      "version": "7944cc1f9c45",
+      "center": [
+        127.119295,
+        37.547429
+      ],
+      "bays": {
+        "fence": 79
+      },
+      "ways": [
+        540401258,
+        1150662652
+      ]
+    },
+    "vp012": {
+      "version": "dc19e09c85a3",
+      "center": [
+        126.970144,
+        37.55833
+      ],
+      "bays": {
+        "fence": 278
+      },
+      "ways": [
+        223296631,
+        469161233,
+        708669838,
+        772987904,
+        772987916,
+        772987917,
+        772987918,
+        772987919,
+        785563171,
+        836894689,
+        1050444989,
+        1509425748
+      ]
+    },
+    "vp013": {
+      "version": "db70fa5267f1",
+      "center": [
+        127.022469,
+        37.489791
+      ],
+      "bays": {
+        "mesh": 87,
+        "railing": 18,
+        "fence": 22
+      },
+      "ways": [
+        1056882915,
+        1059574337,
+        1297343287
+      ]
+    },
+    "vp014": {
+      "version": "3cb42b8b0805",
+      "center": [
+        126.8735,
+        37.490126
+      ],
+      "bays": {
+        "fence": 40
+      },
+      "ways": [
+        685034838,
+        685034839
+      ]
+    },
+    "vp016": {
+      "version": "42d3df0b19fd",
+      "center": [
+        127.080699,
+        37.600617
+      ],
+      "bays": {
+        "fence": 7
+      },
+      "ways": [
+        1149675603
+      ]
+    },
+    "vp017": {
+      "version": "26afe94b5013",
+      "center": [
+        127.099741,
+        37.496853
+      ],
+      "bays": {
+        "fence": 44
+      },
+      "ways": [
+        1491676997
+      ]
+    }
+  },
+  "source": {
+    "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+    "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+    "attribution": "© OpenStreetMap contributors, via Geofabrik",
+    "copyright": "https://www.openstreetmap.org/copyright",
+    "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "pavement_sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72",
+    "description": "Derived roadside barriers. OSM lines only. Profiles, heights and colours are visual approximations."
+  }
+}

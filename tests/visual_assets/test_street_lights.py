@@ -38,6 +38,27 @@ def test_ground_pavement_includes_unlit_links_and_excludes_buried_or_unpaved_way
     assert road.bridge and 22 <= width <= 28
 
 
+def test_ground_pavement_maps_access_roads_and_busways_and_skips_restricted_surfaces():
+    access = {"highway": "service", "service": "alley"}
+    assert roads.pavement(access)[1] == 12
+    assert roads.pavement({**access, "width": "3", "width:carriageway": "2.5 m"})[1] == 10
+    for attr in ({"surface": "gravel"}, {"parking": "multi-storey"}, {"motor_vehicle": "no"},
+                 {"access": "permit"}, {"service": "building_passage"}, {"vehicle": "private"}):
+        assert roads.pavement({**access, **attr}) is None
+    road, width = roads.pavement({"highway": "busway", "oneway": "yes"})
+    assert (road.lanes, width) == (1, 16)
+
+
+def test_mainline_widths_respect_lanes_ramps_and_elevated_approaches():
+    way = {"highway": "primary", "oneway": "yes"}
+    road, width = roads.pavement(way)
+    assert (road.lanes, width) == (3, 42)
+    assert roads.pavement({"highway": "trunk_link"})[1] == 16
+    assert roads.pavement({"highway": "primary", "lanes:forward": "2", "lanes:backward": "3"})[0].lanes == 5
+    assert roads.pavement({**way, "layer": "1"})[0].bridge
+    assert not roads.pavement({**way, "layer": "1", "embankment": "yes"})[0].bridge
+
+
 def test_capital_pavement_asset_covers_local_streets_and_preserves_bridge_flags():
     meta = json.loads((ASSETS / "pavement_sources.json").read_bytes())
     lamps_meta = json.loads((ASSETS / "sources.json").read_bytes())
@@ -48,13 +69,14 @@ def test_capital_pavement_asset_covers_local_streets_and_preserves_bridge_flags(
     assert (magic, cols, rows, lon, lat) == (b"RL01", 20, 10, 126.85, 37.55)
     assert hashlib.sha256(data).hexdigest() == meta["capital"]["sha256"]
     assert size == meta["capital"]["count"]
-    assert len(data) == 32 + 4 * (cols * rows + 1) + 12 * size < 6 * 1024 * 1024
+    # Full access network as well as the main carriageways, loaded only by the worker.
+    assert len(data) == 32 + 4 * (cols * rows + 1) + 12 * size < 9 * 1024 * 1024
     local = bridges = 0
     for _, _, _, _, _, flags in struct.iter_unpack("<hhhhHH", data[32 + 4 * (cols * rows + 1):]):
         assert 8 <= flags >> 8 <= 168
         local += (flags & 192) == 0
         bridges += bool(flags & 16)
-    assert local > 100000 and bridges > 1000
+    assert local > 400000 and bridges > 1000
     stone = (ASSETS / "road_stone.bin").read_bytes()
     assert len(stone) == 256 * 256 and meta["stone"]["license"] == "CC0"
     assert hashlib.sha256(stone).hexdigest() == meta["stone"]["sha256"]

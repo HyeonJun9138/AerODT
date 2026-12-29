@@ -421,3 +421,74 @@ test('the World Peace Gate is an embedded, correctly oriented and scaled landmar
     assert.ok(Math.abs(dot(east, tile.transform.slice(12)) + 90.7) < .01);
   }
 });
+
+test('street furniture follows the nearest district, render mode, handset limits and viewer lifetime', async () => {
+  const attached = new Set(), loads = [];
+  let enabled = true, detailed = false;
+  const C = {
+    Resource: class {constructor({url}) {this.url = url;}},
+    ShadowMode: {DISABLED: 0},
+    Cartesian3: {
+      fromDegrees: (lon, lat) => ({x: (lon - 127) * 88000, y: (lat - 37.5) * 111000, z: 0}),
+      distance: (a,b) => Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z),
+    },
+    Cesium3DTileset: {fromUrl: async ({url}, options) => {
+      loads.push(url);
+      return {url, ...options};
+    }},
+  };
+  const camera = {positionCartographic: {longitude: 127*Math.PI/180, latitude: 37.5*Math.PI/180, height: 140}};
+  const scene = {camera, requestRender() {}, primitives: {add(t) {attached.add(t);}, remove(t) {attached.delete(t);}}};
+  const reads = [];
+  const layer = new GroundPlaces(C, {scene}, {trees: false, enabled: () => enabled, streets: () => detailed,
+    index: async root => {
+      if (!root.includes('/road_')) return {};
+      reads.push(root);
+      const two = root.endsWith('curbs') ? {vp002: {center: [127.012,37.5], version: 'rev2'}} : {};
+      return {vp001: {center: [127,37.5], version: 'rev1'}, ...two};
+    }});
+  let t = performance.now();
+  const step = async (x, z=140) => {
+    camera.positionWC = {x, y: 0, z};
+    camera.positionCartographic.height = z;
+    layer.update(t += 500);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await step(0);
+  assert.equal(reads.length, 0, 'no street requests in classic mode or on mismatched terrain');
+  detailed = true;
+  await step(0); await step(0);
+  assert.equal(reads.length, 4);
+  assert.equal(attached.size, 4);
+  for (const tiles of attached) {
+    assert.equal(tiles.maximumScreenSpaceError, 7);
+    assert.equal(tiles.allowPicking, false);
+    assert.equal(tiles.enableCollision, false);
+    assert.equal(tiles.preloadFlightDestinations, false);
+    assert.equal(tiles.shadows, 0);
+    assert.equal(tiles.cacheBytes + tiles.maximumCacheOverflowBytes, 5*1024*1024);
+    assert.equal(tiles.customShader, undefined);
+  }
+  await step(560);
+  assert.equal(loads.length, 4, 'no thrashing where coverage overlaps');
+  await step(730);
+  assert.equal(loads.length, 5);
+  assert.ok(loads.at(-1).endsWith('/vp002/tileset.json?v=rev2'));
+  await step(0, 360);
+  assert.equal(attached.size, 1);
+  assert.ok([...attached][0].url.includes('road_bridges'));
+  layer.setDetail(16);
+  await step(0, 360);
+  assert.equal(attached.size, 4);
+  assert.ok([...attached].every(t => t.maximumScreenSpaceError === 4));
+  await step(0, 1400);
+  assert.equal(attached.size, 0);
+  await step(0);
+  enabled = false;
+  await step(0);
+  assert.equal(attached.size, 0);
+  enabled = true;
+  await step(0);
+  layer.destroy();
+  assert.equal(attached.size, 0);
+});

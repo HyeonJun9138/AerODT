@@ -6,8 +6,8 @@
   "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
   "description": "Mapped carriageways. Widths estimated from lanes or road class where missing.",
   "capital": {
-    "count": 428689,
-    "sha256": "66f8c146cf0663e70ab26e84eaca4fb55a5a3baf9112a4bad0a8d3616d7b7d2c"
+    "count": 719304,
+    "sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72"
   },
   "stone": {
     "input": "road_detail.webp",

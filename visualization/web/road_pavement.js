@@ -30,30 +30,40 @@ vec3 roadPavement(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     // The globe depth copy may also include opaque city tiles.
     float dz=dot(delta,up);
     float altitude=cameraHeight+dz+(d*d-dz*dz)/12742000.;
-    if(survey.y> -999.&&altitude-survey.y>6.)return color;
+    float raised=survey.y> -999.?altitude-survey.y:0.;
+    if(raised>=5.)return color;
     float level=dot(normal,up)/max(.000001,length(normal));
     float pixel=max(length(surfaceAcross),length(surfaceAlong));
-    float aa=clamp(.66*pixel,.19,3.85);
-    float weight=smoothstep(-aa,aa,inside)*smoothstep(.86,.968,level);
+    float aa=clamp(.60*pixel,.08,3.45);
+    float weight=smoothstep(-.38-aa,-.38+aa,inside)*smoothstep(.86,.968,level);
+    weight*=1.-smoothstep(1.2,5.,raised);
     weight*=(1.-smoothstep(960.,1510.,d))*(1.-smoothstep(2.6,8.,pixel));
     if(weight<.005)return color;
-    // Preserve the photographed shadows, traffic paint and cars. A narrow
-    // rougher edge surrounds a single paved area through each junction.
+    // Keep the shadow cast onto the road but suppress the photographed
+    // vehicles and glare. Aggregate, repairs and weathering stay in metres.
     float light=dot(color,vec3(.23,.67,.10));
-    weight*=1.-smoothstep(.52,.75,light);
-    float shoulder=(1.-smoothstep(0.,.56+aa,inside))*(1.-smoothstep(.5,2.,pixel));
-    float age=noise(site*.041)-.5;
-    float tone=.219+.28*light+.06*age-.045*shoulder;
+    float age=noise(site*.034)-.5;
+    float patina=noise(site*.24)-.5;
+    float tone=.293+.063*age+.033*patina;
     float grain=0.;
-    if(pixel<1.8&&textureSize(u_roadStone,0).x>1){
+    if(pixel<2.8&&textureSize(u_roadStone,0).x>1){
         float lod=log2(max(1.,pixel*256.));
         vec2 turned=mat2(.8,.6,-.6,.8)*site;
-        grain=(textureLod(u_roadStone,site/2.15,lod-1.1).r-.5)*.39;
-        grain+=(textureLod(u_roadStone,turned/13.7,lod-3.78).r-.5)*.28;
+        grain=(textureLod(u_roadStone,site/2.15,lod-1.1).r-.5)*.59;
+        grain+=(textureLod(u_roadStone,turned/19.8,lod-4.31).r-.5)*.46;
     }
-    vec3 asphalt=vec3(1.,1.012,1.024)*(tone+grain);
-    asphalt*=mix(.61,1.,smoothstep(.03,.31,light));
-    return mix(color,asphalt,weight*.78);
+    // The distance is measured to the outer edge of the union. A concrete
+    // shoulder and its dark drainage seam therefore stop at intersections.
+    float edge=inside+.065*patina;
+    float close=1.-smoothstep(.6,2.3,pixel);
+    float shoulder=(1.-smoothstep(-aa,aa,edge))*close;
+    float seam=1.-smoothstep(.06,.25+aa,abs(edge-.16));
+    float wear=(1.-smoothstep(0.,1.7,abs(edge-1.4)))*close;
+    tone+=.019*wear-.101*seam*close;
+    vec3 asphalt=vec3(.99,1.006,1.036)*(tone+grain);
+    asphalt=mix(asphalt,vec3(.454,.452,.435)+grain+age*.055,shoulder);
+    asphalt*=mix(.69,1.,smoothstep(.05,.22,light));
+    return mix(color,asphalt,weight*.962);
 }
 `;
 
