@@ -2912,7 +2912,11 @@ export class LiveGlobe {
       this.cityLights.update(now,flat,this.water);
       this.streetTraffic?.update(now,trafficClock(this.entityScene?.samples,shown,this.streetTraffic.still),
         this.cityLights,!flat&&this.activeTerrainSource==='bare_earth_dem'&&!this.terrainFlat&&
-        this.sceneAtmosphere?.stage?.ready&&this.sceneAtmosphere.stage.enabled);
+        this.sceneAtmosphere?.stage?.ready&&this.sceneAtmosphere.stage.enabled,{
+          frameMs:this.timing.recentMs,paceMs,efficient,streaming:now<(this.slowTileFramesUntil??0),
+          flying:Boolean(this.tracking||this.cockpit?.active||this.flightAnchor||this.followedFlightSample),
+          capture:Boolean(this.recorder),quality:this.performanceOptions?.preset==='quality',
+        });
       const air=this.sceneAtmosphere,layer=this.cityLights;
       const covered=air?.active&&air.stage?.enabled&&air.stage?.ready&&layer.uniforms?.streetField.z>0;
       const postReach=covered&&(air.parameters?.tones?.daylight>.93||layer.uniforms.streetEye.z>.985);

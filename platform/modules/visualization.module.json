@@ -493,6 +493,7 @@
     "visualization/web/street_traffic_mesh.js",
     "visualization/web/street_traffic_mesh_shapes.js",
     "visualization/web/street_traffic_worker.js",
+    "visualization/web/street_visibility.js",
     "visualization/web/taxi_display.js",
     "visualization/web/terminal_board.js",
     "visualization/web/terminal_fitout.js",

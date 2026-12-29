@@ -22,14 +22,22 @@ function append(points,p){
   if(prev&&gap<.015)return;
   points.push({x:p.x,y:p.y,s:prev?prev.s+gap:0});
 }
-export function pointAt(points,s){
+// The worker samples three points per moving car. Reuse its output
+// objects without computing segment headings it will never display.
+export function locationAt(points,s,out){
   let l=0,r=points.length-1;
   while(r-l>1){
     const m=(l+r)>>1;
     if(points[m].s<s)l=m;else r=m;
   }
   const a=points[l],b=points[r],f=clamp((s-a.s)/(b.s-a.s),0,1);
-  return {x:a.x+f*(b.x-a.x),y:a.y+f*(b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
+  out.x=a.x+f*(b.x-a.x);out.y=a.y+f*(b.y-a.y);
+  return l;
+}
+export function pointAt(points,s){
+  const p={},i=locationAt(points,s,p),a=points[i],b=points[i+1];
+  p.angle=Math.atan2(b.y-a.y,b.x-a.x);
+  return p;
 }
 function trim(points,start,end){
   const result=[];

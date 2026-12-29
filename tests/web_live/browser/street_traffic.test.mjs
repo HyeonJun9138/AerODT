@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {buildStreetPaths,laneOffset} from '../../../visualization/web/street_paths.js';
 import {StreetFlow} from '../../../visualization/web/street_flow.js';
 import {StreetFrames} from '../../../visualization/web/street_traffic_worker.js';
-import {trafficClock,visibleTraffic,StreetTraffic} from '../../../visualization/web/street_traffic.js';
+import {selectTraffic} from '../../../visualization/web/street_visibility.js';
+import {trafficClock,trafficView,TrafficBudget,StreetTraffic} from '../../../visualization/web/street_traffic.js';
 import {siteFrame} from '../../../visualization/web/skyline_mesh.js';
 import {roadOffset} from '../../../visualization/web/road_pavement.js';
 
@@ -65,7 +66,7 @@ test('camera quotas independently limit people, cars and lights before any terra
   const actors=Array.from({length:280},(_,id)=>['car','walk','signal'].map(kind=>
     ({x:eye.x+id/10,y:eye.y,kind,id}))).flat();
   for(const [small,counts] of [[true,[78,26,40]],[false,[230,72,100]]]){
-    const list=visibleTraffic(actors,eye,camera,small);
+    const list=selectTraffic(actors,eye,trafficView(camera),small);
     assert.deepEqual(['car','walk','signal'].map(k=>list.filter(p=>p.kind===k).length),counts);
   }
 });
@@ -162,4 +163,103 @@ test('a moving camera retains nearby routes without duplicating seeded vehicle I
     if(previous)assert.ok(cars.some(c=>previous.has(c.id)));
     previous=ids;
   }
+});
+
+test('traffic pressure ignores deliberate pacing, resists single hitches and restores slowly',()=>{
+  const b=new TrafficBudget();
+  for(let i=0;i<16;i++)assert.equal(b.observe(i*90,{paceMs:60,frameMs:62}),0);
+  assert.equal(b.observe(2000,{frameMs:90}),0);
+  assert.equal(b.observe(2100,{frameMs:33}),0);
+  assert.equal(b.observe(3000,{frameMs:55}),0);
+  assert.equal(b.observe(3450,{frameMs:55}),1);
+  b.observe(3500,{frameMs:60});
+  assert.equal(b.observe(3950,{frameMs:60}),2);
+  b.observe(4000,{frameMs:33});
+  assert.equal(b.observe(7500,{frameMs:33}),2);
+  assert.equal(b.observe(7600,{frameMs:33}),1);
+  b.observe(7700,{frameMs:33});
+  assert.equal(b.observe(11300,{frameMs:33}),0);
+  assert.equal(b.observe(11400,{flying:true,quality:true}),0);
+  assert.equal(b.observe(11500,{flying:true}),1);
+  assert.equal(b.observe(12100,{capture:true,frameMs:90}),1);
+  assert.equal(b.observe(13200,{capture:true,frameMs:90}),1);
+});
+
+test('workers send only the selected view and keep nearby cars across pressure changes',async()=>{
+  for(const small of [false,true]){
+    const f=new StreetFrames(small,request);
+    const start=await f.sample({eye,seconds:3,view:trafficView(camera)});
+    const all=f.flow.frame(3,eye);
+    assert.deepEqual(start.actors,selectTraffic(all,eye,trafficView(camera),small));
+    assert.ok(start.actors.length>0&&start.actors.length<all.length);
+    const network=f.flow.network;
+    const ids=f.flow.cars.filter(c=>near(c,80)).map(c=>c.id);
+    const reduced=await f.sample({eye,seconds:3,view:trafficView(camera,2),level:2});
+    assert.equal(network,f.flow.network);
+    assert.equal(f.flow.time,3);
+    assert.ok(ids.length>0&&ids.every(id=>f.flow.cars.some(c=>c.id===id)));
+    assert.ok(reduced.actors.length<=(small?62:145));
+    for(let i=1;i<=16;i++)await f.sample({eye,seconds:3+i/4,view:trafficView(camera,2),level:2});
+    assert.ok(f.flow.cars.length<=(small?108:336));
+    const seek=await f.sample({eye,seconds:30000,view:trafficView(camera,2),level:2});
+    assert.equal(seek.seconds,30000);
+    assert.ok(seek.actors.length>0&&seek.actors.every(p=>Number.isFinite(p.x+p.y+p.angle)));
+  }
+});
+
+test('an empty region does not fetch map files or tick the street worker while stationary',async()=>{
+  const frames=new StreetFrames(false,async()=>assert.fail('off map request'));
+  const far=await frames.sample({eye:{x:65000,y:0},seconds:1,view:trafficView(camera)});
+  assert.ok(far.empty);
+  assert.deepEqual(far.actors,[]);
+  const jobs=[],worker={postMessage:m=>jobs.push(m),terminate(){}};
+  const mesh={draw(){},destroy(){}};
+  const C={Cartesian3:{clone:p=>p,dot:()=>1}};
+  const layer={realistic:true,pavement:{eye:{...eye,z:1}}};
+  const t=new StreetTraffic(C,{camera,scene:{requestRender(){}}},
+    {createWorker:()=>worker,createMesh:()=>mesh});
+  t.update(0,0,layer,true);
+  worker.onmessage({data:{...jobs[0],actors:[],empty:true}});
+  t.update(1200,1,layer,true);
+  assert.equal(jobs.length,1);
+  layer.pavement.eye.x+=390;
+  t.update(1400,2,layer,true);
+  assert.equal(jobs.length,2);
+  t.destroy();
+});
+
+test('stationary vehicles keep their terrain contacts across replies and idle draws reuse GPU data',()=>{
+  const jobs=[],worker={postMessage:m=>jobs.push(m),terminate(){}};
+  let draws=0,reads=0;
+  const mesh={draw(){draws++;},destroy(){}};
+  class Cartesian3 {
+    static dot(){return 1;}
+    static clone(p){return p;}
+    static distance(){return 25;}
+    static fromRadians(lon,lat,h,ellipsoid,p){p.x=1;p.y=1;p.z=h;}
+  }
+  const C={Cartesian3,Cartographic:{fromCartesian:()=>({longitude:0,latitude:0})}};
+  const viewer={camera:{...camera,positionWC:{x:0,y:0,z:20}},
+    scene:{globe:{getHeight(){reads++;return 4;}},requestRender(){}}};
+  const layer={realistic:true,pavement:{eye:{...eye,z:1}},level:0};
+  const t=new StreetTraffic(C,viewer,{createWorker:()=>worker,createMesh:()=>mesh});
+  const send=(time,x=eye.x)=>{
+    worker.onmessage({data:{eye,seconds:time,actors:[{kind:'car',id:1,x,y:eye.y,angle:0}]}});
+    t.received=time*1000;
+  };
+  t.update(0,0,layer,true);send(0);
+  t.update(75,0,layer,true);
+  assert.equal(reads,3);
+  assert.equal(draws,1);
+  t.update(115,0,layer,true);
+  assert.equal(draws,1);
+  t.update(135,.14,layer,true);send(.14);
+  t.update(220,.14,layer,true);
+  assert.equal(reads,3);
+  t.update(235,.24,layer,true);send(.24,eye.x+4);
+  t.update(320,.24,layer,true);
+  assert.equal(reads,6);
+  t.update(900,.24,layer,true);
+  assert.equal(reads,9);
+  t.destroy();
 });

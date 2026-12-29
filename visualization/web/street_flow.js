@@ -1,6 +1,6 @@
 // Visual playback of local traffic. Advance a small neighbourhood at a
 // bounded cadence in a worker. The main view interpolates the poses.
-import {pointAt,hash32} from './street_paths.js';
+import {pointAt,locationAt,hash32} from './street_paths.js';
 import {signalLight,crossingBlocked,crossingActors} from './street_crossings.js';
 
 const half={car:2.27,van:2.55,bus:5.4};
@@ -12,20 +12,45 @@ function bucket(table,key,item){
   if(!row)table.set(key,row=[]);
   row.push(item);
 }
+const straight=link=>!link.turn;
 function choose(path,id){
   if(path.target)return path.target;
   const choices=path.links;
   if(choices.length<2)return choices[0];
-  const through=choices.find(link=>!link.turn);
+  const through=choices.find(straight);
   if(through&&rand(id^path.seed)<.23)return through;
   return choices[hash32(id+path.seed)%choices.length];
 }
-function pose(car){
+function pose(car,a,b){
   const path=car.path.path;
-  const p=pointAt(path,car.s);
-  const a=pointAt(path,car.s-1.5),b=pointAt(path,car.s+1.5);
-  p.angle=Math.atan2(b.y-a.y,b.x-a.x);
-  car.x=p.x;car.y=p.y;car.angle=p.angle;
+  locationAt(path,car.s,car);
+  locationAt(path,car.s-1.5,a);
+  locationAt(path,car.s+1.5,b);
+  car.angle=Math.atan2(b.y-a.y,b.x-a.x);
+  car.ux=Math.cos(car.angle);car.uy=Math.sin(car.angle);
+  car.posed=true;
+}
+function laneState(table,path){
+  let lane=table.lanes.get(path);
+  if(!lane) table.lanes.set(path,lane={tick:0,head:0,reserved:0,conflicts:null});
+  return lane;
+}
+// A 256 x 256 ring covers 3584 m, wider than the entire retained traffic
+// diameter (2540 m). Indices start at one so an empty cell is zero.
+function stepIndex(table,cars){
+  const {cells}=table;
+  cells.fill(0);
+  table.tick++;
+  for(let i=cars.length-1;i>=0;i--){
+    const c=cars[i];
+    c.cellX=Math.floor(c.x/14);c.cellY=Math.floor(c.y/14);
+    const cell=(c.cellX&255)|((c.cellY&255)<<8);
+    c.nextCell=cells[cell];cells[cell]=i+1;
+    const lane=laneState(table,c.path);
+    c.nextLane=lane.tick===table.tick?lane.head:0;
+    lane.tick=table.tick;lane.head=i+1;
+  }
+  table.cars=cars;
 }
 function indexed(cars){
   const lanes=new Map(),cells=new Map();
@@ -53,26 +78,33 @@ function across(link,id){
 }
 // A left turn across two divided streets may use three successive
 // connectors. Keep the complete movement until the last refuge is clear.
-function reserve(link,id,reserved){
-  for(let i=0;i<4&&link;i++,link=across(link,id))reserved.add(link);
+function reserve(link,id,table){
+  for(let i=0;i<4&&link;i++,link=across(link,id))laneState(table,link).reserved=table.tick;
 }
-function occupied(link,id,reserved){
+function occupied(link,id,table){
   for(let i=0;i<4&&link;i++,link=across(link,id)){
-    for(const other of link.conflicts)if(reserved.has(other))return true;
+    // Topology does not change during playback. Follow the neighbouring
+    // lane records directly and expire reservations by integration tick.
+    const lane=laneState(table,link);
+    lane.conflicts??=Array.from(link.conflicts,other=>laneState(table,other));
+    for(const other of lane.conflicts)if(other.reserved===table.tick)return true;
   }
   return false;
 }
 // Bumper clearance along an approach, including queues on the far side of
 // a connector. Cars wait behind a zebra if the exit lane is backed up.
-function limits(car,table,plan,time,reserved){
+function limits(car,table,plan,time){
   let path=car.path,offset=-car.s,free=Infinity,lead=0,stopAt=Infinity;
   let target=path.speed,signal='',bar=Infinity;
   const horizon=car.v*car.v/5+car.half+18;
+  const link=choose(path,car.id);
   for(let k=0;k<9&&offset<horizon&&path;k++){
-    const next=choose(path,car.id);
+    const next=k?choose(path,car.id):link;
     if(path.turn&&offset<29)signal=path.turn;
     if(offset>=0)target=Math.min(target,Math.sqrt(path.speed**2+5*offset));
-    for(const c of table.lanes.get(path)??[]){
+    const lane=table.lanes.get(path);
+    for(let i=lane?.tick===table.tick?lane.head:0;i;){
+      const c=table.cars[i-1];i=c.nextLane;
       const gap=offset+c.s;
       if(c===car||gap<=0)continue;
       const room=gap-c.half-car.half-1.65;
@@ -105,50 +137,85 @@ function limits(car,table,plan,time,reserved){
     path=next;
   }
   if(bar<free&&free<bar+car.half*2+8&&lead<1.8)stopAt=Math.min(stopAt,bar-.46);
-  const link=choose(car.path,car.id),entry=car.path.length-car.s-car.half;
+  const entry=car.path.length-car.s-car.half;
   if(link?.target&&entry<horizon){
     const exit=across(link,car.id);
     const end=entry+link.length+(exit?link.target.length+exit.length:0);
     const queued=entry>0&&free<end+.5&&lead<.25;
-    if(occupied(link,car.id,reserved)||queued){
+    if(occupied(link,car.id,table)||queued){
       stopAt=Math.min(stopAt,entry-.65);
     }else if(entry<Math.max(2,car.v*.65)&&stopAt>entry&&free>entry){
-      reserve(link,car.id,reserved);
+      reserve(link,car.id,table);
     }
   }
   // Yield at an unsignalled conflict or a lane merge. Only a vehicle in
   // front can block this one; a stable tie break resolves equal arrivals.
-  const ux=Math.cos(car.angle),uy=Math.sin(car.angle);
-  near(table.cells,car,b=>{
-    if(b===car||b.path===car.path||b.path.edge.bridge!==car.path.edge.bridge)return;
-    const dx=b.x-car.x,dy=b.y-car.y;
-    const ahead=dx*ux+dy*uy;
-    if(ahead<=0||ahead>14)return;
-    const angle=b.angle-car.angle,parallel=Math.cos(angle);
-    if(parallel<-.68)return;
-    const across=Math.abs(dx*uy-dy*ux),sin=Math.abs(Math.sin(angle));
-    if(across>1.76+sin*(b.half-.85))return;
-    if(sin>.45){
-      const other=-dx*Math.cos(b.angle)-dy*Math.sin(b.angle);
-      if(other>0&&(ahead<other-.2||(Math.abs(ahead-other)<=.2&&car.id<b.id)))return;
+  const {ux,uy}=car;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+    const cell=((car.cellX+i)&255)|(((car.cellY+j)&255)<<8);
+    for(let k=table.cells[cell];k;){
+      const b=table.cars[k-1];k=b.nextCell;
+      if(b.path===car.path||b.path.edge.bridge!==car.path.edge.bridge)continue;
+      const dx=b.x-car.x,dy=b.y-car.y;
+      const ahead=dx*ux+dy*uy;
+      if(ahead<=0||ahead>14)continue;
+      const angle=b.angle-car.angle,parallel=Math.cos(angle);
+      if(parallel<-.68)continue;
+      const across=Math.abs(dx*uy-dy*ux),sin=Math.abs(Math.sin(angle));
+      if(across>1.76+sin*(b.half-.85))continue;
+      if(sin>.45){
+        const other=-dx*b.ux-dy*b.uy;
+        if(other>0&&(ahead<other-.2||(Math.abs(ahead-other)<=.2&&car.id<b.id)))continue;
+      }
+      const room=ahead-car.half-(.9+(b.half-.9)*Math.abs(parallel))-.73;
+      if(room<free){free=room;lead=Math.max(0,b.v*parallel);}
     }
-    const room=ahead-car.half-(.9+(b.half-.9)*Math.abs(parallel))-.73;
-    if(room<free){free=room;lead=Math.max(0,b.v*parallel);}
-  });
+  }
   if(free<Infinity)target=Math.min(target,Math.sqrt(Math.max(0,lead*lead+5.4*(free-car.v*.6))));
   if(stopAt<Infinity)target=Math.min(target,Math.sqrt(5.8*Math.max(0,stopAt)));
-  return {target,room:Math.max(0,Math.min(free,stopAt)),signal};
+  table.target=target;table.room=Math.max(0,Math.min(free,stopAt));table.signal=signal;
 }
 
 export class StreetFlow{
   constructor(small=false){
     this.small=small;
     this.limit=small?255:780;
+    this.warmup=2.75;
+    this.level=0;
+    this.rangeScale=1;
+    this.index={cells:new Uint16Array(65536),lanes:new WeakMap(),tick:0,a:{},b:{}};
     this.cars=[];this.spawn=0;
+  }
+  setBudget(level=0,eye=this.eye){
+    level=level>=2?2:level>=1?1:0;
+    if(this.level!==level){
+      this.level=level;
+      this.limit=this.small?[255,178,108][level]:[780,548,336][level];
+      this.warmup=[2.75,1.5,.75][level];
+      this.rangeScale=[1,.84,.68][level];
+      this.nextTrim=-Infinity;
+    }
+    // Thin the outer queue over several samples, preserving the order
+    // of surviving cars (and hence the right of way at an equal arrival).
+    // An over-budget close queue is allowed to leave naturally.
+    if(!eye||this.cars.length<=this.limit||this.time<this.nextTrim)return;
+    const radius=this.small?112:190;
+    const far=this.cars.filter(c=>dist2(c,eye)>radius*radius);
+    const count=Math.min(this.small?22:64,this.cars.length-this.limit,far.length);
+    this.nextTrim=this.time+(count ? .1 : 1);
+    if(!count)return;
+    far.sort((a,b)=>dist2(b,eye)-dist2(a,eye));
+    far.length=count;
+    const retire=new Set(far);
+    let n=0;
+    for(const car of this.cars)if(!retire.has(car))this.cars[n++]=car;
+    this.cars.length=n;
   }
   install(network,eye,seconds){
     const old=this.cars;
     this.network=network;this.eye=eye;this.cars=[];
+    // A paused camera can change neighbourhoods without another step.
+    this.index.cars=this.cars;
     // A rolling neighbourhood can replace a map while cars are turning.
     // Keep the route and its arc length when both endpoints are resident.
     for(const car of old){
@@ -157,6 +224,7 @@ export class StreetFlow{
       const p=pointAt(path.path,car.s);
       if(dist2(p,car)>1)continue;
       car.path=path;
+      car.posed=false;
       this.cars.push(car);
     }
     const carried=new Set(this.cars.map(c=>c.id));
@@ -200,23 +268,27 @@ export class StreetFlow{
     const nearest=lane.controls.find(c=>c.at>s);
     const room=nearest?nearest.at-s-size:lane.length-s;
     const v=Math.min(Math.sqrt(Math.max(0,room*4)),lane.speed*(.63+.25*rand(id)),entering?7:20);
-    const car={...p,id,path:lane,s,half:size,kind,v,braking:false,turn:''};
+    const car={x:p.x,y:p.y,angle:p.angle,ux:Math.cos(p.angle),uy:Math.sin(p.angle),
+      id,path:lane,s,half:size,kind,v,braking:false,turn:'',
+      posed:false,nextCell:0,nextLane:0,cellX:0,cellY:0,speed:0,advance:0};
     this.cars.push(car);bucket(cells,bins(p.x,p.y),car);
   }
   step(dt){
-    const table=indexed(this.cars),reserved=new Set();
+    const table=this.index;
+    stepIndex(table,this.cars);
     for(const c of this.cars){
       if(!c.path.target){
         if(c.path.length<11&&!c.path.controls.length&&c.path.end.to.junction){
           const link=choose(c.path,c.id);
-          reserve(link,c.id,reserved);
+          reserve(link,c.id,table);
         }
         continue;
       }
-      reserve(c.path,c.id,reserved);
+      reserve(c.path,c.id,table);
     }
     for(const c of this.cars){
-      const {target,room,signal}=limits(c,table,this.network.plan,this.time,reserved);
+      limits(c,table,this.network.plan,this.time);
+      const {target,room,signal}=table;
       const next=Math.min(c.v+dt*1.95,Math.max(c.v-dt*3.95,target));
       c.advance=Math.min(room,(c.v+next)*.5*dt);
       c.speed=Math.min(next,c.advance/dt*1.2);
@@ -231,7 +303,7 @@ export class StreetFlow{
         c.path=choose(c.path,c.id);
       }
       if(!c.path)continue;
-      pose(c);
+      if(c.advance||!c.posed)pose(c,table.a,table.b);
       if(dist2(c,this.eye)>(this.small?735:1270)**2)continue;
       this.cars[n++]=c;
     }
@@ -253,11 +325,13 @@ export class StreetFlow{
     const lanes=this.network.lanes;
     if(!lanes.length||this.cars.length>=this.limit)return;
     const {cells,lanes:occupants}=indexed(this.cars);
-    for(let i=0;i<160&&this.cars.length<this.limit;i++){
+    const attempts=this.level===2?64:this.level?110:160;
+    const radius=(this.small?490:880)*this.rangeScale;
+    for(let i=0;i<attempts&&this.cars.length<this.limit;i++){
       const id=hash32(++this.spawn),lane=lanes[id%lanes.length];
       if(lane.length<15||!lane.links.length)continue;
       const p=lane.path[0],d=dist2(p,this.eye);
-      if(d>(this.small?490:880)**2||d<(this.small?112:172)**2&&lane.inbound)continue;
+      if(d>radius*radius||d<(this.small?112:172)**2&&lane.inbound)continue;
       // Meter inflow before a queue can consume the entire neighbourhood.
       // Keep feeders close to the viewer supplied during long stationary views.
       if(d>(this.small?285:460)**2&&i<55)continue;
@@ -276,13 +350,14 @@ export class StreetFlow{
   advance(seconds){
     if(seconds<this.time-.01||seconds-this.time>3){
       this.cars=[];this.hold.clear();this.skipped.clear();
-      this.install(this.network,this.eye,seconds-2.75);
+      this.install(this.network,this.eye,seconds-this.warmup);
     }
     const last=this.time;
     while(seconds-this.time>.0001)this.step(Math.min(.125,seconds-this.time));
     if(Math.floor(last)!==Math.floor(seconds))this.refill();
   }
   frame(seconds,eye){
+    if(this.level&&this.cars.length>this.limit)this.setBudget(this.level,eye);
     this.advance(seconds);
     const out=[],range=this.small?448:845;
     for(const c of this.cars){
@@ -294,7 +369,8 @@ export class StreetFlow{
       out.push(actor);
     }
     const plan=this.network.plan;
-    crossingActors(plan,seconds,out,{x:eye.x,y:eye.y,radius:this.small?258:482,hold:this.hold,skipped:this.skipped});
+    const radius=(this.small?258:482)*this.rangeScale;
+    crossingActors(plan,seconds,out,{x:eye.x,y:eye.y,radius,hold:this.hold,skipped:this.skipped});
     return out;
   }
 }

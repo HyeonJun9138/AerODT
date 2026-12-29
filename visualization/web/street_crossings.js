@@ -254,18 +254,32 @@ function walker(r,i,seconds){
     angle:Math.atan2(r.uy*sign,r.ux*sign)+Math.PI*turn,step};
 }
 
-export function crossingActors(plan,seconds,out=[],options={}){
-  const {x=0,y=0,radius=Infinity}=options;
-  const visible=p=>Math.hypot(p.x-x,p.y-y)<=radius;
+// A plan is immutable after assembly. Cache only the fixed pole geometry,
+// never a mutable frame or a lamp state. Releasing a page drops its cache.
+const fixtures=new WeakMap();
+function vehicleHeads(plan){
+  let heads=fixtures.get(plan);
+  if(heads)return heads;
+  heads=[];
   for(const s of plan.stops){
     if(!s.signal)continue;
     const ux=Math.cos(s.angle),uy=Math.sin(s.angle);
-    const actor={kind:'signal',id:s.id*16+15,x:s.x+uy*(s.halfWidth+.61)+ux*.5,
-      y:s.y-ux*(s.halfWidth+.61)+uy*.5,angle:s.angle+Math.PI,light:signalLight(s,seconds)};
-    if(visible(actor))out.push(actor);
+    heads.push({stop:s,x:s.x+uy*(s.halfWidth+.61)+ux*.5,y:s.y-ux*(s.halfWidth+.61)+uy*.5});
+  }
+  fixtures.set(plan,heads);
+  return heads;
+}
+
+export function crossingActors(plan,seconds,out=[],options={}){
+  const {x=0,y=0,radius=Infinity}=options;
+  const radius2=radius*radius;
+  for(const head of vehicleHeads(plan)){
+    if((head.x-x)**2+(head.y-y)**2>radius2)continue;
+    const s=head.stop;
+    out.push({kind:'signal',id:s.id*16+15,x:head.x,y:head.y,angle:s.angle+Math.PI,light:signalLight(s,seconds)});
   }
   for(const r of plan.crossings){
-    if(Math.hypot(r.centre.x-x,r.centre.y-y)>radius+r.span*.5+4)continue;
+    if((r.centre.x-x)**2+(r.centre.y-y)**2>(radius+r.span*.5+4)**2)continue;
     // A downstream queue that failed to clear in time keeps pedestrians
     // on the kerb for this phase, even if the lamps elsewhere have changed.
     const local=seconds+r.offset+(options.skipped?.has(r.id)?SIGNAL_CYCLE:0);
@@ -274,16 +288,15 @@ export function crossingActors(plan,seconds,out=[],options={}){
     if(r.signal&&!r.diagonal)for(const end of [0,1]){
       const sign=end?1:-1;
       const side=sign*(r.width*.5+.42);
-      const actor={kind:'pedSignal',id:r.id*16+12+end,
-        x:(end?r.ex:r.x)+sign*.68*r.fy+side*r.fx,
-        y:(end?r.ey:r.y)-sign*.68*r.fx+side*r.fy,
-        angle:Math.atan2(-sign*r.uy,-sign*r.ux),light:held?'red':light};
-      if(visible(actor))out.push(actor);
+      const px=(end?r.ex:r.x)+sign*.68*r.fy+side*r.fx;
+      const py=(end?r.ey:r.y)-sign*.68*r.fx+side*r.fy;
+      if((px-x)**2+(py-y)**2<=radius2)out.push({kind:'pedSignal',id:r.id*16+12+end,
+        x:px,y:py,angle:Math.atan2(-sign*r.uy,-sign*r.ux),light:held?'red':light});
     }
     const count=r.diagonal?1:r.signal&&r.width>=3?2+r.id%3:1+r.id%2;
     for(let i=0;i<count;i++){
       const actor=walker(r,i,held?local-phase(local):local);
-      if(visible(actor))out.push(actor);
+      if((actor.x-x)**2+(actor.y-y)**2<=radius2)out.push(actor);
     }
   }
   return out;

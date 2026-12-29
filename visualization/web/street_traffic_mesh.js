@@ -11,19 +11,23 @@ const paint={
   walk:[0x405573,0xc26c46,0x394347,0x323545,0x8e5e64,0x56888c,0xd9d1bc,0xa78a77,0xe5dbce,0x585f6b],
 };
 const signals={red:10,amber:11,left:12,green:13};
-const effects=new Set(['car','van','bus','walk']);
 const distantKinds={car:'distantCar',van:'distantVan',bus:'distantBus'};
+// Detail and contact-light ranges in metres. The first tier matches the
+// original distances and the caller controls when to change tiers.
+const desktopRanges=[[164,350],[116,228],[78,145]];
+const mobileRanges=[[92,180],[68,120],[48,80]];
 
 function pack(data,k,a,eye,size){
   const {kind,position:p,angle,id}=a;
-  const seed=(Math.imul((id^Math.floor(id/4294967296))|0,0x9e3779b1)>>>0)/4294967296;
   const choices=paint[kind];
+  const seed=choices?(Math.imul(id^Math.floor(id/4294967296),0x9e3779b1)>>>0)/4294967296:0;
   const color=choices?choices[Math.floor(seed*choices.length)]:0xffffff;
   data[k]=p.x-eye.x;data[k+1]=p.y-eye.y;data[k+2]=p.z-eye.z;data[k+3]=Math.cos(angle);
   data[k+4]=(color>>>16)/255;data[k+5]=(color>>8&255)/255;data[k+6]=(color&255)/255;
   data[k+7]=Math.sin(angle);
-  data[k+8]=a.step==null?0:Math.sin(a.step);
-  data[k+9]=kind==='walk'?(a.step==null?0:Math.cos(a.step)):signals[a.light]??0;
+  const walking=kind==='walk'&&a.step!=null;
+  data[k+8]=walking?Math.sin(a.step):0;
+  data[k+9]=walking?Math.cos(a.step):choices?0:signals[a.light]??0;
   data[k+10]=a.turn==='left'?5:a.turn==='right'?6:0;
   data[k+11]=a.braking?1:0;
   data[k+12]=Number.isFinite(a.pitch)?a.pitch:0;
@@ -256,6 +260,8 @@ function createBatch(layer,context,group){
 export class StreetTrafficMesh{
   constructor(C,viewer,{small=false}={}){
     this.C=C;this.scene=viewer.scene;this.small=small;
+    this.ranges=small?mobileRanges:desktopRanges;
+    this.commands=[];
     this.groups=new Map();this.origin=new C.Cartesian3();
     this.bounds=new C.BoundingSphere(new C.Cartesian3(),1.);
     this.primitive=this.scene.primitives.add({
@@ -264,39 +270,46 @@ export class StreetTrafficMesh{
       destroy:()=>this.release(),
     });
   }
-  append(kind,distant=false){
-    const key=distant?distantKinds[kind]:kind;
+  group(kind,key){
     let group=this.groups.get(key);
     if(!group){
-      group={kind,distant,count:0,values:new Float32Array(STRIDE*(this.small?192:512))};
+      const capacity=kind==='ground'?(this.small?192:512):distantKinds[kind]?(this.small?96:256):(this.small?48:128);
+      group={kind,distant:key!==kind,count:0,values:new Float32Array(STRIDE*capacity),view:null,batch:null};
       this.groups.set(key,group);
     }
-    if(group.count*STRIDE>=group.values.length){
-      const larger=new Float32Array(group.values.length*2);
-      larger.set(group.values);group.values=larger;
-      group.batch?.release();group.batch=null;
-    }
-    group.count++;
     return group;
   }
-  draw(actors,night){
+  reserve(group){
+    if(group.count*STRIDE>=group.values.length){
+      const larger=new Float32Array(group.values.length*2);
+      larger.set(group.values);group.values=larger;group.view=null;
+      group.batch?.release();group.batch=null;
+    }
+    return STRIDE*group.count++;
+  }
+  draw(actors,night,level=0){
     if(this.closed||this.failed)return;
     for(const g of this.groups.values())g.count=0;
+    this.commands.length=0;
+    this.dirty=false;
     this.night=Math.min(1,Math.max(0,night||0));
     if(!actors?.length)return;
+    const ranges=this.ranges[level>=2?2:level>=1?1:0];
+    const detailed=ranges[0],effects=ranges[1],lit=this.night>.01;
     const eye=this.scene.camera.positionWC;
     this.C.Cartesian3.clone(eye,this.bounds.center);
-    let far=0;
+    let far=0,shadow;
     for(const a of actors){
-      const p=a.position,size=ROAD_SIZES[a.kind];
+      const kind=a.kind,p=a.position,size=ROAD_SIZES[kind];
       if(!p||!size||!Number.isFinite(p.x+p.y+p.z+a.angle))continue;
       const d=Number.isFinite(a.distance)?a.distance:Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z);
-      const distant=!!distantKinds[a.kind]&&d>(this.small?92:164);
-      const group=this.append(a.kind,distant),k=(group.count-1)*STRIDE;
+      const vehicle=distantKinds[kind];
+      const group=this.group(kind,vehicle&&d>detailed?vehicle:kind),k=this.reserve(group);
       pack(group.values,k,a,eye,size);
       far=Math.max(far,d);
-      if((effects.has(a.kind)||this.night>.01)&&d<(this.small?180:350)){
-        const shadow=this.append('ground'),j=(shadow.count-1)*STRIDE;
+      if(d<effects&&(vehicle||kind==='walk'||lit)){
+        shadow??=this.group('ground','ground');
+        const j=this.reserve(shadow);
         for(let i=0;i<STRIDE;i++)shadow.values[j+i]=group.values[k+i];
       }
     }
@@ -305,24 +318,33 @@ export class StreetTrafficMesh{
   }
   update(frame){
     if(this.closed||this.failed||!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
+    if(!this.dirty&&!this.commands.length)return;
+    // The owner may skip draw() while paused. Rebase the last upload for
+    // the current eye, including camera-only redraws and additional views.
     this.C.Cartesian3.subtract(this.bounds.center,frame.camera.positionWC,this.origin);
+    if(this.dirty)this.upload(frame.context);
+    for(const command of this.commands)frame.commandList.push(command);
+  }
+  upload(context){
     try{
       for(const group of this.groups.values()){
         if(!group.count)continue;
-        const batch=group.batch??=createBatch(this,frame.context,group);
-        if(this.dirty)batch.instances.copyFromArrayView(group.values.subarray(0,group.count*STRIDE));
+        const batch=group.batch??=createBatch(this,context,group);
+        const length=group.count*STRIDE;
+        if(group.view?.length!==length)group.view=group.values.subarray(0,length);
+        batch.instances.copyFromArrayView(group.view);
         batch.command.instanceCount=group.count;
         if(group.kind==='ground')batch.command.count=this.night>.01?groundCorners.length/8:6;
-        frame.commandList.push(batch.command);
+        this.commands.push(batch.command);
       }
       this.dirty=false;
     }catch{
-      this.failed=true;
+      this.failed=true;this.commands.length=0;
     }
   }
   release(){
     for(const g of this.groups.values())g.batch?.release();
-    this.groups.clear();this.closed=true;
+    this.groups.clear();this.commands.length=0;this.closed=true;
   }
   destroy(){
     if(this.closed)return;

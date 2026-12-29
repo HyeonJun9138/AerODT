@@ -838,5 +838,15 @@
       "Pedestrians and signals now appear at crosswalks. Vehicles and pedestrians share a simulated signal cycle at each junction.",
       "Vehicle lights appear at night. Mobile devices use shorter viewing distances and fewer traffic models to reduce graphics load."
     ]
+  },
+  {
+    "ko": [
+      "비행 중에는 가까운 도로 교통을 우선 표시하고, 화면이 느려지면 먼 차량과 그림자부터 단계적으로 줄입니다.",
+      "화면에 보일 차량과 보행자를 미리 선별하고 일시정지 중에는 기존 화면 데이터를 재사용해 PC와 모바일의 처리 부담을 줄였습니다."
+    ],
+    "en": [
+      "Nearby traffic takes priority during flight. Distant vehicles and shadows are reduced in stages if rendering slows down.",
+      "Filtering vehicles and pedestrians before display and reusing graphics data when paused reduce processing on computers and phones."
+    ]
   }
 ]

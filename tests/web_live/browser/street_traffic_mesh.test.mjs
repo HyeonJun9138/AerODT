@@ -130,3 +130,71 @@ test('distant vehicles retain silhouettes and lamps without processing full whee
   assert.equal(draws.filter(d=>d.pass===0&&d.count<360).length,1);
   mesh.destroy();
 });
+
+test('pressure changes detail and shadow range independently without removing actors',()=>{
+  for(const small of [false,true]){
+    const {mesh,frame}=harness(small);
+    const distances=small?[16,54,85,108,140,180]:[16,88,150,190,270,350];
+    const vehicles=distances.map((distance,i)=>actor('car',i,{distance}));
+    const full=trafficTemplate('car',small).length/8;
+    const coarse=trafficTemplate('car',small,true).length/8;
+    let close;
+    for(const [level,detail,shadows] of [[undefined,3,5],[1,2,4],[2,1,2],[0,3,5]]){
+      mesh.draw(vehicles,.7,level);
+      const commands=frame();
+      const near=commands.find(c=>c.count===full);
+      const far=commands.find(c=>c.count===coarse);
+      assert.equal(near.instanceCount,detail);
+      assert.equal(far.instanceCount,vehicles.length-detail);
+      assert.equal(commands.find(c=>c.pass===1).instanceCount,shadows);
+      close??=uploaded(near).slice(0,16);
+      assert.deepEqual(uploaded(near).slice(0,16),close);
+    }
+    mesh.destroy();
+  }
+});
+
+test('idle frames only rebase cached positions and empty draws clear pending and visible traffic',()=>{
+  const {mesh,frame,scene,resources}=harness();
+  const a=actor('walk',1,{step:.5});
+  mesh.draw([a],0,2);
+  const commands=frame(),instances=commands.map(c=>c.vertexArray.attributes[2].vertexBuffer);
+  const n=resources.length;
+  a.position.y+=10;
+  for(let i=0;i<15;i++){
+    scene.camera.positionWC.y+=.25;
+    assert.equal(frame(false).length,0);
+    const next=frame();
+    assert.equal(next.length,commands.length);
+    for(let j=0;j<next.length;j++){
+      assert.equal(next[j],commands[j]);
+      assert.equal(next[j].uniformMap.u_origin().y,-.25*(i+1));
+      assert.equal(instances[j].uploads,1);
+      assert.equal(instances[j].uploaded[1],2);
+    }
+  }
+  assert.equal(resources.length,n);
+  mesh.draw([a],1,1);
+  assert.equal(frame()[0],commands[0]);
+  assert.equal(instances[0].uploads,2);
+  assert.equal(instances[0].uploaded[1],8.25);
+  mesh.draw([a],1);
+  mesh.draw([],1);
+  assert.equal(frame().length,0);
+  assert.equal(instances[0].uploads,2);
+  mesh.destroy();
+});
+
+test('growing a batch invalidates the old GPU buffer and its upload view',()=>{
+  const {mesh,frame,resources}=harness(true);
+  mesh.draw([actor('pedSignal',0,{light:'green'})],0);
+  const first=frame()[0].vertexArray.attributes[2].vertexBuffer;
+  mesh.draw(Array.from({length:210},(_,i)=>actor('pedSignal',i,{light:'red'})),0);
+  const next=frame()[0];
+  assert.equal(first.isDestroyed(),true);
+  assert.equal(next.instanceCount,210);
+  assert.equal(uploaded(next).length,16*210);
+  assert.equal(uploaded(next)[16*209+9],10);
+  mesh.destroy();
+  assert.ok(resources.every(r=>r.closed));
+});
