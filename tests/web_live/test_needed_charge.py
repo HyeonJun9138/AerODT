@@ -6,12 +6,18 @@ from pathlib import Path
 
 import pytest
 
+from data.terrain.local_dem import LocalDem
+from engine.simulation import decision_policy
 from models import flight_schedule, route_network
+from models.operations_buildings import OperationsBuildings
 from models.vertiport_layout import generate_layout, validate_definition
 from solutions.aam.integrated_operations.mission.needed_charge import state_needed_charge
+from solutions.aam.integrated_operations.mission.operations_elevation import OperationsElevation
 from solutions.aam.integrated_operations.mission.scenario_session import ScenarioSession
+from solutions.aam.integrated_operations.mission.turnaround_planning import PlanningSurvey
 
-EXAMPLES = Path(__file__).resolve().parents[2] / 'data/simulation/examples/seoul_uam'
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES = ROOT / 'data/simulation/examples/seoul_uam'
 NEED = 'required_departure_soc_pct'
 
 
@@ -30,11 +36,26 @@ def read(name, ports):
 
 def test_the_estimate_is_the_scheduler_s(seoul):
     ports, network = seoul
+    network = route_network.network(network['nodes'], network['links'], ports)
     day = read('seoul_day.csv', ports)
     stated = {flight['flight_id']: flight.pop(NEED) for flight in day['flights']}
-    state_needed_charge(day, ports, network)
-    apart = [flight[NEED] - stated[flight['flight_id']] for flight in day['flights']]
-    assert len(apart) == 1159 and min(apart) > -.1 and max(apart) < 1.1
+
+    def apart(survey=None):
+        for flight in day['flights']:
+            flight.pop(NEED, None)
+        state_needed_charge(day, ports, network, survey)
+        return [flight[NEED] - stated[flight['flight_id']] for flight in day['flights']]
+
+    # Without the heights of the roofs around the pads every deck counts as an ordinary one: that asks for more, never for less.
+    without = apart()
+    assert len(without) == 1373 and min(without) > -.1 and max(without) < 7.5
+    terrain = ROOT / json.loads((ROOT / 'configs/web_dashboard/platform.json').read_text(encoding='utf-8'))['bare_earth_dem_directory']
+    if not terrain.is_dir():
+        pytest.skip('the terrain package is not installed')
+    with_roofs = apart(lambda records: PlanningSurvey(
+        records, OperationsElevation(None, LocalDem(terrain)),
+        OperationsBuildings(ROOT / 'data/simulation/operations_buildings.zip', records), decision_policy.defaults()['pilot']))
+    assert min(with_roofs) > -.1 and max(with_roofs) < .5
 
 
 def test_what_the_plan_states_stays_and_what_cannot_be_measured_stays_open(seoul):
@@ -64,7 +85,7 @@ def test_a_flight_beyond_its_battery_stays_on_its_stand(seoul):
         engine = session.engine
         need = {flight['aircraft_id']: flight[NEED] for flight in session.schedule['flights']}
         far = {name for name, pct in need.items() if pct > 100}
-        assert len(need) == 36 and 20 < len(far) < 36
+        assert len(need) == 36 and 12 < len(far) < 30
         lowest = 100.
         for minute in range(1, 41):
             engine.advance_playback(engine.opens_s + 60. * minute)

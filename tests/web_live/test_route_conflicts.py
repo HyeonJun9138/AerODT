@@ -67,6 +67,26 @@ def test_a_descent_line_takes_the_vehicle_width_and_the_ground_rising_under_it()
     assert rc.check_link(descent, [beside])["checked"] == 1 and rc.check_link(descent, [beside])["buildings"] == []
 
 
+def test_beside_a_pad_the_climb_and_the_approach_are_over_after_800_metres():
+    # 1,767 m due east from 100 m to 300 m above the sea, over ground at 20 m.
+    ends = {"from": {**LINK["from"], "height": 100.0}, "to": {**LINK["to"], "longitude": 126.99, "height": 300.0}}
+    link = rc.validate_request({"links": [{**LINK, **ends, "segment": "C", "width_m": None, "pad": "from"}]})[0]
+    tower = {part: box(126.97 + 0.02 * part, 37.56, size=0.00002, id="tower", height_m=255.0) for part in (.25, .5, .75)}
+    clearance = {part: rc.check_link(link, [tower[part]])["min_clearance_m"] for part in tower}
+    assert clearance[.25] == pytest.approx(rc.path_height(100, 300, 442 / 800) - 275, abs=2), "half way up the climb"
+    assert clearance[.5] == clearance[.75] == 25.0, "level from there to the first waypoint"
+    slow = rc.check_link({name: value for name, value in link.items() if name != "pad"}, [tower[.5]])
+    assert slow["min_clearance_m"] == pytest.approx(200 - 275, abs=2), "between two waypoints the whole link climbs"
+    back = {**link, "pad": "to", "from": link["to"], "to": link["from"], "segment": "G"}
+    assert rc.check_link(back, [tower[.5]])["min_clearance_m"] == 25.0
+    assert rc.check_link(back, [tower[.25]])["min_clearance_m"] == pytest.approx(clearance[.25], abs=.2)
+    assert rc.check_link({**link, "grounds": [20.0, 270.0, 20.0]}, [])["terrain_min_clearance_m"] == 30.0
+    short = {**link, "to": {**link["to"], "longitude": 126.98}}   # 884 m: climbed to its end
+    assert rc.check_link(short, [box(126.975, 37.56, size=0.00002, height_m=185.0)])["min_clearance_m"] == pytest.approx(200 - 205, abs=2)
+    with pytest.raises(ValueError, match=r"links\[0\]\.pad: "):
+        rc.validate_request({"links": [{**LINK, "pad": "middle"}]})
+
+
 def test_the_cells_a_link_may_touch_cover_its_strip_and_a_request_is_validated():
     cells = rc.cells_for_link(LINK)
     assert (12697, 3756) in cells and (12698, 3756) in cells and (12697, 3755) in cells, "the strip reaches into the row below"

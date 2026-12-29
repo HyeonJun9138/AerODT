@@ -3,9 +3,11 @@
 // height, the speed and the battery over its time. The page starts nothing. `request()` is what the map is asked to
 // fly (integrated_operations/ui/planning/plan_page.js puts 시뮬레이션 시작 into the bar).
 import {buildElement, buildSvg} from '../../../../../platform/web/dom_builder.js';
-import {clock, metres, sampleFlight} from '../../../../../platform/web/flight_plan.js';
+import {clock, metres, roundCorners, sampleFlight} from '../../../../../platform/web/flight_plan.js';
 import {aircraftFor, calmOnly, flies, PLAN_GROUPS} from '../../../integrated_operations/ui/planning/single_flight_aircraft.js';
 import {flightChart} from '../../../integrated_operations/ui/planning/flight_chart.js';
+const {drawnLinks, linkPath} = await import(import.meta.url.startsWith('file:')
+  ? '../../../../../visualization/web/route_curves.js' : '/visualization/route_curves.js');
 
 const STYLES = [new URL('./plan_setup.css', import.meta.url).href,
   new URL('../../../integrated_operations/ui/planning/flight_chart.css', import.meta.url).href];
@@ -96,8 +98,10 @@ function meets([ax, ay], [bx, by], [left, top, right, bottom]) {
 }
 
 // The route as a drawing, north up: the network of routes, the vertiports near it with their names, the plan's own
-// path and its two ends lettered. `frame` is its size in pixels. Null when there is nothing to draw.
-export function routePicture(document, {plan, ports = [], network = null, frame, label = ''}) {
+// path and its two ends lettered, all of it turning along the curves that are flown. `frame` is its size in pixels. Null
+// when there is nothing to draw.
+export function routePicture(document, {plan: planned, ports = [], network = null, frame, label = ''}) {
+  const plan = roundCorners(planned);
   const width = Math.round(frame?.width ?? 0), height = Math.round(frame?.height ?? 0), points = [];
   if (width < 80 || height < 60) return null;
   let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
@@ -116,13 +120,11 @@ export function routePicture(document, {plan, ports = [], network = null, frame,
   const inside = ([x, y], pad = 0) => x >= -pad && x <= width + pad && y >= -pad && y <= height + pad;
   const svg = (tag, props, ...children) => buildSvg(document, tag, props, ...children);
   const one = value => value.toFixed(1), line = list => list.map(([x, y]) => one(x) + ',' + one(y)).join(' ');
-  const at = new Map();
-  for (const node of [...network?.nodes ?? [], ...network?.fatos ?? []]) at.set(node.id, place([node.longitude, node.latitude]));
-  let lanes = '';
-  for (const link of network?.links ?? []) {
-    const a = at.get(link.from), b = at.get(link.to);
-    if (a && b && (inside(a, 60) || inside(b, 60))) lanes += `M${one(a[0])},${one(a[1])}L${one(b[0])},${one(b[1])}`;
-  }
+  const at = new Map(), METRES = 111320;
+  for (const node of [...network?.nodes ?? [], ...network?.fatos ?? []]) at.set(node.id, [(node.longitude - midX) * cos * METRES, (node.latitude - midY) * METRES]);
+  const put = ([x, y]) => [width / 2 + x / METRES * scale, height / 2 - y / METRES * scale];
+  const near = (network?.links ?? []).filter(link => [link.from, link.to].some(id => at.has(id) && inside(put(at.get(id)), 60)));
+  const lanes = [...drawnLinks(near, id => at.get(id)).values()].map(shape => linkPath(shape, put, scale / METRES, 1)).join('');
   const route = points.map(place), first = route[0], last = route.at(-1);
   // A name stands below its port, or above or beside it where the route or another name lies there; without a free
   // side it is left out.

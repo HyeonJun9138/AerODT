@@ -200,6 +200,7 @@ void ScenarioEngine::FlyNative(const AircraftPtr& aircraft, double now_s, double
     const bool closed = out_of_service && PadClosedTo(*aircraft, pad, now_s);
     if (closed && permit->final_authorized_s) GiveTurnBack(aircraft, now_s);
     const bool in_turn = shares && permit->final_authorized_s;
+    if (shares && !in_turn && ComesByBayAgain(aircraft, now_s)) route = aircraft->route;
     occupied = occupied || (in_turn && LandsBehind(aircraft, pad));
     bool pad_late = occupied && !(in_turn && PadFreeInTime(aircraft, pad, now_s));
     const bool at_gate = AtFinalGate(aircraft);

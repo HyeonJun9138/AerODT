@@ -147,6 +147,7 @@ def test_powered_return_requires_real_charge_time_and_a_carrier_at_both_ends(obj
     from models.uam_energy import charge_step, energy_profile
 
     ports = deepcopy(VERTIPORTS)
+    ports[1] = vertiport("VP2", "봉천", 37.30, 126.941)  # so far away that a full pack does not last for the way back
     both = build_network(NODES, [*LINKS,
         {"id": "L4", "from": "fato:VP2:F1", "to": "WP2", "segment": "C"},
         {"id": "L5", "from": "WP1", "to": "fato:VP1:F2", "segment": "G"}], ports)
@@ -287,7 +288,7 @@ def test_the_request_the_panel_builds_is_accepted_as_it_is_written():
     assert asked["start_minutes"] == 7 * 60 and asked["end_minutes"] == 10 * 60
     assert asked["seed"] == 42
     assert len(asked["weights"]) == 3 and len(asked["pairs"]) == 3
-    assert asked["planning"]["calibration_id"] == "seoul_uam_native_20260928"
+    assert asked["planning"]["calibration_id"] == "seoul_uam_native_20261229"
 
 
 def test_review_defaults_to_spread_but_explicit_and_legacy_hour_start_remain_available():
@@ -396,7 +397,7 @@ def test_a_day_is_built_and_reads_back_as_the_day_the_twin_will_fly():
     assert summary["routed_pairs"] + summary["blocked_pairs"] == 6, "both directions of three pairs"
     assert summary["direct_pairs"] == 0, "missing routes must not become invented corridors"
     assert summary["blocked_pairs"] == 5, "this fixture has only one departure/arrival pair"
-    assert summary["planning_parameters"]["calibration_id"] == "seoul_uam_native_20260928"
+    assert summary["planning_parameters"]["calibration_id"] == "seoul_uam_native_20261229"
     assert summary["turnaround_recovery_seconds"] == 120
     assert "capacity_delayed_flights" in summary and "rotation_flights_mean" in summary
     read = flight_schedule.read_schedule(built["csv"].encode("utf-8"), vertiports=VERTIPORTS,

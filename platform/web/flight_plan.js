@@ -1,5 +1,7 @@
 const {interpolateSurfaceAngles}=await import(import.meta.url.startsWith('file:')
   ? '../../visualization/web/control_surface_pose.js' : '/visualization/control_surface_pose.js');
+const {flownPath}=await import(import.meta.url.startsWith('file:')
+  ? '../../visualization/web/route_geometry.js' : '/visualization/route_geometry.js');
 // User/Application: where the aircraft is at a given second of a flight plan.
 //
 // The server answers a plan as timed legs, each with its path, its duration
@@ -27,7 +29,15 @@ export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 // The vertiport a `deck:<id>` datum names, or null for msl and agl.
 export const deckOf = datum => (typeof datum === 'string' && datum.startsWith('deck:') ? datum.slice(5) : null);
 
-// The designed heights become real ones. `groundHeights(points)` answers the
+// The plan with its way through the air as it is flown: along a curve where it
+// turns, not over a corner. What is drawn and where the aircraft is shown on it
+// come from this one line.
+export function roundCorners(plan) {
+  if (!plan?.legs || plan.rounded) return plan ?? null;
+  return {...plan, rounded: true, legs: plan.legs.map(leg => (leg.kind === 'air' && leg.path?.length > 2 ? {...leg, path: flownPath(leg.path)} : leg))};
+}
+
+// The designed heights become real ones, and the corners curves. `groundHeights(points)` answers the
 // terrain under each point and `deckTop(vertiportId)` the top of a placed
 // platform; a deck that has not been placed yet falls back to the terrain
 // under it plus the platform height the plan carries, so a flight is never
@@ -59,7 +69,7 @@ export async function resolvePlan(plan, {groundHeights = async () => null, deckT
     if(missing&&datum!=='msl')throw Error('지형 높이 미확인');
     return [longitude, latitude, datum === 'msl' ? designed : ground + designed, datum];
   })}));
-  return {...plan, legs, resolved: true};
+  return roundCorners({...plan, legs, resolved: true});
 }
 
 // Metres between two {latitude, longitude}; the same haversine the plan was

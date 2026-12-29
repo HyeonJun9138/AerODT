@@ -126,7 +126,7 @@ DeckPlan PlanDeck(std::span<const DeckJob> jobs, std::span<const TurnGap> gaps, 
                 .start_s = std::vector<double>(jobs.size()),
                 .after = std::vector<std::ptrdiff_t>(jobs.size(), -1)};
   plan.order.insert(plan.order.end(), rest.begin(), rest.end());
-  static_cast<void>(search.CostOfOrder(plan.order));
+  plan.cost = search.CostOfOrder(plan.order);
   for (std::size_t at = 0; at < plan.order.size(); ++at) {
     const auto [start_s, after] = search.StartOf(plan.order, at, plan.order[at]);
     plan.start_s[plan.order[at]] = start_s;

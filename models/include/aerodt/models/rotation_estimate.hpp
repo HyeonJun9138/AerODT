@@ -3,8 +3,8 @@
 // Fast pre-dispatch estimates from native phases, never a flight clearance: how long one leg takes and what it costs the
 // battery, before anything is booked for it.
 //
-// See ADR 20261217_resource_timetable for calibration and held-out errors. No access to past flights, terrain, live aircraft
-// or files during search.
+// docs/adr/20261229_route_criteria.md has the flown days it was fitted to and what it leaves. No access to past flights, terrain,
+// live aircraft or files during search.
 
 #include <cstdint>
 #include <memory>
@@ -21,36 +21,29 @@
 
 namespace aerodt::models {
 
-struct VertiportLayout;  // vertiport_layout.hpp
+inline constexpr std::string_view kRotationCalibration = "native_curves_20261229";
 
-inline constexpr std::string_view kRotationCalibration = "native_terminal_20261217";
+// Every flight is planned with a wait of this length over its deck: 93 of 100 flights of a full day come down within it,
+// whatever they waited for and whatever the estimate leaves.
+inline constexpr double kWaitAllowanceS = 100.0;
+// Its pack holds a longer one, on the rotors: 99 of 100 flights that leave with no more than they are asked for come down with
+// the landing reserve untouched.
+inline constexpr double kWaitInPackS = 180.0;
 
 // ------------------------------------------------------------------------------------------------- the way over the network
 
 using WaypointPlaces = std::unordered_map<std::string, foundation::geodesy::Geodetic>;  // by node
 
-// What a way through the network costs by its form.
+// What a way through the network costs by its form. The lengths are those of the curves it is flown on.
 struct RouteShape {
-  double outbound_km{};  // the first link, from the pad to the network
-  double inbound_km{};   // the last one, back to a pad
-  double middle_km{};    // everything between them
-  double links{};        // how many links that is; one shorter than a kilometre counts as that part of one
-  double quarter_turns{};
+  double climb_km{};    // from the takeoff pad until the aircraft is on its wing
+  double cruise_km{};
+  double descent_km{};  // from where the rotors begin to turn up again to the landing pad
+  int corners{};        // too sharp for the pilot and without room for a curve
+  int tight_places{};   // the others that are outside the criteria of a route (route_criteria.hpp)
 };
 // Nothing for a way of less than two links, or over a node nobody has placed.
 [[nodiscard]] std::optional<RouteShape> ShapeOf(std::span<const std::string> path, const WaypointPlaces& places);
-
-// How long the vertical part of a terminal takes, and the turn on to the first link or off the last one.
-struct TerminalTimes {
-  struct Phase {
-    std::int64_t vertical_s;
-    std::int64_t intercept_s;
-  };
-  Phase departure{80, 125};  // pooled over all sites
-  Phase arrival{120, 215};
-};
-// Medians of the decks they were measured at. A changed site uses the pooled fit.
-[[nodiscard]] TerminalTimes TerminalTimesOf(const VertiportLayout& deck);
 
 // ------------------------------------------------------------------------------------------------- one leg
 
@@ -59,7 +52,7 @@ struct RotationOption : LegOption {
   bool whole_takeoff_s{};  // the takeoff takes a whole number of seconds and is written as one
   bool whole_landing_s{};
   StoredField<double> turnaround_s{"turnaround_s"};
-  bool surveyed{};  // its terminals were checked against heights and obstacles
+  bool surveyed{};  // its takeoff and landing are as high as the roofs around the pads ask for
   std::optional<double> route_distance_m;
   double taxi_out_mps{4.0};
   double taxi_in_mps{4.0};
@@ -90,10 +83,9 @@ struct FlownCabin {
   std::string flight_model;
 };
 
-// The option with the times and the energy to expect. Respects longer authored times; never adds the old native allowance
-// twice.
+// The option with the times and the energy to expect. Respects longer authored times, which hold the wait over the deck too.
 [[nodiscard]] PricedOption PriceOption(const RotationOption& option, const std::optional<RouteShape>& shape,
-                                       const TerminalTimes& origin, const TerminalTimes& destination, const FlownCabin& cabin);
+                                       const FlownCabin& cabin);
 
 // The energy in the air with this many people on board, as a share of what a full cabin takes: the exponent of the passenger
 // mass is that of the scenario's representative draw. Only the airborne component is load sensitive. A tenth of it is work

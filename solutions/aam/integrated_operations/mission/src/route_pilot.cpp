@@ -36,6 +36,9 @@ constexpr double kMaximumPreviewM = 360.0;
 constexpr double kSharpTurnExtraPreviewM = 200.0;
 constexpr double kLateralDampingSeconds = 3.0;
 constexpr double kYawRateRadps = 10.0 * kPi / 180.0;
+// An arc is planned with all the lateral acceleration of its aircraft. So much more it may use to get back onto the arc, or to
+// the right of it for somebody else: without it a fast one runs wide, and the shift of one that comes past is lost in the bend.
+constexpr double kRegainsTheArc = 1.25;
 constexpr double kTurnThresholdRad = 0.35;
 constexpr double kLevelsOffM = 15.0;  // before a waiting place it is at the height of it
 constexpr double kTurnWingMarginMps = 6.0;
@@ -705,7 +708,7 @@ RoutePilotCommand RoutePilot::Update(
     double yaw_rate = kYawRateRadps;
     if (follow_corridor && fly_through && options.turn_lateral_acceleration_mps2 > 0 &&
         horizontal_speed >= options.minimum_wing_turn_speed_mps) {
-      yaw_rate = std::min(yaw_rate, options.turn_lateral_acceleration_mps2 / horizontal_speed);
+      yaw_rate = std::min(yaw_rate, kRegainsTheArc * options.turn_lateral_acceleration_mps2 / horizontal_speed);
     }
     commanded_yaw += std::clamp(yaw_error, -yaw_rate * step_seconds, yaw_rate * step_seconds);
     Vector3 wanted{};

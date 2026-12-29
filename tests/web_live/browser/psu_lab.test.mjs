@@ -106,6 +106,27 @@ test('the scene places each flight from its timetable: on the pad, flying, holdi
   assert.ok(x2>x1&&Math.abs(y1)<1e-6,'east is right, in kilometres');assert.ok(Math.abs((x2-x1)-17.66)<.1);
 });
 
+test('links and flights of the scene turn along the curves that are flown',()=>{
+  const at=(east,north)=>({latitude:37.5+north/110574,longitude:127+east/(111320*Math.cos(37.5*Math.PI/180))}),end=(id,place)=>({id,name:id,...place,fatos:[{id:'F1'}]});
+  const bent={vertiports:[end('A',at(-6000,0)),end('B',at(0,6000))],nodes:[{id:'X',name:'굽이',...at(0,0)}],links:[{id:'a',from:'fato:A:F1',to:'X',segment:'C'},{id:'b',from:'X',to:'fato:B:F1',segment:'G'}]};
+  const ends=endsOf(bent),going={id:'F1',lift_off_s:0,touchdown_s:200,nodes:['fato:A:F1','X','fato:B:F1'],arrive:[0,100,200],leave:[0,100,200]};
+  const off=place=>Math.hypot((place.longitude-127)*111320*Math.cos(37.5*Math.PI/180),(place.latitude-37.5)*111320);
+  const turning=positionsAt([going],ends,100)[0];
+  assert.ok(Math.abs(off(turning)-2000*(Math.SQRT2-1))<10,'inside the corner');assert.ok(Math.abs(turning.heading-45)<4);
+  const waiting={...going,id:'F2',leave:[0,120,220],arrive:[0,100,220],touchdown_s:220};
+  assert.ok(off(positionsAt([waiting],ends,110)[0])<1);assert.ok(off(positionsAt([waiting],ends,121)[0])<100,'on from where it waited');
+  const document=Object.assign(Object.create(fakeDocument),{defaultView:{}}),map=new SceneMap({document,host:new FakeElement('div')});
+  map.svg.getBoundingClientRect=()=>({width:800,height:600});map.setNetwork(bent);
+  const drawn=map.base.querySelectorAll('.pl-link');assert.equal(drawn.length,2);
+  assert.ok(drawn.every(line=>/A2\.0000 2\.0000 /.test(line.getAttribute('d'))));
+  // Over a crossing the curves are those of the flights that are shown.
+  const arm=(id,place)=>[{id:id+'i',from:`fato:${id}:F1`,to:'X',segment:'C'},{id:id+'o',from:'X',to:`fato:${id}:F1`,segment:'G'}];
+  const crossing={...bent,vertiports:[...bent.vertiports,end('C',at(6000,0)),end('D',at(0,-6000))],links:['A','B','C','D'].flatMap(id=>arm(id))};
+  const curved=()=>map.base.querySelectorAll('.pl-link').filter(line=>line.getAttribute('d').includes('A')).map(line=>line.getAttribute('data-id'));
+  map.setNetwork(crossing);assert.deepEqual(curved(),[]);
+  map.show({flights:[going],t:50});assert.deepEqual(curved(),['Ai','Ao','Bi','Bo'],'there and back are one line');map.destroy();
+});
+
 test('the scene\'s names and marks keep one size on screen, clear of their squares, of the links and of each other',()=>{
   // A drawing 800 × 600 pixels on screen, told so by its ResizeObserver.
   let resized=null;

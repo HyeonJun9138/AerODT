@@ -257,3 +257,19 @@ test('비행 조건 draws the route with the ports beside it, a name never under
   assert.ok(names[1].text>names[1].dot+10&&names[1].x==='middle','below, where nothing lies');
   assert.equal(routePicture(document,{plan:null,ports:[],frame:{width:700,height:220}}),null);
 });
+
+test('비행 조건 draws the routes and the way of the flight along their curves',()=>{
+  const document=fakeDocument,east=metres=>127+metres/(111320*Math.cos(37.5*Math.PI/180)),north=metres=>37.5+metres/111320;
+  const corner=[[east(0),north(0),300],[east(6000),north(0),300],[east(6000),north(6000),300]],place=(id,[longitude,latitude])=>({id,longitude,latitude});
+  const network={nodes:corner.map((point,i)=>place('N'+i,point)),fatos:[],links:[{id:'a',from:'N0',to:'N1'},{id:'b',from:'N1',to:'N2'}]};
+  const plan={departure:{vertiport:'A',name:'가'},arrival:{vertiport:'B',name:'나'},legs:[{stage:'cruise',kind:'air',start_s:0,end_s:100,duration_s:100,distance_m:12000,speed_mps:60,path:corner}]};
+  const picture=routePicture(document,{plan,network,frame:{width:700,height:420},label:'지도'}),line=picture.root.querySelector('.pf-route').getAttribute('points').split(' ').map(point=>point.split(',').map(Number));
+  assert.ok(line.length>15);
+  const [from,to]=[line[0],line.at(-1)],metre=(to[0]-from[0])/6000,nearest=Math.min(...line.map(([x,y])=>Math.hypot(x-to[0],y-from[1])));
+  assert.ok(Math.abs(nearest-2000*(Math.SQRT2-1)*metre)<.5);
+  const lanes=picture.root.querySelector('.pf-lanes').getAttribute('d'),radius=(2000*metre).toFixed(1);
+  assert.equal(lanes.split(`A${radius} ${radius} `).length,3,'each of the two links has half of the curve');
+  // The marker runs along the drawn line.
+  picture.show(50);const marker=picture.root.querySelector('.pf-marker'),at=[Number(marker.getAttribute('cx')),Number(marker.getAttribute('cy'))];
+  assert.ok(Math.hypot(at[0]-to[0],at[1]-from[1])>nearest-.5);
+});

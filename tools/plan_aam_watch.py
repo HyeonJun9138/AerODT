@@ -35,11 +35,11 @@ from tools.record_aam_region import day_rules
 KP2A = ("kp2a", "kp2a_skid")
 # Two hours longer than the multi-flight setup proposes: who opens the monitoring late in the evening sees flights too.
 OPERATING = {"start": "06:30", "end": "23:30"}
-# The people who ask for a flight between those times, by the hour as people in Seoul travel. They are far more than the
-# fleet can carry, so that somebody waits on every deck and aircraft are in the air at any minute: a share of the
-# capacity (`capacity_pct`) fills every hour from its start, and nobody leaves in its last minutes. Seoul comes out as
-# busy by the hour as the day of 2026-12-20 was (1,629 flights in 15 hours), with aircraft that fly fewer times a day.
-ASKING = {"seoul": 45_000, "ulsan": 14_000}
+# The people who ask for a flight between those times, by the hour as people in Seoul travel. They make as many flights as
+# the day of 2026-12-29 had (1,875 in Seoul, 1,069 in Ulsan), three quarters of what the decks can take: somebody stands on
+# every deck and aircraft are in the air at any minute, and who has to wait still arrives in time and with charge to spare.
+# A share of the capacity (`capacity_pct`) fills every hour from its start, and nobody leaves in its last minutes.
+ASKING = {"seoul": 5_000, "ulsan": 6_000}
 
 
 def cabins(start, count):

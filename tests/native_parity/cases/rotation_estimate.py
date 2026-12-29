@@ -6,39 +6,27 @@ DEFINITION = Path('models/packages/vehicles/air/tiltrotor_uam/aerodt_airtaxi/ene
 
 LEGS = ('gate_out_s', 'takeoff_s', 'climb_s', 'cruise_s', 'descent_s', 'landing_s', 'gate_in_s')
 MODELS = (None, None, '', 'quad_tilt1600', 'front_tilt1600', 'joby_tilt6', 'kp2a_tilt', 'amvlab_tilt8', 'nobody')
-# latitude and longitude of the deck, takeoff and landing height: every site with a measured terminal
-SITES = ((37.5248, 126.9204, 30, 30), (37.5122, 127.0718, 30, 30), (37.5619, 126.8908, 70, 70), (37.53, 126.96, 30, 30), (37.5194, 126.8808, 30, 30),
-         (37.6281, 127.0269, 30, 30), (37.4836, 126.94, 30, 30), (37.4753, 126.9834, 30, 30), (37.5396, 127.0422, 30, 30), (37.6192, 126.9037, 30, 30),
-         (37.5474, 127.1193, 30, 30), (37.5583, 126.9701, 50, 50), (37.4898, 127.0225, 70, 70), (37.4901, 126.8735, 30, 30), (37.5643, 126.7909, 30, 30),
-         (37.6006, 127.0807, 30, 30), (37.4969, 127.0997, 30, 30), (37.4789, 126.4654, 30, 30), (35.539, 129.3564, 80, 80), (35.5556, 129.1316, 80, 80),
-         (35.6066, 129.0793, 80, 80), (35.563, 129.3095, 50, 50), (35.5708, 129.3626, 80, 80), (35.5034, 129.4305, 100, 100), (35.4945, 129.302, 30, 30),
-         (35.5299, 129.3076, 80, 80), (35.6365, 129.4323, 30, 30), (35.4183, 129.2842, 30, 30))
 
 
 def cases(rng, count):
     yield 'names',
     short = dict.fromkeys(LEGS, 1.) | dict(air_s=3., airborne_reference_s=3.)
-    level = (1., 1., 0., 0., 0.)
-    for site in SITES:  # short phases: what is measured decides
-        for origin, destination in ((site, None), (None, site)):
-            yield 'estimate', short, level, layout(origin), layout(destination), 4, None
-    yield 'estimate', short, level, layout(SITES[0]), layout((37.52485001, 126.9204, 30, 30)), 4, None
-    yield 'estimate', short, level, layout((37.5247501, 126.9204, 30., 30.)), layout((37.5248, 126.9204, 30, 31)), 4, None
-    yield 'estimate', short, level, {}, {'frame': {}}, 4, None
-    yield 'estimate', short, level, {'frame': {'latitude': 37.5248}}, layout((37.5248, 126.9204, None, 30)), 4, None
+    level = (.8, 0., .8, 0, 0)
     for seats in (2, 4, 6, 7):  # the authored times decide, a tie, the first of equals
         for model in MODELS[1:]:
-            yield 'estimate', short, None, {}, {}, seats, model
-            yield 'estimate', dict(short, surveyed=True), (2., 3., 9., 4., 1.5), {}, {}, seats, model
-            yield 'estimate', dict(short, takeoff_s=80, landing_s=120., climb_s=71., descent_s=195.), level, {}, {}, seats, model
-            yield 'estimate', dict(short, air_s=5000, takeoff_s=300, landing_s=300, airborne_reference_s=5000), level, {}, {}, seats, model
+            yield 'estimate', short, None, seats, model
+            yield 'estimate', dict(short, surveyed=True), (.8, 9., .8, 1, 2), seats, model
+            yield 'estimate', dict(short, takeoff_s=65, landing_s=100., climb_s=60., descent_s=129.), level, seats, model
+            yield 'estimate', dict(short, takeoff_s=65, landing_s=100., cruise_s=125.), (.8, 2., .8, 0, 0), seats, model
+            yield 'estimate', dict(short, takeoff_s=65, landing_s=100, surveyed=True), (.9, .001, .85, 0, 1), seats, model
+            yield 'estimate', dict(short, air_s=5000, takeoff_s=300, landing_s=300, airborne_reference_s=5000), level, seats, model
     for model in (None, 'quad_tilt1600', 'kp2a_tilt'):  # a pack nobody has fitted
-        for inner in (('estimate', short, level, {}, {}, 4, model), ('estimate', short, None, {}, {}, 4, model), ('loaded_cost', dict(energy_kwh=90., fixed_kwh=1.), 4, 4),
+        for inner in (('estimate', short, level, 4, model), ('estimate', short, None, 4, model), ('loaded_cost', dict(energy_kwh=90., fixed_kwh=1.), 4, 4),
                       ('load_factor', 4, 2)):
             yield 'packs', {'2': 110., '4': 130., '6': 200.}, inner
     for missing in ('takeoff_s', 'landing_s', 'climb_s', 'descent_s', 'air_s', 'airborne_reference_s', 'cruise_s'):  # a leg is asked for what its way needs
         for shape in (level, None):
-            yield 'estimate', {k: v for k, v in short.items() if k != missing}, shape, {}, {}, 4, None
+            yield 'estimate', {k: v for k, v in short.items() if k != missing}, shape, 4, None
     for seats, energy, fixed in ((2, 90., .8), (4, 100., 3.), (4, 112.5, 3), (4, 110., 3.), (6, 154., 5.), (6, 140., 5.), (3, 100., 3.)):
         for passengers in range(9):
             for guard in (None, 0., 7.5):
@@ -57,10 +45,9 @@ def cases(rng, count):
         what = rng.random()
         if what < .45:
             leg = option(rng)
-            shape = None if rng.random() < .15 else (rng.uniform(.1, 5), rng.uniform(.1, 5), rng.choice((0, 0., rng.uniform(.1, 60), rng.uniform(.1, 60))),
-                                                     rng.uniform(0, 12), rng.choice((0., rng.uniform(0, 6))))
-            yield ('estimate', leg, shape, layout(rng.choice((*SITES, None)), rng), layout(rng.choice((*SITES, None)), rng),
-                   rng.choice((2, 4, 6, 6, 1, 8)), rng.choice(MODELS))
+            shape = None if rng.random() < .15 else (rng.uniform(.1, 2), rng.choice((0, 0., rng.uniform(.1, 6), rng.uniform(.1, 60))), rng.uniform(.1, 2),
+                                                     rng.choice((0, 0, rng.randrange(6))), rng.choice((0, 0, rng.randrange(6))))
+            yield 'estimate', leg, shape, rng.choice((2, 4, 6, 6, 1, 8)), rng.choice(MODELS)
         elif what < .6:
             total = rng.uniform(5, 220)
             leg = dict(energy_kwh=total)
@@ -92,16 +79,6 @@ def option(rng):
     if rng.random() < .3:
         leg.update(from_fato='F1', route_path=('a', 'b'), energy_kwh=5.)
     return leg
-
-
-def layout(site, rng=None):
-    if site is None:
-        return {}
-    latitude, longitude, takeoff, landing = site
-    if rng and rng.random() < .3:
-        latitude, longitude = latitude + rng.uniform(-6e-5, 6e-5), longitude + rng.uniform(-6e-5, 6e-5)
-    heights = dict(takeoff_height_m=takeoff, landing_height_m=landing)
-    return dict(frame=dict(latitude=latitude, longitude=longitude), **{k: v for k, v in heights.items() if v is not None})
 
 
 def run(case):

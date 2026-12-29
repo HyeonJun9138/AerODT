@@ -7,7 +7,6 @@
 
 #include "aerodt/foundation/numeric/exact_math.hpp"
 #include "aerodt/models/network_records.hpp"
-#include "cheapest_way.hpp"
 
 namespace aerodt::models {
 
@@ -69,6 +68,21 @@ RouteNetwork::RouteNetwork(std::vector<RouteNode> nodes, std::vector<FatoEndpoin
       ways_[*to].push_back({*from, distance_m, i, true});
     }
   }
+  const auto bearing = [this](std::size_t from, std::size_t to) {
+    const AirWaypoint &a = places_[from], &b = places_[to];
+    return foundation::geodesy::InitialBearing(a.latitude_deg, a.longitude_deg, b.latitude_deg, b.longitude_deg);
+  };
+  std::vector<std::vector<WingWays::Leg>> legs(places_.size());
+  std::vector<bool> is_pad(places_.size());
+  std::vector<std::size_t> rank(places_.size());  // the places stand in the order of their ids
+  std::iota(rank.begin(), rank.end(), std::size_t{0});
+  for (std::size_t from = 0; from < places_.size(); ++from) {
+    is_pad[from] = places_[from].pad;
+    for (const Way& way : ways_[from]) {
+      legs[from].push_back({way.to, way.cost, way.cost, bearing(from, way.to), bearing(way.to, from) + 180.0});
+    }
+  }
+  wing_ways_ = WingWays(std::move(legs), std::move(is_pad), std::move(rank), 1.0, true);
 
   by_name_.resize(nodes_.size() + pads_.size());
   std::iota(by_name_.begin(), by_name_.end(), std::size_t{0});
@@ -143,9 +157,18 @@ std::optional<ResolvedAirPath> RouteNetwork::AirPath(std::string_view start, std
   const auto from = IndexOf(start);
   const auto to = IndexOf(goal);
   if (!from || !to) return std::nullopt;
-  const std::vector<std::size_t> way =
-      CheapestWay(places_.size(), *from, *to, [this](std::size_t place) -> const std::vector<Way>& { return ways_[place]; });
-  if (way.empty()) return std::nullopt;
+  std::vector<std::size_t> way{*from};
+  std::vector<const Way*> flown;
+  if (*from != *to) {
+    std::vector<bool> goals(places_.size());
+    goals[*to] = true;
+    const std::vector<WingWays::Way> found = wing_ways_.From(*from, goals, 1);
+    if (found.empty()) return std::nullopt;
+    for (const auto& [place, leg] : found.front().steps) {
+      flown.push_back(&ways_[place][leg]);
+      way.push_back(flown.back()->to);
+    }
+  }
 
   ResolvedAirPath path;
   path.waypoints.reserve(way.size());
@@ -162,13 +185,11 @@ std::optional<ResolvedAirPath> RouteNetwork::AirPath(std::string_view start, std
     path.waypoints.back().altitude_m = *pad->landing_height_m;
 
   CompensatedSum distance_m;
-  path.links.reserve(way.size() - 1);
-  for (std::size_t i = 1; i < way.size(); ++i) {
-    const std::vector<Way>& ways = ways_[way[i - 1]];
-    const Way& flown = *std::find_if(ways.begin(), ways.end(), [&](const Way& candidate) { return candidate.to == way[i]; });
-    const RouteLink& link = links_[flown.link];
-    path.links.push_back({link.segment, link.width_m.value_or(kOrdinaryCorridorWidthM), flown.link, flown.backwards});
-    distance_m.Add(places_[way[i - 1]].DistanceTo(places_[way[i]]));
+  path.links.reserve(flown.size());
+  for (const Way* const each : flown) {
+    const RouteLink& link = links_[each->link];
+    path.links.push_back({link.segment, link.width_m.value_or(kOrdinaryCorridorWidthM), each->link, each->backwards});
+    distance_m.Add(each->cost);
   }
   path.distance_m = distance_m.Value();
   return path;

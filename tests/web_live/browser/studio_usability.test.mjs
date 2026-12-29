@@ -5,7 +5,7 @@ import {emptyDesign,addItem,addLink,updateItem,alignSnap,duplicateItem,nearestGa
   from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/design_model.js';
 import {layoutOf,staticKey,VIEWS} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/deck_scene3d.js';
 import {PlanView} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/plan_view.js';
-import {emptyNetwork,addVertiport,connect,removeItem,fixOf} from '../../../solutions/aam/integrated_operations/ui/route_studio/network_model.js';
+import {emptyNetwork,addVertiport,connect,removeItem} from '../../../solutions/aam/integrated_operations/ui/route_studio/network_model.js';
 import {StudioKit,zoomControls,shortcutHelp,versus,dropSheet,sceneInsets,offerPanel,failure,askInSheet} from '../../../solutions/aam/integrated_operations/ui/studio_kit.js';
 import {ScenePanels} from '../../../platform/web/shell/scene_panels.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
@@ -164,8 +164,9 @@ test('a route between two vertiports is removed as a pair; other links alone',()
   const cut=removeItem(joined.network,joined.links[0]);
   assert.equal(cut.links.filter(l=>joined.links.includes(l.id)).length,0,'both directions went');
   assert.equal(cut.links.length,joined.network.links.length-2);
-  const bypass=joined.network.links.find(l=>l.from===fixOf(joined.network,'VP001','entry').id&&l.to===fixOf(joined.network,'VP001','exit').id);
-  assert.equal(removeItem(joined.network,bypass.id).links.length,joined.network.links.length-1);
+  const line=connect(addVertiport(joined.network,{latitude:37.5,longitude:127.1}).network,'VP002','VP003').network;
+  const points=new Set(line.nodes.filter(node=>node.fix.vertiport==='VP002').map(node=>node.id)),past=line.links.find(l=>points.has(l.from)&&points.has(l.to));
+  assert.equal(removeItem(line,past.id).links.length,line.links.length-1);
 });
 
 test('the shared board pieces: zoom buttons, the shortcut list, and the note against the last run',()=>{

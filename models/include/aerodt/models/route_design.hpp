@@ -219,6 +219,8 @@ class RouteGraph {
     std::size_t link{};
     double length_m{};
     RouteSegment segment{RouteSegment::kCruise};
+    double leaving_deg{};   // the bearing at its start
+    double arriving_deg{};  // and the one at its end
   };
 
   explicit RouteGraph(const StudyNetwork& network);
@@ -228,8 +230,9 @@ class RouteGraph {
   [[nodiscard]] const std::vector<Way>& WaysFrom(std::size_t end) const { return ways_[end]; }
   [[nodiscard]] std::optional<std::size_t> Find(std::string_view id) const;
 
-  // The quickest way from each takeoff FATO of `origin` to every other vertiport: one path a takeoff FATO that reaches it, or
-  // one for each of its landing FATOs, quickest first. The destinations come in the order in which the search first meets them:
+  // The quickest way from each takeoff FATO of `origin` to every other vertiport that is flown on the wing
+  // (route_criteria.hpp), or the one with the least time lost at its corners: one path a takeoff FATO that reaches it, or one
+  // for each of its landing FATOs, quickest first. The destinations come in the order in which the search first meets them:
   // traffic is drawn at random along it.
   [[nodiscard]] PathsByDestination PathsFrom(std::string_view origin, const SegmentSpeeds& speeds = {},
                                              bool all_arrival_fatos = false) const;

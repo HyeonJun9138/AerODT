@@ -121,7 +121,7 @@ def test_heights_are_left_as_they_were_designed_for_the_display_to_stand_on_the_
     assert legs["takeoff"]["path"][1][2] == 30.0, "and rises the hover height above it"
     # A waypoint keeps the datum the operator drew it against.
     cruise = legs["cruise"]
-    assert [point[3] for point in cruise["path"]] == ["agl", "agl"], "1,000 ft AGL is over the ground under it"
+    assert [point[3] for point in cruise["path"]] == ["agl"]*4, "1,000 ft AGL is over the ground under it, at its two ends too"
     assert all(point[2] == 304.8 for point in cruise["path"])
     # The FATO ends of the air legs are over their own decks.
     assert legs["climb"]["path"][0][3] == "deck:VP1" and legs["descent"]["path"][-1][3] == "deck:VP2"

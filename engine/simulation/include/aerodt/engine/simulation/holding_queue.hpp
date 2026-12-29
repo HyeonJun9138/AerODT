@@ -88,7 +88,8 @@ struct TrafficObservation {
 struct BayCandidate {
   std::string slot;
   Geodetic point;
-  int ring{};  // of a surveyed place
+  int ring{};                      // of a surveyed place
+  std::optional<Geodetic> rejoin;  // where the approach goes on after this one, when not where it does after the others
 };
 
 // Bays in the order they should be tried, made one by one. Whether a place is good can take many terrain probes, so none is
@@ -215,7 +216,8 @@ class HoldingQueue {
                                                              const HoldingArea& area, std::int64_t rank,
                                                              const HoldingFloor& floor);
 
-  // The bay `owner` has already, or the first candidate that no reservation conflicts with and that is allowed; else null.
+  // The bay `owner` has already, or the first candidate that no reservation conflicts with and that is allowed; else null. Here
+  // and below `rejoin` holds for every candidate that does not bring its own.
   std::shared_ptr<BayReservation> Reserve(const std::string& owner, const std::string& port, BayCandidates& candidates,
                                           const Geodetic& rejoin, double now_s, const Separation& separation,
                                           const Allowed& allowed);

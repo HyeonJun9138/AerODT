@@ -333,7 +333,7 @@ std::shared_ptr<BayReservation> HoldingQueue::Assign(const std::string& owner, c
   reservation->port = port;
   reservation->slot = bay.slot;
   reservation->target = bay.point;
-  reservation->rejoin = rejoin;
+  reservation->rejoin = bay.rejoin.value_or(rejoin);
   reservation->assigned_s = now_s;
   return reservations->Set(owner, std::move(reservation));
 }
@@ -343,8 +343,9 @@ std::shared_ptr<BayReservation> HoldingQueue::Reserve(const std::string& owner, 
                                                       const Separation& separation, const Allowed& allowed) {
   if (const auto* const held = reservations->Find(owner)) return *held;
   while (const auto bay = candidates.Next()) {
+    const Geodetic back = bay->rejoin.value_or(rejoin);
     const bool taken = std::any_of(reservations->begin(), reservations->end(), [&](const auto& entry) {
-      return BaysConflict(bay->point, rejoin, *entry.second, separation);
+      return BaysConflict(bay->point, back, *entry.second, separation);
     });
     if (!taken && allowed(bay->point)) return Assign(owner, port, *bay, rejoin, now_s);
   }
@@ -363,7 +364,7 @@ std::optional<BayCandidate> HoldingQueue::NextUnblocked(BayCandidates& candidate
                                                         const Separation& separation,
                                                         std::span<const std::string> owners) const {
   while (auto bay = candidates.Next()) {
-    if (!Conflicts(bay->point, rejoin, separation, owners)) return bay;
+    if (!Conflicts(bay->point, bay->rejoin.value_or(rejoin), separation, owners)) return bay;
   }
   return std::nullopt;
 }
@@ -381,16 +382,17 @@ std::shared_ptr<BayReservation> HoldingQueue::Retarget(const std::string& owner,
   if (!held) return Reserve(owner, port, candidates, rejoin, now_s, separation, allowed);
   const std::shared_ptr<BayReservation> current = *held;
   while (const auto bay = candidates.Next()) {
+    const Geodetic back = bay->rejoin.value_or(rejoin);
     const bool taken = std::any_of(reservations->begin(), reservations->end(), [&](const auto& entry) {
-      return entry.first != owner && BaysConflict(bay->point, rejoin, *entry.second, separation);
+      return entry.first != owner && BaysConflict(bay->point, back, *entry.second, separation);
     });
     if (taken || !allowed(bay->point)) continue;
-    if (current->slot == bay->slot && IsSamePlace(current->target, bay->point) && IsSamePlace(current->rejoin, rejoin)) return current;
+    if (current->slot == bay->slot && IsSamePlace(current->target, bay->point) && IsSamePlace(current->rejoin, back)) return current;
     current->previous_target = current->target;
     current->port = port;
     current->slot = bay->slot;
     current->target = bay->point;
-    current->rejoin = rejoin;
+    current->rejoin = back;
     current->state = BayState::kMoving;
     current->move_start.reset();
     current->retargeted_s = now_s;

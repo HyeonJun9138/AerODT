@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FATO_NODE_RADIUS_M, FILL_ALPHA, FILL_ALPHA_HOVER, LABEL_FAR_METRES, LINE_WIDTH, LINK_LABEL_FAR_METRES,
-  NODE_GROUND_METRES, NODE_PIXELS, NODE_PIXELS_HOVER, NODE_PIXELS_MIN, NODE_SETTLE_MS, RouteLayer, VISIBLE_METRES,
-  altitudeText, corridorWidth, hubRadiusAt, nodeHeight}
+  NODE_GROUND_METRES, NODE_PIXELS, NODE_PIXELS_HOVER, NODE_PIXELS_MIN, NODE_SETTLE_MS, RouteLayer, TIGHT_COLOR, VISIBLE_METRES,
+  altitudeText, corridorWidth, nodeHeight}
   from '../../../visualization/web/route_layer.js';
 
 // A stand-in for the pieces of Cesium the layer touches. Positions keep their
@@ -220,12 +220,12 @@ function setup({ground = 50, deck = null} = {}) {
 test('zoom only resizes markers, preserving line materials, helpers and in-progress mesh fades',async()=>{
  const {layer,entities}=setup();await layer.show({nodes,fatos,links});layer.select('rn-a');
  const owned=[...entities.values],materials=[...layer.lines.values()].map(x=>x.entity.polyline.material);
- const colours=[...layer.fills.values()].map(x=>layer.primitive.getGeometryInstanceAttributes(x.id).color);
+ const colours=[...layer.fills.keys()].map(id=>layer.primitive.getGeometryInstanceAttributes(id).color);
  layer.restyle=()=>{throw Error('camera scale must not restyle the network');};
  assert.equal(layer.setPixelScale(100),true);
  assert.deepEqual(entities.values,owned,'selected drop-line and all helpers retain identity');
  for(const [i,line] of [...layer.lines.values()].entries())assert.equal(line.entity.polyline.material,materials[i]);
- for(const [i,fill] of [...layer.fills.values()].entries())assert.equal(layer.primitive.getGeometryInstanceAttributes(fill.id).color,colours[i]);
+ for(const [i,id] of [...layer.fills.keys()].entries())assert.equal(layer.primitive.getGeometryInstanceAttributes(id).color,colours[i]);
  assert.equal(layer.markers.get('rn-a').entity.point.pixelSize,layer.nodeScale()*NODE_PIXELS_HOVER);
  assert.equal(layer.setPixelScale(10000),false,'already clamped marker size does no rendering work');
 });
@@ -240,12 +240,9 @@ test('a node stands over the ground for AGL, where it says for absolute, and a F
   assert.equal(corridorWidth(links[0]), 0, 'a climb is a line');
   assert.equal(corridorWidth(links[2]), 400);
   assert.equal(corridorWidth({segment: 'C', width_m: 300}), 0, 'a width on a non-cruise link is ignored');
-  assert.equal(hubRadiusAt('rn-a', links), 200, 'half the widest corridor at the node');
-  assert.equal(hubRadiusAt('rn-b', links), 150);
-  assert.equal(hubRadiusAt('fato:vp-1:F1', links), 0, 'a line makes no hub');
 });
 
-test('showing a network measures every endpoint once and draws corridors, hubs, points, lines, columns and labels', async () => {
+test('showing a network measures every endpoint once and draws corridors, points, lines, columns and labels', async () => {
   const {layer, entities, scene, asked} = setup({ground: 50, deck: 61.5});
   await layer.show({nodes, fatos, links}, [{id: 'F', color: '#00ffff'}]);
   assert.equal(asked.length, 1);
@@ -253,13 +250,10 @@ test('showing a network measures every endpoint once and draws corridors, hubs, 
   assert.equal(scene.primitives.values.length, 1, 'every translucent surface in one primitive');
   const [primitive] = scene.primitives.values;
   assert.equal(primitive.appearance.translucent, true);
-  assert.equal(primitive.geometryInstances.length, 5, 'two corridors and three hubs (진입, 순항점, 강하점)');
-  const corridors = primitive.geometryInstances.filter(i => i.id.startsWith('link:'));
-  assert.deepEqual(corridors.map(i => i.id), ['link:rl-2', 'link:rl-3']);
+  const corridors = primitive.geometryInstances;
+  assert.deepEqual(corridors.map(i => i.id), ['link:rl-2', 'link:rl-3', 'trunk:rl-1'], 'the two cruise links, and the level end of the climb');
   assert.equal(corridors[0].attributes.color.color.css, '#00ffff', "the server's colour for the segment");
   assert.equal(corridors[0].attributes.color.color.alpha, FILL_ALPHA);
-  const hubs = primitive.geometryInstances.filter(i => i.id.startsWith('hub:'));
-  assert.deepEqual(hubs.map(i => i.id).sort(), ['hub:rn-a', 'hub:rn-b', 'hub:rn-c']);
   const points = entities.values.filter(e => e.point);
   for (const entity of entities.values) {
     if (entity.point) assert.equal(entity.point.disableDepthTestDistance, 0, 'route points do not pierce aircraft');
@@ -280,6 +274,7 @@ test('showing a network measures every endpoint once and draws corridors, hubs, 
   assert.ok(line, 'the climb is a line');
   assert.equal(line.polyline.width, LINE_WIDTH);
   assert.equal(line.polyline.positions[0].z, 91.5); assert.equal(line.polyline.positions.at(-1).z, 354.8, 'along the height profile');
+  assert.ok(Math.abs((line.polyline.positions.at(-1).y - 37.52) * 111320 - 800) < 1, 'over the climb alone: 800 m of 1,113 m');
   assert.equal(entities.values.filter(e => e.polyline && !e.aerodtRoute).length, 0, 'no outlines, no drop line while nothing is selected');
   const labels = entities.values.filter(e => e.label);
   assert.ok(labels.some(e => e.label.text === '진입\n1,000 ft (305 m) AGL'));
@@ -301,7 +296,7 @@ test('nothing of a route is drawn from far away: every part carries the same nea
     assert.equal(far(graphic).far, VISIBLE_METRES, 'points, lines, the drop line and the FATO column');
   }
   for (const instance of scene.primitives.values[0].geometryInstances) {
-    assert.equal(instance.attributes.distanceDisplayCondition.condition.far, VISIBLE_METRES, 'corridors and hubs');
+    assert.equal(instance.attributes.distanceDisplayCondition.condition.far, VISIBLE_METRES, 'corridors');
   }
   // Labels go before the geometry does, and a link's name before a waypoint's.
   const labels = entities.values.filter(e => e.label);
@@ -315,27 +310,28 @@ test('nothing of a route is drawn from far away: every part carries the same nea
   assert.ok(VISIBLE_METRES >= 210000, 'a 200 km view reaches further than 200 km');
 });
 
-test('the name of a link to a pad stands half way along it, whichever way it is flown', async () => {
+test('the name of a link to a pad stands half way up its climb, whichever way it is flown', async () => {
   const {layer, entities} = setup(), own = class {constructor(o) {Object.assign(this, o);}};
   layer.C = {...C, _shadersPerInstanceFlatColorAppearanceVS: ' ', Material: own, Appearance: Object.assign(class extends own {}, {getDefaultRenderState: () => ({})})};
   // 3 km out and no more than 60 m up.
   const pad = {...fatos[0], role: 'both'}, out = {...nodes[0], id: 'far', latitude: pad.latitude + 3000 / 111320, longitude: pad.longitude, altitude_m: 92};
   await layer.show({nodes: [out], fatos: [pad], links: [{id: 'up', name: '출발', from: pad.id, to: 'far', segment: 'C', width_m: null},
     {id: 'down', name: '도착', from: 'far', to: pad.id, segment: 'G', width_m: null}]});
-  assert.equal(layer.fills.size, 2, 'both are drawn as fans');
+  assert.deepEqual([...layer.fills.keys()], ['trunk:up', 'link:up', 'link:down'], 'both are drawn as fans, and share the corridor from where they end');
+  assert.deepEqual(layer.fills.get('trunk:up').links, ['up', 'down']);
   const along = entities.values.filter(e => e.label && e.aerodtRoute?.kind === 'link').map(e => Math.round((e.position.y - pad.latitude) * 111320));
   assert.equal(along.length, 2);
-  assert.ok(along.every(metres => Math.abs(metres - 1500) < 25), `${along} m from the pad`);
+  assert.ok(along.every(metres => Math.abs(metres - 400) < 25), `${along} m from the pad`);
 });
 
 test('a link whose endpoint is missing is skipped rather than drawn to nowhere', async () => {
   const {layer, scene, entities} = setup();
   await layer.show({nodes: [nodes[0]], fatos: [], links});
-  assert.equal(scene.primitives.values.length, 0, 'no corridor, and a lone node has no hub');
+  assert.equal(scene.primitives.values.length, 0, 'no corridor to nowhere');
   assert.equal(entities.values.filter(e => e.polyline).length, 0);
 });
 
-test('picks are answered for points, columns, lines, corridors and hubs, and nothing else', async () => {
+test('picks are answered for points, columns, lines and corridors, and nothing else', async () => {
   const {layer, entities, scene} = setup();
   await layer.show({nodes, fatos, links});
   const point = entities.values.find(e => e.point && e.aerodtRoute.id === 'rn-b');
@@ -343,10 +339,39 @@ test('picks are answered for points, columns, lines, corridors and hubs, and not
   const line = entities.values.find(e => e.polyline && e.aerodtRoute?.id === 'rl-1');
   assert.deepEqual(layer.pick({id: line}), {kind: 'link', id: 'rl-1'});
   assert.deepEqual(layer.pick({id: 'link:rl-2', primitive: scene.primitives.values[0]}), {kind: 'link', id: 'rl-2'});
-  assert.deepEqual(layer.pick({id: 'hub:rn-a'}), {kind: 'node', id: 'rn-a'});
+  assert.deepEqual(layer.pick({id: 'trunk:rl-1'}), {kind: 'link', id: 'rl-1'}, 'the level part of a climb is the climb');
+  assert.deepEqual(layer.pick({id: 'hub:fato:vp-1:F1'}), {kind: 'node', id: 'fato:vp-1:F1'}, 'the column over a pad');
   assert.equal(layer.pick({id: {name: 'an aircraft entity'}}), null);
   assert.equal(layer.pick({id: 'something:else'}), null);
   assert.equal(layer.pick(undefined), null);
+});
+
+test('a corridor pointed at close to one of its waypoints stands for the waypoint', async () => {
+  const {layer} = setup();
+  // A picture on which a degree is 10,000 pixels.
+  layer.C = {...C, SceneTransforms: {worldToWindowCoordinates: (scene, {x, y}) => ({x: (x - 126.93) * 10000, y: (37.53 - y) * 10000})}};
+  await layer.show({nodes, fatos, links});
+  const pick = (id, x, y) => layer.pick({id}, {x, y}), waypoint = {kind: 'node', id: 'rn-a'}, corridor = {kind: 'link', id: 'rl-2'};
+  assert.deepEqual(pick('link:rl-2', 5, 8), waypoint);
+  assert.deepEqual(pick('link:rl-2', 20, 0), corridor, 'farther along it is the corridor');
+  assert.deepEqual(pick('link:rl-2', 400, 6), {kind: 'node', id: 'rn-b'}, 'the other end');
+  layer.setPixelScale(5);
+  assert.deepEqual(pick('link:rl-2', 25, 0), waypoint, 'close in, 150 m around the waypoint are 30 pixels');
+  layer.setPixelScale(.5);
+  assert.deepEqual([pick('link:rl-2', 47, 0), pick('link:rl-2', 49, 0)], [waypoint, corridor], 'and never more than 48');
+  assert.deepEqual(pick('trunk:rl-1', 0, 100), {kind: 'link', id: 'rl-1'}, 'a pad has its column to point at');
+});
+
+test('two links between the same waypoints are one corridor that says the worst of both', async () => {
+  const {layer, entities} = setup();
+  await layer.show({nodes, links: [links[1], {id: 'back', name: '순항점 → 진입', from: 'rn-b', to: 'rn-a', segment: 'F', width_m: 300}]});
+  assert.deepEqual(layer.primitive.geometryInstances.map(i => i.id), ['link:rl-2']);
+  assert.deepEqual(entities.values.filter(e => e.aerodtRoute?.kind === 'link').map(e => e.aerodtRoute.id), ['rl-2', 'back'], 'both keep their names');
+  const css = () => layer.primitive.getGeometryInstanceAttributes('link:rl-2').color.value;
+  layer.setConflicts({back: {tight: 1}});
+  assert.equal(css().css, TIGHT_COLOR);
+  layer.setConflicts({back: null}); layer.hover({kind: 'link', id: 'back'});
+  assert.equal(css().alpha, FILL_ALPHA_HOVER);
 });
 
 test('the pair a card is asking about is drawn between the two waypoints until it is answered', async () => {
@@ -494,7 +519,7 @@ function watched(layer) {
   };
   for (const [id, {entity}] of layer.markers) {watch(entity.point, id); watch(entity.label, `${id} name`);}
   for (const [id, {entity}] of layer.lines) watch(entity.polyline, id);
-  for (const [id, {id: instance}] of layer.fills) watch(layer.primitive.getGeometryInstanceAttributes(instance), `${id} corridor`);
+  for (const id of layer.fills.keys()) watch(layer.primitive.getGeometryInstanceAttributes(id), `${id} corridor`);
   return act => {log.length = 0; act(); return [...log].sort();};
 }
 
@@ -505,16 +530,18 @@ test('pointing at the network, leaving it and choosing in it write only what loo
   entities.suspendEvents = () => {held++;}; entities.resumeEvents = () => {held--; told++;};
   const written = watched(layer), node = id => [`${id} name.fillColor`, `${id}.color`, `${id}.outlineColor`, `${id}.pixelSize`];
   assert.deepEqual(written(() => layer.restyle({refreshHelpers: false})), [], 'as it is already');
-  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-1'})), ['rl-1.material', 'rl-1.width']);
-  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-2'})), ['rl-1.material', 'rl-1.width', 'rl-2 corridor.color']);
-  assert.deepEqual(written(() => layer.hover({kind: 'node', id: 'rn-b'})), ['rl-2 corridor.color', ...node('rn-b')]);
+  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-1'})), ['rl-1.material', 'rl-1.width', 'trunk:rl-1 corridor.color'],
+    'the climb and the level part behind it');
+  assert.deepEqual(written(() => layer.hover({kind: 'link', id: 'rl-2'})),
+    ['link:rl-2 corridor.color', 'rl-1.material', 'rl-1.width', 'trunk:rl-1 corridor.color']);
+  assert.deepEqual(written(() => layer.hover({kind: 'node', id: 'rn-b'})), ['link:rl-2 corridor.color', ...node('rn-b')]);
   assert.deepEqual(written(() => layer.hover(null)), node('rn-b'), 'a drag that begins over a marker starts with this and no more');
   assert.deepEqual(written(() => layer.select('rn-a')), ['rn-a name.fillColor', 'rn-a.color', 'rn-a.outlineColor', 'rn-a.outlineWidth', 'rn-a.pixelSize']);
   assert.deepEqual(written(() => layer.select('rn-a', ['rn-c'])), node('rn-c'));
-  assert.deepEqual(written(() => layer.setConflicts({'rl-3': {collisions: 1}})), ['rl-3 corridor.color']);
+  assert.deepEqual(written(() => layer.setConflicts({'rl-3': {collisions: 1}})), ['link:rl-3 corridor.color']);
   assert.equal(layer.primitive.getGeometryInstanceAttributes('link:rl-3').color.value.css, '#ff4d4d');
   const quiet = written(() => layer.setQuiet(true));
-  for (const name of ['rn-a.color', 'rn-b.color', 'rl-1.material', 'rl-2 corridor.color', 'rl-3 corridor.color']) assert.ok(quiet.includes(name), name);
+  for (const name of ['rn-a.color', 'rn-b.color', 'rl-1.material', 'link:rl-2 corridor.color', 'link:rl-3 corridor.color']) assert.ok(quiet.includes(name), name);
   assert.equal(new Set(quiet).size, quiet.length);
   assert.equal(held, 0); assert.ok(told > 0, 'and all of one change is told at once');
   // Drawn again, everything is given its look again.
@@ -676,6 +703,7 @@ test('globe conflict preview filters the facility and sends direction-specific a
   assert.deepEqual(request.links.map(l=>l.id),['rl-1','arrival']);
   assert.equal(request.links[0].from.height,151.5);
   assert.equal(request.links[1].to.height,181.5);
+  assert.deepEqual(request.links.map(l=>l.pad),['from','to'],'the climb and the approach end beside their pad');
   assert.ok(request.links[0].grounds.every(h=>h===50));
   assert.equal(fato.takeoff_height_m,45);
   layer.previewVertiportHeights('vp-1',{takeoff_height_m:90,landing_height_m:120});

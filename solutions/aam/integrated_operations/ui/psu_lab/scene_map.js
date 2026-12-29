@@ -1,6 +1,10 @@
 // The lab's scene: the network as a flat drawing with the day replayed on it,
 // used to look at one decision at a time. The flights involved are marked, the
-// place is ringed, and time runs a few minutes either side of the moment.
+// place is ringed, and time runs a few minutes either side of the moment. Links
+// and flights turn along the curves that are flown.
+const [{drawnLinks,linkPath},{flownTrack}]=await Promise.all(['route_curves.js','route_geometry.js'].map(file=>import((import.meta.url.startsWith('file:')
+  ?'../../../../../visualization/web/':'/visualization/')+file)));
+
 const NS='http://www.w3.org/2000/svg',RAD=Math.PI/180;
 
 export function projectorOf(network){
@@ -14,6 +18,16 @@ export function endsOf(network){
   const ends=new Map(network.nodes.map(node=>[node.id,node]));
   for(const vertiport of network.vertiports)for(const fato of vertiport.fatos)ends.set(`fato:${vertiport.id}:${fato.id}`,vertiport);
   return ends;
+}
+// A flight's way over its places, worked out once. It flies to a place itself where it waits.
+const tracks=new WeakMap();
+function trackOf(flight,ends){
+  let known=tracks.get(flight);
+  if(known?.ends!==ends){
+    const places=flight.nodes.map(id=>ends.get(id)),stops=flight.nodes.map((_,i)=>i).filter(i=>flight.leave[i]>flight.arrive[i]);
+    known={ends,at:places.every(Boolean)?flownTrack(places,stops):null};tracks.set(flight,known);
+  }
+  return known.at;
 }
 // Where each flying flight is at one moment: [{id, latitude, longitude, heading, state}].
 // state: 'pad' on the take-off FATO, 'flying', 'hold' waiting at a waypoint.
@@ -32,10 +46,8 @@ export function positionsAt(flights,ends,t){
       if(t<leave[i]){out.push({id:flight.id,latitude:here.latitude,longitude:here.longitude,heading:0,state:i===0?'pad':'hold'});break;}
       if(i===nodes.length-1){out.push({id:flight.id,latitude:here.latitude,longitude:here.longitude,heading:0,state:'pad'});break;}
       if(t<arrive[i+1]){
-        const next=ends.get(nodes[i+1]);if(!next)break;
-        const f=(t-leave[i])/Math.max(1e-6,arrive[i+1]-leave[i]);
-        out.push({id:flight.id,latitude:here.latitude+(next.latitude-here.latitude)*f,longitude:here.longitude+(next.longitude-here.longitude)*f,
-          heading:(Math.atan2((next.longitude-here.longitude)*Math.cos(here.latitude*RAD),next.latitude-here.latitude)/RAD+360)%360,state:'flying'});
+        const at=trackOf(flight,ends)?.(i,(t-leave[i])/Math.max(1e-6,arrive[i+1]-leave[i]));
+        if(at)out.push({id:flight.id,...at,state:'flying'});
         break;
       }
     }
@@ -85,7 +97,7 @@ export class SceneMap{
     return node;
   }
   setNetwork(network){
-    this.network=network;this.ends=endsOf(network);this.project=projectorOf(network);
+    this.network=network;this.ends=endsOf(network);this.project=projectorOf(network);this.shapes=null;
     const xy=[...network.vertiports,...network.nodes].map(this.project),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
     const pad=Math.max(2,(Math.max(...xs)-Math.min(...xs))*.08),box=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad];
     this.view={x:box[0],y:box[1],w:box[2]-box[0],h:box[3]-box[1],extent:Math.max(box[2]-box[0],box[3]-box[1])};
@@ -107,11 +119,11 @@ export class SceneMap{
   layout(){
     if(!this.network)return;
     const el=(t,a,x)=>this.el(t,a,x),s=value=>this.size(value),nodes=[],names=[],placed=[];
-    for(const link of this.network.links){
-      const a=this.ends.get(link.from),b=this.ends.get(link.to);if(!a||!b)continue;
-      const [x1,y1]=this.project(a),[x2,y2]=this.project(b);
-      nodes.push(el('line',{class:`pl-link pl-link--${link.segment}`,x1,y1,x2,y2,'data-id':link.id}));
-    }
+    // The drawing is in kilometres with y down, the curves in metres with y up.
+    this.shapes??=drawnLinks(this.network.links,id=>{const end=this.ends.get(id);if(!end)return null;const [x,y]=this.project(end);return [x*1000,-y*1000];},
+      this.flights.flatMap(flight=>flight.nodes?[flight.nodes]:[]));
+    for(const link of this.network.links)if(this.shapes.has(link.id))
+      nodes.push(el('path',{class:`pl-link pl-link--${link.segment}`,d:linkPath(this.shapes.get(link.id),([x,y])=>[x/1000,-y/1000],1/1000),'data-id':link.id}));
     for(const node of this.network.nodes){const [x,y]=this.project(node);nodes.push(el('circle',{class:'pl-node',cx:x,cy:y,r:s(SIZE.node)}));}
     const half=s(SIZE.pad),font=s(SIZE.name),gap=s(SIZE.gap);
     const squares=this.network.vertiports.map(vertiport=>{const [x,y]=this.project(vertiport);return [x-half,y-half,x+half,y+half];});
@@ -136,7 +148,10 @@ export class SceneMap{
   }
   // `mark` is a {latitude, longitude} to ring; `focus` the flight ids to pick out.
   show({flights=this.flights,mark=this.mark,focus=this.focus,t=this.t}={}){
-    Object.assign(this,{flights,mark,focus:new Set(focus),t});this.draw();
+    const others=flights!==this.flights;
+    Object.assign(this,{flights,mark,focus:new Set(focus),t});
+    if(others&&this.network){this.shapes=null;this.layout();}   // the curves over a crossing are those of the flights
+    this.draw();
   }
   draw(){
     if(!this.project)return;

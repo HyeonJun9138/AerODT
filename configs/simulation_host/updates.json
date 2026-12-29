@@ -829,7 +829,7 @@
   },
   {
     "ko": [
-      "수도권 실사 지도에서 승용차·승합차·버스가 차로를 따라 주행하고 교차로에서 신호에 맞춰 정차하거나 회전합니다.",
+      "수도권 실사 지도에서 승용차, 승합차, 버스가 차로를 따라 주행하고 교차로에서 신호에 맞춰 정차하거나 회전합니다.",
       "횡단보도에 보행자와 신호등을 추가했습니다. 차량과 보행자는 교차로별 모의 신호 주기에 맞춰 움직입니다.",
       "야간에는 차량 불빛을 표시합니다. 모바일에서는 주변 교통의 표시 거리와 수량을 줄여 그래픽 부하를 낮췄습니다."
     ],
@@ -847,6 +847,24 @@
     "en": [
       "Nearby traffic takes priority during flight. Distant vehicles and shadows are reduced in stages if rendering slows down.",
       "Filtering vehicles and pedestrians before display and reusing graphics data when paused reduce processing on computers and phones."
+    ]
+  },
+  {
+    "ko": [
+      "서울 항로망을 새로 그렸습니다. 한 지점에서 꺾는 각도는 40° 이하이고, 더 크게 도는 곳은 반경 2 km 곡선으로 납니다.",
+      "이륙한 뒤 상승하면서 날개 비행으로 넘어갑니다. 상승이 끝나는 곳과 순항이 끝나는 곳은 프로그램이 정합니다.",
+      "지도와 항로 설계 화면에 실제로 날아가는 곡선이 보입니다. 설계 화면은 기준을 벗어난 지점을 이유와 함께 표시하고, 단추 하나로 이착륙 방향을 맞춥니다.",
+      "순서가 온 도착편은 대기 장소에 들르지 않고 곧장 내려옵니다. 서로 길을 막고 멈춘 도착편은 한쪽이 비켜납니다.",
+      "시간표의 비행 시간과 충전량을 새 항로에 맞췄습니다. 서울의 같은 구간끼리 비교하면 비행 시간이 평균 23 % 짧아졌습니다.",
+      "실시간 모니터링의 하루를 새 항로망에서 다시 계산했습니다. 서울과 울산을 합쳐 2,916편이고, 인천에도 기체가 다닙니다."
+    ],
+    "en": [
+      "The Seoul route network is drawn anew. No place turns more than 40°, and wider turns are flown as curves with a radius of 2 km.",
+      "Aircraft change to wing flight while they climb. The program places the end of the climb and the end of the cruise.",
+      "The map and the design screen show the curves that are flown. Places outside the criteria are marked with the reason, and one button sets the directions.",
+      "An arrival whose turn has come lands without flying to its waiting place. Of two arrivals that block each other, one moves aside.",
+      "Flight times and charging in the timetable follow the new routes. On the same trips in Seoul, flights are 23 % shorter on average.",
+      "The day in live monitoring is flown anew on the new routes: 2,916 flights in Seoul and Ulsan, now with Incheon."
     ]
   }
 ]

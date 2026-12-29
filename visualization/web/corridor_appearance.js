@@ -14,8 +14,9 @@
 // corridor is, which is what lets the fill itself be much lighter than it was.
 const MATERIAL_TYPE='AeroDTCorridorReach';
 // The engine's flat per-instance colour shader with one more number carried through:
-// how far across the ribbon this vertex is, -1 on one edge to 1 on the other (0 where a
-// hub has no edge of its own to show).
+// how far across the corridor this vertex is, -1 on one edge to 1 on the other. Where two
+// corridors part, the one ends half way to the other's middle, short of its own edge, and
+// no edge is drawn.
 const VERTEX_SOURCE=`in vec3 position3DHigh;
 in vec3 position3DLow;
 in vec4 color;
@@ -61,7 +62,6 @@ void main(){
   float halfWidth=1.0/max(length(vec2(dFdx(v_edge),dFdy(v_edge))),0.00001);
   float along=max(length(vec2(dFdx(v_guide.x),dFdy(v_guide.x))),0.00001);
   float terminal=step(0.5,abs(v_guide.y));
-  float hub=1.0-step(0.0,v_guide.x);
   float space=smoothstep(3.15,5.5,halfWidth);
   float line=1.0-smoothstep(pixel*0.9,pixel*2.1,1.0-across);
   float body=v_color.a*mix(${CORRIDOR_FILL[0].toFixed(2)},${CORRIDOR_FILL[1].toFixed(2)},across*across);
@@ -91,7 +91,7 @@ void main(){
   float wing=across*halfWidth;
   float chevron=abs(phase/along*sign(v_guide.y)+(wing-0.46*span)*0.74);
   float arrow=(1.0-smoothstep(0.65,2.0,chevron))*(1.0-smoothstep(span-1.0,span+0.25,wing));
-  float mark=mix(dash,arrow,terminal)*room*(1.0-hub);
+  float mark=mix(dash,arrow,terminal)*room;
   tone=mix(tone,mix(tint,vec3(1.0),0.52),mark);
   alpha=mix(alpha,rail*mix(0.68,1.2,terminal),mark);
   // Several pads can share the same waypoint. Ease their outer margins

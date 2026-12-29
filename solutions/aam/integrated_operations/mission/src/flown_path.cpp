@@ -42,7 +42,13 @@ constexpr double kOnTheRotorsMps = 6.0;  // above the recovery speed: a corner o
 constexpr double kBendTakesWingRad = 0.14;
 constexpr double kGainsMps2 = 0.8;
 constexpr double kRotorsUpS = 9.0;
-constexpr double kKeepsWithinMps = 0.3;
+constexpr double kKeepsWithinMps = 0.5;
+// The tilt of its rotors tells what it is about, from flown days: one that goes over to its wing has more than these. So much
+// faster than where its wing recovers it has less than 20 on its way to the descent, and 22 to 25 in a bend on its rotors.
+constexpr double kUprightDeg = 10.0;
+constexpr double kWellAboveMps = 8.0;
+constexpr double kComesUpDeg = 20.0;
+constexpr double kCarriedDeg = 35.0;
 constexpr double kSteepDown = 0.05;  // of the way
 constexpr double kSlowsMps = 1.0;    // below the speed at which the rotors carry it: it becomes slower already
 
@@ -182,13 +188,12 @@ class Flight {
     double seconds{};
     Place place;
   };
-  std::vector<Point> Fly(double down_mps, double heading_deg, bool on_the_pad) {
+  std::vector<Point> Fly(double down_mps, double heading_deg, const std::optional<double>& tilt_deg, bool on_the_pad) {
     const double speed_mps = std::hypot(flies_mps_[0], flies_mps_[1]);
     speed_mps_ = speed_mps;
     up_mps_ = std::abs(down_mps);
     sinks_mps_ = std::max(0.0, down_mps);
-    // Between two corners on its rotors it keeps just this speed.
-    on_rotors_ = turns_.budgets_braking && std::abs(speed_mps - policy_.wing_recover_mps - Behind(legs_[first_])) < kKeepsWithinMps;
+    if (turns_.budgets_braking) SeesRotors(speed_mps, tilt_deg);
     heading_deg_ = heading_deg;
     const Place here = start_;
     up_m_ = here.up_m;
@@ -207,6 +212,15 @@ class Flight {
   }
 
  private:
+  // Whether they stand upright, and whether it goes on them. Between two corners on its rotors it gathers speed only up to where
+  // its wing recovers, and keeps it.
+  void SeesRotors(double speed_mps, const std::optional<double>& tilt_deg) {
+    const double keeps_mps = policy_.wing_recover_mps + Behind(legs_[first_]);
+    const bool fast = speed_mps > keeps_mps + kWellAboveMps;
+    upright_ = tilt_deg && *tilt_deg < (fast ? kComesUpDeg : kUprightDeg);
+    on_rotors_ = std::abs(speed_mps - keeps_mps) < kKeepsWithinMps || (upright_ && speed_mps < keeps_mps) ||
+                 (fast && tilt_deg && *tilt_deg < kCarriedDeg);
+  }
   // The wind from behind on a leg. The speeds of the wing are speeds through the air.
   [[nodiscard]] double Behind(const Leg& leg) const { return WindFromBehind(wind_mps_, leg.Heads(), leg.Heads()); }
 
@@ -519,7 +533,7 @@ class Flight {
     if (slow || short_gap) {
       on_rotors_ = true;
     } else if (wanted > policy_.wing_recover_mps + from_behind && (!turns_.budgets_braking || wanted > speed_mps_)) {
-      on_rotors_ = false;
+      on_rotors_ = upright_ = false;
     }
     return wanted;
   }
@@ -590,7 +604,9 @@ class Flight {
         const bool answers = timing_.to_the_rotors
                                  ? seconds_ - told_s_ >= timing_.to_the_rotors->answers_in_s || speed_mps_ < policy_.wing_recover_mps - kSlowsMps
                                  : stopping_m_ + speed_mps_ * turns_.braking_response_s < reversal_m_;
-        change = answers ? std::max(brake, (reversal_mps_ - policy_.reverse_speed_mps) / kReverseWithinS) * kStepS : 0.0;
+        change = upright_ ? timing_.acceleration_mps2 * kStepS
+                 : answers ? std::max(brake, (reversal_mps_ - policy_.reverse_speed_mps) / kReverseWithinS) * kStepS
+                           : 0.0;
       }
       double slows = change;
       if (wing && !reversing_) {
@@ -599,6 +615,10 @@ class Flight {
         const double slope = (sinks ? -sinks_mps_ : up_mps_) / std::max(speed_mps_, 1.0);
         const double able_mps2 = !on_rotors_ ? timing_.slows_on_wing_mps2 : sinks && !turns_.budgets_braking ? kBrakesOnASlopeMps2 : 0.0;
         if (able_mps2 > 0.0) slows = std::min(change, std::max(kLeastSlowingMps2, able_mps2 + kGravityMps2 * slope) * kStepS);
+      }
+      if (wing && upright_ && speed_mps_ > reversal_mps_) {  // nothing pulls it forward any more
+        wanted = std::min(wanted, reversal_mps_);
+        slows = timing_.acceleration_mps2 * kStepS;
       }
       speed_mps_ = std::max(0.1, speed_mps_ + std::clamp(wanted - speed_mps_, -slows, change));
       const double flies_m = speed_mps_ * kStepS;
@@ -678,6 +698,7 @@ class Flight {
   bool reversing_{};
   double told_s_{};  // to go over to its rotors
   bool on_rotors_{};
+  bool upright_{};  // they stand upright since it was seen
 };
 
 }  // namespace
@@ -733,7 +754,7 @@ std::vector<engine::contracts::FlownPlace> FlownPath(const Route& route, const P
   std::vector<engine::contracts::FlownPlace> path;
   for (const auto& [seconds, place] :
        Flight(std::move(legs), now, here, {velocity[0], velocity[1]}, policy, timing, wind_mps, horizon_s)
-           .Fly(velocity[2], observed.heading_deg.value_or(0.0), on_the_pad)) {
+           .Fly(velocity[2], observed.heading_deg.value_or(0.0), observed.tilt_deg, on_the_pad)) {
     path.push_back(
         {seconds,
          {origin.latitude_deg + place.north_m / kMetresPerDegree, origin.longitude_deg + place.east_m / east_m, place.up_m}});

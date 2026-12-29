@@ -11,10 +11,10 @@ import {StudioKit,zoomControls,shortcutHelp,versus,dropSheet,sceneInsets,offerPa
 import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
 import {showCredits,hideCredits} from '../../../../../platform/web/shell/scene_credits.js';
 import {History,emptyNetwork,starterNetwork,projector,SEOUL,findItem,updateItem,removeItem,countsOf,positionOf,distanceM,
-  FATO_PRESETS,clone} from './network_model.js';
+  FATO_PRESETS,clone,isCriterion,placesOutside,fitFixes,knowFixes,turnFix,bearingDeg} from './network_model.js';
 import {MapView,TOOLS,backdropFrom} from './map_view.js';
 import {footprint,openCatalog} from './facility_catalog.js';
-import {positionsAt,clockOfDay} from './traffic_playback.js';
+import {positionsAt,clockOfDay,waysOf} from './traffic_playback.js';
 import {renderTrafficEditor,disclosure,pagedRows} from './traffic_editor.js';
 import {hourlyChart,usageBars,number,duration,percent} from '../vertiport_studio/studio_charts.js';
 
@@ -40,6 +40,7 @@ export const MODES=Object.freeze([{id:'layout',label:'항로 설계'},{id:'opera
 // What a tool does, in its tooltip; the full list is behind "?".
 const TOOL_TIPS={select:'끌어서 옮기기, 빈 곳을 끌면 지도 이동',vertiport:'누른 자리에 놓기, 출항점과 입항점이 함께 생김',
   waypoint:'누른 자리에 지점 놓기',connect:'버티포트나 지점을 차례로 눌러 잇기, 빈 곳은 경유 지점, Esc로 끝'};
+const FIT_TIP='출항점과 입항점을 이어진 항로 쪽으로 돌리고, 선회 곡선이 들어가는 거리에 배치';
 const SEGMENT_NAMES={C:'출항',F:'순항',G:'입항'};
 const SPEEDS=[1,10,60,300,900];
 const BOUNDARIES='/solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json';
@@ -235,7 +236,7 @@ export class RouteStudio extends StudioKit{
   load(network,checks=[],{studyId=null,presetId=null,traffic}={}){
     this.studySession=Symbol();
     if(this.checkTimer!==null){this.clearTimer(this.checkTimer);this.checkTimer=null;}this.checkSeq++;
-    this.history.reset(network);this.studyId=studyId;this.checks=checks;this.result=null;this.stale=false;this.dirty=false;this.selected=null;
+    this.history.reset(knowFixes(network));this.studyId=studyId;this.checks=checks;this.result=null;this.stale=false;this.dirty=false;this.selected=null;
     this.presetId=presetId;this.studySelect.value=this.studyChoice;
     this.customFleet=null;this.trafficPages?.clear();this.trafficSections?.clear();
     if(traffic)this.traffic=traffic;
@@ -271,17 +272,18 @@ export class RouteStudio extends StudioKit{
       act('redo','다시 하기 (Ctrl+Y)',()=>{this.history.redo();this.changed(true);this.map.render();},!this.history.canRedo),
       act('fit','항로망 전체 보기 (0)',()=>this.map.fit()),act('trash','선택한 것 지우기 (Delete)',()=>this.removeSelected(),!this.selected));
   }
-  // The three things to do, in order, each ticked when the drawing has it. They head the network overview,
+  // The four things to do, in order, each ticked when the drawing has it. They head the network overview,
   // and carry its counts.
   renderSteps(){
     const c=countsOf(this.network),network=this.network;
     const open=network.vertiports.filter(v=>!(network.links.some(l=>l.from.startsWith(`fato:${v.id}:`))&&
       network.links.some(l=>l.to.startsWith(`fato:${v.id}:`)))).length;
-    const fixed=network.vertiports.length>0&&!open;
+    const fixed=network.vertiports.length>0&&!open,outside=placesOutside(this.checks);
     const rows=[['버티포트',c.vertiports>=2,`${c.vertiports}곳`+(c.waypoints?`, 지점 ${c.waypoints}`:''),'vertiport'],
       ['입출항 경로',fixed,network.vertiports.length?(fixed?'모두 있음':`${open}곳 없음`):'—','select'],
       ['항로 연결',c.cruise>0&&!this.checks.some(item=>item.code.startsWith('no_route')||item.code==='nothing_connected'),
-        c.cruise?`${c.cruise}구간, ${c.km} km`:'없음','connect']];
+        c.cruise?`${c.cruise}구간, ${c.km} km`:'없음','connect'],
+      ['항로 기준',c.cruise>0&&!outside,c.cruise?(outside?`${outside}곳 기준 밖`:'충족'):'—','select']];
     this.steps.replaceChildren(...rows.map(([label,done,note,tool],index)=>this.h('li',{class:'rs-step',dataset:{done:String(done)}},
       this.h('button',{type:'button',class:'rs-step__button',title:done?label:`${label}, ${TOOLS.find(t=>t.id===tool)?.label??''} 도구`,
         onclick:()=>{if(this.mode==='layout')this.map.setTool(tool);}},
@@ -315,7 +317,7 @@ export class RouteStudio extends StudioKit{
   applyOverlay(){
     const live=this.mode==='analysis'&&this.result&&!this.stale;
     const load=live?new Map(this.result.links.map(row=>[row.id,row.occupied_fraction??row.peak_utilization])):null;
-    this.map.setOverlay({checks:this.mode==='layout'?this.checks:[],load,aircraft:live?positionsAt(this.result,this.play.t):[]});
+    this.map.setOverlay({checks:this.mode==='layout'?this.checks:[],load,aircraft:live?positionsAt(this.result,this.play.t):[],ways:live?waysOf(this.result):null});
     const layers=live?this.result.traffic.altitude_layers:0;
     this.layerKey.hidden=!(layers>1);
     if(layers>1)this.layerKey.replaceChildren(...Array.from({length:layers},(_,i)=>
@@ -349,8 +351,7 @@ export class RouteStudio extends StudioKit{
         this.field('FATO',this.dropdown([...Object.entries(FATO_PRESETS).map(([id,p])=>({id,label:p.label})),...(preset?[]:[{id:'',label:`직접 구성 ${v.fatos.length}개`}])],
           preset,id=>{if(id)set({fatos:clone(FATO_PRESETS[id].fatos)});},'FATO 구성')),
         patterns.length?this.field('유형',this.dropdown(patterns,v.pattern,pattern=>set({pattern}),'버티포트 유형')):null,
-        tip(this.field('출항 방위',this.numberInput(v.departure_deg,{min:0,max:359,step:5,label:'나가는 쪽 방위',onChange:d=>set({departure_deg:d})}),'°'),BEARING_TIP),
-        tip(this.field('입항 방위',this.numberInput(v.approach_deg,{min:0,max:359,step:5,label:'들어오는 쪽 방위',onChange:d=>set({approach_deg:d})}),'°'),BEARING_TIP));
+        ...this.bearingFields(v).map(field=>tip(field,BEARING_TIP)));
     }else if(found.kind==='node'||found.kind==='fix'){
       const n=found.item;
       rows.push(head(n.name,found.kind==='fix'?(n.fix.role==='exit'?'출항점':'입항점'):'지점',found.kind==='node',found.kind==='fix'?'버티포트 방위를 따라 움직임':undefined),
@@ -366,6 +367,14 @@ export class RouteStudio extends StudioKit{
     this.inspector.replaceChildren(...rows.filter(Boolean));
     if(!editable)for(const control of this.inspector.querySelectorAll?.('input,select,button')??[])control.disabled=true;
   }
+  // The bearing of each departure and arrival point; of a facility without them (a stored one) those of the facility.
+  bearingFields(v){
+    const points=['exit','entry'].map(role=>this.network.nodes.filter(node=>node.fix?.vertiport===v.id&&node.fix.role===role));
+    const input=(name,side,value,change)=>this.field(name,this.numberInput(value,{min:0,max:359,step:5,label:`${side} 쪽 방위`,onChange:d=>this.edit(n=>change(n,d))}),'°');
+    return [['출항 방위','나가는','departure_deg'],['입항 방위','들어오는','approach_deg']].flatMap(([name,side,key],i)=>points[i].length?
+      points[i].map((node,k)=>input(points[i].length>1?`${name} ${k+1}`:name,side,Math.round(bearingDeg(v,node))%360,(n,d)=>turnFix(n,node.id,d))):
+      [input(name,side,Math.round(v[key]),(n,d)=>updateItem(n,v.id,{[key]:d}))]);
+  }
   // The checks as one chip in the tool bar; the items themselves, to jump to, in the panel.
   renderCheckChip(){
     const chip=this.checkChip;if(!chip)return;
@@ -379,9 +388,18 @@ export class RouteStudio extends StudioKit{
     const h=this.h.bind(this);
     this.renderCheckChip();
     if(!this.checks.length){this.checkList.replaceChildren();return;}
-    this.checkList.replaceChildren(h('h3',{class:'adt-section-title vs-checks__title',text:'점검 항목'}),
-      ...this.checks.slice(0,30).map(item=>h('button',{type:'button',class:'vs-checks__item',dataset:{level:item.level},text:item.message,
-        onclick:()=>{if(item.ids?.[0]){this.selected=item.ids[0];this.map.select(item.ids[0]);}}})));
+    const group=(title,items,...more)=>items.length?[h('h3',{class:'adt-section-title vs-checks__title',text:title}),
+      ...items.slice(0,30).map(item=>h('button',{type:'button',class:'vs-checks__item',dataset:{level:item.level},text:item.message,
+        onclick:()=>{if(item.ids?.[0]){this.selected=item.ids[0];this.map.select(item.ids[0]);}}})),...more]:[];
+    const outside=this.checks.filter(isCriterion),fitted=outside.length&&this.mode==='layout'?this.fitted(outside):null;
+    this.checkList.replaceChildren(...group('점검 항목',this.checks.filter(item=>!isCriterion(item))),
+      ...group('항로 기준',outside,...(fitted?[h('div',{class:'vs-inspect__actions'},this.button('이착륙 방향 맞춤',{icon:'route',title:FIT_TIP,onclick:()=>this.edit(()=>fitted)}))]:[])));
+  }
+  // The network with the points turned to their traffic at every vertiport that has one outside the criteria; nothing when
+  // that changes none.
+  fitted(outside){
+    const network=this.network,ports=new Set(outside.flatMap(item=>item.ids??[]).map(id=>findItem(network,id)?.item.fix?.vertiport).filter(Boolean));
+    const next=ports.size?fitFixes(network,ports):network;return next===network?null:next;
   }
 
   // ▾ beside the name: the saved networks and the existing environment to open, and a new one or a kept draft.

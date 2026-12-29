@@ -742,7 +742,7 @@ export class DemandPanel {
     };
     rows.push(control('fato_headway_s', '같은 이착륙 지점 사용 간격', '같은 패드의 이륙과 착륙이 공유하는 간격\n다른 FATO는 동시 사용 가능, 0이어도 패드 점유 시간은 보호\n새로 생성하는 계획에만 적용, 실제 운항 중 PSU 허가 기준은 변경 없음'));
     rows.push(control('arrival_entry_headway_s', '같은 진입점 사용 간격', '여러 출발지와 착륙 FATO가 같은 최종 진입점을 쓰면 함께 예약, 현재 PSU 기준 150초'));
-    rows.push(control('native_air_allowance_s', '예상 비행시간 보정', '교통 없는 FastPhysics + SimpleFlight 12편 관측으로 잡은 계획 보정, 항로 순항 거리와 실제 비행 제어는 변경 없음'));
+    rows.push(control('native_air_allowance_s', '예상 비행시간 보정', '상승, 순항, 하강 거리로 계산한 시간에 더하는 값, 서울 하루 비행 중 공중 대기가 없던 1,108편의 중앙값'));
     rows.push(control('turnaround_recovery_s', '다음 비행 전 추가 대기', '충전과 승객 처리 후 추가하는 시간 (120초 = 2분)\n반복 운항은 도착지에서 이어지며, 기체별 준비 및 회복 완료와 주기장 충전 완료 중 늦은 시각에 다음 편 배정\n대표 에너지 모델의 20% 예비잔량을 남길 수 없는 편은 미수송 수요로 표시'));
     const advanced = this.el('details', {class: 'dm-planning-advanced'}, this.el('summary', {text: '단계별 최소 시간',
       title: '계산시간이 입력값보다 짧을 때만 하한 적용, 순항은 항로별 계산값 유지\n값은 물리 비행 실측이 아닌 현재 모델의 계획 계산 결과'}));

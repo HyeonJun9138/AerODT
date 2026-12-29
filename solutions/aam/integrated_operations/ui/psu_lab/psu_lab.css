@@ -280,7 +280,7 @@
 .pl-timeline__edge{flex:none;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
 .pl-map{display:block;width:100%;height:100%}
 .pl-map line,.pl-map circle,.pl-map rect,.pl-map path{vector-effect:non-scaling-stroke}
-.pl-link{stroke:var(--pl-line);stroke-width:2;opacity:.75}
+.pl-link{fill:none;stroke:var(--pl-line);stroke-width:2;opacity:.75}
 .pl-link--C,.pl-link--G{stroke-dasharray:5 4;stroke-width:1.4}
 .pl-node{fill:var(--pl-map);stroke:var(--pl-line);stroke-width:1.4}
 .pl-vertiport{fill:var(--adt-color-surface-raised);stroke:var(--adt-color-text-1);stroke-width:1.6}

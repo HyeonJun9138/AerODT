@@ -119,6 +119,76 @@ def test_surveyed_bays_preserve_approach_and_separate_following_landing():
     finally:e.close()
 
 
+def test_an_arrival_goes_back_over_its_lane_where_roofs_block_the_straight_way_to_the_pad():
+    """Tall blocks behind the pad do not stand below the approach. A bay beside them is still good: the way back from there
+    leads over the last stretch of the lane, and such a bay is given only when all others are taken."""
+    import math
+    from types import SimpleNamespace
+    from engine.simulation.scenario_engine import ScenarioEngine
+    from tests.web_live.test_scenario_engine import schedule_of, row, VERTIPORTS, NETWORK
+
+    class Buildings:
+        blocks = []
+        def top_agl(self, lat, lon, radius):
+            return max([0.] + [260. for block in self.blocks
+                               if math.hypot(*relative(block, (lat, lon, 0.))[:2]) < radius])
+    buildings = Buildings()
+
+    def engine():
+        built = ScenarioEngine(schedule_of(row('F', 'A', 'VP1', 'VP2', '06:30:00')), vertiports=VERTIPORTS, network=NETWORK,
+                               obstacles=buildings, elevation=lambda lon, lat: 0.)
+        built.pilots = SimpleNamespace(flown_way=lambda *asked: None, close=lambda: None)  # shared decks: arrivals keep a lane
+        return built
+
+    def places(built):
+        flight = built.flights['F']
+        route = built.route(flight)
+        return route, [place for _, place in built._queue_candidates(built.aircraft['A'], flight=flight, route=route)]
+
+    e = engine()
+    route, open_field = places(e)
+    descent, pad = route.phases[route.descent_index], route.phases[route.landing_index].points[0]
+    lane_end = descent.points[-2]
+    assert descent.points[-1] == pad and 350. < math.hypot(*relative(pad, lane_end)[:2]) < 550.
+    e.close()
+
+    # 230 m from the pad, straight behind it and to both sides: outside the strip below the approach.
+    north, east, _ = relative(pad, descent.points[0])
+    along = math.atan2(east, north)
+    def beside(turn_deg, metres):
+        angle = along + math.radians(turn_deg)
+        return (pad[0] + metres * math.cos(angle) / 111320.,
+                pad[1] + metres * math.sin(angle) / (111320. * math.cos(math.radians(pad[0]))), 0.)
+    buildings.blocks = [beside(turn, 230.) for turn in (180., 130., -130.)]
+    e = engine()
+    try:
+        route, among_blocks = places(e)
+        assert route.phases[route.landing_index].points[0] == pad, "the approach does not pass over them"
+        aircraft, flight, waiting = e.aircraft['A'], e.flights['F'], e.psu.waiting
+        straight = [place for place in among_blocks if e._holding_leg_clear(pad, place)]
+        assert 0 < len(straight) < len(among_blocks), "some are cut off from the pad"
+        assert among_blocks[:len(straight)] == straight, "those from which it flies straight come first"
+        assert all(e._holding_leg_clear(lane_end, place) for place in among_blocks[len(straight):])
+
+        flown, claim, _ = e._build_waiting_route(aircraft, flight, route, e.time_s)
+        points, leg = flown.phases[flown.descent_index].points, flown.phases[flown.descent_index].detail['psu_bay_leg']
+        assert claim['target'] == straight[0] and claim['rejoin'] == pad
+        assert points[leg + 1:] == [straight[0], pad]
+        waiting.release('F')
+
+        for at, place in enumerate(straight):  # others wait in all of them
+            assert waiting.reserve(f'other {at}', 'VP2', [(f'S{at}', place)], pad, 0., 1., 1., lambda point: True)
+        flown, claim, _ = e._build_waiting_route(aircraft, flight, route, e.time_s)
+        points, leg = flown.phases[flown.descent_index].points, flown.phases[flown.descent_index].detail['psu_bay_leg']
+        assert claim['rejoin'] == flown.phases[flown.descent_index].detail['psu_rejoin'] == lane_end
+        assert points[leg + 1:] == [claim['target'], lane_end, pad]
+        assert flown.phases[flown.descent_index].duration_s > route.phases[route.descent_index].duration_s
+        again, kept, fresh = e._build_waiting_route(aircraft, flight, route, e.time_s)
+        assert not fresh and kept['target'] == claim['target'] and again.phases[again.descent_index].points == points
+    finally:
+        e.close()
+
+
 def test_incomplete_survey_keeps_aircraft_at_stand_without_a_hold_claim():
     from engine.simulation.scenario_engine import ScenarioEngine
     from tests.web_live.test_scenario_engine import schedule_of,row,VERTIPORTS,NETWORK

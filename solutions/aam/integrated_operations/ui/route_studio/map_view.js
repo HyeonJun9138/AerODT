@@ -6,9 +6,12 @@
 //   waypoint   click to place one
 //   connect    click a vertiport or waypoint, then the next: the links between
 //              them are made; empty space makes a waypoint on the way
-// A selected vertiport shows two handles for its departure and approach bearings.
-import {addVertiport,addWaypoint,connect,moveItem,removeItem,updateVertiport,hitTest,findItem,findVertiport,positionOf,endpointPositions,
-  boundsOf,destination,bearingDeg,isFato,FIX_DISTANCE_M} from './network_model.js';
+// A selected vertiport shows a handle for the bearing of each of its departure and arrival points. The routes turn along the
+// curves that are flown (visualization/web/route_curves.js).
+import {addVertiport,addWaypoint,connect,moveItem,removeItem,turnFix,hitTest,findItem,findVertiport,positionOf,endpointPositions,shapesOf,
+  boundsOf,destination,bearingDeg,distanceM} from './network_model.js';
+const {linkPath}=await import(import.meta.url.startsWith('file:')
+  ?'../../../../../visualization/web/route_curves.js':'/visualization/route_curves.js');
 
 const NS='http://www.w3.org/2000/svg';
 export const TOOLS=Object.freeze([
@@ -17,7 +20,7 @@ export const TOOLS=Object.freeze([
   {id:'waypoint',label:'지점',key:'n',icon:'node'},
   {id:'connect',label:'항로 연결',key:'l',icon:'taxiway'},
 ]);
-const HANDLE_M={departure:3200,approach:2600};
+const HANDLE_M={exit:1600,entry:1000};   // beyond the point it turns
 
 export class MapView{
   constructor({document=globalThis.document,host,history,proj,insets=null,onChange=()=>{},onSelect=()=>{},onTool=()=>{},onCursor=()=>{}}){
@@ -25,7 +28,7 @@ export class MapView{
     // Asked at each fit: how much of the map the floating tools and panels cover now, in pixels from each edge.
     this.insetsOf=insets;
     this.tool='select';this.selected=null;this.from=null;this.gesture=null;this.cursor=null;this.readOnly=false;
-    this.view={cx:0,cy:0,scale:14};this.overlay={checks:[],load:null,aircraft:[]};this.backdrop=[];
+    this.view={cx:0,cy:0,scale:14};this.overlay={checks:[],load:null,aircraft:[],ways:null};this.backdrop=[];
     // The fingers on the map (a phone's two-finger zoom), and how far up and in the scale bar keeps from the map's
     // bottom left corner (a phone's sheet, credit line and tool column there, set by the studio).
     this.touches=new Map();this.foot=0;this.footLeft=0;
@@ -64,7 +67,7 @@ export class MapView{
   point(event){const [x,y]=this.world(event);return this.proj.toPoint(x,y);}
   setTool(tool){if(this.readOnly&&tool!=='select')return;this.tool=tool;this.from=null;this.hover=null;this.svg.dataset.tool=tool;this.onTool(tool);this.render();}
   select(id){if(this.selected===id)return;this.selected=id;this.onSelect(id);this.render();}
-  setOverlay(overlay){this.overlay={checks:[],load:null,aircraft:[],...overlay};this.render();}
+  setOverlay(overlay){this.overlay={checks:[],load:null,aircraft:[],ways:null,...overlay};this.render();}
   setAircraft(aircraft){
     this.overlay.aircraft=aircraft;
     const active=new Set(),scale=9/this.view.scale;
@@ -94,13 +97,17 @@ export class MapView{
   preview(network){this.history.preview(network);this.onChange(network,false);this.render();}
 
   handleAt(x,y){
-    const vertiport=this.selected&&findVertiport(this.network,this.selected);
-    if(!vertiport||this.readOnly)return null;
-    for(const name of ['departure','approach']){
-      const [hx,hy]=this.proj.toXY(destination(vertiport,vertiport[`${name}_deg`],HANDLE_M[name]));
-      if(Math.hypot(x-hx,y-hy)<=Math.max(.35,9/this.view.scale))return name;
+    for(const {fix,at} of this.handles()){
+      const [hx,hy]=this.proj.toXY(at);
+      if(Math.hypot(x-hx,y-hy)<=Math.max(.35,9/this.view.scale))return fix.id;
     }
     return null;
+  }
+  // Where the selected vertiport's points can be taken hold of, to turn them.
+  handles(){
+    const vertiport=this.selected&&!this.readOnly&&findVertiport(this.network,this.selected);
+    return vertiport?this.network.nodes.filter(node=>node.fix?.vertiport===vertiport.id).map(fix=>
+      ({fix,vertiport,at:destination(vertiport,bearingDeg(vertiport,fix),distanceM(vertiport,fix)+HANDLE_M[fix.fix.role])})):[];
   }
   pointerDown(event){
     event.preventDefault?.();this.svg.focus?.({preventScroll:true});
@@ -116,7 +123,7 @@ export class MapView{
     if(this.tool==='select'){
       const handle=this.handleAt(x,y);
       if(handle){this.gesture={...start,type:'handle',handle,id:this.selected,before:this.network};return;}
-      const hit=hitTest(this.network,this.proj,x,y,7/this.view.scale);
+      const hit=hitTest(this.network,this.proj,x,y,7/this.view.scale,this.overlay.ways);
       if(hit){
         this.select(hit.id);
         this.gesture=(hit.kind==='vertiport'||hit.kind==='node')&&!this.readOnly?{...start,type:'drag',id:hit.id,before:this.network}:{...start,type:'none'};
@@ -151,7 +158,7 @@ export class MapView{
     const g=this.gesture;
     if(!g){
       // The connect tool shows what a click would catch.
-      if(this.tool==='connect'){const hit=hitTest(this.network,this.proj,x,y,7/this.view.scale);
+      if(this.tool==='connect'){const hit=hitTest(this.network,this.proj,x,y,7/this.view.scale,this.overlay.ways);
         const hover=hit?.kind==='vertiport'?hit.id:hit?.kind==='fix'?findItem(this.network,hit.id).item.fix.vertiport:null;
         if(hover!==this.hover||this.from){this.hover=hover;this.render();}}
       return;
@@ -165,7 +172,7 @@ export class MapView{
       const vertiport=findVertiport(g.before,g.id);
       let bearing=bearingDeg(vertiport,this.proj.toPoint(x,y));
       if(!event.shiftKey)bearing=Math.round(bearing/5)*5%360;
-      this.preview(updateVertiport(g.before,g.id,{[`${g.handle}_deg`]:bearing}));
+      this.preview(turnFix(g.before,g.handle,bearing));
     }
   }
   pointerUp(event){
@@ -178,7 +185,7 @@ export class MapView{
     if(g.type!=='place'||g.moved||this.readOnly)return;
     const at=this.proj.toPoint(g.x,g.y);
     if(this.tool==='connect'){
-      const hit=hitTest(this.network,this.proj,g.x,g.y,7/this.view.scale);
+      const hit=hitTest(this.network,this.proj,g.x,g.y,7/this.view.scale,this.overlay.ways);
       let network=this.network,target=null;
       if(hit?.kind==='vertiport'||hit?.kind==='node')target=hit.id;
       else if(hit?.kind==='fix')target=findItem(network,hit.id).item.fix.vertiport;
@@ -254,23 +261,26 @@ export class MapView{
     this.svg.setAttribute('viewBox',`${vx} ${vy} ${w} ${h}`);
     if(base||!this.base.childNodes?.length)this.renderBase(vx,vy,w,h);
     const el=(t,a,x)=>this.el(t,a,x),px=n=>n/scale,xy=p=>{const [x,y]=this.proj.toXY(p);return [x,-y];};
-    const flagged=new Set(this.overlay.checks.flatMap(item=>item.ids??[])),load=this.overlay.load,nodes=[];
-    const links=el('g',{class:'rs-links'}),positions=endpointPositions(network);
+    const flagged=new Set(this.overlay.checks.flatMap(item=>item.ids??[])),notes=new Map(),load=this.overlay.load,nodes=[];
+    // What was found about a place stands in its tooltip, under its name.
+    for(const {ids,message} of this.overlay.checks)if(ids?.length&&message&&!notes.has(ids[0]))notes.set(ids[0],message);
+    const links=el('g',{class:'rs-links'}),positions=endpointPositions(network),shapes=shapesOf(network,this.proj,this.overlay.ways);
     for(const link of network.links){
-      const a=positions.get(link.from),b=positions.get(link.to);if(!a||!b)continue;
-      const [x1,y1]=xy(a),[x2,y2]=xy(b),used=load?.get(link.id);
-      links.append(el('line',{class:`rs-link rs-link--${link.segment}`,x1,y1,x2,y2,'data-selected':this.selected===link.id||undefined,
+      const shape=shapes.get(link.id),used=load?.get(link.id);if(!shape)continue;
+      links.append(el('path',{class:`rs-link rs-link--${link.segment}`,d:linkPath(shape,([x,y])=>[x/1000,-y/1000],1/1000),'data-selected':this.selected===link.id||undefined,
         'data-load':used!==undefined?'on':undefined,style:used!==undefined?`--rs-load:${used.toFixed(3)}`:undefined}));
     }
     nodes.push(links);
     // Lengths on the cruise links once there is room to read them.
     if(scale>=9&&(network.links.length<100||scale>=35)){
-      const lengths=el('g',{class:'rs-lengths'});
+      const lengths=el('g',{class:'rs-lengths'}),shown=[];
       for(const link of network.links){
         if(link.segment!=='F')continue;
         const a=positions.get(link.from),b=positions.get(link.to);if(!a||!b)continue;
-        const [x1,y1]=xy(a),[x2,y2]=xy(b),km=Math.hypot(x2-x1,y2-y1);
-        if(km*scale>=70)lengths.append(el('text',{class:'rs-length',x:(x1+x2)/2,y:(y1+y2)/2-px(6),'font-size':px(11),'stroke-width':px(3)},`${km.toFixed(1)} km`));
+        const [x1,y1]=xy(a),[x2,y2]=xy(b),km=Math.hypot(x2-x1,y2-y1),x=(x1+x2)/2,y=(y1+y2)/2-px(6);
+        // Of the two directions of a route one length is enough where both would lie on each other.
+        if(km*scale<70||shown.some(([sx,sy])=>Math.abs(x-sx)<px(50)&&Math.abs(y-sy)<px(13)))continue;
+        shown.push([x,y]);lengths.append(el('text',{class:'rs-length',x,y,'font-size':px(11),'stroke-width':px(3)},`${km.toFixed(1)} km`));
       }
       nodes.push(lengths);
     }
@@ -287,11 +297,11 @@ export class MapView{
     };
     for(const node of network.nodes){
       const [x,y]=xy(node),selected=this.selected===node.id||undefined;
-      if(node.fix)marks.append(el('circle',{class:`rs-fix rs-fix--${node.fix.role}`,cx:x,cy:y,r:px(4),'data-selected':selected}));
+      if(node.fix)marks.append(el('circle',{class:`rs-fix rs-fix--${node.fix.role}`,cx:x,cy:y,r:px(4),'data-selected':selected,'data-flagged':flagged.has(node.id)||undefined}));
       else{
         const detail=scale>=35||network.nodes.length<18;
         const point=el('circle',{class:'rs-waypoint',cx:x,cy:y,r:px(detail||selected?5:3),'data-selected':selected,'data-flagged':flagged.has(node.id)||undefined});
-        point.append(el('title',{},node.name));marks.append(point);
+        point.append(el('title',{},notes.has(node.id)?`${node.name}\n${notes.get(node.id)}`:node.name));marks.append(point);
         if(selected)placeLabel(node.name,x,y-px(9),11,true,true);
         else if(scale>=9&&detail)pointLabels.push([node.name,x,y-px(9)]);
       }
@@ -304,8 +314,8 @@ export class MapView{
         'data-flagged':flagged.has(vertiport.id)||undefined,'data-hover':this.hover===vertiport.id||undefined}));
       marks.append(el('path',{class:'rs-vertiport-h',d:`M${x-s*.36} ${y-s*.45}v${s*.9}M${x+s*.36} ${y-s*.45}v${s*.9}M${x-s*.36} ${y}h${s*.72}`}));
       if(scale>=4||selected)placeLabel(vertiport.name,x,y+s+px(14),13,false,selected);
-      if(selected&&!this.readOnly)for(const name of ['departure','approach']){
-        const [hx,hy]=xy(destination(vertiport,vertiport[`${name}_deg`],HANDLE_M[name]));
+      if(selected)for(const {fix,at} of this.handles()){
+        const [hx,hy]=xy(at),name=fix.fix.role==='exit'?'departure':'approach';
         marks.append(el('line',{class:`rs-bearing rs-bearing--${name}`,x1:x,y1:y,x2:hx,y2:hy}),
           el('circle',{class:`rs-handle rs-handle--${name}`,cx:hx,cy:hy,r:px(6)}));
       }
@@ -346,4 +356,3 @@ export function backdropFrom(geojson,proj){
   }
   return out;
 }
-export {isFato,FIX_DISTANCE_M};

@@ -18,5 +18,5 @@ def test_calibrated_phase_floors_keep_route_cruise_time_but_protect_terminal_tim
     assert timed["gate_out_s"] == pytest.approx(177.5)
     assert timed["cruise_s"] == 333
     assert timed["airborne_reference_s"] == pytest.approx(46.1 + 333 + 45.1)
-    assert timed["air_s"] == pytest.approx(46.1 + 333 + 45.1 + 300)
-    assert timed["planning_calibration_id"] == "seoul_uam_native_20260928"
+    assert timed["air_s"] == pytest.approx(46.1 + 333 + 45.1 + 150)
+    assert timed["planning_calibration_id"] == "seoul_uam_native_20261229"

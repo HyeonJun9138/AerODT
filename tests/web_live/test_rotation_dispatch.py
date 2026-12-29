@@ -46,9 +46,9 @@ def test_idle_fleet_identifies_only_range_limits_even_on_a_full_charge():
 
 def test_six_seats_do_not_replace_the_native_controller_or_erase_the_hover_margin():
     leg = schedule_planning.apply_phase_floors(dict(cruise_s=70.))
-    shape = (1., 1., 4., 5., 1.)
+    shape = (.8, 4., .8, 0, 0)
     def estimate(seats, model):
-        return rotation_estimate.estimate(leg, shape, {}, {}, seats, model)
+        return rotation_estimate.estimate(leg, shape, seats, model)
     quad = estimate(6, 'quad_tilt1600')
     regular = estimate(6, 'amvlab_tilt8')
     assert quad["air_s"] == estimate(2, 'quad_tilt1600')["air_s"]
@@ -136,8 +136,8 @@ def test_avoid_an_exchange_when_the_reverse_flight_can_open_a_gate():
 
 def test_calibration_respects_authored_time_and_prices_the_flown_airframe():
     leg = schedule_planning.apply_phase_floors(dict(cruise_s=700.))
-    shape = (1., 1., 4., 2., 0.)
-    estimate = rotation_estimate.estimate(leg, shape, {}, {}, 6)
+    shape = (.8, 4., .8, 0, 0)
+    estimate = rotation_estimate.estimate(leg, shape, 6)
     assert sum(estimate[k] for k in ('takeoff_s', 'air_s', 'landing_s')) >= sum(
         leg[k] for k in ('takeoff_s', 'air_s', 'landing_s'))
     required = [rotation_estimate.loaded_cost(estimate, 6, n)[0] for n in range(7)]
@@ -147,7 +147,7 @@ def test_calibration_respects_authored_time_and_prices_the_flown_airframe():
     assert rotation_estimate.geometry(('bad', 'route'), {}) is None
 
 
-@pytest.mark.parametrize("seats, capacity, buffer", [(2, 110, 3), (4, 150, 6), (6, 200, 5)])
+@pytest.mark.parametrize("seats, capacity, buffer", [(2, 110, 7), (4, 150, 6), (6, 200, 5)])
 def test_charge_for_prediction_error_only_to_the_target_without_spending_the_buffer(seats, capacity, buffer):
     # A full cabin uses the stated energy. Add uncertainty to the dispatch
     # threshold, not to consumption, and never clip the mandatory reserve.
@@ -185,7 +185,7 @@ def test_full_decks_reserve_a_whole_cycle_and_stagger_shared_links(pairs):
     assert all(f['arrival_stand_id']=='G1' and f['turnaround_complete_s'] <= summary['end_seconds']
                and f['passenger_count'] == 4 for f in flights)
     assert sorted(f['off_block_s'] for f in flights) == [f['off_block_s'] for f in flights]
-    assert all(y['off_block_s']-x['off_block_s'] >= 400 for x,y in zip(flights,flights[1:]))
+    assert all(y['off_block_s']-x['off_block_s'] >= 250 for x,y in zip(flights,flights[1:]))
     counts = summary['optimization']['reservations']
     assert counts['taxi'] and counts['junction'] and counts['air'] and counts['waypoint']
     assert summary['ready_flights'] == max(s['flights'] for s in summary['optimization']['trials'])

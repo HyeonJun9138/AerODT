@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
 #include "aerodt/foundation/numeric/exact_math.hpp"
+#include "aerodt/models/route_criteria.hpp"
 
 namespace aerodt::models {
 
@@ -57,25 +59,153 @@ constexpr std::array kStages{
   return FlightStage::kCruise;
 }
 
-// The way through the air cut into climb, cruise and descent. Links that follow each other in one stage are one leg.
+// A link of the way, or the part of one that is flown in one stage.
+struct Stretch {
+  FlightStage stage;
+  PlanPoint start;
+  PlanPoint end;
+  double distance_m;
+  const AirWaypoint* leaves;  // the places on the network that it belongs to
+  const AirWaypoint* reaches;
+};
+
+[[nodiscard]] double LengthOf(std::span<const Stretch> way) {
+  CompensatedSum distance_m;
+  for (const Stretch& stretch : way) distance_m.Add(stretch.distance_m);
+  return distance_m.Value();
+}
+
+// Cuts a stretch in two. The height at the cut is the one that is cruised at, of the waypoint away from the pad.
+[[nodiscard]] std::pair<Stretch, Stretch> CutAt(const Stretch& whole, double share, const PlanPoint& cruised) {
+  const auto between = [share](double a, double b) { return a + (b - a) * share; };
+  const PlanPoint cut = PointOf(between(whole.start.latitude_deg, whole.end.latitude_deg),
+                                between(whole.start.longitude_deg, whole.end.longitude_deg), cruised.altitude_m, cruised.datum);
+  std::pair parts(whole, whole);
+  parts.first.end = parts.second.start = cut;
+  parts.first.distance_m = whole.distance_m * share;
+  parts.second.distance_m = whole.distance_m - parts.first.distance_m;
+  return parts;
+}
+
+// The climb is over kClimbEndM from the pad however far the first waypoint is, and the way there is cruised: an aircraft that
+// is still turning its rotors forward can not turn on its wing. Up to a corner beside the pad it goes on.
+void EndClimb(std::vector<Stretch>& way, std::span<const RouteTurn> turns) {
+  const auto cruised = std::find_if(way.begin(), way.end(), [](const Stretch& one) { return one.stage != FlightStage::kClimb; });
+  const auto climbed = static_cast<std::size_t>(cruised - way.begin());
+  for (std::size_t links = climbed; links > 0; --links) {
+    if (!turns[links].is_corner || ShareOffPad(LengthOf(std::span(way).first(links)), kClimbEndM, true)) continue;
+    for (std::size_t i = links; i < climbed; ++i) way[i].stage = FlightStage::kCruise;
+    return;
+  }
+  if (climbed == 0 || !ShareOffPad(LengthOf(std::span(way).first(climbed)), kClimbEndM)) return;
+  double left_m = kClimbEndM;
+  std::size_t at = 0;
+  for (; way[at].distance_m <= left_m; ++at) left_m -= way[at].distance_m;
+  for (std::size_t i = at + 1; i < climbed; ++i) way[i].stage = FlightStage::kCruise;
+  auto [climb, cruise] = CutAt(way[at], left_m / way[at].distance_m, way[at].end);
+  cruise.stage = FlightStage::kCruise;
+  cruise.leaves = cruise.reaches;
+  way[at] = climb;
+  way.insert(way.begin() + static_cast<std::ptrdiff_t>(at) + 1, cruise);
+}
+
+// And the cruise goes on until kCruiseEndM before the landing pad, or until a corner beside it.
+void BeginDescent(std::vector<Stretch>& way, std::span<const RouteTurn> turns) {
+  std::size_t first = way.size();
+  while (first > 0 && way[first - 1].stage == FlightStage::kDescent) --first;
+  const std::size_t descended = way.size() - first;
+  for (std::size_t links = descended; links > 0; --links) {
+    if (!turns[turns.size() - 1 - links].is_corner || ShareOffPad(LengthOf(std::span(way).last(links)), kCruiseEndM, true)) continue;
+    for (std::size_t i = first; i < way.size() - links; ++i) way[i].stage = FlightStage::kCruise;
+    return;
+  }
+  if (descended == 0 || !ShareOffPad(LengthOf(std::span(way).last(descended)), kCruiseEndM)) return;
+  double left_m = kCruiseEndM;
+  std::size_t at = way.size() - 1;
+  for (; way[at].distance_m <= left_m; --at) left_m -= way[at].distance_m;
+  for (std::size_t i = first; i < at; ++i) way[i].stage = FlightStage::kCruise;
+  auto [cruise, descent] = CutAt(way[at], 1.0 - left_m / way[at].distance_m, way[at].start);
+  cruise.stage = FlightStage::kCruise;
+  cruise.reaches = cruise.leaves;
+  way[at] = descent;
+  way.insert(way.begin() + static_cast<std::ptrdiff_t>(at), cruise);
+}
+
+[[nodiscard]] Geodetic PlaceOf(const PlanPoint& point) { return {point.latitude_deg, point.longitude_deg, point.altitude_m}; }
+
+// Where the cruise turns by more than the pilot rounds off by itself it goes along the places of a curve, at the height of
+// the waypoint that it goes round. The aircraft is on its wing there: the climb is over and the descent has not begun.
+void LayCurves(std::vector<Stretch>& way) {
+  const auto is_cruised = [](const Stretch& one) { return one.stage == FlightStage::kCruise; };
+  const auto first = std::find_if(way.begin(), way.end(), is_cruised);
+  const auto last = std::find_if_not(first, way.end(), is_cruised);
+  std::vector<Geodetic> places;
+  for (auto stretch = first; stretch != last; ++stretch) places.push_back(PlaceOf(stretch->start));
+  if (places.size() < 2) return;
+  places.push_back(PlaceOf(std::prev(last)->end));
+
+  std::vector<std::vector<Geodetic>> curves = CurvesAlong(places);
+  std::vector<Stretch> laid(way.begin(), first);
+  laid.push_back(*first);
+  for (std::size_t i = 1; i + 1 < places.size(); ++i) {
+    Stretch next = first[static_cast<std::ptrdiff_t>(i)];
+    if (!curves[i].empty()) {
+      const PlanPoint& corner = next.start;
+      for (const Geodetic& place : curves[i]) {
+        const PlanPoint point = PointOf(place.latitude_deg, place.longitude_deg, corner.altitude_m, corner.datum);
+        Stretch& before = laid.back();
+        before.end = point;
+        before.distance_m = GreatCircleDistance(PlaceOf(before.start), PlaceOf(before.end));
+        laid.push_back(next);
+        laid.back().start = point;
+        laid.back().reaches = next.leaves;
+      }
+      laid.back().reaches = next.reaches;
+      laid.back().end = next.end;
+      laid.back().distance_m = GreatCircleDistance(PlaceOf(laid.back().start), PlaceOf(next.end));
+    } else {
+      laid.push_back(next);
+    }
+  }
+  laid.insert(laid.end(), last, way.end());
+  way = std::move(laid);
+}
+
+// The way through the air as climb, cruise and descent. Stretches that follow each other in one stage are one leg.
 void AddAirLegs(std::vector<FlightLeg>& legs, const ResolvedAirPath& air, const PlannedAircraft& aircraft) {
   // Whoever supplied the way may have changed its lists: no link may lead beyond the last place.
   if (air.links.size() >= air.waypoints.size()) throw std::out_of_range("list index out of range");
-  for (std::size_t first = 0; first < air.links.size();) {
-    const FlightStage stage = StageOf(air.links[first]);
+  std::vector<Stretch> way;
+  way.reserve(air.links.size() + 2);
+  for (std::size_t i = 0; i < air.links.size(); ++i) {
+    const AirWaypoint &from = air.waypoints[i], &to = air.waypoints[i + 1];
+    way.push_back({StageOf(air.links[i]), PointOf(from.latitude_deg, from.longitude_deg, from.altitude_m, from.datum),
+                   PointOf(to.latitude_deg, to.longitude_deg, to.altitude_m, to.datum), from.DistanceTo(to), &from, &to});
+  }
+  std::vector<Geodetic> places;
+  for (const Stretch& stretch : way) places.push_back(PlaceOf(stretch.start));
+  if (!way.empty()) places.push_back(PlaceOf(way.back().end));
+  const std::vector<RouteTurn> turns = TurnsAlong(places);
+  EndClimb(way, turns);
+  BeginDescent(way, turns);
+  LayCurves(way);
+  for (std::size_t first = 0; first < way.size();) {
+    const FlightStage stage = way[first].stage;
     std::size_t last = first + 1;
-    while (last < air.links.size() && StageOf(air.links[last]) == stage) ++last;
+    while (last < way.size() && way[last].stage == stage) ++last;
     const double speed_mps = stage == FlightStage::kClimb  ? aircraft.climb_mps
                            : stage == FlightStage::kCruise ? aircraft.cruise_mps
                                                            : aircraft.descent_mps;
-    CompensatedSum distance_m;
-    for (std::size_t i = first; i < last; ++i) distance_m.Add(air.waypoints[i].DistanceTo(air.waypoints[i + 1]));
-    FlightLeg leg = LegOf(stage, air.waypoints[first].name + " → " + air.waypoints[last].name, distance_m.Value(),
-                          SecondsFor(distance_m.Value(), speed_mps), speed_mps);
-    for (std::size_t i = first; i <= last; ++i) {
-      const AirWaypoint& place = air.waypoints[i];
-      leg.path.push_back(PointOf(place.latitude_deg, place.longitude_deg, place.altitude_m, place.datum));
-      leg.waypoints.push_back(place.id);
+    const std::span<const Stretch> flown = std::span(way).subspan(first, last - first);
+    const AirWaypoint &from = *flown.front().leaves, &to = *flown.back().reaches;
+    const double distance_m = LengthOf(flown);
+    FlightLeg leg = LegOf(stage, &from == &to ? from.name : from.name + " → " + to.name, distance_m,
+                          SecondsFor(distance_m, speed_mps), speed_mps);
+    leg.path.push_back(flown.front().start);
+    leg.waypoints.push_back(from.id);
+    for (const Stretch& stretch : flown) {
+      leg.path.push_back(stretch.end);
+      if (stretch.reaches->id != leg.waypoints.back()) leg.waypoints.push_back(stretch.reaches->id);
     }
     legs.push_back(std::move(leg));
     first = last;

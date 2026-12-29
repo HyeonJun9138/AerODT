@@ -2,13 +2,16 @@
 // Draws the route network on the globe: waypoints as points at their
 // altitude (sized like the satellites, a little larger), the FATO endpoints of
 // every vertiport as a vertical take-off or landing column over the deck,
-// cruise links as translucent corridors that meet in rounded hubs, and the
-// other profile segments as lines along the same height profile. Geometry
-// comes from route_geometry.js; this layer resolves ground and deck heights,
-// converts to world positions and draws. It holds no definitions of its own:
+// the climb and the approach of its links as lines in a widening strip, and
+// everything flown level as translucent corridors that bend into each other
+// the way an aircraft turns. Geometry comes from route_geometry.js and
+// corridor_ribbons.js; this layer resolves ground and deck heights, converts
+// to world positions and draws. It holds no definitions of its own:
 // the network it is shown is the truth. Hover and selection change colours in
 // place rather than redrawing, so pointing at things costs nothing.
-import {bearing, corridorSurface, distanceMetres, hubMesh, hubRadius, neighbourClips, profilePositions, terminalFan} from './route_geometry.js';
+import {cruiseEnd, distanceMetres, profilePositions, terminalFan} from './route_geometry.js';
+import {corridorRibbons} from './corridor_ribbons.js';
+import {terminalPartM} from './route_curves.js';
 import {groundMarkerPixels} from './render_policy.js';
 import {corridorAppearance, corridorEdged, corridorFadeBegin, setCorridorReach} from './corridor_appearance.js';
 import {GEOMETRY_REACH} from './overlay_reach.js';
@@ -17,6 +20,9 @@ import {LinkCasings, casingReady} from './link_casing.js';
 
 export const NODE_PIXELS = 8;
 export const NODE_PIXELS_HOVER = 11;
+// How near the pointer has to be to a waypoint to mean the waypoint and not the corridor through it: as far as the
+// corridor reaches to its side, but no less and no more than this on the screen.
+export const NODE_REACH_PIXELS = [14, 48];
 // A waypoint is a place in the air, not a dot on a screen: it is drawn at this
 // size on the ground, so zooming out shrinks it the way the map under it
 // shrinks. The pixel sizes above are what it is drawn at close in, where the
@@ -65,6 +71,8 @@ export const NAME_PLATE_PADDING = [6, 3];
 export const SEGMENT_COLORS = {C: '#ffb457', F: '#7fe9f5', G: '#a5c8ff',
   D: '#ffb457', E: '#ffb457', H: '#a5c8ff', I: '#a5c8ff'};
 export const CORRIDOR_SEGMENT = 'F';
+// The corridor between a vertiport and the first waypoint, where no cruise corridor says how wide.
+export const CORRIDOR_WIDTH_M = 300;
 // The tints the painted deck gives each FATO role, so the column over a FATO matches it.
 const ROLE_COLORS = {takeoff: '#6edc96', landing: '#78beff', both: '#c9eef5'};
 const NODE_COLOR = '#e6f7fb';
@@ -109,11 +117,6 @@ export function corridorWidth(link) {
   return link.segment === CORRIDOR_SEGMENT && Number.isFinite(width) && width > 0 ? width : 0;
 }
 
-// Half-width of the widest corridor at a node; zero for a node with only lines.
-export function hubRadiusAt(id, links) {
-  return hubRadius(links.filter(link => link.from === id || link.to === id).map(corridorWidth), 0);
-}
-
 // The absolute height a node is drawn at: over the ground for AGL, as given
 // for absolute; a FATO endpoint hovers over its deck.
 export function nodeHeight(node, ground, deckTop = null) {
@@ -138,13 +141,6 @@ export function casingColor(css) {
   const mix = (from, to) => Math.round(from + (to - from) * LINE_CASING_DARK);
   const part = (hex, at) => parseInt(hex.slice(at, at + 2), 16);
   return '#' + [1, 3, 5].map(at => mix(part(css, at), part(EDGE_COLOR, at)).toString(16).padStart(2, '0')).join('');
-}
-
-function mixColors(colors) {
-  if (!colors.length) return NODE_COLOR;
-  const parts = colors.map(css => [1, 3, 5].map(i => parseInt(css.slice(i, i + 2), 16)));
-  const mean = [0, 1, 2].map(k => Math.round(parts.reduce((sum, p) => sum + p[k], 0) / parts.length));
-  return '#' + mean.map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
 // How much of itself the network keeps while another tool owns the map.
@@ -436,13 +432,26 @@ export class RouteLayer {
       if (![link.from, link.to].some(id => this.placed.get(id)?.node.vertiport === options.vertiportId)) continue;
       const {from, to} = this.linkEndpoints(link, options);
       if (!from || !to) continue;
-      const report = this.heightPreviewConflicts?.[link.id];
+      const report = this.heightPreviewConflicts?.[link.id], leg = this.terminalLeg(from, to);
       const css = report?.collisions > 0 || report?.terrain_collisions > 0 ? CONFLICT_COLOR : report?.tight > 0 ? TIGHT_COLOR : SELECTED_COLOR;
-      addLine(profilePositions(from, to), css);
+      addLine(leg ? this.legPositions(leg) : profilePositions(from, to), css);
       for (const place of [from, to]) if (place.node.vertiport === options.vertiportId) {
         addLine([[place.longitude, place.latitude, place.base], [place.longitude, place.latitude, place.height]], css);
       }
     }
+  }
+  // A link between a pad and a waypoint: up to the waypoint's height over the first stretch from the pad, level from there
+  // to the waypoint. Null for a link between two waypoints, and between two pads.
+  terminalLeg(from, to) {
+    const outward = from.node.kind === 'fato';
+    if (outward === (to.node.kind === 'fato')) return null;
+    const [pad, place] = outward ? [from, to] : [to, from], length = distanceMetres(pad, place), sloping = terminalPartM(length);
+    return {outward, pad, place, top: sloping < length ? cruiseEnd(pad, place, sloping) : place, level: length - sloping};
+  }
+  // The whole of it as a line, in the direction it is flown.
+  legPositions({outward, pad, place, top, level}) {
+    const way = level > 0 ? [...profilePositions(pad, top), [place.longitude, place.latitude, place.height]] : profilePositions(pad, place);
+    return outward ? way : way.reverse();
   }
   // Where a node stands, as the map placed it, for the panel's cards and camera.
   position(id) {return this.placed.get(id) ?? null;}
@@ -572,13 +581,13 @@ export class RouteLayer {
     // primitive has to carry it or none can.
     if (this.edged) {
       attributes.edge = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 1,
-        values: Float32Array.from(mesh.positions, (_, index) => mesh.edge?.[index] ?? 0)});
+        values: Float32Array.from(mesh.edge)});
       // x counts intervals along the strip. y distinguishes outward / inward
-      // terminal paths from through corridors. Round hubs get neither marking.
+      // terminal paths from through corridors.
       const guide = new Float32Array(mesh.positions.length * 2);
-      const intervals = mesh.along ? Math.max(2, Math.round(mesh.length / (mesh.direction ? 190 : 160))) : 0;
+      const intervals = Math.max(2, Math.round(mesh.length / (mesh.direction ? 190 : 160)));
       for (let i = 0; i < mesh.positions.length; i++) {
-        guide[i * 2] = mesh.along ? mesh.along[i] * intervals : -1;
+        guide[i * 2] = mesh.along[i] * intervals;
         guide[i * 2 + 1] = (mesh.direction ?? 0) * intervals;
       }
       attributes.guide = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 2, values: guide});
@@ -613,56 +622,71 @@ export class RouteLayer {
     if (!this.network) return;
     const C = this.C;
     const links = (this.network.links ?? []).filter(link => this.placed.has(link.from) && this.placed.has(link.to));
-    const hubs = new Map();
-    for (const [id] of this.placed) hubs.set(id, hubRadiusAt(id, links));
-    // Every corridor mouth at every node, so each corridor knows its neighbours.
-    const mouths = new Map();
-    const corridors = links.filter(link => corridorWidth(link) > 0);
-    for (const link of corridors) {
-      const from = this.placed.get(link.from), to = this.placed.get(link.to), half = corridorWidth(link) / 2;
-      for (const [id, angle] of [[link.from, bearing(from, to)], [link.to, bearing(to, from)]]) {
-        if (!mouths.has(id)) mouths.set(id, []);
-        mouths.get(id).push({link: link.id, angle, halfWidth: half, css: this.segmentColor(link.segment)});
+    // The corridors: one for every pair of waypoints that are joined, and one for every waypoint and the vertiport whose
+    // pads it is joined to, from where their climbs end. `arms` counts the cruise corridors at a waypoint, `widest` is theirs.
+    const corridors = new Map(), arms = new Map(), widest = new Map(), legs = [];
+    for (const link of links) {
+      const {from, to} = this.linkEndpoints(link), width = corridorWidth(link);
+      if (distanceMetres(from, to) < 1e-3) continue;
+      const leg = this.problems.has(link.id) ? null : this.terminalLeg(from, to);
+      if (!width) {legs.push({link, from, to, leg}); continue;}
+      const key = [link.from, link.to].sort().join(' '), known = corridors.get(key);
+      if (known) {known.links.push(link.id); known.width = Math.max(known.width, width);}
+      else corridors.set(key, {id: `link:${link.id}`, links: [link.id], from, to, places: [link.from, link.to], width});
+      for (const id of [link.from, link.to]) {
+        if (!known) arms.set(id, (arms.get(id) ?? 0) + 1);
+        widest.set(id, Math.max(widest.get(id) ?? 0, width));
       }
     }
-    const clips = new Map();
-    for (const [id, at] of mouths) {
-      const found = neighbourClips(at);
-      at.forEach((mouth, index) => clips.set(`${mouth.link}@${id}`, found[index]));
+    for (const {link, leg} of legs) {
+      if (!(leg?.level > 0)) continue;
+      const {id} = leg.place.node, key = `${id} ${leg.pad.node.vertiport}`;
+      if (!corridors.has(key)) corridors.set(key, {id: `trunk:${link.id}`, links: [], from: leg.place, tops: [], places: [id, null], width: widest.get(id) ?? CORRIDOR_WIDTH_M});
+      const trunk = corridors.get(key);
+      trunk.links.push(link.id); trunk.tops.push(leg.top);
+    }
+    // The pads of a deck lie side by side: their common corridor leads to the middle of them, as far as the farthest.
+    for (const trunk of corridors.values()) if (trunk.tops) {
+      const {from: place, tops} = trunk, mean = field => tops.reduce((sum, top) => sum + top[field], 0) / tops.length;
+      const middle = {longitude: mean('longitude'), latitude: mean('latitude')};
+      const share = Math.max(...tops.map(top => distanceMetres(place, top))) / (distanceMetres(place, middle) || 1);
+      const at = field => place[field] + (middle[field] - place[field]) * share;
+      trunk.to = {longitude: at('longitude'), latitude: at('latitude'), height: place.height};
     }
     const instances = [];
     this.edged = corridorEdged(C);
     this.pendingColumns = [];
-    const cased = [];
-    for (const link of corridors) {
-      const {from, to} = this.linkEndpoints(link);
-      const mesh = corridorSurface(from, to, corridorWidth(link), {fromHub: hubs.get(link.from), toHub: hubs.get(link.to),
-        fromClip: clips.get(`${link.id}@${link.from}`), toClip: clips.get(`${link.id}@${link.to}`)});
-      if (!mesh) continue;
-      const css = this.segmentColor(link.segment);
-      instances.push(this.meshInstance(mesh, css, FILL_ALPHA, `link:${link.id}`));
-      this.fills.set(link.id, {id: `link:${link.id}`, css});
-      const mid = mesh.middle;
-      this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`, {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}),
-        aerodtRoute: {kind: 'link', id: link.id}});
-    }
+    const cased = [], roads = [...corridors.values()], cruise = this.segmentColor(CORRIDOR_SEGMENT);
+    corridorRibbons(roads).forEach((mesh, index) => {
+      if (!mesh) return;
+      const {id, links: over} = roads[index];
+      instances.push(this.meshInstance(mesh, cruise, FILL_ALPHA, id));
+      this.fills.set(id, {css: cruise, links: over});
+      roads[index].middle = mesh.middle;
+    });
+    const name = (link, mid, css) => this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`,
+      {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}), aerodtRoute: {kind: 'link', id: link.id}});
     for (const link of links) {
-      if (corridorWidth(link) > 0) continue;
-      const {from, to} = this.linkEndpoints(link);
-      if (distanceMetres(from, to) < 1e-3) continue;
+      if (!corridorWidth(link)) continue;
+      const {middle} = corridors.get([link.from, link.to].sort().join(' ')) ?? {};
+      if (middle) name(link, middle, cruise);
+    }
+    for (const {link, from, to, leg} of legs) {
       const css = this.segmentColor(link.segment);
       // The taper always opens away from the FATO. Only the travel direction
       // reverses on arrival. Keep gaps in links flagged as invalid.
-      const outward = from.node.kind === 'fato' && to.node.kind !== 'fato';
-      const inward = to.node.kind === 'fato' && from.node.kind !== 'fato';
-      const fan = this.edged && !this.problems.has(link.id) && (outward || inward)
-        ? terminalFan(outward ? from : to, outward ? to : from, this.columns?.rimRadius ?? FATO_NODE_RADIUS_M) : null;
+      const fan = this.edged && leg ? terminalFan(leg.pad, leg.top, this.columns?.rimRadius ?? FATO_NODE_RADIUS_M) : null;
       if (fan) {
-        fan.direction = outward ? 1 : -1;
-        instances.push(this.meshInstance(fan, css, FILL_ALPHA, `link:${link.id}`));
-        this.fills.set(link.id, {id: `link:${link.id}`, css});
+        const id = `link:${link.id}`;
+        fan.direction = leg.outward ? 1 : -1;
+        instances.push(this.meshInstance(fan, css, FILL_ALPHA, id));
+        this.fills.set(id, {css, links: [link.id]});
       }
-      const positions = fan ? (outward ? fan.path : fan.path.reverse()) : profilePositions(from, to);
+      // The line runs over the climb or the approach alone: from there on the corridor shows the way. A link that does not
+      // fit its FATO any more is a line from end to end.
+      const own = this.terminalLeg(from, to);
+      const positions = leg ? fan ? (leg.outward ? fan.path : fan.path.reverse()) : leg.outward ? profilePositions(leg.pad, leg.top) : profilePositions(leg.top, leg.pad)
+        : own ? this.legPositions(own) : profilePositions(from, to);
       const world = this.world(positions);
       const line = this.add({polyline: {positions: world, width: LINE_WIDTH, material: this.color(css, LINE_ALPHA), arcType: C.ArcType?.NONE,
         distanceDisplayCondition: this.within()}, aerodtRoute: {kind: 'link', id: link.id},
@@ -674,33 +698,9 @@ export class RouteLayer {
       this.lines.set(link.id, {entity: line, css, positions, world});
       // Half way along. A fan's path has the pad in front of its rows, so its own middle is one off from the other end,
       // and with the few rows of a slight climb one row is a long way.
-      const mid = fan ? fan.middle : positions[Math.floor(positions.length / 2)];
-      this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`, {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}),
-        aerodtRoute: {kind: 'link', id: link.id}});
+      name(link, fan ? fan.middle : positions[Math.floor(positions.length / 2)], css);
     }
-    for (const [id, place] of this.placed) {
-      const at = mouths.get(id) ?? [];
-      const radius = hubs.get(id);
-      if (at.length && radius > 0) {
-        const css = mixColors(at.map(m => m.css));
-        const mesh = hubMesh(place, radius);
-        // At each mouth continue the strip's lateral coordinate onto the
-        // disc. A binary rim leaves a seam at every bend and straight join.
-        const rim = mesh.positions.length - 1;
-        mesh.edge = mesh.positions.map((_, index) => {
-          if (!index) return 0;
-          const angle = 2 * Math.PI * (index - 1) / rim;
-          let edge = 1;
-          for (const mouth of at) {
-            const delta = angle - mouth.angle;
-            if (Math.cos(delta) > 0) edge = Math.min(edge, radius * Math.abs(Math.sin(delta)) / mouth.halfWidth);
-          }
-          return edge;
-        });
-        instances.push(this.meshInstance(mesh, css, FILL_ALPHA, `hub:${id}`));
-      }
-      this.drawNode(place, at.length > 2);
-    }
+    for (const [id, place] of this.placed) this.drawNode(place, (arms.get(id) ?? 0) > 2);
     this.columns?.show(this.pendingColumns, {range: this.instanceRange(),
       departure: this.segmentColor('C'), arrival: this.segmentColor('G')});
     this.columns?.setVisible(this.visible);
@@ -833,9 +833,11 @@ export class RouteLayer {
       if (this.filled?.primitive !== this.primitive) this.filled = {primitive: this.primitive, looks: new Map()};
       const {looks} = this.filled;
       let written = false;
-      for (const [id, {id: instanceId, css}] of this.fills) {
-        const hovered = this.hovered?.kind === 'link' && this.hovered.id === id;
-        const drawn = this.linkColor(id, css), look = `${drawn} ${hovered} ${this.quiet}`;
+      for (const [instanceId, {css, links}] of this.fills) {
+        const hovered = this.hovered?.kind === 'link' && links.includes(this.hovered.id);
+        // A corridor that several links share wears the colour of the one with the most to say.
+        const said = links.map(id => this.linkColor(id, css)), drawn = [CONFLICT_COLOR, TIGHT_COLOR, PROBLEM_COLOR].find(color => said.includes(color)) ?? css;
+        const look = `${drawn} ${hovered} ${this.quiet}`;
         if (looks.get(instanceId) === look) continue;
         const attributes = this.primitive.getGeometryInstanceAttributes(instanceId);
         if (!attributes) continue;
@@ -869,10 +871,10 @@ export class RouteLayer {
   drawConflicts() {
     for (const entity of this.conflictEntities ?? []) {this.waitingLabels.delete(entity); this.entities.remove(entity); this.owned = this.owned.filter(item => item !== entity);}
     this.conflictEntities = [];
-    const C = this.C;
+    const C = this.C, drawn = new Set([...this.lines.keys(), ...[...this.fills.values()].flatMap(({links}) => links)]);
     for (const [id, report] of this.conflicts) {
       const worst = report?.buildings?.[0];
-      if (!worst?.position || !this.lines.has(id) && !this.fills.has(id)) continue;
+      if (!worst?.position || !drawn.has(id)) continue;
       const collision = worst.collision === true;
       const css = collision ? CONFLICT_COLOR : TIGHT_COLOR;
       const top = Number(worst.top_m) || 0;
@@ -899,7 +901,7 @@ export class RouteLayer {
     const {from, to} = pair ? this.linkEndpoints(pair) : {};
     if (!from || !to || distanceMetres(from, to) < 1e-3) return;
     const C = this.C;
-    const positions = profilePositions(from, to);
+    const leg = this.terminalLeg(from, to), positions = leg ? this.legPositions(leg) : profilePositions(from, to);
     const color = this.color(SELECTED_COLOR, .95);
     const material = C.PolylineDashMaterialProperty ? new C.PolylineDashMaterialProperty({color, dashLength: 14}) : color;
     this.previewEntities.push(this.add({polyline: {positions: this.world(positions), width: LINE_WIDTH, material,
@@ -954,16 +956,29 @@ export class RouteLayer {
     back.polyline.positions = this.world([[place.longitude, place.latitude, place.height], target]);
     drop.polyline.positions = this.world([[this.moving.pose.longitude, this.moving.pose.latitude, ground], target]);
   }
-  // What a scene pick landed on: a node or link of this layer, or null.
-  pick(picked) {
+  // What a scene pick landed on: a node or link of this layer, or null. `pointer` is where on the screen: close to a
+  // waypoint the corridor under the pointer stands for the waypoint, which is a small mark to hit.
+  pick(picked, pointer = null) {
     const id = picked?.id;
     if (id?.aerodtRoute) return {...id.aerodtRoute};
     if (typeof id === 'string') {
       const [kind, rest] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
-      if (kind === 'link' && rest) return {kind: 'link', id: rest};
       if (kind === 'hub' && rest) return {kind: 'node', id: rest};
+      if ((kind === 'link' || kind === 'trunk') && rest) return this.markerNear(rest, pointer) ?? {kind: 'link', id: rest};
     }
     return null;
+  }
+  // The waypoint of a link that lies under the pointer, or right beside it.
+  markerNear(linkId, pointer) {
+    const project = this.C.SceneTransforms?.worldToWindowCoordinates, link = pointer && project && this.network?.links?.find(item => item.id === linkId);
+    const [least, most] = NODE_REACH_PIXELS;
+    let reach = Math.min(most, Math.max(least, CORRIDOR_WIDTH_M / 2 / (this.metresPerPixel || Infinity))), found = null;
+    for (const id of link ? [link.from, link.to] : []) {
+      const mark = this.placed.get(id)?.node.kind === 'fato' ? null : this.markers.get(id), at = mark && project(this.scene, mark.position);
+      const away = at ? Math.hypot(at.x - pointer.x, at.y - pointer.y) : Infinity;
+      if (away <= reach) {reach = away; found = {kind: 'node', id};}
+    }
+    return found;
   }
   // A waypoint being moved: the place it is leaving is drawn faint, a ghost
   // follows the cursor and a dashed line joins the two, so the operator sees

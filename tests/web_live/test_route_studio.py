@@ -34,6 +34,12 @@ def pair(**changes):
     return network
 
 
+# The four points 1.8 km out and 0.6 km aside: every turn is gentle and far enough from the pads (models/route_criteria.py).
+GENTLE = [{"id": "X1", "latitude": 37.505, "longitude": 127.02, "fix": {"vertiport": "VP001", "role": "exit"}},
+          {"id": "E1", "latitude": 37.495, "longitude": 127.02, "fix": {"vertiport": "VP001", "role": "entry"}},
+          {"id": "X2", "latitude": 37.495, "longitude": 127.08}, {"id": "E2", "latitude": 37.505, "longitude": 127.08}]
+
+
 def existing():
     vertiports = json.loads((EXAMPLE / "vertiports.json").read_text(encoding="utf-8"))["vertiports"]
     return vertiports, json.loads((EXAMPLE / "routes.json").read_text(encoding="utf-8"))
@@ -63,7 +69,7 @@ def test_routes_leave_by_a_takeoff_fato_and_never_pass_through_another():
     assert back["nodes"] == ["fato:VP002:F1", "X2", "E1", "fato:VP001:F1"]
     assert out["distance_m"] == pytest.approx(sum(leg[3] for leg in out["legs"]))
     assert 8000 < route_design.distance_m({"latitude": 37.5, "longitude": 127.0}, {"latitude": 37.5, "longitude": 127.1}) < 9000
-    assert route_design.check(network) == []
+    assert route_design.check(route_design.validate(pair(nodes=GENTLE))) == []
     cut = route_design.validate(pair(links=[link for link in pair()["links"] if link["id"] not in ("L2", "L6")]))
     codes = [item["code"] for item in route_design.check(cut)]
     assert "no_route" in codes and "no_arrival_link" in codes and "loose_waypoint" in codes
@@ -73,13 +79,49 @@ def test_routes_leave_by_a_takeoff_fato_and_never_pass_through_another():
         route_traffic.analyze(alone)
 
 
+def test_places_outside_the_criteria_are_named_with_what_they_need():
+    # The points of `pair` lie 1.4 km from their pads and turn by 52 degrees: 800 m and 976 m for the curve are needed.
+    found = route_design.check(route_design.validate(pair()))
+    assert {item["level"] for item in found} == {"warning"}
+    assert {(item["code"], *item["ids"], item["message"]) for item in found} == {
+        ("criteria_departure", "X1", "서 출항, 첫 선회 X1까지 1.4 km, 필요 1.8 km"),
+        ("criteria_departure", "X2", "동 출항, 첫 선회 X2까지 1.4 km, 필요 1.8 km"),
+        ("criteria_arrival", "E1", "서 입항, 마지막 선회 E1부터 1.4 km, 필요 1.8 km"),
+        ("criteria_arrival", "E2", "동 입항, 마지막 선회 E2부터 1.4 km, 필요 1.8 km")}
+    # Nothing turns back along a curve, and two turns stand as far apart as their curves reach.
+    back = [{**node, "longitude": node["longitude"] - (.05 if node["id"] == "X1" else 0)} for node in GENTLE]
+    assert {"criteria_turn"} == {item["code"] for item in route_design.check(route_design.validate(pair(nodes=back)))}
+    # The routes of the example keep to all of it.
+    vertiports, routes = existing()
+    assert not any(item["code"].startswith("criteria_") for item in route_design.check(route_design.from_existing(vertiports, routes)))
+    # Every second place 900 m off its lane: the worst are listed, the others are one more item that marks them all, each once.
+    moved = [{**node, "latitude": node["latitude"] + (.008 if i % 2 else 0)} for i, node in enumerate(routes["nodes"])]
+    found = route_design.check(route_design.from_existing(vertiports, {**routes, "nodes": moved}))
+    criteria = [item for item in found if item["code"].startswith("criteria_")]
+    assert len(criteria) == 13 and criteria[-1]["code"] == "criteria_more"
+    others = criteria[-1]["ids"]
+    assert len(others) == len(set(others)) > 20 and not set(others) & {item["ids"][0] for item in criteria[:-1]}
+    assert criteria[-1]["message"] == f"그 밖에 기준 밖 지점 {len(others)}곳"
+
+
+def test_a_way_that_is_flown_on_the_wing_is_drawn_before_a_shorter_one():
+    # From X1 to E2 there is a short way over a corner of 90 degrees and a longer one round it.
+    nodes = GENTLE + [{"id": "S", "latitude": 37.52, "longitude": 127.05}, {"id": "R1", "latitude": 37.505, "longitude": 127.05}]
+    straight = [link for link in pair()["links"] if link["id"] != "L5"]
+    corner = [{"id": "L7", "from": "X1", "to": "S"}, {"id": "L8", "from": "S", "to": "E2"}]
+    only = route_design.validate(pair(nodes=nodes, links=straight + corner))
+    assert route_design.paths_from(only, "VP001")["VP002"][0]["nodes"][1:-1] == ["X1", "S", "E2"]
+    both = route_design.validate(pair(nodes=nodes, links=straight + corner + [{"id": "L9", "from": "X1", "to": "R1"}, {"id": "L10", "from": "R1", "to": "E2"}]))
+    assert route_design.paths_from(both, "VP001")["VP002"][0]["nodes"][1:-1] == ["X1", "R1", "E2"]
+
+
 def test_the_stored_network_opens_as_a_study_and_goes_back_to_the_stored_shapes():
     vertiports, routes = existing()
     network = route_design.from_existing(vertiports, routes)
-    assert (len(network["vertiports"]), len(network["nodes"]), len(network["links"])) == (19, 138, 270)
+    assert (len(network["vertiports"]), len(network["nodes"]), len(network["links"])) == (19, 81, 261)
     assert sum(len(v["fatos"]) for v in network["vertiports"]) == 58
     back = route_design.to_existing(network)
-    assert len(back["routes"]["links"]) == 270 and "fix" not in back["routes"]["nodes"][0]
+    assert len(back["routes"]["links"]) == 261 and "fix" not in back["routes"]["nodes"][0]
     # The definitions are ones the map's own vertiport rules accept.
     for definition in back["vertiports"]:
         assert vertiport_layout.validate_definition(definition)["name"] == definition["name"]
@@ -241,7 +283,7 @@ def test_the_stored_seoul_network_runs_a_day_quickly_and_reports_every_part():
     totals = result["totals"]
     assert totals["completed"] + totals["unresolved"] == 1825 and totals["peak_airborne"] > 5
     assert len(result["vertiports"]) == 19 and sum(v["departures"] for v in result["vertiports"]) == totals["completed"]
-    assert len(result["links"]) == 270 and max(link["flights"] for link in result["links"]) > 50
+    assert len(result["links"]) == 261 and max(link["flights"] for link in result["links"]) > 50
     assert all(0 <= link["peak_utilization"] <= 1 for link in result["links"])
     assert sum(row["count"] for row in result["delay_bins"]) == totals["completed"]
     assert result["pairs"][0]["flights"] >= result["pairs"][-1]["flights"] and result["connected_pairs"] == 306
@@ -258,7 +300,7 @@ def test_the_wire_checks_analyses_copies_the_stored_network_and_keeps_studies(tm
     assert [item["id"] for item in options["arrival_management"]] == ["hold", "ground_delay"]
     copied = client.get("/api/v1/route-studio/existing").json()
     assert len(copied["network"]["vertiports"]) == 19 and isinstance(copied["checks"], list)
-    checked = client.post("/api/v1/route-studio/check", json={"network": pair()}).json()
+    checked = client.post("/api/v1/route-studio/check", json={"network": pair(nodes=GENTLE)}).json()
     assert checked["checks"] == [] and checked["network"]["links"][0]["segment"] == "C"
     result = client.post("/api/v1/route-studio/analyze", json={"network": pair(), "traffic": {"daily_flights": 100}}).json()
     assert result["totals"]["planned"] == 100 and result["schema_version"] == 1
@@ -274,11 +316,12 @@ def test_the_wire_checks_analyses_copies_the_stored_network_and_keeps_studies(tm
     drawing = client.post("/api/v1/route-studio/footprint", json={"facility": crowded["vertiports"][1]})
     assert refused.status_code == 422 and refused.json() == drawing.json(), "refused as the drawing refuses it"
     assert refused.json()["message"].endswith("자동 배치는 주기장 20개까지 지원합니다")
+    checked_as_drawn = client.post("/api/v1/route-studio/check", json={"network": pair()}).json()["checks"]
     created = client.post("/api/v1/route-studio/studies", json={"network": pair(), "traffic": {"daily_flights": 300}})
     assert created.status_code == 201 and created.json()["study"]["id"] == "RD001"
     assert client.get("/api/v1/route-studio/studies").json()["studies"][0]["vertiports"] == 2
     read = client.get("/api/v1/route-studio/studies/RD001").json()["study"]
-    assert read["traffic"]["daily_flights"] == 300 and read["checks"] == []
+    assert read["traffic"]["daily_flights"] == 300 and read["checks"] == checked_as_drawn
     assert client.put("/api/v1/route-studio/studies/RD001", json={"network": pair(name="새 이름")}).json()["study"]["name"] == "새 이름"
     assert client.get("/api/v1/route-studio/studies/RD404").status_code == 404
     assert client.delete("/api/v1/route-studio/studies/RD001").json()["deleted"] == "RD001"

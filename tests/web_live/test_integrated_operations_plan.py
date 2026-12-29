@@ -134,7 +134,7 @@ def test_integrated_reassigns_a_return_after_charging_and_accounts_for_every_pas
                "fleet": [{"id": "solo", "seats": 4, "count": 1, "initial": {"VP001": 1}}],
                "schedule": [
                    {"origin": "VP001", "destination": "VP003", "departure_minutes": 390, "count": 1, "passengers": 4},
-                   {"origin": "VP003", "destination": "VP001", "departure_minutes": 425, "count": 1, "passengers": 4},
+                   {"origin": "VP003", "destination": "VP001", "departure_minutes": 420, "count": 1, "passengers": 4},
                    {"origin": "VP001", "destination": "VP003", "departure_minutes": 574, "count": 1, "passengers": 4}]}
     plan = OperationsPlanner(RouteStudies(), PsuStudies()).plan({"route_study": "saved", "traffic": traffic})
     first, second, late = plan["flights"]

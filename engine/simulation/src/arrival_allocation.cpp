@@ -129,7 +129,8 @@ using foundation::records::ProblemKind;
 
 // The descent to another pad that goes on from the bay. Where the way out of the bay met the old approach says nothing about
 // the new one: only the leg that has not been flown joins it. The plan of the new pad comes the same way to the bay, or
-// `any_way`. Null when it does not get there.
+// `any_way`. Where roofs stand between the bay and the new pad it goes back over the last stretch of the new lane. Null when it
+// does not get there.
 [[nodiscard]] PhasePtr DescentBehindBay(ScenarioEngine& engine, const RoutePtr& planned_route, const Phase& flown,
                                         std::vector<Geodetic> points, bool any_way) {
   const PhasePtr planned = planned_route->phases.at(*planned_route->descent_index);
@@ -137,7 +138,13 @@ using foundation::records::ProblemKind;
   if ((!any_way && PlacesBeforePad(flown) != PlacesBeforePad(*planned)) || published.size() < 2) return nullptr;
   const auto size = std::ssize(published);
   const std::int64_t join = engine.obstacles ? engine.HoldingLegIndex(planned_route) + 1 : size - 1;
-  if (join >= size || !engine.HoldingLegClear(points.back(), published[static_cast<std::size_t>(join)])) return nullptr;
+  if (join >= size) return nullptr;
+  std::vector<Geodetic> rest(published.begin() + join, published.end());
+  if (!engine.HoldingLegClear(points.back(), rest.front())) {
+    const std::vector<Geodetic>& lane_end = planned->detail.lane_merge;
+    if (lane_end.empty() || !engine.HoldingLegClear(points.back(), lane_end.front())) return nullptr;
+    rest.insert(rest.begin(), lane_end.begin(), lane_end.end());
+  }
   PhaseDetail detail = planned->detail;
   const auto keep = [&detail, &flown](auto member) {
     if (flown.detail.*member) detail.*member = flown.detail.*member;
@@ -146,8 +153,8 @@ using foundation::records::ProblemKind;
   keep(&PhaseDetail::psu_inbound);
   keep(&PhaseDetail::psu_direct);
   keep(&PhaseDetail::psu_bay_leg);
-  detail.psu_rejoin = published[static_cast<std::size_t>(join)];
-  points.insert(points.end(), published.begin() + join, published.end());
+  detail.psu_rejoin = rest.front();
+  points.insert(points.end(), rest.begin(), rest.end());
   const auto seconds_of = [&](const std::vector<Geodetic>& way) {
     foundation::numeric::CompensatedSum seconds;
     for (std::size_t at = 1; at < way.size(); ++at) seconds.Add(engine.RouteLegEta(way[at - 1], way[at], planned));
@@ -156,6 +163,18 @@ using foundation::records::ProblemKind;
   const double duration_s = MaxOf(0.0, planned->duration_s + seconds_of(points) - seconds_of(published));
   return std::make_shared<const Phase>(planned->stage_name, planned->label, std::move(points), duration_s, planned->speed_mps,
                                        std::move(detail));
+}
+
+// The descent to another pad, from the entry of the one that is flown. Two pads of a deck have their entries beside each other,
+// each as far before its pad, when the way there is the same. Null when it is another one.
+[[nodiscard]] PhasePtr DescentFromEntry(const PhasePtr& planned, const Phase& flown, const Geodetic& entry) {
+  if (NumbersOf(planned->points.front()) == NumbersOf(entry)) return planned;
+  const std::optional<std::vector<std::string>> way = PlacesBeforePad(flown);
+  if (!way || way->empty() || PlacesBeforePad(*planned) != way || NumbersOf(flown.points.front()) != NumbersOf(entry)) return nullptr;
+  std::vector<Geodetic> points = planned->points;
+  points.front() = entry;
+  return std::make_shared<const Phase>(planned->stage_name, planned->label, std::move(points), planned->duration_s,
+                                       planned->speed_mps, planned->detail);
 }
 
 [[nodiscard]] std::optional<PlannedFlight> BuildRerouted(ScenarioEngine& engine, const Aircraft& aircraft,
@@ -181,12 +200,13 @@ using foundation::records::ProblemKind;
   phases.insert(phases.end(), base->phases.begin() + static_cast<std::ptrdiff_t>(*base->descent_index), base->phases.end());
   if (!kept.empty()) {
     phases[descent_index] = DescentBehindBay(engine, base, descent, kept, any_way);
-    if (!phases[descent_index]) return std::nullopt;
-  } else if (NumbersOf(phases[descent_index]->points.front()) != NumbersOf(anchor)) {
-    return std::nullopt;
-  } else if (descent.detail.psu_rejoin) {
-    phases[descent_index] = DescentFromBay(*phases[descent_index], descent, anchor, engine.policy->pilot);
+  } else {
+    phases[descent_index] = DescentFromEntry(phases[descent_index], descent, anchor);
+    if (phases[descent_index] && descent.detail.psu_rejoin) {
+      phases[descent_index] = DescentFromBay(*phases[descent_index], descent, anchor, engine.policy->pilot);
+    }
   }
+  if (!phases[descent_index]) return std::nullopt;
   RouteKey::Parts kept_places;
   for (const Geodetic& point : kept) kept_places.push_back(KeyOf(point));
   auto route = std::make_shared<Route>(

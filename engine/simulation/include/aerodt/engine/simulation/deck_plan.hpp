@@ -31,6 +31,7 @@ struct DeckPlan {
   std::vector<std::size_t> order;
   std::vector<double> start_s;        // of each job
   std::vector<std::ptrdiff_t> after;  // the job that decides its start; -1: nobody of them
+  double cost{};                      // of all their waits together
 };
 
 // `gaps`: for each pair, row by row the first and column by column the second, when the second one may begin. `known`: an order

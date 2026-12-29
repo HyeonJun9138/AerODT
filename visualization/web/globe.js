@@ -2635,7 +2635,7 @@ export class LiveGlobe {
     // With an editor armed the pointer also lights up what it can act on:
     // route waypoints and links, or a vertiport. These precede airspace info.
     const editing=this.routeEditor || this.vertiportEditor;
-    const routeHit=this.routeEditor?this.routeLayer.pick(picked):null;
+    const routeHit=this.routeEditor?this.routeLayer.pick(picked,this.hoverPointer):null;
     const portHoverAllowed=Boolean(this.vertiportEditor)||(!this.routeEditor&&!this.demandEditor&&!this.groundPick&&!this.scrap&&!this.onFoot?.());
     const vertiportHit=portHoverAllowed&&!id&&!flightHit?(directPort??this.portAt(this.hoverPointer,picked)):null;
     if(this.routeLayer.hover(routeHit))v.scene.requestRender();
@@ -3580,9 +3580,11 @@ export class LiveGlobe {
     return {cleared:(this.clearedGround ?? []).map(ring=>ring.map(point=>[point.longitude,point.latitude])),
       links:links.map((link,index)=>{
       const {from,to}=layer.linkEndpoints(link,{vertiportId,heights});
-      const [start,end]=spans[index];
+      const [start,end]=spans[index],leg=layer.terminalLeg(from,to);
       const along=grounds.slice(start,end).map(h=>Number.isFinite(h)?h:0);
       return {id:link.id,segment:link.segment,width_m:link.width_m ?? null,
+        // Beside a pad the climb or the approach is over after its own stretch: the height is taken from what is drawn.
+        ...(leg?{pad:leg.outward?'from':'to'}:{}),
         from:{longitude:from.longitude,latitude:from.latitude,height:from.height,ground:from.ground},
         to:{longitude:to.longitude,latitude:to.latitude,height:to.height,ground:to.ground},
         terrain_available:grounds.slice(start,end).length===end-start && grounds.slice(start,end).every(Number.isFinite),
@@ -3846,7 +3848,7 @@ export class LiveGlobe {
       return;
     }
     if(this.routeEditor){
-      const hit=this.routeLayer.pick(pickThroughAirspace(this.viewer.scene,position));
+      const hit=this.routeLayer.pick(pickThroughAirspace(this.viewer.scene,position),position);
       if(hit)this.cue('ui.pick',{variant:'route'},position);
       this.routeEditor.onClick({hit,ground:hit?null:this.groundAt(position),screen:clientPoint(this.viewer.canvas,position)});
       return;

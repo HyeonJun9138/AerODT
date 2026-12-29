@@ -106,6 +106,7 @@ constexpr double kStepsAtLeastS = 6.0;
 constexpr double kStepsForS = 45.0;       // then it goes on as soon as nobody comes too near
 constexpr double kClearlyFartherM = 10.0;  // than without the step
 constexpr double kMakesRoomForS = 60.0;    // for somebody who waits for it
+constexpr double kNoNearerM = 3.0;         // that much a forecast of the first metres may be wrong
 constexpr double kSeenForS = 8.0;          // the way it moves tells where it is that long: in a turn it is 20 m off by then
 constexpr double kStaysRightForS = 18.0;   // whoever moves to the right side of its corridor
 constexpr double kTurnsAtMostDps = 6.0;
@@ -221,6 +222,20 @@ constexpr std::array kMovesOverM{150.0, 300.0};  // out of the way of another on
   return blockers;
 }
 
+// Where it leaves the published descent for its bay, as long as that is ahead of it. Behind a short approach it is the entry
+// itself, at the end of the cruise.
+[[nodiscard]] const Geodetic* BranchAhead(const Aircraft& aircraft) {
+  const auto& descent_index = aircraft.route->descent_index;
+  if (!descent_index) return nullptr;
+  const Phase& descent = *aircraft.route->phases.at(*descent_index);
+  const std::optional<std::int64_t> bay_leg = descent.detail.psu_bay_leg;
+  if (!bay_leg || *bay_leg + 2 >= std::ssize(descent.points)) return nullptr;
+  const auto index = static_cast<std::int64_t>(*descent_index);
+  const bool ahead = aircraft.index + 1 == index ||
+                     (aircraft.index == index && aircraft.telemetry->segment_index.value_or(*bay_leg) < *bay_leg);
+  return ahead ? &descent.points[static_cast<std::size_t>(*bay_leg)] : nullptr;
+}
+
 }  // namespace
 
 // Only where the rules take departures and arrivals as separated: there nobody else compares them. Without pilots nobody could
@@ -334,26 +349,23 @@ void ScenarioEngine::GoOnPastCorner(const AircraftPtr& aircraft) {
   pilots->ContinueFrom(aircraft->aircraft_id, aircraft->index, static_cast<std::int64_t>(corner));
 }
 
+// Whether it leaves the published descent for its bay within the next seconds.
+bool ScenarioEngine::TurnsOffSoon(const Aircraft& aircraft) const {
+  if (aircraft.hold || !aircraft.route) return false;
+  const Geodetic* const branch = BranchAhead(aircraft);
+  return branch && GreatCircleDistance(aircraft.Position(), *branch) <= kPassAheadS * policy->pilot.approach_horizontal_speed_mps;
+}
+
 // The way of an arrival straight on down the published descent, as long as its pilot has not turned off to its bay: the way
 // through the bay costs three more stops and two minutes in a hover. Null when there is none, and `shortly_before` it turns off
 // at any other time.
 RoutePtr ScenarioEngine::WayPastBay(const AircraftPtr& aircraft, bool shortly_before) const {
   const RoutePtr& route = aircraft->route;
   const auto* const found = psu->Waiting().reservations->Find(aircraft->flight->flight_id);
-  if (!found || !(*found)->planned_route || !route->descent_index) return nullptr;
+  if (!found || !(*found)->planned_route || !BranchAhead(*aircraft) || (shortly_before && !TurnsOffSoon(*aircraft))) return nullptr;
   const std::size_t index = *route->descent_index;
   const PhasePtr descent = route->phases.at(index);
-  const std::optional<std::int64_t> bay_leg = descent->detail.psu_bay_leg;
-  if (!bay_leg || *bay_leg + 2 >= std::ssize(descent->points)) return nullptr;
-  const bool before =
-      aircraft->index + 1 == static_cast<std::int64_t>(index) ||
-      (aircraft->index == static_cast<std::int64_t>(index) && aircraft->telemetry->segment_index.value_or(*bay_leg) < *bay_leg);
-  const Geodetic& branch = descent->points[static_cast<std::size_t>(*bay_leg)];
-  if (!before) return nullptr;
-  if (shortly_before && (aircraft->hold || GreatCircleDistance(aircraft->Position(), branch) >
-                                               kPassAheadS * policy->pilot.approach_horizontal_speed_mps)) {
-    return nullptr;
-  }
+  const std::int64_t bay_leg = *descent->detail.psu_bay_leg;
 
   std::vector<Geodetic> points = descent->points;
   const auto seconds = [&](std::size_t from, std::size_t to) {
@@ -361,11 +373,14 @@ RoutePtr ScenarioEngine::WayPastBay(const AircraftPtr& aircraft, bool shortly_be
     for (std::size_t i = from; i < to; ++i) total_s += RouteLegEta(points[i], points[i + 1], descent);
     return total_s;
   };
-  const auto leg = static_cast<std::size_t>(*bay_leg);
+  const auto leg = static_cast<std::size_t>(bay_leg);
   double detour_s = seconds(leg, leg + 2);
-  const std::vector<Geodetic>& merge = descent->detail.lane_merge;  // comes instead of the bay
-  points.insert(points.erase(points.begin() + *bay_leg + 1), merge.begin(), merge.end());
-  detour_s -= seconds(leg, leg + 1 + merge.size());
+  // The end of its lane comes instead of the bay, if the way back from there does not lead over it anyway.
+  const std::vector<Geodetic>& merge = descent->detail.lane_merge;
+  const auto after_bay = points.erase(points.begin() + bay_leg + 1);
+  const bool over_lane = !merge.empty() && IsSamePlace(*after_bay, merge.front());
+  if (!over_lane) points.insert(after_bay, merge.begin(), merge.end());
+  detour_s -= seconds(leg, leg + 1 + (over_lane ? 0 : merge.size()));
   PhaseDetail detail = descent->detail;
   detail.psu_rejoin.reset();
   detail.psu_original_entry.reset();
@@ -397,7 +412,28 @@ bool ScenarioEngine::PassBay(const AircraftPtr& aircraft, const RoutePtr& way, d
   entry_forecasts->Erase(flight_id);
   psu->Waiting().Release(flight_id);
   aircraft->clearance->holding_assignment.reset();
+  psu->Deck().StopOf(flight_id).past_bay = true;
   Record(now_s, "holding_passed", aircraft->flight, {{"slot", slot}});
+  return true;
+}
+
+// An arrival that was let past its bay and has lost its turn before its descent has begun: whether it comes by a bay after all
+// from now on, and asks again there. It keeps looking as long as every place is taken.
+bool ScenarioEngine::ComesByBayAgain(const AircraftPtr& aircraft, double now_s) {
+  const std::string& flight_id = aircraft->flight->flight_id;
+  bool& past_bay = psu->Deck().StopOf(flight_id).past_bay;
+  if (!past_bay || !pilots->CanReplaceArrival(aircraft->aircraft_id)) return false;
+  const std::optional<WaitingRoute> by_bay = BuildWaitingRoute(aircraft, aircraft->flight, aircraft->route, now_s);
+  if (!by_bay || !by_bay->reservation) return false;
+  if (!pilots->ReplaceArrival(aircraft->aircraft_id, by_bay->route)) {
+    psu->Waiting().Release(flight_id);
+    return false;
+  }
+  past_bay = false;
+  aircraft->route = by_bay->route;
+  ++aircraft->gate_revision;
+  entry_forecasts->Erase(flight_id);
+  CommitWaitingRoute(by_bay->reservation, aircraft->flight, aircraft->route, now_s);
   return true;
 }
 
@@ -721,6 +757,11 @@ struct ScenarioEngine::DeckScene {
     std::string pad;   // that of a landing; that of a take-off as long as it stands there
     double ready_s{};  // when it can begin
     FlownWayPtr way;   // from then on
+    // An arrival that asks to go straight down past its bay: until it turns off to the bay, and how it comes from there instead.
+    double turns_off_s{};
+    double by_bay_s{};
+    FlownWayPtr by_bay;
+    double loses_s{};  // on its way so far, against the shorter one it asked for
   };
   std::vector<User> settled;  // they have had their turn
   std::vector<User> coming;   // arrivals without a turn, on their way to a bay or there; those of other ports that pass as well
@@ -764,7 +805,9 @@ ScenarioEngine::DeckScene ScenarioEngine::LookOverDeck(const std::string& vertip
     } else if (airborne && other->route->descent_index && other->route->landing_index && !(permit && permit->used_s)) {
       if (comes && HasTurn(*other)) {
         FlownWayPtr way = GoesOn(other, now_s);
-        if (const double waits_s = WaitsOverPadFor(*other, now_s); waits_s > 0.0)
+        // Told on its way down to let somebody pass it does not go on at once.
+        const bool lets_pass = other->hold && !order.StopOf(their_id).goes_on_from_bay;
+        if (const double waits_s = std::max(WaitsOverPadFor(*other, now_s), lets_pass ? kStandsForS : 0.0); waits_s > 0.0)
           way = std::make_shared<const FlownWay>(way->After(waits_s));
         scene.settled.push_back({other, PadOperation::kArrival, DeckStanding::kUnderWay, pad, 0.0, std::move(way)});
       } else if (const auto* const bay = psu->Waiting().reservations->Find(their_id);
@@ -789,6 +832,12 @@ ScenarioEngine::DeckScene ScenarioEngine::LookOverDeck(const std::string& vertip
         const RoutePtr way = order.WayOf(their_id);
         scene.jobs.push_back({other, PadOperation::kArrival, DeckStanding::kAsks, pad, 0.0,
                               Foresee(BayAside(*other) ? FromBay(*other, true) : AheadOf(*other, way ? way : other->route))});
+        if (const Geodetic* const branch = BranchAhead(*other); branch && way && way != other->route) {
+          DeckScene::User& own = scene.jobs.back();
+          own.turns_off_s = GreatCircleDistance(other->Position(), *branch) / policy->pilot.approach_horizontal_speed_mps;
+          own.by_bay_s = Released(other)->LastsFor();
+          own.by_bay = Foresee(FromBay(*other));
+        }
       }
     }
     if (is_job) continue;
@@ -835,18 +884,32 @@ bool ScenarioEngine::DepartureOnItsPad(const Aircraft& arrival, double now_s) co
   });
 }
 
-// The order of all who use the air over one deck within the next minutes, and whom each that asks waits for.
-void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& port, double now_s) {
+// The best order of those who ask for the air over a deck, or will soon, and what it comes from.
+struct ScenarioEngine::DeckOutlook {
+  std::vector<DeckJob> plan;
+  std::vector<TurnGap> gaps;                               // from the row to the column
+  std::vector<double> apart_s;                             // the same by their ways alone, whoever has to go first
+  std::vector<std::vector<const DeckScene::User*>> known;  // whom each settled gap is about
+  // The arrivals that stop for a departure, or move over.
+  std::vector<std::vector<std::pair<std::string, std::optional<Geodetic>>>> asked;
+  DeckPlan best;
+};
+
+ScenarioEngine::DeckOutlook ScenarioEngine::OrderDeck(const std::string& vertiport, const DeckScene& scene,
+                                                      const DeckOrder::Port& port, double now_s) {
   using User = DeckScene::User;
   DeckOrder& order = psu->Deck();
-  const DeckScene scene = LookOverDeck(vertiport, now_s);
   const std::vector<User>& jobs = scene.jobs;
   const std::size_t count = jobs.size();
-  std::vector<DeckJob> plan(count);
-  std::vector<TurnGap> gaps(count * count);            // from the row to the column
-  std::vector<std::vector<const User*>> known(count);  // whom each settled gap is about
-  // The arrivals that stop for a departure, or move over.
-  std::vector<std::vector<std::pair<std::string, std::optional<Geodetic>>>> asked(count);
+  DeckOutlook outlook;
+  std::vector<DeckJob>& plan = outlook.plan;
+  std::vector<TurnGap>& gaps = outlook.gaps;
+  auto& known = outlook.known;
+  auto& asked = outlook.asked;
+  plan.resize(count);
+  gaps.resize(count * count);
+  known.resize(count);
+  asked.resize(count);
   const auto gap = [&](std::size_t first, std::size_t second) -> TurnGap& { return gaps[first * count + second]; };
   const auto follows = [&](std::size_t job, const User& other, const TurnGap& from) {
     plan[job].settled.push_back({std::max(from.until_s, -kNeverS), std::min(from.from_s, kNeverS)});
@@ -887,11 +950,12 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
     }
     // A take-off stays clear of those who come to their bays, or pass. A landing does not fly through one that stands on its way.
     for (const User& other : scene.coming) {
-      if (other.aircraft == own.aircraft || (lands && other.standing != DeckStanding::kInTheWay)) continue;
-      const TurnGap apart = GapBetween(*other.way, *own.way, near, other.standing == DeckStanding::kInTheWay);
+      const bool in_the_way = other.standing == DeckStanding::kInTheWay;
+      if (other.aircraft == own.aircraft || (lands && !in_the_way)) continue;
+      const TurnGap apart = GapBetween(*other.way, *own.way, near, in_the_way);
       // It waits in its bay for the pad this take-off stands on. Only as long as it is on its way there is there anything to
       // wait for.
-      if (!lands && other.standing == DeckStanding::kInTheWay && SameFato(vertiport, own.pad, other.pad) &&
+      if (!lands && in_the_way && SameFato(vertiport, own.pad, other.pad) &&
           apart.from_s >= kNeverS)
         continue;
       if (std::optional<Geodetic> moves_to; apart.InTheWay() && stops_for(own, other, apart, moves_to)) {
@@ -924,14 +988,7 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
       if (!lands) gap(job, other).from_s = kNeverS;  // it stands on that pad
     }
   }
-  for (std::size_t first = 0; first < count; ++first) {
-    for (std::size_t second = 0; second < count; ++second) {
-      if (second == first) continue;
-      const User &one = jobs[first], &other = jobs[second];
-      port.spacing.Learn(one.operation == PadOperation::kArrival, other.operation == PadOperation::kArrival,
-                         SameFato(vertiport, one.pad, other.pad), gap(first, second).from_s);
-    }
-  }
+  for (const TurnGap& between : gaps) outlook.apart_s.push_back(between.from_s);
   // Nobody takes off across the way of a landing whose charge runs low: before that one is over its bay another take-off always
   // fits in, and each of them keeps it from getting there. Whoever has the pad that one comes for goes first all the same.
   const auto in_need = [&](const User& other) {
@@ -993,7 +1050,7 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
     const bool lands = own.operation == PadOperation::kArrival;
     DeckJob& one = plan[job];
     one.ready_s = own.ready_s;
-    one.waited_s = own.ready_s > 0.0 ? 0.0 : order.WaitedFor(flight_id, now_s);
+    one.waited_s = own.loses_s + (own.ready_s > 0.0 ? 0.0 : order.WaitedFor(flight_id, now_s));
     const bool runs_low = lands && reserve.RunsLow(flight_id, now_s);
     const bool runs_out = runs_low && reserve.BeginsBy(flight_id) - now_s <= kRunsOutWithinS;
     one.weight = !lands ? 1.0 : runs_out ? 20.0 : runs_low ? 5.0 : 1.5;
@@ -1004,6 +1061,7 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
       one.due_s = reserve.BeginsBy(flight_id) - now_s - kDueMarginS;
       // Whoever would come down on its reserve has the next turn, even if somebody else would be faster.
       if (runs_low) one.due_s = std::min(one.due_s, 0.0);
+      if (own.by_bay) one.due_s = std::min(one.due_s, own.turns_off_s);
     }
   }
   // Two landings may begin shortly one after the other, or else the second has to wait until the first is down. Nobody takes
@@ -1025,11 +1083,52 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
     }
     if (before.size() != count) before.clear();
   }
-  const DeckPlan best = PlanDeck(plan, gaps, before);
+  outlook.best = PlanDeck(plan, gaps, before);
+  return outlook;
+}
+
+// The order of all who use the air over one deck within the next minutes, and whom each that asks waits for.
+void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& port, double now_s) {
+  using User = DeckScene::User;
+  DeckOrder& order = psu->Deck();
+  DeckScene scene = LookOverDeck(vertiport, now_s);
+  DeckOutlook outlook = OrderDeck(vertiport, scene, port, now_s);
+  port.keeps.clear();
+  // Straight down past its bay an arrival has the deck for itself from the moment it turns in. It saves two minutes with that,
+  // and those who stand ready may wait for longer. It comes by its bay when all of them together lose less then.
+  for (std::size_t job = 0; job < scene.jobs.size(); ++job) {
+    if (!scene.jobs[job].by_bay) continue;
+    DeckScene instead = scene;
+    User& comes = instead.jobs[job];
+    const std::string& flight_id = comes.aircraft->flight->flight_id;
+    comes.loses_s = order.WaitedFor(flight_id, now_s) + comes.by_bay->LastsFor() - comes.way->LastsFor();
+    comes.ready_s = comes.by_bay_s;
+    comes.way = std::exchange(comes.by_bay, nullptr);
+    DeckOutlook by_bay = OrderDeck(vertiport, instead, port, now_s);
+    if (by_bay.best.order.front() == job || outlook.best.cost <= by_bay.best.cost) continue;
+    std::vector<DeckNeighbour>& keeps = port.keeps[flight_id];
+    for (const std::size_t one : by_bay.best.order) {
+      if (one == job) break;
+      const User& other = instead.jobs[one];
+      keeps.push_back({other.aircraft->flight->flight_id, other.aircraft->aircraft_id, other.operation, other.standing});
+    }
+    scene = std::move(instead);
+    outlook = std::move(by_bay);
+  }
+  const std::vector<User>& jobs = scene.jobs;
+  const std::size_t count = jobs.size();
+  const auto& [plan, gaps, apart_s, known, asked, best] = outlook;
+  for (std::size_t first = 0; first < count; ++first) {
+    for (std::size_t second = 0; second < count; ++second) {
+      if (second == first) continue;
+      const User &one = jobs[first], &other = jobs[second];
+      port.spacing.Learn(one.operation == PadOperation::kArrival, other.operation == PadOperation::kArrival,
+                         SameFato(vertiport, one.pad, other.pad), apart_s[first * count + second]);
+    }
+  }
 
   port.looked_s = now_s;
   port.order.clear();
-  port.keeps.clear();
   for (const std::size_t job : best.order) port.order.push_back(jobs[job].aircraft->flight->flight_id);
   const auto place = [&](std::size_t job) { return std::ranges::find(best.order, job) - best.order.begin(); };
   for (std::size_t job = 0; job < count; ++job) {
@@ -1070,7 +1169,7 @@ void ScenarioEngine::PlanDeckAt(const std::string& vertiport, DeckOrder::Port& p
       name(*known[job][at]);
     }
     for (std::size_t other = 0; other < count; ++other) {
-      if (other == job || place(other) > place(job) || best.start_s[other] + gap(other, job).from_s <= kNowS) continue;
+      if (other == job || place(other) > place(job) || best.start_s[other] + gaps[other * count + job].from_s <= kNowS) continue;
       only_coming = false;
       name(jobs[other]);
     }
@@ -1233,8 +1332,8 @@ bool ScenarioEngine::MakesRoomFor(const AircraftPtr& aircraft, const std::vector
     std::vector<Neighbour> around =
         Around(other.aircraft, kPassingRangeM, now_s, [&](const Aircraft& one) { return &one != aircraft.get(); });
     around.push_back({aircraft, way});
-    const std::optional<Geodetic> place =
-        PlaceBeside(other.aircraft, around, LimitsOf(policy->pilot, kSlackS, kCrossingHorizonS));
+    std::optional<Geodetic> place = PlaceBeside(other.aircraft, around, LimitsOf(policy->pilot, kSlackS, kCrossingHorizonS));
+    if (!place) place = PlaceOffTheWayOf({aircraft, way}, other.aircraft, now_s);
     if (!place) return false;
     moves.emplace_back(other.aircraft, *place);
   }
@@ -1705,6 +1804,34 @@ Geodetic ScenarioEngine::Ahead(const Aircraft& aircraft, double distance_m) cons
 // stand as well as where it goes on.
 std::optional<Geodetic> ScenarioEngine::PlaceBeside(const AircraftPtr& aircraft, const std::vector<Neighbour>& others,
                                                     const AirLimits& limits) {
+  return PlaceBeside(aircraft, [&](const Geodetic& place) {
+    return std::isinf(FirstMeeting(FliesToWait(*aircraft, place), others, limits).in_s);
+  });
+}
+
+// The same for an aircraft that stands in the way of `waits`, while that one stands and waits for it. The two are often nearer to
+// each other than the limit then: on its way to the place it comes no nearer to anybody who is too near already, and once it is
+// there it is clear of all of them and of that way.
+std::optional<Geodetic> ScenarioEngine::PlaceOffTheWayOf(const Neighbour& waits, const AircraftPtr& aircraft, double now_s) {
+  const AirLimits limits = LimitsOf(policy->pilot, kSlackS, kCrossingHorizonS);
+  const Geodetic here = aircraft->Position();
+  std::vector<Neighbour> others =
+      Around(aircraft, kPassingRangeM, now_s, [&](const Aircraft& one) { return &one != waits.aircraft.get(); });
+  others.push_back({waits.aircraft, Stands(waits.aircraft->Position())});
+  return PlaceBeside(aircraft, [&](const Geodetic& place) {
+    const FlownWayPtr moves = FliesToWait(*aircraft, place), stays = Stands(place);
+    return std::isinf(MeetsIn(*stays, *waits.way, limits)) && std::ranges::all_of(others, [&](const Neighbour& other) {
+      if (std::isinf(MeetsIn(*moves, *other.way, limits))) return true;
+      AirLimits nearer = limits;
+      nearer.horizontal_m = std::min(limits.horizontal_m, GreatCircleDistance(here, other.aircraft->Position()) - kNoNearerM);
+      return std::isinf(MeetsIn(*moves, *other.way, nearer)) && std::isinf(MeetsIn(*stays, *other.way, limits));
+    });
+  });
+}
+
+// Beside it, or behind it, that it can reach over the roofs.
+std::optional<Geodetic> ScenarioEngine::PlaceBeside(const AircraftPtr& aircraft,
+                                                    const std::function<bool(const Geodetic&)>& is_good) {
   const auto velocity = aircraft->telemetry->velocity_ned_mps.value_or(std::array<double, 3>{});
   const double course_deg = std::hypot(velocity[0], velocity[1]) > kStandsMps
                                 ? std::atan2(velocity[1], velocity[0]) * 180.0 / std::numbers::pi
@@ -1713,10 +1840,7 @@ std::optional<Geodetic> ScenarioEngine::PlaceBeside(const AircraftPtr& aircraft,
   for (const double distance_m : kMovesOverM) {
     for (const double angle_deg : {90.0, -90.0, 135.0, -135.0, 45.0, -45.0, 180.0}) {
       const Geodetic place = Offset(from, course_deg + angle_deg, distance_m);
-      if (QueueTransferOverGround(aircraft, place) &&
-          std::isinf(FirstMeeting(FliesToWait(*aircraft, place), others, limits).in_s)) {
-        return place;
-      }
+      if (QueueTransferOverGround(aircraft, place) && is_good(place)) return place;
     }
   }
   return std::nullopt;

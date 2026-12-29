@@ -1,7 +1,7 @@
 // A compact, north-up sketch of the saved route. This is a drawing of the
-// plan's own waypoints and times, independent of terrain, the globe and replay.
+// plan's own way and times, independent of terrain, the globe and replay.
 import {buildElement,buildSvg} from '../../../../../platform/web/dom_builder.js';
-import {clock,metres} from '../../../../../platform/web/flight_plan.js';
+import {clock,metres,roundCorners} from '../../../../../platform/web/flight_plan.js';
 
 function itinerary(document,legs){
   const points=[];
@@ -52,7 +52,7 @@ export function planReview(document,{plan,plan_id},run=null){
   const passengers=Number.isFinite(vehicle.passengers)?el('span',{text:'탑승 '+vehicle.passengers+'명'}):null;
   return el('section',{class:'plan-section plan-review',tabindex:-1,'aria-label':'저장된 계획'},
     el('div',{class:'plan-review-ends'},stop('A',plan.departure),el('span',{'aria-hidden':'true',text:'→'}),stop('B',plan.arrival)),
-    itinerary(document,legs),
+    itinerary(document,roundCorners(plan).legs??[]),
     el('div',{class:'plan-review-vehicle'},el('span',{text:vehicle.label||vehicle.id||'—'}),passengers),
     measures,
     el('small',{class:'plan-time-note',text:'총 경과 시간에는 지상 이동과 충전이 포함됩니다.'}),

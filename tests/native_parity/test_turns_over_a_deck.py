@@ -58,8 +58,10 @@ def on_the_way(seen, aircraft, second):
         seen.setdefault('blocked', set()).update(job['authority'].blocked_by)
 
 
-def crowd(**psu):
+def crowd(ports=None, **psu):
     flown_day = day.day_file('deck_turns')
+    if ports:
+        flown_day.PORTS = ports
     if psu:
         flown_day.POLICY = {'psu': psu}
     try:
@@ -181,60 +183,58 @@ def test_beside_its_leg_an_aircraft_is_foreseen_from_where_it_is(beside_m, left_
     assert math.hypot(places[-1][1]-800., places[-1][2]-130.) < 5., 'it reaches the end of its route'
 
 
-@pytest.fixture(scope='module')
-def closed_pads():
-    """Somebody has the turn to land when its pad closes: at one vertiport that one alone, at the other one all of them.
-
-    The third answer is the pads that those had who set out for the first vertiport after that."""
-    all_close, one_closes = day.day_file('deck_turns').PORTS
-    engine = crowd()
+def closing(port, every_pad, ports=None):
+    """Somebody has the turn to land at `port` when its pad closes, that one alone or all of them: how it comes down."""
+    engine, case = crowd(ports), {}
     operators, opens = engine.vertiport_operators, engine.time_s
-    cases, before, pads = {one_closes: {}, all_close: {}}, set(), {}
     try:
         for second in range(1, 45*60+1):
             engine.advance_playback(opens+second)
             for aircraft in engine.aircraft.values():
                 assert not aircraft.failed, engine.problems
                 flight, permit = aircraft.flight, aircraft.clearance
-                if flight and flight['destination'] == one_closes:
-                    if 'at' not in cases[one_closes]:
-                        before.add(flight['flight_id'])
-                    elif flight['flight_id'] not in before:
-                        pads.setdefault(flight['flight_id'], flight['arrival_fato'])
-                case = cases.get(flight['destination']) if flight and permit is not None else None
-                if case is None:
+                if not flight or permit is None or flight['destination'] != port:
                     continue
                 if not case and aircraft.airborne:
                     aircraft.energy.soc_pct = 100.  # it is the pad that it lacks, not the charge
                     if permit.final_authorized_s is None:
                         continue
-                    port, case['flight'], case['pad'], case['at'] = flight['destination'], flight['flight_id'], permit.fato, second
-                    for pad in operators.resource_ids(port, 'fato') if port == all_close else [permit.fato]:
+                    case = dict(flight=flight['flight_id'], pad=permit.fato, at=second, left_s=engine._remaining_native(aircraft))
+                    for pad in operators.resource_ids(port, 'fato') if every_pad else [permit.fato]:
                         operators.set_operational_state(port, 'fato', pad, 'maintenance', now_s=engine.time_s)
-                elif case and case['flight'] == flight['flight_id'] and not aircraft.airborne and 'down' not in case:
-                    case.update(down=second, on=flight['arrival_fato'], charge=aircraft.energy.soc_pct)
-            if all('down' in case for case in cases.values()):
-                break
+                elif case and case['flight'] == flight['flight_id'] and not aircraft.airborne:
+                    return dict(case, down=second, on=flight['arrival_fato'], charge=aircraft.energy.soc_pct)
     finally:
         engine.close()
-    return cases[one_closes], cases[all_close], pads
+    raise AssertionError(f'{case or "nobody"} did not come down')
 
 
-def test_a_landing_finds_another_pad_when_its_own_closes(closed_pads):
-    case = closed_pads[0]
+def test_a_landing_finds_another_pad_when_its_own_closes():
+    case = closing('VP017', False, ('VP015', 'VP017'))
     print(case)
     assert case['on'] != case['pad'], 'it came down on the closed pad'
-    assert case['down']-case['at'] < 300, 'it hung over the closed pad'
+    assert case['down']-case['at'] < case['left_s']+60, 'it hung over the closed pad'
 
 
-def test_nobody_sets_out_for_a_closed_pad_while_another_one_is_open(closed_pads):
-    shut, _, pads = closed_pads
-    print(shut['pad'], pads)
-    assert pads and shut['pad'] not in pads.values()
+@pytest.mark.parametrize('shut', ['F2', 'F4'])
+def test_nobody_sets_out_for_a_closed_pad_while_another_one_is_open(shut):
+    port, pads = day.day_file('deck_turns').PORTS[1], {}
+    engine = crowd()
+    opens = engine.time_s
+    try:
+        engine.vertiport_operators.set_operational_state(port, 'fato', shut, 'maintenance', now_s=opens)
+        for minute in range(1, 11):
+            engine.advance_playback(opens+60*minute)
+            pads.update({aircraft.flight['flight_id']: aircraft.flight['arrival_fato'] for aircraft in engine.aircraft.values()
+                         if aircraft.flight and aircraft.flight['destination'] == port})
+    finally:
+        engine.close()
+    print(shut, pads)
+    assert len(pads) > 3 and shut not in pads.values()
 
 
-def test_with_every_pad_closed_it_lands_before_its_reserve_is_gone(closed_pads):
-    case = closed_pads[1]
+def test_with_every_pad_closed_it_lands_before_its_reserve_is_gone():
+    case = closing('VP015', True)
     print(case)
     assert case['charge'] < 30., 'it did not wait for a pad to open'
     assert case['charge'] > 10., 'it hung there until its charge was all but gone'

@@ -522,8 +522,10 @@ class ScenarioEngine {
   [[nodiscard]] bool HasPadOf(const Aircraft& departure, const Aircraft& arrival) const;
   [[nodiscard]] bool WaitsForDepartureOnItsPad(const Aircraft& arrival, double now_s) const;
   [[nodiscard]] bool DepartureOnItsPad(const Aircraft& arrival, double now_s) const;
+  [[nodiscard]] bool TurnsOffSoon(const Aircraft& aircraft) const;
   [[nodiscard]] RoutePtr WayPastBay(const AircraftPtr& aircraft, bool shortly_before) const;
   bool PassBay(const AircraftPtr& aircraft, const RoutePtr& way, double now_s);
+  bool ComesByBayAgain(const AircraftPtr& aircraft, double now_s);
   [[nodiscard]] FlownWayPtr Foresee(const contracts::WayAhead& ahead, bool stays = false) const;
   [[nodiscard]] FlownWayPtr Stands(const Geodetic& place) const;
   [[nodiscard]] FlownWayPtr Stops(const Aircraft& aircraft, double goes_on_s, const std::optional<Geodetic>& place = {}) const;
@@ -562,7 +564,9 @@ class ScenarioEngine {
   [[nodiscard]] static Meeting FirstMeeting(const FlownWayPtr& own, const std::vector<Neighbour>& others,
                                             const AirLimits& limits);
   GivingWay GivesWay(const AircraftPtr& aircraft, double now_s);
+  std::optional<Geodetic> PlaceBeside(const AircraftPtr& aircraft, const std::function<bool(const Geodetic&)>& is_good);
   std::optional<Geodetic> PlaceBeside(const AircraftPtr& aircraft, const std::vector<Neighbour>& others, const AirLimits& limits);
+  std::optional<Geodetic> PlaceOffTheWayOf(const Neighbour& waits, const AircraftPtr& aircraft, double now_s);
   FlownWayPtr SeenFromOthers(const AircraftPtr& aircraft, const Aircraft& by, double now_s);
   std::optional<Neighbour> LetsGo(const AircraftPtr& aircraft, const FlownWayPtr& way, double now_s);
   [[nodiscard]] bool SlowsBetter(const Aircraft& aircraft, const FlownWay& goes_on, const Meeting& stands,
@@ -599,7 +603,9 @@ class ScenarioEngine {
   RightSide KeepsRight(const Aircraft& aircraft, double right_m, double until_s) const;
   Geodetic StandBack(const AircraftPtr& aircraft, const Geodetic& stop, double now_s, double step_s);
   struct DeckScene;
+  struct DeckOutlook;
   DeckScene LookOverDeck(const std::string& vertiport, double now_s);
+  DeckOutlook OrderDeck(const std::string& vertiport, const DeckScene& scene, const DeckOrder::Port& port, double now_s);
   void PlanDeckAt(const std::string& vertiport, DeckOrder::Port& port, double now_s);
   [[nodiscard]] std::optional<double> TaxiesFor(const Aircraft& aircraft) const;
   [[nodiscard]] contracts::WayAhead FromBay(const Aircraft& aircraft, bool from_here = false) const;

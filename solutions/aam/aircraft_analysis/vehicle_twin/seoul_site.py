@@ -27,10 +27,19 @@ route_waypoints = _native.route_waypoints
 
 ORIGIN_ID, DESTINATION_ID = "VP002", "VP004"
 TEST_DESTINATIONS = {"kp2a_v04": (DESTINATION_ID,), "kp2c_v21": ("VP009", "VP017", DESTINATION_ID)}
-# Ordered fixes from the registered Seoul corridors, between the two FATO centres.
-NETWORK_FIXES = {
-    "VP009": (("rn-4d195459", "Fix 3"), ("WP009", "Cheongdam Bridge"), ("rn-2fd2b992", "Fix 2")),
-    "VP017": (("rn-6edb1160", "Jamsil 7-dong"), ("rn-6816fd4c", "Gaepo 3-dong")),
+# The ways to the other two, between the two FATO centres. They followed the Seoul corridors of September 2026 and are the test
+# route's own since the network was drawn anew (ADR 20261229): the buildings along it were fetched and the controllers were
+# compared on this way, and an operator may edit the network.
+CITY_FIXES = {
+    "VP009": (
+        dict(id="rn-4d195459", label="지점 3", label_en="Fix 3", latitude=37.52018884983738, longitude=127.06762958704661),
+        dict(id="WP009", label="청담대교 중간지점", label_en="Cheongdam Bridge", latitude=37.526451, longitude=127.064361),
+        dict(id="rn-2fd2b992", label="지점 2", label_en="Fix 2", latitude=37.53419769011124, longitude=127.0453224553613),
+    ),
+    "VP017": (
+        dict(id="rn-6edb1160", label="잠실7동", label_en="Jamsil 7-dong", latitude=37.50319515124979, longitude=127.07136011648002),
+        dict(id="rn-6816fd4c", label="개포3동", label_en="Gaepo 3-dong", latitude=37.499369764533085, longitude=127.08634407293437),
+    ),
 }
 # The route keeps to the Han river (2026-12-03). The straight line it replaced, Jamsil to a fix off Seongsu Bridge
 # and then due west, crossed the Samsung-dong towers (198 m) 1.2 km out and the Yongsan towers (132 m) 0.7 km before
@@ -62,26 +71,18 @@ def read_vertiports(files, destination=DESTINATION_ID):
     raise RuntimeError(f"잠실 출발 또는 도착 버티포트({destination}) 정의를 찾을 수 없습니다.")
 
 
-def _route_fixes(files, destination):
+def _route_fixes(destination):
     if destination == DESTINATION_ID:
         return RIVER_FIXES
-    if destination not in NETWORK_FIXES:
+    if destination not in CITY_FIXES:
         raise ValueError("등록된 시험 목적지를 선택하세요.")
-    for path in files:
-        try:
-            nodes = {n["id"]: n for n in json.loads(path.with_name("routes.json").read_text(encoding="utf-8"))["nodes"]}
-            return [dict(id=key, label=nodes[key]["name"], label_en=english,
-                         latitude=nodes[key]["latitude"], longitude=nodes[key]["longitude"])
-                    for key, english in NETWORK_FIXES[destination]]
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    raise RuntimeError(f"도착 버티포트({destination})의 서울 항로 경유점을 찾을 수 없습니다.")
+    return CITY_FIXES[destination]
 
 
 def seoul_site(files, destination=DESTINATION_ID):
     """The site the flight display and the flight itself read: origin, deck, vertiports and the test route."""
     files = tuple(files)
-    fixes = _route_fixes(files, destination)
+    fixes = _route_fixes(destination)
     records = read_vertiports(files, destination)
     by_id = {r["id"]: r for r in records}
     start, goal = by_id[ORIGIN_ID], by_id[destination]

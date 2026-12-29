@@ -1,6 +1,9 @@
 // Project the server's stand-to-stand timetable onto the map. Taxi paths use
-// local deck metres; airborne legs use the network waypoints and entry times.
+// local deck metres; airborne legs use the network waypoints and entry times,
+// and turn along the curves the map draws.
 import {bearingDeg,endpointPositions,pointOnDeck} from './network_model.js';
+const {flownTrack}=await import(import.meta.url.startsWith('file:')
+  ?'../../../../../visualization/web/route_geometry.js':'/visualization/route_geometry.js');
 
 const lookup=new WeakMap();
 function groundLeg(port,path){
@@ -44,10 +47,24 @@ function indexOf(result){
       minutes.get(m).push(flight);
     }
   }
-  const index={points,minutes,legs};lookup.set(result,index);return index;
+  const index={points,minutes,legs,tracks:new Map()};lookup.set(result,index);return index;
+}
+// The places the flights of a result go over, each way once: the map draws their curves where routes cross.
+const ways=new WeakMap();
+export function waysOf(result){
+  if(!ways.has(result))ways.set(result,[...new Map(result.replay.flights.map(({nodes})=>[nodes?.join('\n'),nodes])).values()].filter(Boolean));
+  return ways.get(result);
+}
+// A flight's way through the air, worked out when it is first seen.
+function trackOf({points,tracks},flight){
+  if(!tracks.has(flight)){
+    const places=flight.nodes.map(id=>points.get(id));
+    tracks.set(flight,places.every(Boolean)?flownTrack(places,flight.hold_s>0?[places.length-2]:[]):null);
+  }
+  return tracks.get(flight);
 }
 export function positionsAt(result,t){
-  const {points,minutes,legs}=indexOf(result),out=[],speed=result.traffic?.taxi_speed_mps??1.5;
+  const known=indexOf(result),{points,minutes,legs}=known,out=[],speed=result.traffic?.taxi_speed_mps??1.5;
   for(const flight of minutes.get(Math.floor(t/60))??[]){
     if(t<(flight.taxi_out_s??flight.lift_off_s)||t>=(flight.at_stand_s??flight.touchdown_s))continue;
     const {nodes,times}=flight,last=nodes.length-1;
@@ -77,9 +94,8 @@ export function positionsAt(result,t){
     const a=points.get(nodes[index]),b=points.get(nodes[index+1]);if(!a||!b)continue;
     const start=index===last-1?holdTo:times[index],end=times[index+1],f=end>start?Math.max(0,Math.min(1,(t-start)/(end-start))):1;
     const ar=a.altitude_reference??'agl',br=b.altitude_reference??'agl';
-    out.push({...info,latitude:a.latitude+(b.latitude-a.latitude)*f,longitude:a.longitude+(b.longitude-a.longitude)*f,
-      altitude_m:ar===br?altitude(index)+(altitude(index+1)-altitude(index))*f:null,altitude_reference:ar===br?ar:null,
-      heading:bearingDeg(a,b),state:'flying'});
+    const at=trackOf(known,flight)?.(index,f);if(!at)continue;
+    out.push({...info,...at,altitude_m:ar===br?altitude(index)+(altitude(index+1)-altitude(index))*f:null,altitude_reference:ar===br?ar:null,state:'flying'});
   }
   return out;
 }

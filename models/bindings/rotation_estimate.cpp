@@ -3,7 +3,6 @@
 #include <tuple>
 
 #include "aerodt/communication/python/python_record.hpp"
-#include "aerodt/models/layout_records.hpp"
 #include "rotation_values.hpp"
 
 namespace python = aerodt::communication::python;
@@ -13,7 +12,7 @@ using models::EnergyTable;
 
 namespace {
 
-using Shape = std::tuple<double, double, double, double, double>;
+using Shape = std::tuple<double, double, double, int, int>;
 
 std::optional<Shape> Geometry(const py::handle& path, const py::dict& points) {
   const python::Items nodes(path);
@@ -27,7 +26,7 @@ std::optional<Shape> Geometry(const py::handle& path, const py::dict& points) {
   }
   const auto shape = models::ShapeOf(names, places);
   if (!shape) return std::nullopt;
-  return Shape(shape->outbound_km, shape->inbound_km, shape->middle_km, shape->links, shape->quarter_turns);
+  return Shape(shape->climb_km, shape->cruise_km, shape->descent_km, shape->corners, shape->tight_places);
 }
 
 models::LegEnergy EnergyFrom(const py::handle& leg) {
@@ -39,23 +38,20 @@ models::LegEnergy EnergyFrom(const py::handle& leg) {
   return energy;
 }
 
-py::dict Estimate(const EnergyTable& packs, const py::dict& leg, const std::optional<Shape>& way, const py::dict& origin,
-                  const py::dict& destination, std::int64_t seats, const std::optional<std::string>& flight_model) {
+py::dict Estimate(const EnergyTable& packs, const py::dict& leg, const std::optional<Shape>& way, std::int64_t seats,
+                  const std::optional<std::string>& flight_model) {
   static const python::Key kAirborne("airborne_reference_s");
-  const auto times = [](const py::dict& layout) {
-    return models::TerminalTimesOf(models::layout_records::LayoutOf(python::PythonRecord(layout)));
-  };
   models::RotationOption option = ExtrasFrom(leg);
   std::optional<models::RouteShape> shape;
   if (way) {
-    const auto& [outbound, inbound, middle, links, turns] = *way;
-    shape = models::RouteShape{outbound, inbound, middle, links, turns};
+    const auto& [climb_km, cruise_km, descent_km, corners, tight_places] = *way;
+    shape = models::RouteShape{climb_km, cruise_km, descent_km, corners, tight_places};
     ReadPhases(leg, option);
   }
   const py::object airborne = way ? python::FieldIf(leg, kAirborne) : python::Field(leg, kAirborne);
   if (airborne) option.airborne_reference_s = python::Real(airborne);
   const models::FlownCabin cabin{seats, packs.ForSeats(static_cast<double>(seats)), flight_model.value_or("")};
-  return PricedRecord(leg, models::PriceOption(option, shape, times(origin), times(destination), cabin));
+  return PricedRecord(leg, models::PriceOption(option, shape, cabin));
 }
 
 // A phase that is not there takes no time.
@@ -77,7 +73,9 @@ double BlockSeconds(const py::handle& leg) {
 AERODT_PYTHON_BINDING(rotation_estimate, "models_uam_energy") {
   module.attr("CALIBRATION_ID") = models::kRotationCalibration;
   module.def("geometry", &Geometry, py::arg("path"), py::arg("points"),
-             "Lengths in km, effective links and total absolute heading change.");
+             "Climb, cruise and descent in km, corners without a curve, other places outside the criteria.");
+  module.attr("WAIT_ALLOWANCE_S") = models::kWaitAllowanceS;
+  module.attr("WAIT_IN_PACK_S") = models::kWaitInPackS;
   module.def("load_factor", [](const EnergyTable& packs, std::int64_t seats, std::int64_t passengers) {
     return models::LoadFactor(*packs.ForSeats(static_cast<double>(seats)), seats, passengers);
   }, py::arg("packs"), py::arg("seats"), py::arg("passengers"));
@@ -86,7 +84,7 @@ AERODT_PYTHON_BINDING(rotation_estimate, "models_uam_energy") {
         models::LoadedCostOf(EnergyFrom(leg), *packs.ForSeats(static_cast<double>(seats)), seats, passengers);
     return std::tuple(required_pct, kwh);
   }, py::arg("packs"), py::arg("leg"), py::arg("seats"), py::arg("passengers"));
-  module.def("estimate", &Estimate, py::arg("packs"), py::arg("leg"), py::arg("shape"), py::arg("origin"),
-             py::arg("destination"), py::arg("seats"), py::arg("flight_model"));
+  module.def("estimate", &Estimate, py::arg("packs"), py::arg("leg"), py::arg("shape"), py::arg("seats"),
+             py::arg("flight_model"));
   module.def("block_seconds", &BlockSeconds, py::arg("leg"));
 }

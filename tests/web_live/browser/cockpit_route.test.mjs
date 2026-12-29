@@ -20,6 +20,22 @@ test('dateline route takes the short crossing and keeps finite geometry',()=>{
  const cue=routeGuidance({latitude_deg:0,longitude_deg:179.99,heading_deg:90},{route_points:[{latitude_deg:0,longitude_deg:179.98},{latitude_deg:0,longitude_deg:-179.98}]});
  assert.equal(cue.course,90);assert.ok(cue.distanceM<4000);
 });
+test('the line on the map turns where the aircraft does, the marks stay at the places of the plan',()=>{
+ const p=new CockpitPanel({document:fakeDocument});p.open();p.rangeKm=6;
+ const place=(id,north,east)=>({id,name:id,latitude_deg:north/111320,longitude_deg:east/111320});
+ const plan={route_points:[place('a',0,0),place('b',3000,0),place('c',3000,3000)],next_waypoint_id:'b'};
+ const state={entity:{...entity,entity_id:'x',orientation_source:'attitude',latitude_deg:0,longitude_deg:0,heading_deg:0},mission:plan,nearby:[]};
+ p.update(state,0);
+ const read=line=>line.getAttribute('points').split(' ').map(point=>point.split(',').map(Number)),route=read(p.route),scale=90/(p.rangeKm*1000);
+ assert.ok(route.length>15);
+ const corner=[100,100-3000*scale],nearest=Math.min(...route.map(([x,y])=>Math.hypot(x-corner[0],y-corner[1])));
+ assert.ok(Math.abs(nearest-2000*(Math.SQRT2-1)*scale)<.2,'the curve of 2 km passes inside the corner');
+ // The leg flown now ends in the middle of the curve, the next one goes on from there.
+ const first=read(p.routeActive);p.update({...state,mission:{...plan,next_waypoint_id:'c'}},200);const second=read(p.routeActive);
+ assert.deepEqual(first.at(-1),second[0]);assert.deepEqual([...first,...second.slice(1)],route);
+ const marks=p.routeMarks.querySelectorAll('path');assert.equal(marks.length,3);assert.ok(marks[1].getAttribute('d').startsWith(`M${corner[0]} ${corner[1]-3} `));
+ p.destroy?.();
+});
 test('hold and stale observations suppress heading guidance while retaining reference plan',()=>{
  const p=new CockpitPanel({document:fakeDocument});p.open();
  const state={entity:{...entity,entity_id:'x',orientation_source:'attitude'},mission,nearby:[]};

@@ -21,7 +21,7 @@
 namespace aerodt::models {
 
 inline constexpr std::int64_t kPlanningSchemaVersion = 1;
-inline constexpr std::string_view kPlanningCalibration = "seoul_uam_native_20260928";
+inline constexpr std::string_view kPlanningCalibration = "seoul_uam_native_20261229";
 
 // Mean values are evidence the page and a report can show. The timetable uses the P80-derived floors below: an ordinary
 // variation in terminal assignment should not make the day late before it starts.
@@ -54,10 +54,9 @@ struct PlanningValues {
   // P80 charge minus mean charge is 117.1 s; rounded to a usable two minutes. It is added after the cabin-class minimum
   // turnaround.
   double turnaround_recovery_s = 120.0;
-  // Twelve isolated native flights on the saved 18-port network, with no other traffic or air hold, exceeded the old
-  // off-block-to-touchdown plan by 177 to 372 s (median 283.7 s). 300 s covers the central sample without treating the
-  // congested live-run delay as intrinsic flight time.
-  double native_air_allowance_s = 300.0;
+  // What the native flights take in the air beyond the plain times of climb, cruise and descent: the median of the 1,108 flights
+  // of a day over Seoul that did not have to wait, 137 to 163 s for the middle 60 of 100. On the network with corners it was 300.
+  double native_air_allowance_s = 150.0;
 
   // The values of a request. What it leaves out keeps the calibrated value, no request at all (null) keeps all of them, and
   // what nobody here knows is passed over. Throws foundation::text::Refusal with the name of the first value that is no number

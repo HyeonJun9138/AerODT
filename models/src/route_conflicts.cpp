@@ -6,6 +6,7 @@
 #include "aerodt/foundation/geodesy/geodesy.hpp"
 #include "aerodt/foundation/numeric/exact_math.hpp"
 #include "aerodt/foundation/records/loose_values.hpp"
+#include "aerodt/models/route_criteria.hpp"
 
 namespace aerodt::models {
 namespace {
@@ -66,7 +67,7 @@ using Outline = std::span<const LonLat>;
           .ground_m = record.RealOr("ground", 0.0)};
 }
 
-[[nodiscard]] TerrainReport CheckTerrain(const ConflictLink& link) {
+[[nodiscard]] TerrainReport CheckTerrain(const ConflictLink& link, double length_m) {
   const std::vector<double>& samples = link.grounds_m;
   const auto known = [](double height) { return std::isfinite(height); };
   if (!link.terrain_available || samples.size() < 2 || !known(link.from.height_m) || !known(link.to.height_m) ||
@@ -78,7 +79,7 @@ using Outline = std::span<const LonLat>;
   double lowest = 0.0;
   for (std::size_t index = 0; index < samples.size(); ++index) {
     const double u = static_cast<double>(index) / static_cast<double>(samples.size() - 1);
-    const double clearance = PathHeight(link.from.height_m, link.to.height_m, u) - samples[index];
+    const double clearance = HeightAlong(link, length_m, u) - samples[index];
     if (clearance < 0) ++report.collisions;
     lowest = index == 0 ? clearance : MinOf(lowest, clearance);
   }
@@ -145,6 +146,7 @@ ConflictLink ConflictLink::FromRecord(const Json& record) {
   if (const Json* available = record.Find("terrain_available"); available && available->IsBool()) {
     link.terrain_available = available->AsBool();
   }
+  if (const auto pad = record.TextIf("pad")) link.pad = *pad == "from" ? Pad::kFrom : *pad == "to" ? Pad::kTo : Pad::kNone;
   return link;
 }
 
@@ -160,6 +162,13 @@ double HeightProfile(double u) {
 
 double PathHeight(double start_height_m, double end_height_m, double u) {
   return start_height_m + (end_height_m - start_height_m) * HeightProfile(u);
+}
+
+double HeightAlong(const ConflictLink& link, double length_m, double u) {
+  const double end_m = link.pad == ConflictLink::Pad::kFrom ? kClimbEndM : kCruiseEndM;
+  const auto sloping = link.pad == ConflictLink::Pad::kNone ? std::nullopt : ShareOffPad(length_m, end_m);
+  if (sloping) u = link.pad == ConflictLink::Pad::kFrom ? u / *sloping : 1 - (1 - u) / *sloping;
+  return PathHeight(link.from.height_m, link.to.height_m, u);
 }
 
 double GroundAlong(std::span<const double> grounds_m, double u) {
@@ -239,8 +248,8 @@ double CountCellsForLink(const ConflictLink& link, double cell_degrees) {
 
 ConflictReport CheckLink(const ConflictLink& link, std::span<const MapBuilding> buildings, const ClearedGround& cleared) {
   ConflictReport report;
-  report.terrain = CheckTerrain(link);
   const LinkFrame frame(link.from.place, link.to.place);
+  report.terrain = CheckTerrain(link, frame.LengthM());
   if (frame.LengthM() <= 0) return report;
   const LonLatBox strip = frame.StripBox(link.half_width_m);
   const std::vector<double> grounds =
@@ -256,7 +265,7 @@ ConflictReport CheckLink(const ConflictLink& link, std::span<const MapBuilding> 
     if (!hit) continue;
     const double u = hit->along_m / frame.LengthM();
     const double top = GroundAlong(grounds, u) + building.height_m;
-    const double path = PathHeight(link.from.height_m, link.to.height_m, u);
+    const double path = HeightAlong(link, frame.LengthM(), u);
     const double clearance = path - top;
     if (clearance >= kTightClearanceM) continue;
     const LonLat place = frame.PlaceAt(hit->along_m);

@@ -14,6 +14,7 @@
 #include "aerodt/models/flight_plan.hpp"
 #include "aerodt/models/ground_motion.hpp"
 #include "aerodt/models/network_slots.hpp"
+#include "aerodt/models/route_criteria.hpp"
 #include "aerodt/models/vertiport_layout.hpp"
 
 namespace aerodt::models {
@@ -176,17 +177,14 @@ struct LegNetwork::Memo {
 
 LegNetwork::LegNetwork(Decks decks, WaypointPlaces places, std::vector<RotationLeg> legs, const PlanningValues& planning,
                        std::shared_ptr<const EnergyTable> packs, std::shared_ptr<GroundVisitSource> visits)
-    : places_(std::move(places)),
+    : decks_(std::move(decks)),
+      places_(std::move(places)),
       legs_(std::move(legs)),
       planning_(planning),
       packs_(std::move(packs)),
       visits_(std::move(visits)),
       resources_(std::make_shared<ResourceTable>()),
       memo_(std::make_unique<Memo>()) {
-  for (auto& [vertiport, layout] : decks) {
-    const TerminalTimes times = TerminalTimesOf(*layout);
-    decks_.emplace(vertiport, Deck{std::move(layout), times});
-  }
   std::vector<NetworkLink> links;
   for (std::size_t i = 0; i < legs_.size(); ++i) {
     leg_places_.emplace(NetworkLink{legs_[i].origin, legs_[i].destination}, i);
@@ -215,16 +213,11 @@ FlownCabin LegNetwork::CabinOf(std::int64_t seats, std::string flight_model) con
 const LegNetwork::Pricing& LegNetwork::PricingOf(const RotationLeg& leg, std::size_t option, const FlownCabin& cabin) const {
   const RotationOption& offered = leg.options.at(option);
   return *memo_->Kept(memo_->prices, {&offered, cabin.seats, cabin.flight_model}, [&] {
-    const auto deck = [&](const std::string& vertiport) -> const Deck& {
-      const auto place = decks_.find(vertiport);
-      if (place == decks_.end()) throw MissingField(vertiport);
-      return place->second;
-    };
-    const Deck& origin = deck(leg.origin);
-    const Deck& destination = deck(leg.destination);
+    for (const std::string& vertiport : {leg.origin, leg.destination}) {
+      if (!decks_.contains(vertiport)) throw MissingField(vertiport);
+    }
     auto pricing = std::make_unique<Pricing>();
-    pricing->option =
-        PriceOption(offered, ShapeOf(*offered.route_path, places_), origin.times, destination.times, cabin);
+    pricing->option = PriceOption(offered, ShapeOf(*offered.route_path, places_), cabin);
     return pricing;
   });
 }
@@ -241,7 +234,7 @@ const LegNetwork::GroundPart* LegNetwork::GroundOf(const GroundKey& key) const {
 
 std::unique_ptr<const LegNetwork::GroundPart> LegNetwork::MakeGround(const GroundKey& key) const {
   const std::string& vertiport = key.vertiport;
-  const auto taxi = decks_.at(vertiport).layout->taxiways.Between(key.from, key.to);
+  const auto taxi = decks_.at(vertiport)->taxiways.Between(key.from, key.to);
   if (!taxi || taxi->distance_m <= 0) return nullptr;
   GroundService service;
   double speed_mps = key.speed_mps;
@@ -297,22 +290,43 @@ std::unique_ptr<const LegNetwork::GroundPart> LegNetwork::MakeGround(const Groun
 std::unique_ptr<const LegNetwork::AirPart> LegNetwork::MakeAir(const RotationLeg& leg, const PricedOption& option) const {
   const std::vector<std::string>& path = *option.route_path;
   if (path.size() < 3) return nullptr;
-  std::vector<double> distances_m;
-  const Geodetic* before = nullptr;
+  std::vector<Geodetic> joints;  // the nodes between the pads
   for (std::size_t i = 1; i + 1 < path.size(); ++i) {
     const auto place = places_.find(path[i]);
     if (place == places_.end()) return nullptr;
-    if (before) distances_m.push_back(DistanceBetween(*before, place->second));
-    before = &place->second;
+    joints.push_back(place->second);
   }
-  // Preserve climb and final entry. Spread the calibrated time allowance over cruise distance. A single joint has no cruise
-  // segment.
-  const double total_m = numeric::Sum(distances_m);
+  // What is cruised of each link: of the first one what is left after the climb, of the last one what comes before the approach.
+  std::vector<double> cruised_m{0.0};
+  for (std::size_t i = 1; i < joints.size(); ++i) cruised_m.push_back(DistanceBetween(joints[i - 1], joints[i]));
+  cruised_m.push_back(0.0);
+  const auto takeoff = places_.find(path.front()), landing = places_.find(path.back());
+  if (takeoff != places_.end() && landing != places_.end()) {
+    std::vector<Geodetic> way{takeoff->second};
+    way.insert(way.end(), joints.begin(), joints.end());
+    way.push_back(landing->second);
+    const std::vector<RouteTurn> turns = TurnsAlong(way);
+    const TerminalLinks ends = CutTerminalLinks(DistanceBetween(takeoff->second, joints.front()),
+                                                DistanceBetween(joints.back(), landing->second), turns);
+    cruised_m.front() = ends.after_climb_m;
+    cruised_m.back() = ends.before_approach_m;
+    // A curve passes its node at the middle. What it saves is saved to both sides of that.
+    for (std::size_t i = 0; i < joints.size(); ++i) {
+      for (double* const beside_m : {&cruised_m[i], &cruised_m[i + 1]}) {
+        *beside_m = MaxOf(0.0, *beside_m - turns[i + 1].saves_m / 2);
+      }
+    }
+  }
+  // Preserve climb and final entry. Spread the calibrated time allowance over cruise distance. A single joint next to both pads
+  // has no cruise segment.
+  const double total_m = numeric::Sum(cruised_m);
   const double cruise_s = option.air_s - option.descent_s - option.climb_s;
-  std::vector<double> marks_s{0.0, distances_m.empty() ? option.air_s - option.descent_s : option.climb_s};
-  for (const double distance_m : distances_m) {
-    const double share = total_m != 0.0 ? distance_m / total_m : 1 / static_cast<double>(distances_m.size());
-    marks_s.push_back(marks_s.back() + cruise_s * share);
+  const bool cruised = joints.size() > 1 || total_m != 0.0;
+  std::vector<double> marks_s{0.0, cruised ? option.climb_s : option.air_s - option.descent_s};
+  for (std::size_t i = 0; i + 1 < cruised_m.size(); ++i) {
+    const double share = total_m != 0.0 ? cruised_m[i] / total_m : i > 0 ? 1 / static_cast<double>(joints.size() - 1) : 0.0;
+    if (i > 0) marks_s.push_back(marks_s.back());
+    marks_s.back() += cruise_s * share;
   }
   marks_s.push_back(option.air_s);
 

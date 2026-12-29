@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {darkCss} from './css_text.mjs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
 import {STAGE_COLORS, alongLeg, bearingDeg, clock, distanceM, legAt, legMarks, metres, mixHeading,
-  readRun, sampleFlight, sampleRun, speedKph, totalSeconds} from '../../../platform/web/flight_plan.js';
+  readRun, roundCorners, sampleFlight, sampleRun, speedKph, totalSeconds} from '../../../platform/web/flight_plan.js';
 import {FlightLayer, MODEL_HEADING_OFFSET_DEG, VISIBLE_METRES} from '../../../visualization/web/flight_layer.js';
 import {PlanPanel, SPEEDS, arrivalsFor, batteryLevel, firstFlyablePair} from '../../../solutions/aam/integrated_operations/ui/planning/plan_panel.js';
 
@@ -153,6 +153,19 @@ test('a plan is sampled by time: any second is a place, a stage and a battery le
   assert.equal(over.done, true);
   assert.equal(over.battery_pct, 100);
   assert.equal(sampleFlight({legs: []}, 0), null);
+});
+
+test('the way through the air turns along curves, on the ground it is as planned', () => {
+  const corner = [[126.902, 37.50, 50, 'msl'], [126.95, 37.50, 50, 'agl'], [126.95, 37.54, 50, 'msl']], taxi = [[126.90, 37.50, 20], [126.901, 37.50, 20], [126.901, 37.501, 20]];
+  const plan = {...PLAN, legs: [leg('gate_out', 'G1 → F1', taxi, 0, 50, 176, 4, 100, 99.8), leg('cruise', 'F1 → F2', corner, 50, 200, 8000, 45, 99, 96)]};
+  const drawn = roundCorners(plan), [ground, air] = drawn.legs;
+  assert.deepEqual(ground, plan.legs[0]); assert.ok(air.path.length > 12);
+  assert.deepEqual([air.path[0], air.path.at(-1)].map(point => point.map(value => (typeof value === 'number' ? Number(value.toFixed(9)) : value))), [corner[0], corner[2]]);
+  assert.ok(air.path.slice(1, -1).every(point => point[3] === 'agl'), 'the datum stays with the heights');
+  assert.ok(Math.min(...air.path.map(([longitude, latitude]) => distanceM({longitude, latitude}, {longitude: 126.95, latitude: 37.5}))) > 800, 'nobody flies over a corner of ninety degrees');
+  assert.equal(roundCorners(drawn), drawn, 'drawn once'); assert.equal(roundCorners(null), null); assert.equal(plan.legs[1].path, corner);
+  // The aircraft in the middle of the turn is on the curve too.
+  const turning = sampleFlight(drawn, 50 + 200 * .52); assert.ok(turning.heading_deg > 10 && turning.heading_deg < 80);
 });
 
 test('sampling is stateless, so scrubbing back gives exactly what playing forward gave', () => {

@@ -5,6 +5,8 @@ from .uam_energy import energy_table
 
 _native = load('rotation_estimate')
 CALIBRATION_ID = _native.CALIBRATION_ID
+WAIT_ALLOWANCE_S = _native.WAIT_ALLOWANCE_S
+WAIT_IN_PACK_S = _native.WAIT_IN_PACK_S
 geometry = _native.geometry
 block_seconds = _native.block_seconds
 
@@ -19,6 +21,6 @@ def loaded_cost(leg, seats, passengers):
     return _native.loaded_cost(energy_table(), leg, seats, passengers)
 
 
-def estimate(leg, shape, origin, destination, seats, flight_model=None):
-    """The leg with the times and the energy to expect. Longer authored times stay; the old native allowance is not added twice."""
-    return _native.estimate(energy_table(), leg, shape, origin, destination, seats, flight_model)
+def estimate(leg, shape, seats, flight_model=None):
+    """The leg with the times and the energy to expect on a way of this `geometry`. Longer authored times stay."""
+    return _native.estimate(energy_table(), leg, shape, seats, flight_model)

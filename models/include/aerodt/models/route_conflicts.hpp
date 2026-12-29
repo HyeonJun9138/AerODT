@@ -3,9 +3,10 @@
 // Where a route meets the buildings under it.
 //
 // A link is flown as a corridor (the cruise, with its width) or as a line (the climb-out and the descent, given a small
-// width for the vehicle), along the same eased height profile the display draws. Every building whose footprint reaches
-// into that strip is measured: its top is the ground under it plus its height, the path's height there comes from the
-// profile, and the difference is the clearance. A negative clearance is a collision; a small positive one is worth a
+// width for the vehicle), along the same eased height profile the display draws; beside a pad the climb or the descent is
+// the first or the last stretch of the link and the rest is level (route_criteria.hpp). Every building whose footprint
+// reaches into that strip is measured: its top is the ground under it plus its height, the path's height there comes from
+// the profile, and the difference is the clearance. A negative clearance is a collision; a small positive one is worth a
 // warning. Ground heights arrive with the request, sampled along the link by the display, because the terrain lives there.
 //
 // Pure geometry: no storage, transport or rendering. Buildings are the shapes the V-World relay hands out.
@@ -70,8 +71,10 @@ struct ConflictLink {
     double height_m{};
     double ground_m{};
   };
+  enum class Pad { kNone, kFrom, kTo };  // the only end that is a pad
   End from;
   End to;
+  Pad pad{Pad::kNone};
   double half_width_m{kLineHalfWidthM};
   std::vector<double> grounds_m;  // at equal distances from one end to the other; empty when nobody sampled them
   bool terrain_available{true};   // false: the samples do not come from terrain
@@ -86,6 +89,8 @@ struct ConflictLink {
 // The eased height between two nodes at fraction `u` of the way, level at both ends (the display's curve).
 [[nodiscard]] double HeightProfile(double u);
 [[nodiscard]] double PathHeight(double start_height_m, double end_height_m, double u);
+// The same on a link of this length: climbed or descended on the stretch beside its pad alone, where it has one.
+[[nodiscard]] double HeightAlong(const ConflictLink& link, double length_m, double u);
 // Ground height at fraction `u` of a link from the samples taken along it.
 [[nodiscard]] double GroundAlong(std::span<const double> grounds_m, double u);
 

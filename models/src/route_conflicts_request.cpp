@@ -113,6 +113,10 @@ std::vector<Json> ReadLinks(const Json& links) {
       link.Set("terrain_available", available->IsBool() && available->AsBool());
     }
     if (const Json grounds = raw.Get("grounds"); !grounds.IsNull()) link.Set("grounds", ReadGrounds(grounds, field + ".grounds"));
+    if (const Json pad = raw.Get("pad"); !pad.IsNull()) {
+      if (pad != Json("from") && pad != Json("to")) Refuse(field + ".pad", "one of from, to");
+      link.Set("pad", pad);
+    }
     read.push_back(std::move(link));
   }
   RefuseTooMuchGround(read);

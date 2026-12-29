@@ -33,6 +33,8 @@
 
 namespace aerodt::models {
 
+struct VertiportLayout;  // vertiport_layout.hpp
+
 // Simulation planning assumptions, independent of live PSU clearances.
 inline constexpr std::int64_t kTaxiGapS = 4;
 inline constexpr std::int64_t kJunctionGapS = 12;
@@ -256,16 +258,12 @@ class LegNetwork {
   [[nodiscard]] std::unique_ptr<const AirPart> MakeAir(const RotationLeg& leg, const PricedOption& option) const;
   [[nodiscard]] bool WorkOutExchange(const StandingAircraft& left, const StandingAircraft& right) const;
 
-  struct Deck {
-    std::shared_ptr<const VertiportLayout> layout;
-    TerminalTimes times;
-  };
   struct TimedCrossing {
     ResourceId resource;
     double fraction;
   };
 
-  std::unordered_map<std::string, Deck> decks_;
+  Decks decks_;
   WaypointPlaces places_;
   std::vector<RotationLeg> legs_;
   std::unordered_map<NetworkLink, std::size_t, NetworkLink::Hash> leg_places_;  // from deck to deck -> index into legs_

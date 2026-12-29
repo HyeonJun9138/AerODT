@@ -535,8 +535,8 @@ int main() {
           command=turn.Update(observed,false,1,90);
           const auto heading=std::get<VelocityYawAngleGoalNed>(command.goal).yaw_angle_ned_rad;
           if (i && lateral_acceleration>0)
-            Require(std::abs(heading-last_heading)*60.0 <= lateral_acceleration*.1+1e-10,
-                "wing turn guidance must respect the lateral acceleration budget in both directions");
+            Require(std::abs(heading-last_heading)*60.0 <= 1.25*lateral_acceleration*.1+1e-10,
+                "a wing turn takes a quarter more than its arc is planned with at most, in both directions");
           last_heading=heading;
         }
         Require(side*last_heading>0,"the direction command must still follow the bend");

@@ -18,6 +18,7 @@
 #include "aerodt/foundation/records/json.hpp"
 #include "aerodt/models/height_datum.hpp"
 #include "aerodt/models/vertiport_layout.hpp"
+#include "aerodt/models/wing_ways.hpp"
 
 namespace aerodt::models {
 
@@ -112,7 +113,8 @@ class RouteNetwork {
   // The pads of one deck, by their names on it, that a link leaves or arrives at.
   [[nodiscard]] std::set<std::string> LinkedPads(std::string_view vertiport, PadUse use) const;
 
-  // The shortest way from one place to another along the links, or nothing when the network does not join the two.
+  // The shortest way from one place to another along the links that an aircraft flies on its wing (route_criteria.hpp). Where
+  // the network has none, the one with the least time lost at its corners. Nothing when the network does not join the two.
   [[nodiscard]] std::optional<ResolvedAirPath> AirPath(std::string_view start, std::string_view goal) const;
   // Every other place that can be flown to from `start`.
   [[nodiscard]] std::vector<const AirWaypoint*> WithinReach(std::string_view start) const;
@@ -140,6 +142,7 @@ class RouteNetwork {
   std::vector<RouteLink> links_;
   std::vector<AirWaypoint> places_;     // in the order of their ids
   std::vector<std::vector<Way>> ways_;  // out of each of them, in the order of the links
+  WingWays wing_ways_;                  // the same ones for the search
   std::vector<std::size_t> by_name_;    // which of the listed places have a name, in the order of the names
   std::vector<std::size_t> by_ends_;    // which link, in the order of their two ends; empty when one lacks an end
 };

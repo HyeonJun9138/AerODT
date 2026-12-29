@@ -291,6 +291,7 @@ void TestTheOrderIsTheBestOfAll() {
     while (std::next_permutation(order.begin(), order.end()));
     const double cost = CostOf(deck, plan.start_s);
     Expect(cost <= best * (1.0 + 1e-9) + 1e-6, "no other order lets them wait less");
+    Expect(std::abs(plan.cost - cost) <= 1e-6, "and the plan says how much that is");
     for (std::size_t first = 0; first < deck.jobs.size(); ++first) {
       for (std::size_t second = 0; second < deck.jobs.size(); ++second) {
         if (first == second || plan.start_s[second] < plan.start_s[first]) continue;

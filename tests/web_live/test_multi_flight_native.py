@@ -244,7 +244,7 @@ def test_every_flight_of_the_example_can_be_flown_with_its_battery():
         ports.append({**definition, "id": record["id"], "layout": generate_layout(definition)})
     network = json.loads((folder / "routes.json").read_text(encoding="utf-8"))
     flights = flight_schedule.read_schedule((folder / "examples/seoul_day.csv").read_bytes(), vertiports=ports)["flights"]
-    assert len(flights) == 1159 and all(flight["resolved"] for flight in flights)
+    assert len(flights) == 1373 and all(flight["resolved"] for flight in flights)
     assert max(flight["required_departure_soc_pct"] for flight in flights) <= 100
     ways = {(link["from"], link["to"]) for link in network["links"]}
     port = lambda place: place.removeprefix("fato:").rpartition(":")[0] if place.startswith("fato:") else place  # noqa: E731

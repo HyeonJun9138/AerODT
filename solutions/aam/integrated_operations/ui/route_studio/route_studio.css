@@ -20,7 +20,7 @@
 .rs-link[data-load=on]{stroke:color-mix(in srgb,var(--adt-color-status-danger) calc(var(--rs-load)*100%),var(--rs-cruise));
   stroke-width:calc(2.5px + var(--rs-load)*7px);opacity:1;stroke-dasharray:none}
 .rs-waypoint{fill:var(--rs-water);stroke:var(--adt-color-text-2);stroke-width:1.8}
-.rs-waypoint[data-flagged]{stroke:var(--adt-color-status-caution)}
+.rs-waypoint[data-flagged],.rs-fix[data-flagged]{stroke:var(--adt-color-status-caution);stroke-width:2.6}
 .rs-waypoint[data-selected],.rs-fix[data-selected]{stroke:var(--adt-color-accent);stroke-width:3;fill:var(--adt-color-accent-soft)}
 .rs-fix{stroke-width:1.6;fill:var(--rs-water)}
 .rs-fix--exit{stroke:var(--adt-color-status-ok)}

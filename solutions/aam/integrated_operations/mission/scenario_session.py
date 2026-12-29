@@ -702,8 +702,9 @@ class ScenarioSession(ReplaceableMethods, _days.PlayedDay, ScenarioObservation):
                       (record.get("layout") or {}).get("gates") or ()] for record in records}
             layouts = {record["id"]: record.get("layout") or {} for record in records}
             _include_idle_aircraft(schedule, _fleet_rows(daily_request, stands, layouts))
-        schedule = needed_charge.state_needed_charge(rotation_parking.fit_parking(schedule, records), records, self._network())
         policy = self.policy_now()
+        schedule = needed_charge.state_needed_charge(rotation_parking.fit_parking(schedule, records), records, self._network(),
+                                                     self._survey(policy))
         operating_system()  # the recording names it when the day begins, and the day would stand still for the answer
         operators = VertiportOperators(records)
         engine = ScenarioEngine(schedule, vertiports=records, network=self._network(),
@@ -714,6 +715,14 @@ class ScenarioSession(ReplaceableMethods, _days.PlayedDay, ScenarioObservation):
                                 ground_control=VertiportGroundControl(), on_prepare=on_progress,
                                 vertiport_operators=operators)
         return PreparedDay(engine.schedule, engine, name, daily_request, infrastructure_revision, policy)
+
+    def _survey(self, policy):
+        """What looks at the roofs around the pads, for a plan that is made or read here. None: nobody knows the buildings."""
+        if not self._obstacles_for:
+            return None
+        from solutions.aam.integrated_operations.mission.turnaround_planning import PlanningSurvey
+        return lambda ports: PlanningSurvey(
+            ports, self._elevation, self._obstacles_for(ports), (policy or {}).get("pilot", {}))
 
     def policy_now(self):
         """The decision rules a day built at this moment would fly."""
@@ -1180,11 +1189,8 @@ class ScenarioSession(ReplaceableMethods, _days.PlayedDay, ScenarioObservation):
             new_engine = None
             try:
                 policy = self._policy() if callable(self._policy) else self._policy
-                options = {}
-                if self._obstacles_for:
-                    from solutions.aam.integrated_operations.mission.turnaround_planning import PlanningSurvey
-                    options["survey_factory"] = lambda ports: PlanningSurvey(
-                        ports, self._elevation, self._obstacles_for(ports), (policy or {}).get("pilot", {}))
+                survey = self._survey(policy)
+                options = {"survey_factory": survey} if survey else {}
                 built = generate(request, vertiports=self._vertiports, network=self._network,
                                  profile=self._profile() if callable(self._profile) else self._profile,
                                  fleet_override=inventory, **options)

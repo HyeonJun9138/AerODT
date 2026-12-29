@@ -110,6 +110,7 @@ class DeckOrder {
     double aside_looked_s{-1.0e9};
     bool goes_aside{};        // straight to its bay
     bool goes_on_from_bay{};  // it has been told so
+    bool past_bay{};          // it was let past its bay, and none is on its route
     std::string lets_go;      // the departure that was given its turn because this one can stop for it, or move over
     double lets_go_s{-1.0e9};
     std::string stood_back_for;  // the take-off it has stood back for on its way: it does so once

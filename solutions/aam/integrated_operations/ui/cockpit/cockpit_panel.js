@@ -9,6 +9,8 @@ import {iconLabel} from '../../../../../platform/web/shell/icons.js';
 import {paintCockpitMarks} from './cockpit_marks.js';
 const {glassAction}=await import(import.meta.url.startsWith('file:')
   ? '../../../../../visualization/web/cockpit_keys.js' : '/visualization/cockpit_keys.js');
+const {flownPath,spotsOn}=await import(import.meta.url.startsWith('file:')
+  ? '../../../../../visualization/web/route_geometry.js' : '/visualization/route_geometry.js');
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const fmt = (value, digits = 0) => finite(value) ? value.toFixed(digits) : '—';
 const degrees = Math.PI / 180;
@@ -422,6 +424,15 @@ export class CockpitPanel {
     // Operational schedule seconds and native elapsed seconds must not be mixed.
     if(mission.timing)write(this.readouts.time,clock(timing.now_s));
   }
+  // The places of the plan as the way that is flown, and where on it each of them lies. Worked out once for a plan.
+  flownWay(places=[]){
+    const key=places.map(p=>`${p?.longitude_deg},${p?.latitude_deg}`).join(';');
+    if(this.planned?.key!==key){
+      const points=places.every(p=>finite(p?.longitude_deg)&&finite(p?.latitude_deg))?flownPath(places.map((p,i)=>[p.longitude_deg,p.latitude_deg,0,i])):[];
+      this.planned={key,points:points.map(([longitude_deg,latitude_deg])=>({longitude_deg,latitude_deg})),spots:spotsOn(points)};
+    }
+    return this.planned;
+  }
   paintNav(entity,mission,nearby,heading,nearbyNote,stale=false) {
     write(this.finalDestination,mission.destination_name||mission.destination||'미수신');
     write(this.finalDestinationId,mission.destination_id&&mission.destination_id!==this.finalDestination.textContent?mission.destination_id:'');
@@ -442,9 +453,12 @@ export class CockpitPanel {
     const own=project(entity);
     attr(this.ownship,'visibility',!deckCentred&&finite(heading)?'visible':'hidden');
     const points=(mission.route_points||[]).map(project).filter(Boolean);
-    attr(this.route,'points',points.map(p=>p.map(n=>Math.round(n*10)/10).join(',')).join(' '));
+    // The line turns where the aircraft does, along a curve; the marks stay at the places of the plan.
+    const way=this.flownWay(mission.route_points),track=way.points.map(project),complete=track.every(Boolean)&&points.length===way.spots.length;
+    const drawn=list=>list.map(p=>p.map(n=>Math.round(n*10)/10).join(',')).join(' ');
+    attr(this.route,'points',drawn(complete?track:points));
     const cue=this.routeCue;
-    attr(this.routeActive,'points',cue?points.slice(cue.index-1,cue.index+1).map(p=>p.join(',')).join(' '):'');
+    attr(this.routeActive,'points',!cue?'':drawn(complete?track.slice(way.spots[cue.index-1],way.spots[cue.index]+1):points.slice(cue.index-1,cue.index+1)));
     const routeMarks=[];
     if(valid)for(const [i,p] of points.entries()){
       if(Math.hypot(p[0]-100,p[1]-100)>88)continue;

@@ -235,7 +235,7 @@ test('with an engine that can draw them, the layer gives corridors their edges, 
   await layer.show({nodes, fatos, links});
   assert.equal(entities.values.filter(entity => entity.cylinder).length, 0, 'no cylinder entities');
   assert.equal(scene.primitives.values.length, 3, 'the corridors, the columns and the casings');
-  // Corridors and hubs: every instance carries how far across itself each vertex is.
+  // Every instance carries how far across itself each vertex is.
   const corridors = layer.primitive;
   assert.ok(corridors.geometryInstances.length >= 4);
   assert.equal(corridors.appearance.plain, undefined);
@@ -247,10 +247,6 @@ test('with an engine that can draw them, the layer gives corridors their edges, 
   }
   const ribbon = Array.from(corridors.geometryInstances.find(instance => instance.id === 'link:rl-2').geometry.attributes.edge.values);
   assert.ok(ribbon.includes(-1) && ribbon.includes(1) && ribbon.some(value => Math.abs(value) < 0.2), 'one long edge, the other, and the middle between');
-  // rn-a is the end of one corridor: its hub is round and free except where the corridor leaves it.
-  const end = Array.from(corridors.geometryInstances.find(instance => instance.id === 'hub:rn-a').geometry.attributes.edge.values);
-  assert.equal(end[0], 0, 'the middle of a hub is not an edge');
-  assert.ok(end.filter(value => value === 1).length > end.length * 0.5 && end.slice(1).includes(0), 'the rim shows, but not across the mouth');
   // The column over the FATO.
   assert.equal(layer.columns.count, 1);
   assert.equal(layer.columns.primitive.geometryInstances[0].id, 'hub:fato:vp-1:F1');
