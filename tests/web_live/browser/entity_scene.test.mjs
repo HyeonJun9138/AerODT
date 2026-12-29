@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {overviewShare} from '../../../visualization/web/overview_share.js';
 import {EntityScene, MODEL_LABEL_DEPTH_M, UAM_LABEL_DEPTH_M, UAM_LABEL_FAR_M, uamLabelRange} from '../../../visualization/web/entity_scene.js';
 import {loadImageryProvider,loadVisualModel,retryTile,visualModelChoice} from '../../../visualization/web/visual_asset_loader.js';
 class Collection {
@@ -592,6 +593,8 @@ function lodHarness(entities,height=500000){
  const camera={positionWC:{x:0,y:0,z:0},directionWC:{x:0,y:0,z:1},rightWC:{x:1,y:0,z:0},upWC:{x:0,y:1,z:0},positionCartographic:{height},frustum:{fovy:Math.PI/2}};
  const scene=new EntityScene(engine,{scene:{primitives:new Collection()},camera,canvas:{clientWidth:1000,clientHeight:1000}});
  scene.replace({sequence:1,state_time:1,entities});scene.loadModel=()=>{};
+ // How names are laid out is looked at from any height here; who is named in the map seen whole has tests of its own.
+ scene.overviewFor=()=>0;
  return {scene,camera};
 }
 test('zoomed view culls rear and offscreen objects, then re-enters with fresh positions',()=>{
@@ -1887,4 +1890,63 @@ test('a distant stand clears the route while moving, selected and pilot aircraft
  scene.manualDisplay={id:'a'};scene.pilotColour=color;
  scene.updateLod(null,300);
  assert.equal(a.lod,'model');
+});
+
+// The map seen whole (overview_share.js).
+const overMap=(objects,height)=>{
+ const made=lodHarness(objects,height);made.scene.overviewFor=overviewShare;made.scene.operationsView=true;return made;
+};
+const taxi=(entity_id,x,y=0,flight_phase='cruise')=>({...entity,entity_id,name:entity_id,kind:'uam',source:'scenario',flight_phase,position_ecef_m:[x,y,14000]});
+const namesIn=scene=>[...scene.items.values()].filter(item=>item.label).map(item=>item.entity.entity_id).sort();
+
+test('from the overview only the aircraft that is followed, looked up or pointed at says its name',()=>{
+ const {scene,camera}=overMap([taxi('one',-5000),taxi('two',0),taxi('three',5000)],14000);
+ scene.updateLod(null,1000);assert.deepEqual(namesIn(scene),[]);
+ scene.updateLod('two',1300);assert.deepEqual(namesIn(scene),['two']);
+ scene.setHovered('three');assert.equal(scene.needsLod,true,'at once, not with the next round');
+ scene.updateLod('two',1600);assert.deepEqual(namesIn(scene),['three','two']);
+ scene.updateLabelFades(1890);scene.setHovered(null);scene.updateLod(null,1900);scene.updateLabelFades(1910);
+ assert.ok(namesIn(scene).length>0,'they go as softly as they came');
+ scene.updateLabelFades(5000);assert.deepEqual(namesIn(scene),[]);
+ camera.positionCartographic.height=2400;for(const item of scene.items.values()){item.position.x*=.3;item.position.z=4000;}
+ scene.refreshPosition=()=>{};
+ scene.updateLod(null,6000);assert.deepEqual(namesIn(scene),['one','three','two'],'near the city every one in the air is named');
+});
+
+test('a name that is wanted again while it goes comes back from where it was',()=>{
+ const {scene}=overMap([taxi('one',0)],14000);
+ scene.updateLod('one',1000);scene.updateLabelFades(3000);
+ const item=scene.items.get('one'),label=item.label;
+ scene.updateLod(null,3000);scene.updateLabelFades(3080);
+ const left=item.labelAlpha;assert.ok(left>0&&left<1);
+ scene.updateLod('one',3090);scene.updateLabelFades(3090);
+ assert.equal(item.label,label);assert.ok(Math.abs(item.labelAlpha-left)<.25);
+ scene.updateLabelFades(4000);assert.equal(item.labelAlpha,1);
+});
+
+test('what stands on a deck adds no point to the light of its vertiport from the overview',()=>{
+ const {scene,camera}=overMap([taxi('parked',-3000,0,'parked'),taxi('taxiing',0,0,'taxi_out'),taxi('flying',3000,0,'cruise'),taxi('landing',5000,0,'landing')],14000);
+ const seen=()=>[...scene.items.values()].filter(item=>item.lod!=='hidden').map(item=>item.entity.entity_id).sort();
+ scene.updateLod(null,1000);assert.deepEqual(seen(),['flying','landing']);
+ scene.updateLod('parked',1300);assert.deepEqual(seen(),['flying','landing','parked'],'but the one that is looked for');
+ camera.positionCartographic.height=2400;scene.updateLod(null,1600);
+ assert.deepEqual(seen(),['flying','landing','parked','taxiing']);
+});
+
+test('no aircraft writes its name over that of a vertiport',()=>{
+ const {scene}=overMap([taxi('one',0)],3000);
+ scene.layers.uam.labels.measure=()=>({width:120,height:22});
+ scene.updateLod(null,1000);const free={...scene.labelBounds[0]};
+ scene.namesTaken=()=>[{x:(free.left+free.right)/2,y:(free.top+free.bottom)/2,w:140,h:30}];
+ scene.updateLod(null,1400);
+ const [port,plate]=scene.labelBounds;
+ if(plate)assert.ok(plate.right<=port.left||plate.left>=port.right||plate.bottom<=port.top||plate.top>=port.bottom,'beside it');
+ else assert.deepEqual(namesIn(scene),[],'or not at all');
+});
+
+test('the drop an air taxi is from high up tells what it does',()=>{
+ const {scene}=overMap([],14000),tint=flight_phase=>scene.farTint({entity:{kind:'uam',source:'scenario',flight_phase}});
+ const [rising,flying,settling]=['climb','cruise','landing'].map(tint);
+ assert.equal(new Set([rising,flying,settling]).size,3);
+ assert.equal(tint('takeoff'),rising);assert.equal(tint('descent'),settling);assert.equal(tint('hold'),flying);
 });

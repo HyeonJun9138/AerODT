@@ -188,7 +188,7 @@ test('empty, hidden and malformed rings create no render or interaction surface'
 test('the display switch and source loading remain; airspace no longer steals hover or clicks',()=>{
  assert.match(html,/<button id="airspace"[^>]*aria-pressed="false"/);
  assert.match(html.match(/<section id="map-visibility"[\s\S]*?<\/section>/)[0],/id="airspace"/);
- assert.match(app,/getJSON\('\/api\/airspace'\)/);assert.match(app,/localStorage\.setItem\('aerodt\.airspace'/);
+ assert.match(app,/getJSON\('\/api\/airspace'\)/);assert.match(app,/viewSettings\.set\(\{marks:\{airspace:/);
  assert.match(app,/state==='unconfigured'/);assert.match(globe,/this\.airspaceLayer=new AirspaceLayer\(C,v\)/);
  assert.match(globe,/setAirspaceEnabled\(enabled\)/);assert.match(globe,/this\.airspaceLayer\?\.destroy\(\)/);
  assert.doesNotMatch(app+globe+selection,/onAirspace|hoverZone|airspaceLayer\??\.hover|airspaceLayer\.pickBest|tooltip\.dataset\.zone/);

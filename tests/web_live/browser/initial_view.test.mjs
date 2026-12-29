@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {aircraftReady,pendingView,waitForInitialView} from '../../../visualization/web/initial_view.js';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
+import {VertiportWorld} from '../../../visualization/web/vertiport_world.js';
 import {recoverImageryTiles} from '../../../visualization/web/visual_asset_loader.js';
 
 test('the view gate ignores parked, hidden and failed work and follows only active building tiles',()=>{
@@ -118,7 +119,8 @@ test('hidden tabs pause the deadline without any postRender and recheck fresh fr
   s.frame(300);s.frame(300);await s.promise;assert.equal(s.visibility.listeners.size,0);
 });
 test('the long frames of a covered map are for a view behind a cover, not for one that somebody looks at meanwhile',async()=>{
-  const allowed=[],globe=Object.assign(Object.create(LiveGlobe.prototype),{vertiportLayer:{covered:false},tileBudget:{allow(ms){allowed.push(ms);}},
+  const allowed=[],layer={covered:false},globe=Object.assign(Object.create(LiveGlobe.prototype),{vertiportLayer:layer,
+    vertiports:Object.assign(Object.create(VertiportWorld.prototype),{layer}),tileBudget:{allow(ms){allowed.push(ms);}},
     viewer:{scene:{postRender:event(),renderError:event(),camera:{changed:event()},requestRender(){}}}});
   const waiting=async options=>{
     const controller=new AbortController(),view=globe.waitForActiveView({signal:controller.signal,...options}),covered=globe.vertiportLayer.covered;

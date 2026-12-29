@@ -58,10 +58,16 @@ test('late tile failures keep hidden labels off and next activation replaces the
   places.destroy();callbacks[1]();assert.equal(statuses.filter(s=>s==='partial').length,1);
 });
 
-test('home resets tracking and returns both initial and animated camera to Seoul',()=>{
+test('home resets tracking and returns to the whole region at a slant, on the flat map straight down over Seoul',()=>{
   let stopped=0,cancelled=0;const views=[];
   const globe=Object.create(LiveGlobe.prototype);
-  Object.assign(globe,{motion:{cancel(){cancelled++;}},stopTracking(){stopped++;},C:{Cartesian3:{fromDegrees:(...args)=>args}},viewer:{camera:{setView:v=>views.push(v),flyTo:v=>views.push(v)}}});
+  Object.assign(globe,{motion:{cancel(){cancelled++;}},stopTracking(){stopped++;},C:{Cartesian3:{fromDegrees:(...args)=>args},SceneMode:{SCENE2D:2}},overview:{region:'seoul',ports:null},viewer:{scene:{mode:3},
+    camera:{setView:v=>views.push(v),positionCartographic:{longitude:0,latitude:0},frustum:{left:0,right:1}}}});
   globe.reset(true);globe.reset();assert.equal(stopped,2);assert.equal(cancelled,2);
-  for(const v of views){assert.equal(v.destination[0],126.978);assert.equal(v.destination[1],37.5665);assert.equal(v.destination[2],120000);}
+  for(const v of views){
+    assert.ok(v.destination[1]<37.4&&v.destination[2]>9000&&v.destination[2]<40000,'from the south');
+    assert.ok(v.orientation.pitch>-Math.PI/4&&v.orientation.pitch<0);
+  }
+  globe.viewer.scene.mode=2;globe.reset(true);
+  assert.deepEqual(views.at(-1).destination,[126.978,37.5665,120000]);assert.ok(Math.abs(views.at(-1).orientation.pitch+Math.PI/2)<1e-9);
 });

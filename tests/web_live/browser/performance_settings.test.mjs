@@ -10,7 +10,7 @@ const read=path=>readFileSync(new URL(`../../../${path}`,import.meta.url),'utf8'
 test('untrusted local preferences are bounded and defaults retain nearby terrain detail',()=>{
   assert.equal(performanceProfile(null).terrainError,2);
   assert.equal(performanceProfile({preset:'quality'}).terrainError,1.5);
-  assert.equal(performanceProfile({preset:'fleet'}).terrainError,2);
+  assert.equal(performanceProfile({preset:'fleet'}).terrainError,4);
   for(const [key,[min,max]] of Object.entries(PERFORMANCE_LIMITS)){
     assert.equal(performanceProfile({[key]:-1e9})[key],min);
     assert.equal(performanceProfile({[key]:1e9})[key],max);
@@ -19,10 +19,11 @@ test('untrusted local preferences are bounded and defaults retain nearby terrain
   assert.equal(layerBudgets({maxModels:160}).entities.maxResidentModels,256);
   assert.equal(performanceProfile().maxDetailedModels,10);
   assert.equal(performanceProfile({preset:'quality'}).maxDetailedModels,10);
-  assert.equal(layerBudgets({preset:'fleet'}).entities.maxDetailedModels,10);
+  // 경량 always drew this little: its display is lean (display_resolution.js), and the row says so itself now.
+  assert.equal(layerBudgets({preset:'fleet'}).entities.maxDetailedModels,2);
+  assert.deepEqual(layerBudgets({preset:'fleet'},null,true).entities,layerBudgets({preset:'fleet'}).entities);
   assert.equal(layerBudgets({preset:'quality'}).buildings.builds,1,'downloads never authorize a burst of GPU builds');
-  const quality=performanceProfile({preset:'quality'});
-  assert.equal(layerBudgets({...quality,preset:'custom',annotationHz:30}).buildings.retainedCells,96);
+  assert.equal(layerBudgets({preset:'quality'}).buildings.retainedCells,96);
 });
 // 2026-12-17, the owner: "시각화 프리셋??? 지워, 그래픽에서 이미 선택했는데 여기 프리셋이 또 있어? 사람이 뭐 선택하게 하지 마,
 // 이미 시스템 내부에서 되고 있는 거잖아". There was a preset to pick here, eleven sliders under it and a line of frame
@@ -34,7 +35,7 @@ test('the budgets follow the quality choice: a preset is chosen for the map, not
   ui.attach(p=>changes.push(p));
   assert.equal(changes.at(-1).preset,'quality');assert.equal(changes.at(-1).maxModels,96);
   ui.choose('quality');assert.equal(changes.length,1,'the same preset again changes nothing');
-  ui.choose('fleet');assert.equal(changes.at(-1).maxModels,24);assert.equal(changes.at(-1).terrainError,2);
+  ui.choose('fleet');assert.equal(changes.at(-1).maxModels,16);assert.equal(changes.at(-1).terrainError,4);
   ui.choose('balanced');assert.deepEqual(changes.at(-1),performanceProfile());
   assert.deepEqual(ui.value,performanceProfile());assert.equal(ui.preset,'balanced');
   const source=read('platform/web/performance_settings.js');
@@ -55,7 +56,7 @@ test('each quality grade names a display mode, a preset and a building detail, a
   assert.equal(qualityGrade('nonsense'),QUALITY_GRADES.auto);assert.equal(qualityGrade(),QUALITY_GRADES.auto);
   const app=read('platform/web/app.js');
   assert.match(app,/const grade=qualityGrade\(quality\);\n\s+displayQuality\.setMode\(grade\.display\);\n\s+performanceControls\.choose\(grade\.preset\);/);
-  assert.match(app,/if\(operationsWatch\?\.look\)look=operationsWatch\.look;\n\s+applyGrade\(look\.quality\);/,'the replay\'s own choice grades the picture while it is open');
+  assert.match(app,/look=operationsWatch\?\.look\?\?hourLook\?\.\(look\)\?\?look;\n\s+applyGrade\(look\.quality\);/,'the replay\'s own choice grades the picture while it is open');
   assert.match(app,/const performanceControls=performanceSettings\(\{profile:performanceProfile\}\);/);
   assert.doesNotMatch(app,/performanceControls\.(row|report|controls)/);
 });
@@ -71,11 +72,11 @@ test('globe applies budgets to display layers only and getter diagnostics remain
   // Cesium's own gate, which skips frames that land on it, is never set.
   g.setPerformanceOptions({preset:'fleet',fog:0,targetFps:45});
   assert.equal(g.viewer.targetFrameRate,0,'left as it was');assert.equal(g.performanceOptions.targetFps,30);
-  assert.equal(got.entity.maxModels,24);assert.equal(got.entity.maxDetailedModels,10);
+  assert.equal(got.entity.maxModels,16);assert.equal(got.entity.maxDetailedModels,2);assert.equal(g.detailRow.choice,'low');
   g.setPerformanceOptions({preset:'fleet',fog:0,targetFps:60});
   assert.equal(g.performanceOptions.targetFps,30);assert.equal(g.renderBudget.targetFrameMs,1000/30);
-  assert.equal(got.buildings.builds,1);assert.equal(got.port.detailDistance,4000);
-  assert.equal(g.detail.base,2);assert.equal(g.viewer.scene.fog.enabled,false);
+  assert.equal(got.buildings.builds,1);assert.equal(got.port.detailDistance,3000);
+  assert.equal(g.detail.base,4);assert.equal(g.viewer.scene.fog.enabled,false);
   assert.deepEqual(g.performanceSummary().buildings,{loading:2});assert.equal(g.performanceSummary().models,7);
 });
 test('manual sharp motion floor stays crisp, and a 30 FPS cap is not classified as overload',()=>{
@@ -89,7 +90,7 @@ test('manual sharp motion floor stays crisp, and a 30 FPS cap is not classified 
   for(let now=0;now<6000;now+=50){camera.positionWC.x++;b.update(camera,{now,frameMs:50});}
   assert.equal(b.scale,.6,'manual lower floors are reachable under sustained movement load');
 });
-test('annotation cadence does not throttle aircraft position updates or suppress arrival initialization',()=>{
+test('annotation cadence does not throttle aircraft position updates',()=>{
   const g=Object.create(LiveGlobe.prototype);let updates=0;
   const camera={positionWC:{x:0,y:0,z:0},directionWC:{x:0,y:0,z:-1}};
   g.viewer={isDestroyed:()=>false,camera};g.C={};g.performanceOptions={annotationHz:30};
@@ -98,7 +99,6 @@ test('annotation cadence does not throttle aircraft position updates or suppress
   // A camera on the move: every pass has distances to re-read.
   for(let now=0;now<1000;now+=1000/60){camera.positionWC.x+=1;g.paintInfrastructureFade(now);}
   assert.ok(updates>=20&&updates<=31);
-  const before=updates;g.startArrivalFade(1001);assert.equal(updates,before+1);
 });
 
 test('a moving aircraft label does not invalidate a settled route and deck every sample',()=>{

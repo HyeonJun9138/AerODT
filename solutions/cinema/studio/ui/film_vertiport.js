@@ -8,6 +8,7 @@ import {HostBuildings} from '/visualization/deck_host_buildings.js';
 import {lampsFor,elevationOf,LIGHT_COLOUR} from '/visualization/deck_lights.js';
 import {skyConditions} from '/visualization/scene_look.js';
 import {Sleeve,sleeveMesh,SLEEVE_VERTEX} from '/visualization/vertiport_windsock.js';
+import {coverMaterial} from './film_cover.js';
 
 const DEG=Math.PI/180;
 const hosts=new HostBuildings({overlaps:overlapsFootprint,inside:insideFootprint});
@@ -176,11 +177,12 @@ export async function filmVertiport(T,document,loader,site,signal,handheld){
     }
     signal.throwIfAborted();
     if(loaded.some(r=>r.status==='rejected'))throw new Error('버티포트 시설 수신 실패');
-    const finishes=new Map();
+    const finishes=new Map(),laid={lie:{value:[0,0,0,0]},lieLight:{value:new T.Color(1,1,1)}};
     group.traverse(node=>{
       if(!node.isMesh)return;
       for(const mat of [node.material].flat())if(mat?.color&&!finishes.has(mat))finishes.set(mat,mat.color.clone());
     });
+    for(const mat of finishes.keys())coverMaterial(mat,laid);
     const lamps=new T.Group();lamps.name='deck_lights';group.add(lamps);
     const positions=[],colours=[];
     for(const {point:[e,n],kind} of lampsFor(layout)){
@@ -203,11 +205,14 @@ export async function filmVertiport(T,document,loader,site,signal,handheld){
       lamps.add(new T.Points(g,material));
     }
     return {group,lamps,height:top+lift,dispose:()=>release(group),
-      setTime:seconds=>windsock?.update(seconds,wind),setWeather(weather){
-      wind=skyConditions({weather}).precipitation.wind;
-      lamps.visible=['night','neon','sunset','rain','snow'].includes(weather);
-      const shade=new T.Color(weather==='neon'?'#566090':weather==='night'?'#687893':'#ffffff');
+      setTime:seconds=>windsock?.update(seconds,wind),setWeather(mood){
+      wind=skyConditions({weather:mood.weather}).precipitation.wind;
+      lamps.visible=mood.lamps;
+      const shade=new T.Color(mood.neon?'#566090':mood.night?mood.closed?'#87837d':'#687893':'#ffffff');
       for(const [mat,base] of finishes)mat.color.copy(base).multiply(shade);
+      laid.lie.value=mood.lie;
+      // Snow by night is pale, not as blue as the light that falls on it.
+      if(mood.night)laid.lieLight.value.setRGB(1.24,1.17,1.08);else laid.lieLight.value.copy(shade);
     }};
   }catch(error){release(group);throw error;}
 }

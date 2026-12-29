@@ -588,9 +588,9 @@ test('the map reads input with the camera at its goal and draws it gliding', asy
   assert.match(source, /import \{CameraGlide\} from '\.\/camera_glide\.js'/);
   assert.match(source, /scene\.initializeFrame=function\(\.\.\.args\)\{glide\.restore\(this\.camera\);pointer\?\.arrive\(\);return initializeFrame\.apply\(this,args\);\}/,
     'Cesium reads the mouse at the start of a frame: the camera is back at its goal by then');
-  assert.match(source, /this\.keepAboveGround\(\);\s*\n\s*this\.glideCamera\(now\);/, 'the glide is the last thing to touch the camera before it is drawn');
+  assert.match(source, /this\.keepAboveGround\(\);\s*\n\s*this\.opening\?\.step\(now\);\s*\n\s*this\.glideCamera\(now\);/, 'the glide is the last thing to touch the camera before it is drawn');
   const owner = source.slice(source.indexOf('  glideCamera(now) {'), source.indexOf('  glideCamera(now) {') + 1400);
-  for (const name of ['cockpit?.active', 'is2D()', 'this.approach', 'entryActive', 'transitioning', '_currentFlight'])
+  for (const name of ['cockpit?.active', 'is2D()', 'this.approach', 'opening?.settling', 'transitioning', '_currentFlight'])
     assert.ok(owner.includes(name), `left alone while ${name}`);
 });
 

@@ -1,21 +1,30 @@
 import {iconNode} from '../../../../platform/web/shell/icons.js';
+import {CONTROLS, controlTile, controlsHead} from '../../../../platform/web/shell/flight_controls_menu.js';
 
 // Disclosures, not ARIA menus. A viewpoint has real select and range
 // controls as well as buttons. Tab, arrow keys and Escape all keep working.
+// The menu 비행 컨트롤 and its tiles are those of every page that flies (shell/flight_controls_menu.js).
 export class FlightMenus {
   constructor(studio) {
     this.studio = studio;
     this.current = null;
     this.view = this.group('view', 'eye', '시점', 'View');
-    this.capture = this.group('capture', 'camera', '촬영', 'Capture');
-    this.data = this.group('data', 'chart', '데이터', 'Data');
-    this.environment = this.group('environment', 'sliders', '설정', 'Settings');
+    this.capture = this.tile('capture');
+    this.data = this.tile('data');
+    this.display = this.tile('display');
+    this.environment = this.tile('settings', 'environment');
+  }
+
+  // A disclosure that is one of the menu's common tiles.
+  tile(id, name = id) {
+    const {icon, ko, en} = controlTile(id);
+    return this.group(name, icon, ko, en);
   }
 
   group(id, icon, ko, en) {
     const s = this.studio;
     const label = s.text(ko, en);
-    const body = s.el('div', 'drs-pop');
+    const body = s.el('div', id === 'controls' ? 'drs-pop flight-controls flight-controls__grid' : 'drs-pop flight-controls__rows');
     body.id = s.pageKey + '-flight-' + id;
     body.dataset.group = id;
     body.setAttribute('popover', 'manual');
@@ -23,7 +32,7 @@ export class FlightMenus {
     body.setAttribute('aria-label', label);
     body.hidden = true;
     s.root.append(body);
-    const button = s.button('', () => this.toggle(group), 'adt-btn adt-btn--quiet adt-btn--s drs-disclosure');
+    const button = s.button('', () => this.toggle(group), id === 'view' ? 'adt-btn adt-btn--s drs-disclosure flight-view-button' : 'adt-btn adt-btn--quiet adt-btn--s drs-disclosure');
     button.dataset.flightMenu = id;
     button.title = label;
     button.setAttribute('aria-expanded', 'false');
@@ -46,15 +55,14 @@ export class FlightMenus {
   // panel state, disabled flags and shortcuts stay on the original nodes.
   collect(...nodes) {
     const s = this.studio;
-    const group = this.controls = this.group('controls', 'sliders', '컨트롤', 'Controls');
+    const {icon, short, name} = CONTROLS;
+    const group = this.controls = this.group('controls', icon, short.ko, short.en);
     group.nodes = nodes;
-    group.button.setAttribute('aria-label', s.text('비행 컨트롤', 'Flight controls'));
-    this.header = s.el('div', 'drs-control-head');
-    this.back = s.tool('back', () => this.toggle(group));
-    s.setTool(this.back, group.label);
-    this.heading = s.el('strong');
-    const exit = s.iconButton('close', s.text('닫기', 'Close'), () => this.close(true));
-    this.header.append(this.back, this.heading, exit);
+    group.button.setAttribute('aria-label', this.title = s.text(name.ko, name.en));
+    const head = controlsHead(s.document, {say: (ko, en) => s.text(ko, en), onBack: () => this.toggle(group), onClose: () => this.close(true)});
+    this.header = head.root;
+    this.back = head.back;
+    this.heading = head.heading;
     group.body.onclick = event => {
       // The flight panel, weather and help open their own surfaces.
       if (this.current === group && event.target.closest?.('button')) this.close();
@@ -98,7 +106,7 @@ export class FlightMenus {
         group.body.append(...group.nodes);
       }
       this.back.hidden = !nested;
-      this.heading.textContent = nested ? group.label : this.studio.text('비행 컨트롤', 'Flight controls');
+      this.heading.textContent = nested ? group.label : this.title;
       group.body.prepend(this.header);
       this.anchor.setAttribute('aria-expanded', 'true');
     }

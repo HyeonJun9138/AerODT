@@ -1,0 +1,43 @@
+{
+  "tool": "tools/visual_assets/build_overview_land.py",
+  "sources": [
+    {
+      "what": "woods, fields, towns, houses, roads, waters and shores",
+      "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+      "attribution": "© OpenStreetMap contributors, via Geofabrik",
+      "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "copyright": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "what": "the lie of the land",
+      "input": "FABDEM V1-2",
+      "attribution": "FABDEM V1-2 (University of Bristol, Fathom). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018",
+      "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "page": "https://doi.org/10.5523/bris.s5hqmjcdj8yo2ibzi9b4ew3sn"
+    },
+    {
+      "what": "sea and woods beyond the terrain",
+      "input": "Blue Marble: Next Generation, January and July",
+      "attribution": "NASA Earth Observatory (Reto Stockli)",
+      "license": "public domain"
+    }
+  ],
+  "files": {
+    "capital_cover.webp": {
+      "bytes": 1133818,
+      "sha256": "0faf64ace370c984716dd61e9d6aacffbfbadc6a90f5002b02a0096ded8cb52b"
+    },
+    "capital_lie.webp": {
+      "bytes": 1079174,
+      "sha256": "6c083ef15a4594d81cf4bb09ea915921c469f2e3d10e2923edaec9f18caf3137"
+    },
+    "ulsan_cover.webp": {
+      "bytes": 672938,
+      "sha256": "22ea2eddf674539718527b7c47b1a00d30eeb90f8cf5db46fd0ff58a3ae42982"
+    },
+    "ulsan_lie.webp": {
+      "bytes": 859736,
+      "sha256": "a0b69d7192c49eba93bc3f7a87ce7319626735e764127acb194b33b43d66aa6b"
+    }
+  }
+}

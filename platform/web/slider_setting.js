@@ -28,12 +28,12 @@ export function normalize(value, {min, max, step, fallback}) {
 
 export function sliderSetting({document, id, label, description = label,
   min = 0, max = 1, step = 0.05, fallback = max, format = value => String(value),
-  apply = () => {}} = {}) {
+  apply = () => {}, ready = false} = {}) {
   const el = (tag, props, ...children) => buildElement(document, tag, props, ...children);
   let current = fallback;
   const input = el('input', {type: 'range', id, min: String(min), max: String(max), step: String(step),
-    value: String(current), 'aria-label': description, disabled: ''});
-  input.disabled = true;
+    value: String(current), 'aria-label': description, ...(ready ? {} : {disabled: ''})});
+  input.disabled = !ready;
   const readout = el('b', {class: 'setting-value', text: format(current)});
   const row = el('div', {class: 'setting-row setting-row-range', title: description},
     el('span', {text: label}), input, readout);

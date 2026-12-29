@@ -71,7 +71,7 @@ test('minimised, one flight collapses to the same row a whole day does',()=>{
   assert.equal(host.querySelector('#flight-console').getAttribute('data-collapsed'),'true');
   assert.equal(view.collapseButton.getAttribute('aria-label'),'비행 컨트롤 바 펼치기');
   for(const id of ['#flight-mini-stop','#flight-mini-play','#flight-mini-back','#flight-mini-forward',
-    '#flight-mini-rate','#flight-mini-follow','#flight-mini-expand','#flight-mini-dismiss'])
+    '#flight-mini-rate','#flight-mini-expand','#flight-mini-dismiss'])
     assert.ok(host.querySelector(id),`${id} is on the small row`);
   host.querySelector('#flight-mini-expand').click();
   assert.equal(view.collapsed,false);
@@ -100,21 +100,19 @@ test('the right button on either speed button goes straight back to real time',(
 test('the small row drives the same replay as the full one',()=>{
   const calls=[];
   const {view,host}=harness({toggle:()=>calls.push(['toggle']),skip:seconds=>calls.push(['skip',seconds]),
-    rate:()=>calls.push(['rate']),stop:()=>calls.push(['stop']),follow:()=>calls.push(['follow'])});
+    rate:()=>calls.push(['rate']),stop:()=>calls.push(['stop'])});
   view.setCollapsed(true);
   host.querySelector('#flight-mini-play').click();
   host.querySelector('#flight-mini-back').click();
   host.querySelector('#flight-mini-forward').click();
   host.querySelector('#flight-mini-rate').click();
   host.querySelector('#flight-mini-stop').click();
-  host.querySelector('#flight-mini-follow').click();
-  assert.deepEqual(calls.map(call=>call[0]),['toggle','skip','skip','rate','stop','follow']);
+  assert.deepEqual(calls.map(call=>call[0]),['toggle','skip','skip','rate','stop']);
   assert.deepEqual(calls.filter(call=>call[0]==='skip').map(call=>call[1]),[-10,10]);
   // And both say the same thing about what the replay is doing.
   view.transport({playing:true,speed:6,following:true});
   assert.equal(host.querySelector('#flight-mini-play').getAttribute('data-line-icon'),'pause');
   assert.equal(host.querySelector('#flight-mini-rate').textContent,'×6');
-  assert.equal(host.querySelector('#flight-mini-follow').getAttribute('aria-pressed'),'true');
   view.update(sample(15,1));
   assert.equal(host.querySelector('#flight-mini-clock').textContent,
     host.querySelector('#plan-clock').textContent,'one clock, shown twice');
@@ -213,7 +211,7 @@ test('the recorded clock is at the bottom, clear of the live clock and aircraft 
     'the rule the day\'s console uses');
   assert.match(css,/\.flight-console\{[^}]*bottom:max\(12px,env\(safe-area-inset-bottom\)\)/);
   assert.match(day,/\.scenario-console\{[^}]*top:calc\(var\(--edge\) \+ var\(--top-bar\) \+ 6px\)/);
-  assert.match(css,/\.flight-console\{[^}]*justify-content:center/,'centred on that line, like the other');
+  assert.match(css,/\.flight-console\{[^}]*align-items:center/,'centred on that line, like the other');
   assert.match(css,/\.flight-console\{[^}]*transition:left \.22s ease/,'and slides with the drawer');
   assert.doesNotMatch(css,/--credits-reserve/,'nothing left down by the map credits');
   assert.match(css,/\.flight-console\{bottom:calc\(var\(--aircraft-dashboard-height/);
@@ -227,9 +225,13 @@ test('the recorded clock is at the bottom, clear of the live clock and aircraft 
   assert.doesNotMatch(css,/#a0cde61c/,'and so are its tinted rules');
 });
 
-test('single flight console exposes a cockpit action without changing playback',()=>{
- let calls=0;const {view}=harness({cockpit:()=>calls++});
- const button=view.root.querySelector('#flight-cockpit');assert.ok(button);button.click();assert.equal(calls,1);
+test('더보기 keeps what is only there: the views and 시야 집중 are the bar\'s, the figures the page 데이터\'s',()=>{
+ const {view}=harness({reopen:()=>{}});
+ assert.deepEqual([...view.tools.querySelectorAll('button')].map(button=>button.getAttribute('id')),
+  ['plan-stop','flight-back','flight-forward','flight-reopen','flight-console-dismiss']);
+ assert.equal(view.tools.querySelector('p'),null,'no sentence');
+ const facts=new Map(view.facts());
+ assert.ok(facts.get('비행 시간')&&facts.get('탑승'));
 });
 
 test('one console on screen: a second panel takes the spot instead of stacking on it',()=>{
@@ -337,14 +339,9 @@ test('one route offers explicit speeds, phases and actions without pausing, rese
   assert.equal(rate.getAttribute('aria-expanded'),'false');
 });
 
-test('mobile map controls clear the whole expanded playback area and group adjustments under View',()=>{
+test('mobile map controls clear the whole expanded playback area, and the adjustments of a view are in its menu',()=>{
   const read=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
   const page=read('index.html'),nav=page.match(/<nav id="camera"[\s\S]*?<\/nav>/)?.[0]??'';
-  assert.match(nav,/<details id="camera-height"[^>]+hidden>/);
-  assert.match(nav,/<summary id="camera-height-toggle"/);
-  for(const id of ['camera-lower','camera-raise','camera-height-reset','camera-height-value']){
-    assert.equal(page.split(`id="${id}"`).length,2);
-    assert.ok(nav.includes(`id="${id}"`));
-  }
+  assert.doesNotMatch(nav,/<details|시점 각도|눈높이/);
   assert.match(read('flight_control_bar.css'),/:has\(#flight-console:not\(\[hidden\]\)\) #camera\{[^}]*--flight-console-height/);
 });

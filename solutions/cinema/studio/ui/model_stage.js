@@ -13,6 +13,7 @@ import {AirframeMotion} from './airframe_motion.js';
 import {BoardingWalk} from './boarding_walk.js';
 import {rotationRate,rotorExposure} from './rotor_exposure.js';
 import {FlightScenery} from './flight_scenery.js';
+import {openAir} from './film_weather.js';
 import {renderJourney} from './flight_shots.js';
 import {PngStrips} from '../../export/cinema_export.js';
 import {ShotFraming} from './shot_framing.js';
@@ -209,7 +210,7 @@ export class ModelStage{
     if(changed('fault')||changed('motor')){
       this.motorEffect.select(this.spin,this.settings,this.spinAngle);this.turnRotors(this.spinAngle);
     }
-    if(changed('look')||changed('background')||changed('landscape')||changed('weather'))this.applyLook();
+    if(['look','background','landscape','time','weather','amount','neon'].some(changed))this.applyLook();
     else{
       if(['environment','key','azimuth','exposure','shadow','bloom','reflection','grid','tone','occlusion'].some(changed))this.applyLight();
       if(changed('fov')){this.camera.fov=this.settings.fov;this.camera.updateProjectionMatrix();}
@@ -233,13 +234,14 @@ export class ModelStage{
   get look(){return LOOKS[this.settings.look]??LOOKS.studio;}
   environment(id){
     if(LOOKS[id].skySet)id='earth_day';
-    let target=this.environments.get(id);
+    const open=openAir({...this.settings,look:id}),key=open??id;
+    let target=this.environments.get(key);
     if(!target){
       // Where only so many looks' lighting is kept, the ones before give way to the one asked for.
       if(this.environments.size>=this.budget.environments){for(const old of this.environments.values())old.dispose();this.environments.clear();}
-      const look=LOOKS[id],scene=makeEnvironment(this.parts,look,direction(look.key.azimuth,look.key.elevation));
+      const look=open?{...LOOKS[id],env:open}:LOOKS[id],scene=makeEnvironment(this.parts,look,direction(look.key.azimuth,look.key.elevation));
       target=this.pmrem.fromScene(scene,look.env==='room'?.04:.02,.1,120);
-      disposeScene(scene);this.environments.set(id,target);
+      disposeScene(scene);this.environments.set(key,target);
     }
     return target.texture;
   }
@@ -277,7 +279,7 @@ export class ModelStage{
     const clear={white:[40,40,40,1],clear:[0,0,0,0]}[settings.background]??[0,0,0,1];
     this.renderer.setClearColor(new THREE.Color(clear[0],clear[1],clear[2]),clear[3]);
     this.host.dataset.ground=settings.background;
-    this.scenery.show(scenic?settings.landscape:null,settings.weather);
+    this.scenery.show(scenic?settings.landscape:null,settings);
     if(this.scenery.visible){
       this.backdrop.visible=this.stars.visible=this.floor.visible=false;
       if(this.sky)this.sky.visible=false;

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LiveGlobe} from '../../../visualization/web/globe.js';
+import {SIDE_DEG,outsideView} from '../../../visualization/web/chase_follow.js';
+import {ChaseOrbit} from '../../../visualization/web/drone_view_angle.js';
+import {LiveGlobe,mapWorld} from '../../../visualization/web/globe.js';
+import {VertiportWorld} from '../../../visualization/web/vertiport_world.js';
+import {WorldLayers} from '../../../visualization/web/world_layers.js';
 import {CameraRangeMotion} from '../../../visualization/web/camera_motion.js';
 import {CameraGlide} from '../../../visualization/web/camera_glide.js';
 import {TouchHand,TOUCH_FLICK_INERTIA} from '../../../visualization/web/touch_hand.js';
@@ -27,6 +31,8 @@ class Matrix4 {
 }
 Matrix4.IDENTITY={identity:true};
 
+// The map's world with stand-ins for its layers.
+const worldOf=(globe,layers)=>Object.assign(new WorldLayers(globe.C,globe.viewer,{role:'window',...mapWorld(globe),parts:{survey:class{}}}),layers);
 function cameraHarness({height=50000,heading=0,pitch=-.5,groundHeight=0,selected='a',tracking=true,now=()=>0}={}) {
  const globe=Object.create(LiveGlobe.prototype);
  const camera={heading,pitch,roll:0,transform:'world',
@@ -430,6 +436,7 @@ test('north and top-down re-orient around the object while it is orbited',()=>{
 });
 test('home view releases the object and returns to the free camera',()=>{
  const {globe,camera,C}=cameraHarness({tracking:false,selected:null});
+ C.Cartesian3=class extends Cartesian3 {static fromDegrees(){return {x:1,y:2,z:3};}};
  globe.select('a',{focus:true});land(globe);
  globe.reset(true);
  assert.equal(globe.tracking,false);
@@ -552,7 +559,8 @@ test('the visible national map prioritizes the foreground only for manual naviga
  const {globe,camera}=cameraHarness({height:500,tracking:false,selected:null});
  const scene=globe.viewer.scene;
  globe.detail=new TerrainDetail();
- globe.vworldImagery={layers:[{show:true}]};
+ const photo={show:true};
+ globe.world=worldOf(globe,{photos:{layers:[photo],updateOverview(){},prepareForeground(){}}});
  globe.renderBudget={moving:true,update:()=>1};
  scene.fog={};
  const update=()=>{globe.lastSurface=-Infinity;globe.frame();};
@@ -560,11 +568,11 @@ test('the visible national map prioritizes the foreground only for manual naviga
  assert.equal(scene.globe.maximumScreenSpaceError,3.5);
  assert.equal(scene.globe.loadingDescendantLimit,8);
  assert.equal(scene.fog.screenSpaceErrorFactor,16);
- globe.vworldImagery.layers[0].show=false;
+ photo.show=false;
  update();
  assert.equal(scene.globe.maximumScreenSpaceError,4);
  assert.equal(scene.fog.screenSpaceErrorFactor,4);
- globe.vworldImagery.layers[0].show=true;
+ photo.show=true;
  camera._currentFlight={};
  update();
  assert.equal(scene.globe.loadingDescendantLimit,20);
@@ -705,10 +713,8 @@ test('water, road lights, windows and skyline sample the final rendered camera o
  const capture=name=>calls.push([name,camera.positionWC.x,camera.heading]);
  globe.lastSurface=Infinity;
  globe.glideCamera=()=>{camera.positionWC.x+=3;camera.heading+=.125;};
- globe.water={update:()=>capture('water')};
- globe.cityLights={realistic:true,level:1,update:()=>capture('street')};
  globe.vworld3dFocus={setCityLight:()=>capture('windows')};
- globe.skyline={update:()=>capture('skyline')};
+ globe.world=worldOf(globe,{water:{update:()=>capture('water')},streets:{realistic:true,level:1,update:()=>capture('street')},skyline:{update:()=>capture('skyline')}});
  globe.frame();
  globe.frame();
  assert.deepEqual(calls,[1,2].flatMap(i=>['water','street','windows','skyline'].map(k=>[k,3*i,.125*i])));
@@ -1004,7 +1010,8 @@ test('a replay sample handed over between frames neither moves nor snaps the fol
 });
 
 test('opening the operations map hands the first visible frame to Seoul, without interpolating from the globe',()=>{
- const {globe,camera}=cameraHarness({height:14500000,tracking:false,selected:null});
+ const {globe,camera,C}=cameraHarness({height:14500000,tracking:false,selected:null});
+ C.Cartesian3=class extends Cartesian3 {static fromDegrees(longitude,latitude,height){return {longitude,latitude,height};}};
  const glide=globe.cameraGlide=new CameraGlide();
  glide.shown=glide.middle=glide.goal={};
  const detail=globe.detail=new TerrainDetail();detail.navigationWeight(true,90);
@@ -1012,7 +1019,8 @@ test('opening the operations map hands the first visible frame to Seoul, without
  globe.renderBudget={snap:()=>reset++};
  globe.pendingWheelPixels=580;
  globe.reset(true);
- assert.equal(camera.lastSetView.height,120000);
+ assert.ok(camera.lastSetView.height>9000&&camera.lastSetView.height<40000&&camera.lastSetView.latitude<37.4,'low, and from the south');
+ assert.ok(camera.lastOrientation.pitch>-Math.PI/4&&camera.lastOrientation.pitch<0,'at a slant');
  assert.equal(glide.shown,null,'the old globe view cannot pull the camera back');
  assert.equal(detail.navigationWeight(false,100),0);
  assert.equal(globe.pendingWheelPixels,0);
@@ -1044,19 +1052,32 @@ test('a distant watch pick holds the old view, then anchors once at the latest p
  globe.focus(true,800);
  assert.ok(!globe.approach.cut);
 });
-test('a watch home or region jump is short and cancelled by the next input',()=>{
+test('home and another region are a cut under a held picture, not a flight; the first view of all needs none',()=>{
  const {globe,camera,C}=cameraHarness();
  C.Cartesian3=class extends Cartesian3 {static fromDegrees(){return {x:1,y:2,z:3};}};
- globe.watchActive=true;
- const phases=[];
- globe.onDestinationPreparation=s=>phases.push(s.phase);
- globe.reset();globe.stepApproach(50);
- assert.equal(camera.setViews,undefined);
- globe.settleApproach();
- assert.equal(globe.stepApproach(501),false);
- globe.reset();globe.stepApproach(200);
- assert.equal(camera.setViews,1);
- assert.deepEqual(phases,['watch-map','ready','watch-map','ready']);
+ const held=[];globe.holdPicture=(_c,options)=>{held.push(options);globe.heldPicture={};return true;};
+ globe.reset(true);
+ assert.equal(camera.setViews,1);assert.equal(held.length,0);
+ globe.reset();
+ assert.equal(camera.setViews,2,'there at once');
+ assert.equal(globe.approach??null,null,'nothing flies');
+ assert.equal(held.length,1);assert.equal(held[0].fadeMs,400);assert.equal(held[0].report,false,'no card over a quick change');
+});
+test('a canvas of another shape gets its own overview, as long as nobody has moved the map since',()=>{
+ const {globe,camera,C}=cameraHarness({tracking:false,selected:null}),canvas=globe.viewer.canvas;
+ C.Cartesian3=class extends Cartesian3 {static fromDegrees(){return {x:1,y:2,z:3};}};
+ const shape=(width,height)=>{Object.assign(canvas,{clientWidth:width,clientHeight:height});globe.refitOverview();};
+ Object.assign(canvas,{clientWidth:1300,clientHeight:1000});globe.reset(true);
+ shape(1301,1000);shape(1301,1000);assert.equal(camera.setViews,1,'a hair wider is the same map');
+ shape(1600,1000);shape(2450,1000);assert.equal(camera.setViews,1,'still changing');
+ shape(2450,1000);shape(2450,1000);assert.equal(camera.setViews,2);
+ for(const vector of [camera.positionWC,camera.directionWC,camera.upWC]){
+  globe.reset(true);const views=camera.setViews;vector.x++;
+  for(const width of [500,500,2450,2450])shape(width,1000);
+  assert.equal(camera.setViews,views,'theirs');
+ }
+ globe.reset(true);const views=camera.setViews;globe.approach={};
+ shape(1300,1000);shape(1300,1000);assert.equal(camera.setViews,views);
 });
 test('a 3D daily flight approaches the selected airframe at a readable three-quarter angle',()=>{
  const {globe,camera}=cameraHarness({tracking:false,selected:null});
@@ -1086,7 +1107,7 @@ test('only a short touch canvas leaves extra space around the initial fleet orbi
   return globe.focusRange;
  };
  const reference=focused(false,568,268);
- assert.equal(reference,24.5);
+ assert.equal(reference,outsideView(10).range);
  assert.equal(focused(true,390,792),reference);
  assert.ok(focused(true,320,516)>reference);
  assert.equal(focused(true,1180,768),reference);
@@ -1107,7 +1128,7 @@ test('a daily aircraft fills the orbit around its model centre, keeping the deck
  land(globe);
  assert.deepEqual(camera.lastTarget,{x:35.15,y:0,z:91});
  assert.deepEqual(item.position,deck);
- assert.ok(Math.abs(magnitude(camera.lastOffset)-24.5)<1e-8);
+ assert.ok(Math.abs(magnitude(camera.lastOffset)-outsideView(10).range)<1e-8);
  for(const axis of ['x','y','z'])assert.ok(Math.abs(camera.lastSetView[axis]-camera.lastTarget[axis]-camera.lastOffset[axis])<1e-8);
  // The next sample can precede the model matrix update. Reusing the last
  // world-space sphere as a follow point would put the camera behind it.
@@ -1146,21 +1167,33 @@ test('the flight view menu orbits relative to the current heading without changi
   C.Math={toRadians:d=>d*Math.PI/180,toDegrees:r=>r*180/Math.PI};
   const item=globe.items.get('a');item.entity.kind='uam';item.entity.heading_deg=90;
   camera.position={x:0,y:-24,z:7};
-  const requested=[];
-  camera.lookAtTransform=(t,p)=>{camera.position={...p};requested.push(t);};
-  assert.equal(globe.viewAircraftFrom('side'),true);
-  assert.ok(Math.abs(camera.position.y-24)<1e-6);
-  assert.ok(Math.abs(camera.position.z-7)<1e-6);
-  assert.equal(globe.viewAircraftFrom('front'),true);
-  assert.ok(camera.position.x>0);
-  assert.equal(globe.viewAircraftFrom('rear'),true);
-  assert.ok(camera.position.x<0);
-  assert.ok(Math.abs(magnitude(camera.position)-25)<1e-6);
+  // The follow camera eases round to that side (chase_follow.js settleBeside) and leaves the camera where it is until then.
+  for(const [side,degrees] of Object.entries(SIDE_DEG)){
+    assert.equal(globe.viewAircraftFrom(side),true);
+    assert.deepEqual(globe.chase.settle,{to:degrees,level:true});
+    assert.deepEqual(camera.position,{x:0,y:-24,z:7});
+  }
+  globe.chase.handTaken();
   globe.tracking=false;globe.flightAnchor={};globe.followedFlightSample={heading_deg:270};
-  assert.equal(globe.viewAircraftFrom('rear'),true);assert.ok(camera.position.x>0);
+  assert.equal(globe.viewAircraftFrom('rear'),true);
+  globe.chase.handTaken();
   assert.equal(globe.viewAircraftFrom('no'),false);
   globe.cockpit={active:true};assert.equal(globe.viewAircraftFrom('side'),false);
-  assert.equal(requested.length,4);
+  assert.equal(globe.chase.settle,null);
+});
+
+test('beside an aircraft the camera comes as near and as low as in the flight room, and the map keeps its own limits',()=>{
+  const {globe}=cameraHarness({selected:'a',tracking:true});
+  const item=globe.items.get('a'),view=outsideView(10);
+  item.entity.kind='uam';globe.focusSize=10;
+  assert.deepEqual([globe.minimumRange(),globe.eyeFloor()],[view.nearest,view.floor]);
+  globe.tracking=false;
+  assert.deepEqual([globe.minimumRange(),globe.eyeFloor()],[20,20]);
+  globe.flightAnchor={};globe.flightLayer={asset:()=>({size_m:10})};
+  assert.deepEqual([globe.minimumRange(),globe.eyeFloor()],[view.nearest,view.floor]);
+  assert.equal(globe.firstRange(),view.range);
+  const orbit=new ChaseOrbit({span_m:10});
+  assert.deepEqual([orbit.minRange,orbit.view.floor,orbit.range],[view.nearest,view.floor,view.range]);
 });
 
 function coarseArrival(){
@@ -1255,8 +1288,8 @@ test('flight route picks leave camera input enabled and cannot select an aircraf
 test('day demand and single preview each release only their own effect on the route network',()=>{
  const {globe}=cameraHarness();let quiet,shown,redraws=0;
  globe.viewer.scene.requestRender=()=>redraws++;
- globe.routeLayer={setQuiet:value=>{quiet=value;return true;}};
- globe.vertiportLayer={setFlightEndpoints:pair=>{shown=pair;return true;}};
+ globe.vertiports=Object.assign(Object.create(VertiportWorld.prototype),{scene:globe.viewer.scene,
+  routes:{setQuiet:value=>{quiet=value;return true;}},layer:{setFlightEndpoints:pair=>{shown=pair;return true;}}});
  globe.setFlightEndpoints({from:'A',to:'B'});
  assert.equal(quiet,true);assert.equal(shown.to,'B');
  globe.setDemandFocus(false);assert.equal(quiet,true);

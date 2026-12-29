@@ -60,10 +60,10 @@ export const shellWords = {
     // The map bar's buttons stand for the rail's, which are named in Korean: their English names, by that name.
     tools: { '비행 계획': 'Flight plans', '운항 결과': 'Results', '운용 도구': 'Operations', '운용 환경': 'Environment', '시뮬레이션 설정': 'Simulation Setup', '이해관계자': 'Stakeholders', '운항 분석': 'Operations analysis',
       '컨트롤': 'Controls', '비행 컨트롤': 'Flight controls', '닫기': 'Close', '날씨': 'Weather', '날씨와 시간': 'Weather and time',
-      '시각화': 'Visualization', '전체 사운드 켜기': 'Turn sound on', '전체 사운드 끄기': 'Turn sound off',
-      '사운드 켜짐': 'Sound on', '사운드 꺼짐': 'Sound off',
+      '시각화': 'Visualization', '소리 켜기': 'Turn sound on', '소리 끄기': 'Turn sound off',
+      '소리 켜짐': 'Sound on', '소리 꺼짐': 'Sound off',
       '라이브러리': 'Library', '설정': 'Settings', '화면 설정': 'Display Settings', '실시간 위성': 'Live Satellites', '임무계획': 'Mission Planning',
-      '예측': 'Prediction', '분석': 'Analysis', '기체 사운드 켜기': 'Turn sound on', '기체 사운드 끄기': 'Turn sound off', '사운드': 'Sound' },
+      '예측': 'Prediction', '분석': 'Analysis', '소리': 'Sound' },
   },
 };
 export function shellLanguage(storage) { return readHomeLanguage(storage); }

@@ -7,7 +7,7 @@ function showNotice() {
   const box = document.createElement('div');
   box.className = 'server-notice';
   box.setAttribute('role', 'alert');
-  box.innerHTML = '<b role="timer"></b><div><strong></strong><small></small><a hidden>다시 접속</a></div>';
+  box.innerHTML = '<b role="timer"></b><div><strong></strong><small></small><a hidden>다시 로그인</a></div>';
   place(box);
   clearInterval(placing);
   placing = setInterval(place, 1000, box);
@@ -26,10 +26,10 @@ function countdown() {
   clearTimeout(tick);
   const left = Math.max(0, deadline - performance.now());
   const seconds = Math.ceil(left / 1000);
-  panel.count.textContent = seconds ? seconds + '초' : '···';
+  panel.count.textContent = seconds ? seconds + '초' : '';
   if (!seconds) {
-    panel.title.textContent = pending === 'restart' ? '서버를 재시작하고 있습니다' : '서버 연결이 종료됩니다';
-    panel.detail.textContent = '서버가 준비되면 다시 접속할 수 있습니다.';
+    panel.title.textContent = pending === 'restart' ? '서버 재시작 중' : '서버 종료';
+    panel.detail.textContent = '';
     return;
   }
   tick = setTimeout(countdown, left - (seconds - 1) * 1000 + 5);
@@ -83,10 +83,9 @@ function signInAgain(version) {
   pending = null;
   met = true;
   panel ??= showNotice();
-  panel.count.hidden = false;
-  panel.count.textContent = '✓';
-  panel.title.textContent = '서버가 준비되었습니다';
-  panel.detail.textContent = 'AeroDT v' + version + ', 다시 로그인해 주세요.';
+  panel.count.hidden = true;
+  panel.title.textContent = '서버 준비 완료';
+  panel.detail.textContent = 'v' + version;
   panel.link.hidden = false;
 }
 
@@ -124,9 +123,8 @@ function update({version, state, remaining_ms, updates}) {
   pending = state;
   panel.count.hidden = false;
   panel.link.hidden = true;
-  panel.title.textContent = state === 'restart' ? '잠시 후 서버가 재시작됩니다' : '잠시 후 서버가 종료됩니다';
-  panel.detail.textContent = (state === 'restart' ? '사유: 업데이트' : '사유: 운영자 종료') +
-    '　|　현재 v' + version + ', 작업을 저장해 주세요.';
+  panel.title.textContent = state === 'restart' ? '서버 재시작 예정' : '서버 종료 예정';
+  panel.detail.textContent = (state === 'restart' ? '업데이트' : '운영자 종료') + ', 작업 저장 필요';
   countdown();
 }
 
@@ -140,7 +138,7 @@ async function reconnect() {
       const info = await response.json();
       if (generation !== visit) return;
       panel ??= showNotice();
-      panel.title.textContent = '서버 업데이트 중입니다';
+      panel.title.textContent = '서버 업데이트 중';
       panel.link.hidden = panel.count.hidden = true;
       pending = 'maintenance';
       const since = performance.now() - info.elapsed_ms;

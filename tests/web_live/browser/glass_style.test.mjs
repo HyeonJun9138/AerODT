@@ -41,7 +41,7 @@ test('inside a window the glass lies on the window, not on the colour of the map
 test('rail, chips and settings share the gray glass while the map overlay stays bare',()=>{
   // The credits read over bright imagery on a surface of their own no more
   // than the rail does: every overlay wears the same grey glass.
-  for(const selector of ['#rail','#layers','#settings-panel','#attribution']){
+  for(const selector of ['#rail','#layers','#attribution']){
     assert.doesNotMatch(rule(selector),/background:(?:#|rgb|linear-gradient)/,`${selector} keeps the shared .glass surface`);
     assert.doesNotMatch(rule(selector),/backdrop-filter/,`${selector} does not blur the map`);
   }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
-import {AircraftDashboard, batteryLevel} from '../../../platform/web/aircraft_dashboard.js';
+import {AircraftDashboard} from '../../../platform/web/aircraft_dashboard.js';
 import {describeFlightReadouts} from '../../../platform/web/entity_details.js';
 
 // The operator asked for the click on an aircraft to bring up a summary along
@@ -81,7 +81,6 @@ test('the battery rides on the readouts once the wire carries it, labelled as th
   const view=describeFlightReadouts(entity);
   assert.equal(view.battery.value,'63');assert.equal(view.battery.pct,63.4);assert.match(view.battery.sub,/미연결/);
   assert.equal(describeFlightReadouts({...entity,battery_pct:undefined}).battery,null,'nothing invented for an aircraft the twin does not fly');
-  assert.equal(batteryLevel(63),'ok');assert.equal(batteryLevel(35),'caution');assert.equal(batteryLevel(12),'low');assert.equal(batteryLevel(NaN),'unknown');
 });
 
 test('a selection paints the identity, the instruments and the leg; a snapshot tick rewrites the same nodes',()=>{
@@ -114,7 +113,7 @@ test('a selection paints the identity, the instruments and the leg; a snapshot t
   dashboard.show({...entity,altitude_m:310,battery_pct:18});
   assert.equal(tile(dashboard,'altitude'),before,'the same tile, rewritten');
   assert.equal(before.querySelector('.adb-value').textContent,'310');
-  assert.equal(tile(dashboard,'battery').getAttribute('data-level'),'low');
+  assert.equal(tile(dashboard,'battery').getAttribute('data-level'),'critical');
   assert.equal(root.querySelector('.adb-from').textContent,'여의도','the leg survives a telemetry tick');
   assert.equal(tile(dashboard,'passengers').hidden,false,'and so does the seats tile: it blinked on every snapshot');
   assert.equal(tile(dashboard,'passengers').querySelector('.adb-value').textContent,'2 / 4명');
@@ -276,12 +275,8 @@ test('the flight strip starts with core readings, keeps measurement context, and
  const altitude=tile(d,'altitude'),speed=tile(d,'speed');
  assert.equal(altitude.querySelector('.adb-label').textContent,'고도');
  assert.equal(speed.querySelector('.adb-label').textContent,'속력');
- assert.match(altitude.getAttribute('title'),/원본 상태/);
- assert.match(speed.getAttribute('aria-label'),/ECEF/);
  tools.click();assert.equal(d.root.getAttribute('data-instruments'),'true');
  assert.equal(tools.getAttribute('aria-pressed'),'true');
- assert.equal(altitude.querySelector('.adb-label').textContent,'고도 (원본 상태)');
- assert.equal(speed.querySelector('.adb-label').textContent,'속력 (ECEF)');
  d.show({...entity,altitude_m:310});assert.equal(altitude.querySelector('.adb-value').textContent,'310');
  d.setMission(null);assert.equal(tile(d,'passengers').hidden,true);
  d.setMinimised(true);assert.equal(tools.hidden,true);

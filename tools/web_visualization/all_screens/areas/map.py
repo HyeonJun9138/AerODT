@@ -5,23 +5,33 @@ from steps import scene
 AREA = 'Map workspace'
 
 
-def part(t, name, inside=''):
-    """A part of the window 화면 및 음향 설정. The window is a copy: its ids are settings-copy-1-NAME."""
-    return t.page.locator(f'[id$="-{name}"]{inside}, #{name}{inside}').filter(visible=True)
+DETAILS = '#view-settings [data-settings-group="details"]'
+
+
+def part(t, name):
+    """A row of 설정 or of 시각화, by its id."""
+    return t.page.locator(f'#{name}').filter(visible=True)
+
+
+def shut(t):
+    """설정 stands in front of everything until it is closed."""
+    if t.page.locator('#view-settings[open]').count():
+        t.page.keyboard.press('Escape')
+        t.pause(.5)
 
 
 def display(t):
-    """화면 및 음향 설정, with its part 세부 설정 open."""
-    if not part(t, 'display-advanced').count():
+    """설정 (platform/web/view_settings_window.js), with its part 세부 설정 open."""
+    if not t.page.locator('#view-settings[open]').count():
         control(t, '설정')
-        part(t, 'display-advanced').first.wait_for()
-    advanced = part(t, 'display-advanced').first
-    if advanced.get_attribute('open') is None:
-        advanced.locator('summary').first.click()
+        t.see('#view-settings')
+    if t.page.locator(DETAILS).get_attribute('open') is None:
+        t.page.locator(DETAILS + ' > summary').click()
 
 
 def background(t):
-    """시각화, page 배경 지도: the switches for terrain, buildings, names and airspace."""
+    """시각화, page 배경 지도: the switches for terrain, names and airspace."""
+    shut(t)
     if not t.page.locator('#uam-display-menu').is_visible():
         control(t, '시각화')
         t.see('#uam-display-menu')
@@ -138,7 +148,7 @@ def globe(t):
             t.settle()
             seen[name] = t.lines(title)[:3]
             s.picture(str(index + 1))
-            if name == '날씨':  # stands in front of everything until it is closed
+            if name in ('날씨', '설정'):  # they stand in front of everything until they are closed
                 seen[name] = seen[name] or t.lines('dialog[open] h2')[:1]
                 t.page.keyboard.press('Escape')
                 t.pause(.5)
@@ -193,7 +203,7 @@ def settings(t):
     ground_loaded(t)
     display(t)
     with t.step('map.terrain') as s:
-        s.fact('sources', part(t, 'map-sources', ' select').evaluate_all("nodes => nodes.map(n => [n.getAttribute('aria-label') || n.closest('label')?.textContent.slice(0, 12), [...n.options].map(o => o.textContent + (o.disabled ? ' (off)' : ''))])"))
+        s.fact('sources', t.page.locator(DETAILS + ' select').evaluate_all("nodes => nodes.map(n => [n.getAttribute('aria-label') || n.closest('label')?.textContent.slice(0, 12), [...n.options].map(o => o.textContent + (o.disabled ? ' (off)' : ''))])"))
         s.expect(len(s.facts['sources']) >= 2, 'lists of the map data')
         background(t)
         s.fact('switch', switch(t, 'terrain'))
@@ -201,7 +211,7 @@ def settings(t):
     with t.step('map.imagery') as s:
         t.press('시각화 닫기')
         display(t)
-        select = next(n for n in part(t, 'map-sources', ' select').all() if any(w in n.inner_text() for w in ('Esri', '위성', '영상')))
+        select = next(n for n in t.page.locator(DETAILS + ' select').all() if any(w in n.inner_text() for w in ('Esri', '위성', '영상')))
         first, values = select.input_value(), select.locator('option:not([disabled])').evaluate_all('nodes => nodes.map(n => n.value)')
         s.fact('pictures', values)
         for value in [v for v in values if v != first][:2]:
@@ -215,10 +225,8 @@ def settings(t):
         t.pause(1)
     with t.step('map.buildings') as s:
         s.fact('sources', part(t, 'building-provider').first.locator('option').all_text_contents())
-        background(t)
         s.fact('switch', switch(t, 'buildings'))
         s.expect(len(set(s.facts['switch'])) == 2, 'the switch answers')
-        s.note('state', part(t, 'building-status').all_text_contents())
     with t.step('map.airspace') as s:
         background(t)
         part(t, 'airspace').first.click()
@@ -270,6 +278,7 @@ def settings(t):
         s.fact('file', path.suffix)
         s.expect(path.stat().st_size > 300, 'a file with the times of the frames')
     with t.step('map.layers') as s:
+        shut(t)
         control(t, '시각화')
         t.see('#uam-display-menu')
         t.page.locator('#uam-display-menu button', has_text='운항 요소').first.click()

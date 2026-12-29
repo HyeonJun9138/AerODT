@@ -2,6 +2,7 @@
 // (visualization/web/surround_preload.js), and the drone field's pilot view uses it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {readFileSync} from 'node:fs';
 import {SURROUND, SurroundPreload, surroundHeadings} from '../../../visualization/web/surround_preload.js';
 
@@ -118,16 +119,14 @@ test('the pilot\'s view keeps a full turn of ground and buildings and looks roun
   assert.match(scene, /import \{SurroundPreload\} from '\/visualization\/surround_preload\.js';/);
   // Caches: the pilot's view holds the whole circle at its narrowest angle with every level of the
   // buildings (about 900 tiles and 763 MiB measured), the drone camera what it has shown (650 and 430).
-  const tiles = scene.match(/PILOT_GROUND_TILES = (\d+), CAMERA_GROUND_TILES = (\d+)/);
-  const mib = scene.match(/PILOT_BUILDINGS_MIB = (\d+), CAMERA_BUILDINGS_MIB = (\d+)/);
-  assert.ok(Number(tiles[1]) >= 1200 && Number(tiles[2]) >= 800 && Number(tiles[1]) > Number(tiles[2]));
-  assert.ok(Number(mib[1]) >= 900 && Number(mib[1]) <= 1280 && Number(mib[2]) >= 512 && Number(mib[2]) < Number(mib[1]));
+  const {ground, city} = detailFor('auto', null, {scenes: 2, turns: true});
+  assert.ok(ground.tiles >= 1200 && ground.tilesBeside >= 800 && ground.tiles > ground.tilesBeside);
+  assert.ok(city.memoryMB >= 900 && city.memoryMB <= 1280 && city.memoryBesideMB >= 512 && city.memoryBesideMB < city.memoryMB);
   // A handheld page keeps its own small budget instead (2026-12-16, visualization/memory_class.js): a phone
   // browser closes a page that keeps a full turn.
-  assert.match(scene, /scene\.globe\.tileCacheSize = HAND \? HAND\.droneGroundTiles\[capture \? 1 : 0\] : capture \? CAMERA_GROUND_TILES : PILOT_GROUND_TILES;/);
-  assert.match(scene, /HAND \? \{city: this\.city, cacheMiB: HAND\.droneBuildingsMiB\[i\], everyLevel: false, screenSpaceError: HAND\.buildingError\}/);
-  assert.match(scene, /cacheMiB: i \? CAMERA_BUILDINGS_MIB : PILOT_BUILDINGS_MIB, everyLevel: i === 0,/);
-  assert.match(scene, /screenSpaceError: i && fullResolutionFeed \? 5 : 12/);
+  assert.match(scene, /scene\.globe\.tileCacheSize = capture \? ground\.tilesBeside : ground\.tiles;/);
+  assert.match(scene, /cacheMiB: i \? city\.memoryBesideMB : city\.memoryMB, everyLevel: i === 0 && !HAND,/);
+  assert.match(scene, /screenSpaceError: \(i && fullResolutionFeed \? MEASURED : PLAIN\)\.buildings/);
   assert.match(buildings, /tileset\.cacheBytes = this\.cacheMiB \* MIB;/);
   assert.match(buildings, /tileset\.preloadFlightDestinations = true;/);
   // The look round: in the pilot's view only, before the frame's own camera and picture.
@@ -148,7 +147,7 @@ test('the pilot\'s view keeps a full turn of ground and buildings and looks roun
   assert.doesNotMatch(scene, /this\.preparing = false;\s+this\.lookRound\(\);/);
   assert.match(scene, /const parkedAtPilot = view === 'fpv' && this\.view === 'ground';/);
   assert.match(scene, /if \(!this\.pilotViewParked\) this\.lookRound\(\);\s+\} else if \(parkedAtPilot\) this\.surround\.suspend\(\);\s+else this\.surround\.stop\(\);/);
-  assert.match(scene, /for \(const layer of this\.buildings\) layer\.setEnabled\(enabled\);\s+this\.lookRound\(\);/);
+  assert.match(scene, /for \(const layer of this\.buildings\) layer\.setAppearance\(\{shown, opacity\}\);\s+if \(other\) this\.lookRound\(\);/);
   assert.match(scene, /this\.closed = true;\s+this\.surround\.stop\(\);/);
   assert.match(scene, /delete camera\.canPreloadFlight;/);
 });
@@ -233,7 +232,7 @@ test('flight controls wait for pad readiness even when settings are visible earl
   // Both temporary loading budgets must be restored before the flight becomes visible.
   assert.match(prepare, /restoreTerrain = warmTerrainQueue\(this\.map\.scene\.globe\);/);
   assert.match(prepare, /budget\?\.allow\?\.\(LOADING_TILE_BUDGET_MS\);/);
-  assert.match(prepare, /finally \{\s+restoreTerrain\?\.\(\);\s+budget\?\.allow\?\.\(\);\s+this\.warmingField = false;\s+this\.preparing = false;\s+this\.sky\?\.finishOpening\?\.\(\);\s+\}/);
+  assert.match(prepare, /finally \{\s+restoreTerrain\?\.\(\);\s+budget\?\.allow\?\.\(\);\s+this\.warmingField = false;\s+this\.preparing = false;\s+this\.vertiports\?\.cover\(false\);\s+this\.sky\?\.finishOpening\?\.\(\);\s+\}/);
   // The loading screen is told how far along it is.
   assert.match(prepare, /if \(key !== told\) \{\s*told = key;\s*onProgress\(progress\.share, progress\);/);
   const studio = read('solutions/aam/flight_simulation/ui/drone_studio.js');

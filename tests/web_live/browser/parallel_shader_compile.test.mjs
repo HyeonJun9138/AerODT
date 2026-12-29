@@ -1076,3 +1076,19 @@ function reflectingShaderOf(gl){
   const kind=Object.defineProperty({},'vertexAttributes',{get:getter.get});
   return Object.assign(Object.create(kind),shaderProgram(),{_gl:gl});
 }
+
+test('houses that fade in leave a program that took long to the driver for a while, others draw at once', () => {
+  let time = 0, frame = 0;
+  const {C, executed} = cesium(), gl = glWith(), handle = compileShadersInParallel(C, {now: () => time});
+  const context = {_gl: gl, uniformState: {frameState: {get frameNumber() {return ++frame;}}}};
+  const draw = owner => new C.DrawCommand({_shaderProgram: shaderProgram(), pass: C.Pass.CESIUM_3D_TILE, owner});
+  const link = () => gl.calls.filter(call => Array.isArray(call) && call[0] === 'link').at(-1)[1];
+  const patient = draw({aerodtPatient: true}), quick = draw({aerodtPatient: true}), other = draw({});
+  patient.execute(context); const slow = link(); time = 2000; gl.done.add(slow);
+  patient.execute(context); time = 2900; patient.execute(context);
+  assert.equal(executed.length, 0);
+  time = 3010; patient.execute(context); assert.equal(executed.length, 1, 'after half as long as its link took');
+  quick.execute(context); const soon = link(); time += 100; gl.done.add(soon); quick.execute(context); assert.equal(executed.length, 2);
+  other.execute(context); const plain = link(); time += 2000; gl.done.add(plain); other.execute(context); assert.equal(executed.length, 3);
+  handle.release();
+});

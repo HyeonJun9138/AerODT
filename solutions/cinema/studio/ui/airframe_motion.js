@@ -17,8 +17,17 @@ const DEG=Math.PI/180;
 export const HOP_HEIGHT_M=.9,HOP_RISE_S=.7,HOP_SINK_MPS=.9;
 const ease=t=>t*t*(3-2*t);
 
-const precipitation={rain:skyConditions({weather:'rain'}).precipitation,snow:skyConditions({weather:'snow'}).precipitation};
 const dry={rain:0,snow:0};
+// What falls on the glass at the weather and the amount of the film, worked out again only when one of them changes.
+let falls=dry,fallsFor='';
+function falling({weather,amount}){
+  const key=weather+' '+amount;
+  if(key!==fallsFor){
+    fallsFor=key;
+    falls=weather==='rain'||weather==='snow'?skyConditions({weather,...(amount==null?{}:{amount})}).precipitation:dry;
+  }
+  return falls;
+}
 
 // The packed KP-2A canopy tags distinguish the outer laminate from the
 // inner one and its rim. Only the outer pane can collect or lose drops.
@@ -80,7 +89,7 @@ export class Windscreen {
     }
     if(!this.blade.length)return changed;
     const outdoors=settings.background==='look'&&settings.landscape!=='studio';
-    const {rain,snow}=outdoors ? precipitation[settings.weather]??dry : dry;
+    const {rain,snow}=outdoors ? falling(settings) : dry;
     const wet=rain+snow*.32;
     changed||=this.film.x!==wet||wet>0;
     this.film.x=wet;

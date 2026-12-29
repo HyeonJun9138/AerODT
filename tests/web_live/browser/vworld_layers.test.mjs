@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {VWorldImagery, VWORLD_SOURCES, createProvider, tileUrl, KOREA} from '../../../visualization/web/vworld_imagery.js';
+import {VWorldImagery, VWORLD_SOURCES, PHOTO_HEIGHTS, createProvider, tileUrl, KOREA} from '../../../visualization/web/vworld_imagery.js';
 import {VWorldBuildingLayer, cellsFor, buildingCellQuotas, colourFor, centroidOf, fetchCell, CELLS_KEPT, CELL_DEGREES, NEAR_METRES, FAR_METRES,MAX_BUILDINGS,MAX_VERTICES,CELL_BUILDINGS,CONCURRENT_LOADS,CONCURRENT_FETCHES,MOVING_FETCHES,REQUEST_RETENTION_MS} from '../../../visualization/web/vworld_building_layer.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -750,14 +750,14 @@ test('zoomed-out footprint fallback shares its budget across a wider patch inste
  const layer=new VWorldBuildingLayer({C,scene,load:async(c,r)=>{requests++;return cellData(c,r,2000);},yieldWork:async()=>{}});
  layer.setEnabled(true);
  const focus={longitude:127.02,latitude:37.61,cameraLongitude:126.98,cameraLatitude:37.56,offset:6000};
- layer.update(20000,{lomin:126,lomax:128,lamin:37,lamax:38},0,focus);
+ layer.update(7000,{lomin:126,lomax:128,lamin:37,lamax:38},0,focus);
  for(let n=0;n<240&&layer.stats.visibleCells<48;n++){await flush();scene.render();layer.apply();layer.pump();}
  assert.equal(requests,48);assert.equal(layer.stats.visibleCells,48);
  assert.ok([...layer.cells.values()].every(c=>c.count>0&&c.count<400));
  assert.ok(layer.stats.buildings<=MAX_BUILDINGS);assert.ok(layer.stats.vertices<=MAX_VERTICES);
  const displayed=scene.primitives.items[0],appearance=(displayed.parts?.[0]??displayed).appearance;
  assert.equal(appearance.uniforms.u_buildingAltitudeFade,1);
- layer.update(21000,null,1000,focus);await flush();
+ layer.update(7200,null,1000,focus);await flush();
  assert.equal(requests,48);assert.equal((displayed.parts?.[0]??displayed).appearance,appearance,'camera motion does not recompile shaders');
  layer.destroy();
 });
@@ -956,7 +956,7 @@ test('a vertiport that moves takes its building with it, at once - and only the 
   assert.equal(there.state, 'waiting', 'nothing more to do');
 });
 
-test('only a fully drawn, sharp world image replaces the square sea tiles of the opening photo layer',()=>{
+test('high above the world image is seen alone, and only a fully drawn, sharp one replaces the national photograph on the way up',()=>{
   const {C,viewer,layers}=imageryHarness();
   const base={aerodtRole:'world_imagery',show:true,alpha:1,aerodtGlobalPhoto:true};
   layers.add(base);
@@ -964,26 +964,33 @@ test('only a fully drawn, sharp world image replaces the square sea tiles of the
   maps.apply('vworld_satellite',{overview:true});
   const photo=maps.layers[0];photo.alpha=1;
   const entry=(imageryLayer,level,width=256)=>({readyImagery:{imageryLayer,level,textureWebMercator:{width}}});
-  const world=entry(base,9),world2=entry(base,9,1);
+  const world=entry(base,9),world2=entry(base,9);
   const tiles=[world,world2].map(e=>({data:{imagery:[e,entry(photo,9)]}}));
   viewer.scene.globe={_surface:{_tilesToRender:tiles}};
   let now=0;
   function over(h,n=25){for(let i=0;i<n;i++)maps.updateOverview(h,now+=40);return photo.alpha;}
-  assert.equal(over(120000),1,'one-pixel error placeholders cannot hide good images');
+  assert.equal(over(24000,1),0);assert.equal(photo.show,false,'opened high up, it is not asked for at all');
+  assert.equal(over(7200),0);assert.equal(photo.show,false);
+  assert.equal(over(6700),0);assert.equal(photo.show,true,'back before the way down needs it, unseen at first');
+  assert.equal(over(4400),0,'its small scales are pictures of another season and another sharpness');
+  assert.ok(over(3400)>0&&photo.alpha<1);
+  assert.equal(over(850),1,'restore the unmodified local high-detail layer');
+  world2.readyImagery.textureWebMercator.width=1;
+  assert.equal(over(8000),1,'one-pixel error placeholders cannot hide good images');
   world2.readyImagery.textureWebMercator.width=256;
   world2.readyImagery.level=7;
-  assert.equal(over(120000),1,'do not trade sharpness for continuity');
+  assert.equal(over(12000),1,'do not trade sharpness for continuity');assert.equal(photo.show,true);
   world2.readyImagery.level=9;
-  assert.ok(over(120000,5)>0&&photo.alpha<1,'no single-frame switch');
-  assert.equal(over(120000),0);
-  assert.equal(over(68000),0);assert.equal(over(16500),0);
-  assert.ok(over(10300)>0&&photo.alpha<1);
-  assert.equal(over(850),1,'restore the unmodified local high-detail layer');
+  assert.ok(over(8000,5)>0&&photo.alpha<1,'no single-frame switch');
+  assert.equal(over(7000),0);assert.equal(photo.show,true);
+  assert.equal(over(120000),0);assert.equal(photo.show,false);
+  maps.updateOverview(24000,now+=40,900);assert.equal(photo.show,true,'a flight down to a city asks for it from its first moment');
+  assert.equal(over(850),1);
   base.aerodtGlobalPhoto=false;
   assert.equal(over(120000),1,'Natural Earth and offline backups never replace the national imagery');
   base.aerodtGlobalPhoto=true;
   assert.equal(over(67000),0);
-  base.show=false;assert.equal(over(67000,1),1);
+  base.show=false;assert.equal(over(67000,1),1);assert.equal(photo.show,true);
   base.show=true;
   maps.apply('vworld_hybrid');
   const labels=maps.layers[1];labels.alpha=.83;
@@ -1006,4 +1013,13 @@ test('weather grading distinguishes photographs, line maps and hybrid annotation
     assert.deepEqual(photo.layers.map(k=>k.aerodtPhoto),expected);
     assert.ok(photo.layers.every(k=>k.aerodtRole==='vworld'));
   }
+});
+
+test('on both kinds of screen the world photograph is there in full before the two change over, and the national one is asked for before', () => {
+  for (const {local, global, fine, away} of Object.values(PHOTO_HEIGHTS)) {
+    assert.ok(fine < local, 'on the way up the finer pictures of the world are on their way first');
+    assert.ok(local < global && global < .92 * away, 'on the way down the national ones are');
+  }
+  assert.ok(PHOTO_HEIGHTS.screen.global <= 4300, 'a monitor sees the national photograph in its sharp scales alone');
+  assert.ok(PHOTO_HEIGHTS.phone.local > PHOTO_HEIGHTS.screen.global, 'a phone has them by one step finer round the middle, and keeps them longer');
 });

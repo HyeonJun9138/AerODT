@@ -104,7 +104,7 @@ function attach(rig) {
 // The deck material is only alive for the two nearest ports. Guard both its
 // actual vertical plane and the bounds in the deck's own, possibly rotated,
 // texture coordinates. Never assume that ellipsoid height is AGL.
-function surface(C,decks,m,local) {
+export function surface(C,decks,m,local) {
   for(const {deck,worldToDeck,turn,painted} of decks.values()){
     if(!deck?.ready||deck.show===false||!worldToDeck||!painted)continue;
     C.Matrix4.getTranslation(m,local);

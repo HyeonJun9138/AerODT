@@ -77,7 +77,7 @@ export class AppSidebar{
     this.credits=new CreditBook();
     // The map workspace's bar, and the map's credits lent to the 출처 list while the map is in sight.
     this.topbar=new AppTopbar({document,window,rail,footer,visible:button=>this.visible(button),
-      translate:label=>this.words.tools?.[label]??label,
+      translate:label=>this.words.tools?.[label]??label,english:()=>this.language==='en',
       onBack:onBack?()=>this.onBack(this.context?.solution,this.context?.item):null});
     this.creditLoans=new NodeLoans(document);this.mapCredits=false;
     // Cesium's provider lists that belong to the credit elements pages hand over (providerLists), by Cesium's own link
@@ -211,13 +211,13 @@ export class AppSidebar{
     body.dataset.appSidebar=this.collapsed?'collapsed':'expanded';body.dataset.appSurface=surface;
     this.root.hidden=false;this.render();this.paintSurface();
     const clock=surface==='map'&&body.dataset.workspaceMode==='operations'&&this.document.getElementById('clock');
-    if(clock)this.display??=new SimulationDisplay(this.document,clock);
-    else{this.display?.destroy();this.display=null;}
+    if(clock){this.display??=new SimulationDisplay(this.document,clock);if(this.onMap)this.topbar.lendScreen();}
+    else this.dropDisplay();
     return true;
   }
   hide(){
     if(!this.root)return;
-    this.display?.destroy();this.display=null;
+    this.dropDisplay();
     this.openCredits(false,false);this.openSound(false,false);this.openInstall(false,false);
     this.root.hidden=true;this.context=null;
     delete this.document.body.dataset.appSidebar;delete this.document.body.dataset.appSurface;
@@ -226,6 +226,9 @@ export class AppSidebar{
   // The map and studios return to the same place.
   wayBack(){return taskBack(this.language,this.context?.solution,this.context?.item);}
   // The map is in sight: shown beside the sidebar, not under a studio, not put away by 시야 집중.
+  dropDisplay(){
+    if(this.display){this.topbar?.loans.forget(this.display.button);this.display.destroy();this.display=null;}
+  }
   get onMap(){return Boolean(this.shown&&this.context?.surface==='map'&&!this.document.body?.hasAttribute?.('data-focus'));}
   // On the map its bar stands and its credits are in the 출처 list; anywhere else both go back where they were.
   paintSurface(){
@@ -505,9 +508,9 @@ export class AppSidebar{
     const words=SOUND_WORDS[this.language]??SOUND_WORDS.ko,on=this.sound.value.enabled,key=this.language+(on?'/on':'/off');
     if(this.soundButton.dataset.words===key)return;
     this.soundButton.dataset.words=key;this.soundButton.dataset.on=String(on);
-    const label=this.language==='en'?'Sound settings':'음향 설정';
+    const label=this.language==='en'?'Sound settings':'소리 설정';
     this.soundButton.replaceChildren(this.icon('sound',18),this.h('span',{class:'app-sidebar__label',text:label}));
-    const state=label+', '+(on?words.on:words.off);this.soundButton.title=state;this.soundButton.setAttribute('aria-label',state);
+    const state=on?words.on:words.off;this.soundButton.title=state;this.soundButton.setAttribute('aria-label',state);
     this.soundTitle.textContent=words.sound;this.soundPanel.setAttribute('aria-label',words.sound);
     this.soundClose.title=this.words.close;this.soundClose.setAttribute('aria-label',words.close);
   }

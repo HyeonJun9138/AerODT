@@ -51,7 +51,7 @@ export function lookSettings(id){
     shadow:look.shadow,bloom:look.bloom,reflection:look.reflection};
 }
 export const DEFAULT_SETTINGS=Object.freeze({...lookSettings(DEFAULT_LOOK),softness:.5,occlusion:true,grid:false,
-  landscape:'studio',weather:'clear',altitude:400,spaceRegion:'auto',horizon:0,skyRoll:0,starLight:90,cloudCover:78,
+  landscape:'studio',time:'noon',weather:'clear',amount:null,neon:false,altitude:400,spaceRegion:'auto',horizon:0,skyRoll:0,starLight:90,cloudCover:78,
   background:'look',tone:'neutral',fov:32,depth:0,turntable:false,tilt:0,rpm:0,door:false,boarded:false,
   // the landing gear and the control surfaces (airframe_motion.js): on the ground, taxi speed (m/s), turn (deg/s),
   // the taxi light, and the three surface commands (deg)
@@ -101,6 +101,27 @@ const ROOMS={
     panel(THREE,scene,{at:[0,9.4,0],size:[5,.1,.9],color:'#ffe2bd',intensity:14});
     panel(THREE,scene,{at:[0,1.6,-11.6],size:[9,.5,.1],color:'#5b83ff',intensity:10});
   },
+  // The night outdoors, without the coloured lamps of the studio: a deep blue sky, the glow of the streets from below
+  // and the lights of the city round the horizon.
+  open_night(THREE,scene,[round,high,low]=['#17233a','#6f8fc4','#d99a5e']){
+    scene.background=new THREE.Color(round);
+    panel(THREE,scene,{at:[3,11,-2],size:[15,.1,15],color:high,intensity:.42});
+    panel(THREE,scene,{at:[0,-6,0],size:[34,.1,34],color:low,intensity:.30});
+    for(let i=0;i<18;i++){
+      const turn=i*20*DEG,far=13+3*Math.sin(i*2.4);
+      panel(THREE,scene,{at:[Math.sin(turn)*far,-1.5+.5*Math.sin(i*5.1),Math.cos(turn)*far],size:[.8,.3+.3*Math.abs(Math.sin(i*1.7)),.8],
+        color:i%3?'#ffcf93':'#cfe2ff',intensity:6});
+    }
+  },
+  // A closed sky by night gives back what the streets send up.
+  open_glow(THREE,scene){ROOMS.open_night(THREE,scene,['#3a3836','#aaa59d','#c3a07c']);},
+  // Under a closed deck: light from everywhere, most from above, nearly without colour.
+  open_cloud(THREE,scene,[high,round,ground]=['#dfe4e8','#aeb6bd','#4b4e50']){
+    scene.background=new THREE.Color(round);
+    panel(THREE,scene,{at:[0,12,0],size:[40,.1,40],color:high,intensity:1.25});
+    panel(THREE,scene,{at:[0,-5,0],size:[40,.1,40],color:ground,intensity:1});
+  },
+  open_dusk(THREE,scene){ROOMS.open_cloud(THREE,scene,['#a99aa3','#8d7f86','#38312f']);},
   orbit(THREE,scene){
     // The sun: small and very bright. The lit Earth below: wide and dim. Nothing else is out there.
     panel(THREE,scene,{at:[9,5.6,7.4],size:[1.3,1.3,.1],intensity:420}).lookAt(0,0,0);

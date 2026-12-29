@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LiveGlobe} from '../../../visualization/web/globe.js';
+import {LiveGlobe,mapWorld} from '../../../visualization/web/globe.js';
+import {WorldLayers} from '../../../visualization/web/world_layers.js';
 
 // A map that is asked for another look. `left` counts the draws left out for want of a program, as the compiler does.
 function map({look='realistic',covers=0,resting=false,space=false,...more}={}) {
@@ -15,7 +16,7 @@ function map({look='realistic',covers=0,resting=false,space=false,...more}={}) {
   const camera={positionWC:{x:0,y:0,z:0},directionWC:{x:1,y:0,z:0},positionCartographic:{height:300}};
   const hands=new Map(),canvas={addEventListener(kind,f) {hands.set(kind,f);}};
   Object.assign(globe,{C:{Cartesian3,DrawCommand},covers,resting,spaceScene:{active:space,leave() {this.active=false;},enter() {}},
-    sceneAtmosphere:{active:true,parameters:{look:{style:look}},pendingProgram:null},
+    sceneAtmosphere:{active:true,parameters:{look:{style:look}},bare:false},
     viewer:{canvas,scene:{camera,context:{_gl:{}},requestRender() {}}},
     holdPicture(item,options) {held.push(options);this.heldPicture={report:options.report};return true;},...more});
   return {globe,held,left,camera,hands};
@@ -28,8 +29,8 @@ test('a change of the look keeps the old picture until nothing is left out of th
   // The ground and the city are left out of the first pictures, and come back as their programs are linked.
   for(const count of [345,690,1031,1040]){m.left.count=count;assert.equal(arrived(),false);}
   assert.equal(arrived(),false,'one whole picture');
-  atmosphere.pendingProgram={};assert.equal(arrived(),false,'whole but for the sky');
-  atmosphere.pendingProgram=null;assert.equal(arrived(),false);assert.equal(arrived(),true);
+  atmosphere.bare=true;assert.equal(arrived(),false,'whole but for the sky');
+  atmosphere.bare=false;assert.equal(arrived(),false);assert.equal(arrived(),true);
   assert.ok(bounds[1]<=4000,'a program that never comes does not hold it for ever');
 });
 
@@ -95,6 +96,39 @@ test('a loading card is taken down while the picture of a look is up, and two lo
   assert.ok(!p.parts.includes(first));p.globe.releasePicture(true);
 });
 
+test('the way back to a region is a cut under the picture that was there, which stays until there is ground', t => {
+  let now=5000,ground=0,views=0;
+  t.mock.method(performance,'now',()=>now);
+  const p=page(),{scene,camera}=Object.assign(p.globe.viewer,{camera:{setView() {views++;},cancelFlight() {}}});
+  Object.assign(p.globe,{C:{SceneMode:{MORPHING:0}},motion:{cancel() {}},stopTracking() {},is2D:()=>false,overviewPose:()=>({}),standingPose:()=>({}),
+    groundStands:()=>ground>1,settled:true});
+  Object.defineProperty(scene,'globe',{value:{get _surface() {return {_tilesToRender:ground?[{}]:[],_tileLoadQueueHigh:ground>0?[]:[{}]};}}});
+  p.globe.reset();
+  assert.equal(views,1,'no flight');assert.ok(p.globe.heldPicture&&camera);
+  now+=5000;p.frame();assert.ok(p.globe.heldPicture,'no Earth yet: the picture stays');
+  ground=1;p.frame();assert.equal(p.globe.heldPicture,null,'after that long, ground that is drawn is enough');
+  // A hand on the map does not wait for the rest, only for ground.
+  now+=1000;ground=0;p.globe.reset();p.globe.takeOver();assert.ok(p.globe.heldPicture);
+  ground=1;p.globe.takeOver();assert.equal(p.globe.heldPicture,null);
+  // A dark map with its lamps on the way has as long again.
+  p.globe.sceneAtmosphere={streets:{arriving:true}};p.globe.reset();
+  now+=4000;p.frame();assert.ok(p.globe.heldPicture,'land without its lamps is not the night');
+  p.globe.sceneAtmosphere.streets.arriving=false;p.frame();assert.equal(p.globe.heldPicture,null);
+  p.globe.sceneAtmosphere.streets.arriving=true;p.globe.reset();now+=6100;p.frame();assert.equal(p.globe.heldPicture,null,'they do not hold it for ever');
+  p.globe.reset(true);assert.equal(p.globe.heldPicture,null,'under a cover nothing is held');
+});
+
+test('under a cover a look is there at once, and goes over by itself only where somebody sees it', () => {
+  for(const covers of [0,1]){
+    const m=map({covers}),given=[];
+    m.globe.viewer.scene.requestRender=()=>{};
+    Object.defineProperty(m.globe,'detailRow',{value:{lean:false}});
+    m.globe.world={setDetail() {},setLook:(look,tier,options)=>{given.push(options.cut);return {};}};
+    m.globe.setSceneLook({style:'realistic',time:'night'},'medium');
+    assert.deepEqual(given,[covers>0]);
+  }
+});
+
 test('nothing is held where nothing changes, or where a cover stands over the map already', () => {
   for(const [given,next] of [[{},'realistic'],[{look:'classic'},'classic'],[{},'space'],[{look:'classic',space:true},'realistic'],
     [{covers:1},'classic'],[{resting:true},'classic'],
@@ -108,7 +142,8 @@ test('nothing is held where nothing changes, or where a cover stands over the ma
 test('the picture is taken before the look is changed', () => {
   const m=map(),order=[];
   m.globe.holdPicture=()=>{order.push('held');return true;};
-  m.globe.sceneAtmosphere.apply=look=>{order.push(look.style);return {look};};
+  m.globe.world=new WorldLayers(m.globe.C,m.globe.viewer,{role:'window',...mapWorld(m.globe),parts:{survey:class{}}});
+  m.globe.world.air={apply:look=>{order.push(look.style);return {look};}};
   m.globe.setSceneLook({style:'classic'},'medium');
   assert.deepEqual(order,['held','classic']);
   order.length=0;m.globe.setSceneLook({style:'space'},'medium');

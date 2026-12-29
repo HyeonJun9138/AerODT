@@ -1,82 +1,97 @@
 import {RotorSpray,SPRAY_SHADER} from './rotor_spray.js';
 
-// A local ENU volume, shared by the single-flight and operations viewers.
-// The camera travels through the volume. Positions wrap only on its invisible
-// outer boundary. No entities, per-drop callbacks, or CPU vertex uploads in flight.
-const CELL=48;
-const wrap=value=>value-CELL*Math.floor(value/CELL);
+// Falling rain and snow round the eye, shared by the single-flight and operations viewers.
+// Three boxes of drops, one inside the other, stand ahead of the lens and are drawn after the air and
+// the grade (Pass.OVERLAY). A drop two metres off has no air in front of it: drawn with the city it was
+// hazed and graded like a wall five kilometres away wherever the engine keeps no transparent layers
+// (phones), and where it does, every streak went through the whole transparency compositor.
+// The scene's own depth still hides what is behind a wall, an aircraft or the cockpit's frames.
+// No entities, no per-drop callbacks and no vertex uploads in flight: one draw of instances.
+export const PRECIPITATION_CELL=108;            // the widest box; the others are 1/3 and 1/9 of it
+// All boxes, and the lower ones of a wide picture, fit whole into this many metres, and a quarter of a
+// metre per second is whole boxes after four times as many seconds.
+const COMMON=2*PRECIPITATION_CELL;
+export const PRECIPITATION_WRAP=4*COMMON;
+const wrap=value=>value-COMMON*Math.floor(value/COMMON);
 const clip=(a,b,x)=>Math.max(a,Math.min(b,x));
+const smooth=(a,b,x)=>{const t=clip(0,1,(x-a)/(b-a));return t*t*(3-2*t);};
+const mix=(a,b,t)=>a+(b-a)*t;
 
-export function precipitationMesh(anchor,drops,spray=0){
-  const count=drops+spray;
-  if(!Number.isInteger(drops)||!Number.isInteger(spray)||drops<1||spray<0||count>(spray?16383:16384))throw new RangeError('precipitation quad count');
-  const positions=new Float64Array(count*12),seeds=new Float32Array(count*16);
-  const corners=new Int8Array(count*8),indices=new Uint16Array(count*6);
+// Four numbers a drop: where it is in its box, and what tells it from its neighbours. The whole part of
+// the second says which box; quads seeded above one in the first belong to the rotor's spray.
+const SHARE=[.12,.44];                          // near, middle; the rest is far
+export function precipitationSeeds(drops,spray=0){
+  if(!Number.isInteger(drops)||!Number.isInteger(spray)||drops<1||spray<0||drops+spray>32768)throw new RangeError('precipitation count');
+  const seeds=new Float32Array((drops+spray)*4);
   let state=0x37ac3f1;
   const rnd=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
-  const square=[-1,-1,1,-1,1,1,-1,1];
-  for(let i=0;i<count;i++){
-    const x=(i<drops?0:1)+rnd(),y=rnd(),z=rnd(),w=rnd(),base=i*4;
-    for(let j=base;j<base+4;j++){
-      positions[3*j]=anchor.x;positions[3*j+1]=anchor.y;positions[3*j+2]=anchor.z;
-      seeds[4*j]=x;seeds[4*j+1]=y;seeds[4*j+2]=z;seeds[4*j+3]=w;
-    }
-    corners.set(square,i*8);
-    const k=i*6;
-    indices[k]=base;indices[k+1]=base+1;indices[k+2]=base+2;
-    indices[k+3]=base;indices[k+4]=base+2;indices[k+5]=base+3;
+  // A float32 keeps the fraction of a seed below the next whole number only if it is not rounded up to it.
+  const part=()=>Math.min(rnd(),.9999);
+  for(let i=0;i<drops+spray;i++){
+    const layer=i>=drops||i<drops*SHARE[0]?0:i<drops*(SHARE[0]+SHARE[1])?1:2;
+    seeds[4*i]=(i<drops?0:1)+part();seeds[4*i+1]=layer+part();seeds[4*i+2]=part();seeds[4*i+3]=part();
   }
-  return {positions,seeds,corners,indices};
+  return seeds;
 }
 
 // Project the velocity at the drop, not an assumed vertical screen direction.
 // Streak length follows exposure, range, relative airspeed and the lens.
 export const RAIN_VERTEX=`
-in vec3 position3DHigh;
-in vec3 position3DLow;
-in float batchId;
-in vec4 weatherSeed;
 in vec2 weatherCorner;
+in vec4 weatherSeed;
 uniform vec3 u_localEast;
 uniform vec3 u_localNorth;
 uniform vec4 u_particleOrigin;
 uniform vec4 u_particleFlow;
 uniform vec4 u_particleLight;
 uniform vec4 u_particleEye;
-out vec4 v_drop;
-out vec4 v_shape;
+out vec4 v_drop;   // across, along, opacity, 1 for snow
+out vec4 v_shape;  // spray: length over width, size, metres off, mist. Falling: column (px), chance, softness (px), 2 + columns
+out vec3 v_run;    // half the quad, half the trail and the room for chance along it (px)
 out float v_beam;
+out float v_depth; // metres in front of the lens
+out float v_above; // seen against the sky or against the ground
 ${SPRAY_SHADER}
 void main(){
-  v_beam=0.;
+  v_beam=0.;v_depth=1.;v_above=0.;v_run=vec3(0.);
   vec4 seed=weatherSeed;
   vec3 up=cross(u_localEast,u_localNorth);
   mat3 localToEye=czm_viewRotation*mat3(u_localEast,u_localNorth,up);
   if(seed.x>=1.){
     seed.x-=1.;
     sprayMotion(seed,localToEye);
+    v_depth=gl_Position.w;
     return;
   }
+  float layer=floor(seed.y);
+  seed.y-=layer;
   float rain=u_particleFlow.z,snow=u_particleFlow.w;
   float flake=step(rain/max(.0001,rain+snow),fract(seed.y*77.87+seed.x*35.73));
   float amount=mix(rain,snow,flake);
+  // Above the weather's own amount no more drops are drawn but larger ones: long thick streaks, flakes in clumps.
+  float heavy=mix(smoothstep(.65,.97,rain),smoothstep(.72,.97,snow),flake);
   float activeAmount=smoothstep(seed.w-.12,seed.w+.035,.16+amount*.98);
-  v_drop=vec4(weatherCorner,0.,0.);
-  v_shape=vec4(0.);
+  v_drop=vec4(weatherCorner,0.,flake);
+  v_shape=vec4(1.,seed.z,1.,3.);
   gl_Position=vec4(2.,2.,2.,1.);
   if(activeAmount<.003)return;
-  float nearField=step(.64,fract(seed.z*8.31+seed.w));
-  float span=48.-24.*nearField;
+  // The boxes stand ahead of the lens, so that few drops are spent behind it. A drop keeps its place in
+  // the world: only which copy of the box is drawn changes, at faces where nothing is shown.
+  // A picture wider than high needs less height of them.
+  float reach=layer<.5?${PRECIPITATION_CELL/9}.:(layer<1.5?${PRECIPITATION_CELL/3}.:${PRECIPITATION_CELL}.);
+  vec3 span=reach*vec3(1.,1.,czm_viewport.w>czm_viewport.z?1.:2./3.);
+  vec3 centre=-vec3(localToEye[0].z,localToEye[1].z,localToEye[2].z)*span*.38;
   float phase=seed.w*6.2831853+seed.z*4.8;
   float clock=u_particleLight.w;
-  vec3 offset=vec3(u_particleOrigin.xy,mix(u_particleOrigin.z,u_particleOrigin.w,flake));
-  vec3 pos=seed.xyz*span-offset;
   float size=fract(dot(seed.xyz,vec3(93.37,51.27,38.21)));
-  // Size-dependent settling. 192 seconds times a quarter metre
-  // per second wraps exactly once in either of the nested grids.
+  vec3 pos=seed.xyz*span-vec3(u_particleOrigin.xy,mix(u_particleOrigin.z,u_particleOrigin.w,flake));
+  // Large drops fall faster, and none falls quite like the next. Whole quarters of a metre per second,
+  // so that every one of them is back in its box when the time starts again.
   float rateOffset=.25*floor(.5+(size-.5)*mix(14.,4.,flake));
   pos.z-=rateOffset*u_particleLight.z;
-  vec3 flutter=vec3(0.);
+  vec2 stray=.25*floor(fract(vec2(seed.w*91.7,seed.z*63.1))*5.-2.);
+  pos.xy+=stray*u_particleLight.z;
+  vec3 flutter=vec3(stray,0.);
   if(flake>.5){
     // The same flutter moves the flake and tilts its short exposure.
     // Quarter-frequency steps keep the path and its tangent continuous
@@ -85,77 +100,150 @@ void main(){
     vec3 angle=clock*vec3(rate,rate+.25,rate+.5)+vec3(phase,phase+size*4.,phase);
     float drift=.09+size*.26;
     pos+=vec3(drift*sin(angle.x),drift*cos(angle.y),.12*cos(angle.z));
-    flutter=vec3(rate*drift*cos(angle.x),-(rate+.25)*drift*sin(angle.y),-.12*(rate+.5)*sin(angle.z));
-  }else{
-    pos.xy+=vec2(.03*sin(clock+phase),.017*cos(clock+phase));
+    flutter+=vec3(rate*drift*cos(angle.x),-(rate+.25)*drift*sin(angle.y),-.12*(rate+.5)*sin(angle.z));
   }
-  pos=mod(pos+span*.5,span)-span*.5;
+  pos=mod(pos-centre+span*.5,span)-span*.5;
+  vec3 face=abs(pos)/(span*.5);
+  pos+=centre;
   float d=length(pos);
-  float edge=(1.-smoothstep(.37,.497,d/span))*smoothstep(1.65,3.8,d);
+  // Each box hands over to the next. Nothing is drawn nearer than the cockpit's glass and frames.
+  float edge=1.-smoothstep(.76,.98,max(face.x,max(face.y,face.z)));
+  edge*=layer<.5?smoothstep(1.65,3.1,d)*(1.-smoothstep(6.4,9.6,d)):
+       (layer<1.5?smoothstep(6.,10.,d)*(1.-smoothstep(22.,30.,d)):smoothstep(19.,31.,d)*(1.-smoothstep(68.,92.,d)));
   float alpha=activeAmount*edge*sqrt(amount)*u_particleLight.x;
   if(alpha<.003)return;
   vec4 clipPos=czm_projection*vec4(localToEye*pos,1.);
   if(clipPos.w<.08||any(greaterThan(abs(clipPos.xy),vec2(clipPos.w*1.08))))return;
   v_beam=precipitationBeam(pos);
+  v_above=smoothstep(-.03,.16,pos.z/d);
   vec3 speed=vec3(u_particleFlow.xy,-mix(6.5,1.2,flake)-rateOffset)+flutter-u_particleEye.xyz;
   vec4 shift=czm_projection*vec4(localToEye*speed,0.);
   vec2 flow=(clipPos.w*shift.xy-shift.w*clipPos.xy)*czm_viewport.zw/(2.*clipPos.w*clipPos.w);
-  float defocus=1.-smoothstep(1.8,5.8,d);
+  float pace=length(flow),flying=length(u_particleEye.xyz);
+  vec2 along=pace>.01?flow/pace:vec2(0.,1.);
   float pixelsPerMeter=czm_viewport.w*czm_projection[1][1]/(2.*clipPos.w);
   float pixelScale=clamp(czm_viewport.w/850.,.78,2.4);
-  float r=mix(.00068+.00092*size,.0022+.011*size*size,flake)*pixelsPerMeter;
-  float softness=mix(1.13,.99,flake)*pixelScale;
-  float radius=clamp(r+softness*(1.+defocus*1.75),.76,mix(2.25,6.,flake)*pixelScale);
-  // A short shutter at high speed keeps rain fine instead of drawing a fan.
-  float exposure=mix(.018,.0045,flake)/(1.+.025*length(u_particleEye.xyz));
-  float trail=min(26.*pixelScale,length(flow)*exposure*(.53+seed.x*.44));
-  vec2 along=length(flow)>.01?normalize(flow):vec2(0.,1.);
-  vec2 across=vec2(-along.y,along.x);
-  float halfLength=radius+trail*.5;
-  vec2 px=across*weatherCorner.x*radius+along*(weatherCorner.y*halfLength-trail*.5);
+  // How much of a pixel the drop itself covers, and the haze of focus round a near one.
+  float broad=mix(.0010+.0022*size*size,.012+.030*size*size,flake)*(1.+mix(.45,.40,flake)*heavy)*pixelsPerMeter;
+  float blur=max(0.,mix(2.1,3.6,flake)/d-mix(.42,.5,flake))*mix(1.,1.75,flake)*pixelScale;
+  float soft=max(.5*broad,mix(.92,1.14,flake)*pixelScale)+blur;
+  // A shutter of a film camera for rain; a shorter one for snow, which else draws a tunnel in flight.
+  float exposure=mix(.0205,.0045,flake)/(1.+mix(.012,.02,flake)*flying);
+  float trail=pace*exposure*(.62+.6*seed.x);
+  // Beyond ten metres the eye reads the direction rather than the length.
+  trail=max(trail,mix(mix(0.,6.5,smoothstep(5.,14.,d)),0.,flake)*(.6+.8*seed.x)*pixelScale);
+  trail=min(trail,mix(64.,20.,flake)*pixelScale);
+  trail*=1.+.45*heavy*(1.-flake);
+  // Far off, one quad carries a handful of drops, loosely enough that no handful is seen as one.
+  float columns=layer<.5?1.:(layer<1.5?mix(2.,3.,flake):5.);
+  float column=layer<.5?2.*soft:clamp((layer<1.5?.17:.36)*pixelsPerMeter,2.8*soft,(layer<1.5?11.:12.5)*pixelScale);
+  float halfWidth=.5*column*columns;
+  float room=layer<.5?0.:column*columns*1.25;
+  float halfLength=.5*trail+soft+.5*room;
+  vec2 px=vec2(-along.y,along.x)*weatherCorner.x*halfWidth+along*weatherCorner.y*halfLength;
   clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
   gl_Position=clipPos;
-  // A wide, defocused particle and a fast streak spread their light
-  // over more pixels. Distant drops contribute to the curtain instead.
-  float glint=.86+.14*sin(phase*17.+clock*(1.5+flake));
-  float weight=mix(.44+.27*size,.49+.48*size,flake)*glint;
-  weight*=1.-mix(.44,.29,flake)*smoothstep(7.,22.,d);
-  weight*=inversesqrt(1.+.036*trail/pixelScale);
-  v_drop=vec4(weatherCorner,alpha*weight*(1.-.58*defocus),flake);
-  v_shape=vec4(halfLength/radius,size,d,defocus);
+  v_depth=clipPos.w;
+  // Light spread over a long streak or a wide soft disc is thinner. Few are bright, most are faint.
+  float glint=.88+.12*sin(phase*17.+clock*(1.5+flake));
+  float weight=mix(mix(.46,.27,smoothstep(3.,60.,d)),mix(.50,.95,smoothstep(2.,7.,d))-.30*smoothstep(14.,70.,d),flake);
+  weight*=(.42+.58*seed.x*seed.x+.34*size)*glint*(1.+mix(.85,.75,flake)*heavy);
+  weight*=inversesqrt(1.+mix(.030,.11,flake)*trail/pixelScale);
+  weight*=1.-mix(.35,.55,flake)*smoothstep(12.,60.,flying)*(1.-smoothstep(5.,16.,d));
+  v_drop.z=alpha*min(weight,.92);
+  v_shape=vec4(column,seed.z,soft,2.+columns);
+  v_run=vec3(halfLength,.5*trail,room);
 }`;
 
 export const RAIN_FRAGMENT=`
 in vec4 v_drop;
 in vec4 v_shape;
+in vec3 v_run;
 in float v_beam;
+in float v_depth;
+in float v_above;
 uniform vec4 u_particleLight;
+uniform vec3 u_dropLight;
+uniform vec3 u_flakeLight;
+uniform sampler2D u_sceneDepth;
+// Metres from the drop to what stands behind it in the picture.
+float openBehind(){
+  float raw=textureLod(u_sceneDepth,gl_FragCoord.xy/czm_viewport.zw,0.).r;
+  if(raw>=.9999999)return 1000.;
+#ifdef LOG_DEPTH_READ_ONLY
+  return exp2(raw*czm_log2FarDepthFromNearPlusOne)-1.+czm_currentFrustum.x-v_depth;
+#else
+  vec4 at=czm_windowToEyeCoordinates(vec4(gl_FragCoord.xy,raw,1.));
+  return -at.z/at.w-v_depth;
+#endif
+}
 void main(){
-  vec2 q=abs(v_drop.xy);
-  q.y=max(0.,q.y*v_shape.x-(v_shape.x-1.));
-  float r2=dot(q,q);
-  float core=1.-smoothstep(.03,1.,r2);
-  float fringe=1.-smoothstep(.0,.87,abs(v_drop.x));
-  float taper=.48+.52*smoothstep(-1.,.88,v_drop.y);
-  float drop=core*(.34+.66*fringe)*taper;
-  float flake=core*(.67+.33*core);
-  float a=v_drop.z*mix(drop,flake,v_drop.w);
-  if(v_shape.w>1.) {
-    float grain=sin(v_drop.x*7.+v_shape.y*17.)*sin(v_drop.y*5.+v_shape.y*35.);
-    a=v_drop.z*core*core*(.92+.15*grain);
+  float a,through=1.;
+  if(v_shape.w<2.5){
+    // Thrown up by the rotors: a drop, or a soft ball of mist that ends on no hard line.
+    vec2 q=abs(v_drop.xy);
+    q.y=max(0.,q.y*v_shape.x-(v_shape.x-1.));
+    float core=1.-smoothstep(.03,1.,dot(q,q));
+    float drop=core*(.34+.66*(1.-smoothstep(.0,.87,abs(v_drop.x))))*(.48+.52*smoothstep(-1.,.88,v_drop.y));
+    a=v_drop.z*mix(drop,core*(.67+.33*core),v_drop.w);
+    if(v_shape.w>1.) {
+      float grain=sin(v_drop.x*7.+v_shape.y*17.)*sin(v_drop.y*5.+v_shape.y*35.);
+      a=v_drop.z*core*core*(.92+.15*grain);
+      through=.45;
+    }
+  }else{
+    float n=v_shape.w-2.,x=(v_drop.x*.5+.5)*n,column=min(floor(x),n-1.);
+    vec2 chance=n>1.5?fract(vec2(column*.618+v_shape.y*47.31,column*.377+v_shape.y*91.7)):vec2(.5);
+    float y=v_drop.y*v_run.x-(chance.y-.5)*v_run.z;
+    vec2 q=vec2((x-column-mix(.22,.78,chance.x))*v_shape.x,max(0.,abs(y)-v_run.y))/v_shape.z;
+    float core=1.-smoothstep(0.,1.,length(q));
+    // A streak is drawn out behind its drop; a flake is a soft disc.
+    float taper=mix(.46+.54*smoothstep(-1.,.55,y/(v_run.y+v_shape.z)),1.,v_drop.w);
+    float own=fract(chance.x*7.+chance.y*3.);
+    a=v_drop.z*core*taper*(n>1.5?.30+1.05*own*own:1.);
   }
   a*=1.+v_beam*.8;
-  if(a<.007)discard;
-  vec3 sky=mix(vec3(.54,.68,.84),vec3(.82,.89,.96),u_particleLight.y);
-  vec3 tint=mix(sky,vec3(1.,.992,.985),v_drop.w*.72+v_shape.y*.23);
-  tint*=mix(.68,1.,u_particleLight.y);
-  tint=mix(tint,vec3(1.,.97,.90),v_beam);
-  out_FragColor=vec4(tint,min(a,.87));
+  // Most of a quad is empty: what stands behind it is only asked where there is a drop.
+  if(a<.005)discard;
+  a*=clamp(openBehind()*through*4.,0.,1.);
+  if(a<.005)discard;
+  a=min(a,.87);
+  vec3 tint;
+  if(v_shape.w<2.5){
+    vec3 sky=mix(vec3(.54,.68,.84),vec3(.82,.89,.96),u_particleLight.y);
+    tint=mix(sky,vec3(1.,.992,.985),v_drop.w*.72+v_shape.y*.23)*mix(.68,1.,u_particleLight.y);
+  }else tint=mix(u_dropLight,u_flakeLight*(1.-.25*v_above*u_particleLight.y),v_drop.w);
+  tint=mix(tint,vec3(1.,.97,.90),min(1.,v_beam));
+  out_FragColor=vec4(tint*a,a);
 }`;
 
-// The built-in scene depth hides drops behind the aircraft and surrounding
-// buildings. Only the primitive's bounding sphere follows the eye. Position
-// within the sphere comes from the world meter offsets above.
+// What a falling drop shows: it gathers the light of half the sky, so it is about as bright as the air
+// behind it. Bright before a dark wall, next to nothing before a bright sky. At night the lamps of the
+// streets reach the lowest hundred metres or so.
+export function dropLight(p,height,drop,flake){
+  const {rain,snow}=p.precipitation,day=p.tones.daylight,sky=p.tones.horizon??[.6,.68,.76];
+  const wet=[mix(.085,.48,day),mix(.117,.578,day),mix(.17,.669,day)],white=[mix(.143,.846,day),mix(.17,.894,day),mix(.23,.935,day)];
+  const low=(1-day)*Math.exp(-Math.max(0,height-60)/140);
+  const glow=[.17,.105,.045],night=[.17,.185,.215],keys=['x','y','z'];
+  keys.forEach((k,i)=>{
+    const air=mix(mix(sky[i],wet[i],rain*.79),white[i],snow*.87);
+    drop[k]=Math.min(.98,air*1.13+.055+(1-day)*night[i]+low*glow[i]);
+    flake[k]=Math.min(1,Math.max(air*1.04,mix(.40+.05*i,.93+.02*i,day))+low*glow[i]);
+  });
+}
+
+// The depth the air pass was given in this frame. A resize replaces it: read inside the uniform
+// callback, never kept.
+function sceneDepth(scene){
+  const own=scene.context?.defaultTexture;
+  try{
+    const view=scene._view,buffers=scene._environmentState?.useGlobeDepthFramebuffer?
+      view?.globeDepth?.colorFramebufferManager:view?.sceneFramebuffer?._colorFramebuffer;
+    const texture=buffers?.getDepthStencilTexture?.()??buffers?.getDepthTexture?.();
+    return texture&&!texture.isDestroyed?.()?texture:own;
+  }catch{return own;}
+}
+
 export class PrecipitationVolume {
   constructor(C,scene,count=15360){
     this.C=C;this.scene=scene;this.count=count;
@@ -168,39 +256,61 @@ export class PrecipitationVolume {
     this.focus=rig;
     this.decks=rig?decks:null;
   }
-  create(eye){
-    const C=this.C;
-    // Stay below the fixed restart index in a single 16-bit buffer.
-    const extra=Math.min(16383-this.count,Math.floor(this.count*1008/15360));
-    const anchor=this.anchor=C.Cartesian3.clone(eye),data=precipitationMesh(anchor,this.count,extra);
-    const attribute=(values,componentsPerAttribute,componentDatatype)=>
-      new C.GeometryAttribute({componentDatatype,componentsPerAttribute,values});
-    const geometry=new C.Geometry({
-      attributes:{
-        position:attribute(data.positions,3,C.ComponentDatatype.DOUBLE),
-        weatherSeed:attribute(data.seeds,4,C.ComponentDatatype.FLOAT),
-        weatherCorner:attribute(data.corners,2,C.ComponentDatatype.BYTE),
-      },
-      indices:data.indices,primitiveType:C.PrimitiveType.TRIANGLES,
-      boundingSphere:new C.BoundingSphere(anchor,28),
-    });
-    const appearance=new C.Appearance({
-      translucent:true,closed:false,vertexShaderSource:RAIN_VERTEX,fragmentShaderSource:RAIN_FRAGMENT,
-      renderState:C.Appearance.getDefaultRenderState(true,false,{
-        depthTest:{enabled:true},depthMask:false,cull:{enabled:false},
-      }),
-    });
-    this.offset=new C.Cartesian3();
-    this.uniforms=appearance.uniforms={
+  create(){
+    const C=this.C,scene=this.scene;
+    const own={
       ...this.spray.uniforms,
       u_localEast:new C.Cartesian3(),u_localNorth:new C.Cartesian3(),
       u_particleOrigin:new C.Cartesian4(),u_particleFlow:new C.Cartesian4(),
       u_particleLight:new C.Cartesian4(),u_particleEye:new C.Cartesian4(),
+      u_dropLight:new C.Cartesian3(),u_flakeLight:new C.Cartesian3(),
     };
-    this.primitive=this.scene.primitives.add(new C.Primitive({
-      geometryInstances:new C.GeometryInstance({geometry}),appearance,asynchronous:false,
-      compressVertices:false,allowPicking:false,releaseGeometryInstances:true,
-    }));
+    this.uniforms=own;
+    const uniformMap={u_sceneDepth:()=>sceneDepth(scene)};
+    for(const name in own)uniformMap[name]=()=>own[name];
+    let command=null,linked=false,logDepth;
+    const drop=()=>{
+      command?.vertexArray?.destroy();command?.shaderProgram?.destroy();
+      command=null;linked=false;
+    };
+    // The depth is written either in logarithms or not, for the whole scene: the program reads it the same way.
+    const make=frame=>{
+      const {context}=frame,extra=Math.floor(this.count*1008/15360),count=this.count+extra;
+      const buffer=typedArray=>C.Buffer.createVertexBuffer({context,typedArray,usage:C.BufferUsage.STATIC_DRAW});
+      const {FLOAT}=C.ComponentDatatype;
+      logDepth=Boolean(frame.useLogDepth);
+      command=new C.DrawCommand({owner:this.primitive,pass:C.Pass.OVERLAY,cull:false,occlude:false,
+        vertexArray:new C.VertexArray({context,attributes:[
+          {index:0,vertexBuffer:buffer(new Float32Array([-1,-1,1,-1,-1,1,1,1])),componentsPerAttribute:2,componentDatatype:FLOAT},
+          {index:1,vertexBuffer:buffer(precipitationSeeds(this.count,extra)),componentsPerAttribute:4,componentDatatype:FLOAT,instanceDivisor:1},
+        ]}),
+        shaderProgram:C.ShaderProgram.fromCache({context,attributeLocations:{weatherCorner:0,weatherSeed:1},
+          vertexShaderSource:new C.ShaderSource({sources:[RAIN_VERTEX]}),
+          fragmentShaderSource:new C.ShaderSource({defines:logDepth?['LOG_DEPTH_READ_ONLY']:[],sources:[RAIN_FRAGMENT]})}),
+        primitiveType:C.PrimitiveType.TRIANGLE_STRIP,count:4,instanceCount:count,uniformMap,
+        renderState:C.RenderState.fromCache({depthTest:{enabled:false},depthMask:false,cull:{enabled:false},
+          blending:{enabled:true,equationRgb:C.BlendEquation.ADD,equationAlpha:C.BlendEquation.ADD,
+            functionSourceRgb:C.BlendFunction.ONE,functionDestinationRgb:C.BlendFunction.ONE_MINUS_SOURCE_ALPHA,
+            functionSourceAlpha:C.BlendFunction.ZERO,functionDestinationAlpha:C.BlendFunction.ONE}}),
+      });
+    };
+    this.primitive=scene.primitives.add({
+      show:true,aerodtName:'Precipitation',
+      update(frame){
+        if(!this.show||!frame.passes.render||frame.mode!==C.SceneMode.SCENE3D)return;
+        if(command&&logDepth!==Boolean(frame.useLogDepth))drop();
+        if(!command)make(frame);
+        // Translated in the background; the first drops fall when the program is there, and no frame waits for it.
+        if(!linked){
+          const compiler=C.DrawCommand.prototype.aerodtParallelCompile,gl=frame.context._gl;
+          linked=!compiler?.warm||compiler.warm(gl,command.shaderProgram,frame.frameNumber);
+          if(!linked){scene.requestRender?.();return;}
+        }
+        frame.commandList.push(command);
+      },
+      isDestroyed:()=>false,
+      destroy:drop,
+    });
   }
   update(p,v,height,visible){
     if(!this.place(p,v,height,visible)){this.lastTime=null;return;}
@@ -222,31 +332,30 @@ export class PrecipitationVolume {
   // has measured, and the jump between the two eyes is never taken for
   // speed. Returns whether there is rain or snow to draw.
   place(p,v,height,visible){
-    const {rain,snow,wind}=p.precipitation;
+    // As strong as the picture is at the moment, which may be on its way from one weather to the next.
+    const {wind}=p.precipitation,{z:rain=p.precipitation.rain,w:snow=p.precipitation.snow}=v.weather;
     const C=this.C,eye=this.scene.camera?.positionWC;
     const layer=p.cloud.base;
-    const fade=clip(0,1,(layer+200-height)/280);
-    if(!visible||!eye||!fade||!(rain+snow)||!C.Primitive||!this.scene.primitives){
+    const fade=1-smooth(layer-80,layer+200,height);
+    if(!visible||!eye||!fade||!(rain+snow)||!this.scene.primitives){
       if(this.primitive)this.primitive.show=false;
       return false;
     }
-    if(!this.primitive)this.create(eye);
-    const volume=this.primitive;
-    volume.show=true;
-    C.Cartesian3.subtract(eye,this.anchor,this.offset);
-    C.Matrix4.fromTranslation(this.offset,volume.modelMatrix);
+    if(!this.primitive)this.create();
+    this.primitive.show=true;
     const u=this.uniforms,t=v.view.z,x=v.view.x,y=v.view.y;
     C.Cartesian3.clone(v.east,u.u_localEast);C.Cartesian3.clone(v.north,u.u_localNorth);
     this.spray.update(this.focus,this.decks,eye,v.east,v.north);
     // x/y are in whole metres in JS doubles until the final modulo. The
-    // two nested volumes are 48 m and 24 m across, so either wraps exactly.
+    // boxes are 108, 36 and 12 m across, so each wraps exactly.
     const origin=u.u_particleOrigin;
     origin.x=wrap(x+v.weather.x);origin.y=wrap(y+v.weather.y);
     origin.z=wrap(height+t*6.5);origin.w=wrap(height+t*1.2);
     const flow=u.u_particleFlow;
     flow.x=wind[0];flow.y=wind[1];flow.z=rain;flow.w=snow;
     const light=u.u_particleLight;
-    light.x=fade;light.y=p.tones.daylight;light.z=t%192;light.w=t%(8*Math.PI);
+    light.x=fade;light.y=p.tones.daylight;light.z=t%PRECIPITATION_WRAP;light.w=t%(8*Math.PI);
+    dropLight(p,height,u.u_dropLight,u.u_flakeLight);
     return true;
   }
   destroy(){

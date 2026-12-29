@@ -8,18 +8,13 @@
 // It reads what the selection drawer reads - the snapshot entity and the
 // slower mission poll - and never asks the server itself. Nothing here is a
 // second flight state: every number is the one the drawer would show.
-import {describeFlightReadouts, describeMissionOverview, FLIGHT_MODE, MISSION_STAGE} from './entity_details.js';
+import {describeFlightReadouts, describeMissionOverview, entitySpeed, FLIGHT_MODE, MISSION_STAGE} from './entity_details.js';
+import {batteryLevel, flightReadings, heightOverGround, STANDING} from './flight_readouts.js';
 import {iconLabel} from './shell/icons.js';
 import {updateReadout as text, updateAttribute as attribute} from './dom_builder.js';
 
 export const KIND_LABEL = {uam: 'UAM', aircraft: '항공기', helicopter: '헬기', drone: '드론', satellite: '위성', bird: '조류'};
 export const CHARGE_LABEL = {disconnected: '충전기 미연결', connecting: '연결 준비', charging: '충전 중', complete: '충전 완료', unavailable: '충전기 없음'};
-export const BATTERY_LOW_PCT = 20, BATTERY_CAUTION_PCT = 40;
-
-export function batteryLevel(pct) {
-  if (!Number.isFinite(pct)) return 'unknown';
-  return pct <= BATTERY_LOW_PCT ? 'low' : pct <= BATTERY_CAUTION_PCT ? 'caution' : 'ok';
-}
 
 function make(document, tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -39,7 +34,7 @@ const style = (node, property, value) => {if (node.style[property] !== value) no
 const hidden = (node, value) => {const next = Boolean(value); if (node.hidden !== next) node.hidden = next;};
 
 const conciseLabel = (key, label) => {
-  if (key === 'altitude') return label.includes('보정') ? '보정 고도' : '고도';
+  if (key === 'altitude' && label.includes('상태')) return label.includes('보정') ? '보정 고도' : '고도';
   if (key === 'speed' && label === '속력 (ECEF)') return '속력';
   if (key === 'heading' && label === '지상 진행 방향') return '진행 방향';
   if (key === 'heading' && label === '기수 방위') return '기수 방향';
@@ -48,8 +43,8 @@ const conciseLabel = (key, label) => {
 
 export class AircraftDashboard {
   constructor({document = globalThis.document, host = document.body, actions = {}, supportsCamera = () => false,
-      fleetSummary = () => false, onFleet = () => {}, following = () => false, cockpitReady = () => false, followStyle = () => null, flownByHand = () => null, viewsInBar = () => false} = {}) {
-    Object.assign(this, {document, host, actions, supportsCamera, fleetSummary, onFleet, following, cockpitReady, followStyle, flownByHand, viewsInBar});
+      fleetSummary = () => false, onFleet = () => {}, following = () => false, cockpitReady = () => false, followStyle = () => null, flownByHand = () => null, viewsInBar = () => false, groundAt = () => null} = {}) {
+    Object.assign(this, {document, host, actions, supportsCamera, fleetSummary, onFleet, following, cockpitReady, followStyle, flownByHand, viewsInBar, groundAt});
     this.entity = null; this.mission = null; this.root = null; this.minimised = false;
     this.tiles = new Map();
     this.instruments = false;
@@ -337,7 +332,10 @@ export class AircraftDashboard {
     // tile being hidden first and most of them shown again a moment later:
     // that was two mutations per tile per snapshot for tiles that never moved.
     this.painted = new Set();
+    const figures = entity.kind === 'uam' ? this.readings(entity, flown) : [];
     for (const card of view.cards) {
+      const same = figures.find(figure => figure.key === card.key);
+      if (same) {this.paintTile(card.key, same); continue;}
       if (card.key === 'battery'||(entity.monitor_replay&&card.key==='rotor'&&!Number.isFinite(entity.rotor_radps))) continue;
       this.paintTile(card.key, {label: card.label, value: card.value, unit: card.unit, sub: card.sub, angle: card.angle});
     }
@@ -371,6 +369,16 @@ export class AircraftDashboard {
     attribute(this.root, 'data-kind', entity.kind ?? '');
     attribute(this.root, 'data-scheduled', scheduled);
     attribute(this.root, 'data-open', 'true');
+  }
+
+  // Height, speed and battery of an air taxi in the words and units of every flight (flight_readouts.js). The ground
+  // under the aircraft is asked for four times a second, not on every report.
+  readings(entity, flown) {
+    const now = globalThis.performance?.now?.() ?? 0, held = this.ground;
+    if (held?.id !== entity.entity_id || now - held.at >= 250) this.ground = {id: entity.entity_id, at: now, height: this.groundAt(entity)};
+    return flightReadings({altitude_m: entity.altitude_m, speed_mps: entitySpeed(entity), battery_pct: entity.battery_pct,
+      height_m: heightOverGround({altitude_m: entity.altitude_m, ground_m: this.ground.height,
+        standing: flown ? !flown.airborne : STANDING.has(entity.flight_phase)})});
   }
 
   // The camera's way of following, offered where the map offers it (UAM aircraft and the flight being flown).

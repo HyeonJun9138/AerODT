@@ -174,8 +174,9 @@ export class WholeLabelOcclusion {
     const rect=at&&C.Label.getScreenSpaceBoundingBox(label,at);
     if(rect&&Number.isFinite(rect.x)&&rect.width>0){left=rect.x;right=rect.x+rect.width;top=rect.y;bottom=rect.y+rect.height;}
    }
-   // Account for the model's own skin, not for nearby buildings.
-   const margin=Math.max(.75,Math.min(6,(item.model?.ready?item.model.boundingSphere?.radius:1)??1));
+   // Account for the model's own skin, not for nearby buildings. Its small
+   // picture from afar stands in front of its place (far_aircraft.js).
+   const margin=Math.max(.75,item.billboard?.show&&item.billboard.ahead||0,Math.min(6,(item.model?.ready?item.model.boundingSphere?.radius:1)??1));
    // Invalidate partial evidence after a large view jump or resize, not normal
    // flight/follow motion: that would keep a previously hidden aircraft hidden
    // forever when six samples span several frames. Like the existing 150 ms

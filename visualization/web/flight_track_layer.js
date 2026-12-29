@@ -4,17 +4,13 @@
 // it is drawn only for the one that is selected. The twin keeps the track — the
 // display fetches it, checks it and renders it, and never extends it with a
 // position of its own.
-//
-// Drawn so it cannot be mistaken for the other two paths on this globe: a solid
-// green line behind the aircraft, against the prediction's amber dashes ahead
-// of it and a satellite's pale blue orbit.
-const TRACK_COLOR = '#6fe3a8';
+import {FLOWN, flownMaterial} from './path_styles.js';
+
 const REFRESH_MS = 3000;
 const HISTORY_INTERVAL_MS = 100;
-const MAXIMUM_POINTS = 900;
 
 export class FlightTrackLayer {
-  constructor(C, viewer, {load, onSummary = () => {}, maximumPoints = MAXIMUM_POINTS,
+  constructor(C, viewer, {load, onSummary = () => {}, maximumPoints = FLOWN.points,
       supports = entity => entity?.kind === 'uam', anchor = () => null,
       surfaceOffset = () => 0, surfaceRevision = () => 0,
       now = () => globalThis.performance?.now?.() ?? Date.now()} = {}) {
@@ -30,12 +26,7 @@ export class FlightTrackLayer {
     this.pending=null;this.retryAt=0;this.failures=0;this.disposed=false;
   }
 
-  material() {
-    const color = this.C.Color.fromCssColorString(TRACK_COLOR);
-    return this.C.Material.fromType('PolylineOutline', {
-      color: color.withAlpha(.8), outlineColor: this.C.Color.BLACK.withAlpha(.4), outlineWidth: 1,
-    });
-  }
+  material() {return flownMaterial(this.C);}
 
   // [longitude, latitude, altitude, time] rows, thinned to the cap. The oldest
   // are kept as they came: a track is only worth drawing as a whole shape.
@@ -143,7 +134,7 @@ export class FlightTrackLayer {
     if (!unchanged) {
       this.drawn = positions;
       if (this.line) this.line.positions = positions;
-      else this.line = this.polylines.add({positions, width: 2.5, material: this.material()});
+      else this.line = this.polylines.add({positions, width: FLOWN.width, material: this.material()});
     }
     this.updateTip(!unchanged);
     return true;
@@ -181,7 +172,7 @@ export class FlightTrackLayer {
     if (!force && before && this.tipLine && this.C.Cartesian3.distance(before, at) <= .001) return false;
     const positions = [last, at];
     if (this.tipLine) this.tipLine.positions = positions;
-    else this.tipLine = this.tipPolylines.add({positions, width: 2.5, material: this.material()});
+    else this.tipLine = this.tipPolylines.add({positions, width: FLOWN.width, material: this.material()});
     return true;
   }
 

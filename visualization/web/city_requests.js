@@ -85,6 +85,8 @@ export function tendCityRequests(C, {clock = () => performance.now(), random = M
   tiles.requestContent = function (...args) {
     const tileset = this._tileset;
     if (!tileset?.aerodtPhotoRequests) return request.apply(this, args);
+    // The view was only just chosen and its ground is still on its way: that comes first (drone_scene.js).
+    if (tileset.aerodtGroundFirst) return undefined;
     // Only as many sides as there are idle connections, however many the lifted wait lets through.
     if (tileset.foveatedTimeDelay === 0 && this.priorityDeferred && underWay(tileset) >= sideRequests(tileset)) return undefined;
     const asked = request.apply(this, args);

@@ -1,4 +1,5 @@
 import {ChaseOrbit} from './drone_view_angle.js';
+import {vertiportShare} from './ambience_mix.js';
 
 // What a drone at the field sounds like, as numbers: which tones each rotor makes and how loud,
 // how the air between the aircraft and the listener changes them, and what else is heard there.
@@ -418,8 +419,10 @@ export function streamNoise(profile, state, listener) {
 // aircraft flies from), or one of AI Labs' scenes: 'campus' (between the university's buildings)
 // and 'street' (the drawn city block). The recorded layers of that place are named in `beds`, as shares of the level
 // each file was made at (ambience_player.js plays them; 2026-12-09 sound plan: birds, insects and the
-// city are recordings now, the wind stays drawn because it has to follow the wind).
-export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onboard = false, cabin = false, airspeedMps = 0, place = 'field'} = {}) {
+// city are recordings now, the wind stays drawn because it has to follow the wind). `deckDistanceM`: how far the listener is
+// from the nearest vertiport, whose sound goes with the distance as on the map; unknown is on the deck.
+export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onboard = false, cabin = false, airspeedMps = 0, place = 'field',
+  deckDistanceM = 0} = {}) {
   const wind = onboard ? Math.hypot(windMps, airspeedMps) : Math.max(0, windMps);
   const blow = clamp(wind / 9, 0, 2.2);
   const day = {morning: 1, noon: .6, afternoon: .7, sunset: .45, night: 0}[time] ?? .6;
@@ -427,7 +430,7 @@ export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onb
   const still = 1 - clamp(windMps / 12, 0, .7);
   const city = (time === 'night' ? .55 / .8 : 1) * (weather === 'haze' ? 1.1 : 1);
   const beds = onboard ? (cabin ? {AMB_cabin: 1} : {})
-    : place === 'deck' ? {AMB_vertiport: 1, AMB_city_far: .6 * city, AMB_night: dusk * still}
+    : place === 'deck' ? {AMB_vertiport: vertiportShare(deckDistanceM), AMB_city_far: .6 * city, AMB_night: dusk * still}
       : place === 'campus' ? {AMB_campus: 1, AMB_city_far: .4 * city, AMB_night: dusk * still}
         : place === 'street' ? {AMB_city_near: city, AMB_city_far: .5 * city}
           : {AMB_field: 1, AMB_city_far: .5 * city, AMB_night: dusk * still};
@@ -450,7 +453,7 @@ export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onb
 export const soundMemory = profile => ({hover: new HoverEstimate(profile.model_hover_rpm), previous: null, time: null, tilt: null, tiltRate: 0, heard: [],
   gear: {}});
 
-export function soundFrame({profile, state, view = 'ground', site, model, chaseEye, wind = {speed_mps: 0}, look = {}, memory, seconds = 0, place = null}) {
+export function soundFrame({profile, state, view = 'ground', site, model, chaseEye, wind = {speed_mps: 0}, look = {}, memory, seconds = 0, place = null, deckDistanceM}) {
   const elapsed = memory.time === null ? 0 : Math.max(0, seconds - memory.time);
   const hoverRpm = memory.hover.observe(state, elapsed);
   const rpms = state.rotors_rpm ?? [];
@@ -497,7 +500,7 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
     // A VDT aircraft has the stream of its own flight as a voice of its own; the field's wind is then only the wind.
     ambience: ambience({windMps: wind?.speed_mps ?? 0, time: look?.time, weather: look?.weather, onboard: listener.onboard, cabin: Boolean(listener.cabin),
       // The VDT room flies from the vertiport; everything else, measured or not, from the field.
-      place: place ?? (profile.family === 'vdt' ? 'deck' : 'field'),
+      place: place ?? (profile.family === 'vdt' ? 'deck' : 'field'), deckDistanceM,
       airspeedMps: profile.measured ? 0 : finite(state.airspeed_mps) ? state.airspeed_mps : Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0)}),
   };
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DroneTrail} from '../../../visualization/web/drone_trail.js';
+import {FLOWN} from '../../../visualization/web/path_styles.js';
 
 function rig() {
   const layers = new Set();
@@ -10,7 +11,7 @@ function rig() {
   };
   const C = {
     Cartesian3: {distance: (a,b) => Math.hypot(a.x-b.x, a.y-b.y)},
-    Color: {fromCssColorString: css => ({withAlpha: alpha => ({css, alpha})})},
+    Color: {BLACK: {withAlpha: alpha => ({css: '#000', alpha})}, fromCssColorString: css => ({withAlpha: alpha => ({css, alpha})})},
     Material: {fromType: (type, params) => ({type, ...params})},
     PolylineCollection: class {
       add(params) { return {show: true, ...params}; }
@@ -24,7 +25,7 @@ function rig() {
   return {trail, draw, points, layers};
 }
 
-test('the cyan tip follows even centimetre steps, with no duplicate points while hovering or paused', () => {
+test('the tip of the path follows even centimetre steps, with no duplicate points while hovering or paused', () => {
   const {trail, draw, points} = rig();
   draw(0);
   assert.deepEqual(points(), []);
@@ -52,9 +53,11 @@ test('only the short end changes each frame, sharing a vertex with bounded histo
     assert.equal(points().at(-1).x, 1.25*i+.3);
     if (trail.history?.show) assert.deepEqual(fixed.at(-1), trail.head.positions[0]);
     assert.ok(trail.head.positions.length <= 17);
-    assert.ok(new Set(points()).size <= 500);
+    assert.ok(new Set(points()).size <= FLOWN.points);
+    if (i) assert.equal(points()[0].x, 0, 'the whole flight stays in sight');
   }
-  assert.ok(points().length > 470);
+  assert.ok(points().length > FLOWN.points / 2);
+  assert.deepEqual([trail.head.width, trail.head.material.color.css], [FLOWN.width, FLOWN.color], 'drawn as on the map');
 });
 
 test('hidden cameras collect the path and show a continuous trail on return, including after a pause', () => {

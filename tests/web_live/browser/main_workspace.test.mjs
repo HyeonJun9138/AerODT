@@ -407,20 +407,3 @@ test('leaving an area selection always releases the map input handlers once and 
   }
 });
 
-// 2026-12-17, the owner: "지도와 함께라는 표기는 없애버려, 그냥 항상 하나로 통일".
-test('the settings window stands beside the map and offers no other placement, whatever another window was given',()=>{
-  const {workspace,root}=page({width:1600,height:900});
-  workspace.setMode('focus');
-  const {node}=workspace.create({kind:'work-settings',label:'화면 및 음향 설정',minWidth:420,preferredWidth:420});
-  assert.equal(root.dataset.mode,'side');assert.equal(root.style.width,'420px');
-  assert.ok(workspace.sideButton.hidden&&workspace.focusButton.hidden,'no placement choice in its title bar');
-  // Another window still has the choice, and the placement it was given.
-  workspace.create({kind:'work-analysis',label:'운항 분석',minWidth:640});
-  assert.equal(root.dataset.mode,'focus');assert.ok(!workspace.sideButton.hidden&&!workspace.focusButton.hidden);
-  workspace.reveal(node);
-  assert.equal(root.dataset.mode,'side');assert.ok(workspace.sideButton.hidden&&workspace.focusButton.hidden);
-  // On a screen too narrow to stand beside the map the layout widens it by itself, still without a choice.
-  const small=page({width:700,height:720,sidebar:56});
-  small.workspace.create({kind:'work-settings',label:'화면 및 음향 설정',minWidth:420,preferredWidth:420});
-  assert.equal(small.root.dataset.mode,'focus');assert.ok(small.workspace.sideButton.hidden&&small.workspace.focusButton.hidden);
-});

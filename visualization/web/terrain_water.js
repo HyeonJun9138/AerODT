@@ -48,7 +48,7 @@ export const TERRAIN_WATER = Object.freeze({
   longestMs: 8000,     // or this long after it was first wanted: a view that never rests has water too
   places: 3,           // terrain tiles read at once: half of what the packaged terrain works on (local_terrain_provider.js)
   // The first water comes up to its level in this time, from this far below it: past the highest ground either surface
-  // takes for water (shoreM above; han_banks.js 5.1 m), so it starts from none. What is drawn depends on how far the
+  // takes for water (shoreM above; night_street_shader.js waterAt), so it starts from none. What is drawn depends on how far the
   // ground stands above the level, which makes the rise a fade, alike everywhere.
   riseMs: 320, riseM: 5.2,
   // Fallback for a scene without a supplied station or preset.
@@ -153,6 +153,7 @@ export class TerrainWater {
     this.light = null; this.wind = settings.wind;
     this.flatMap = false;
     this.last = null;         // {ms, water, samples} of the last picture made, for whoever measures
+    this.twin = null;         // another picture of the same ground (a flight room's second camera): one survey serves both
     this.scratch = {offset: new C.Cartesian3(), point: new C.Cartesian3(), world: new C.Cartesian3()};
   }
 
@@ -217,8 +218,8 @@ export class TerrainWater {
   }
 
   // Where the eye is over the frame, metres east and north of its origin.
-  eyeOverFrame(position) {
-    const C = this.C, frame = this.frame, offset = this.scratch.offset;
+  eyeOverFrame(position, frame = this.frame) {
+    const offset = this.scratch.offset;
     offset.x = position.x - frame[12]; offset.y = position.y - frame[13]; offset.z = position.z - frame[14];
     return [offset.x * frame[0] + offset.y * frame[1] + offset.z * frame[2],
       offset.x * frame[4] + offset.y * frame[5] + offset.z * frame[6]];
@@ -237,6 +238,7 @@ export class TerrainWater {
   // picture of levels is started if the eye has moved off the one it has. `now` is milliseconds.
   update(now = this.clock(), seconds = this.viewer.scene.aerodtAtmosphere?.values?.view?.z) {
     if (!this.enabled) return;
+    this.seenAt = now;
     const {C, viewer, settings} = this, scene = viewer.scene, camera = viewer.camera;
     if (this.busy()) this.restAt = now + settings.restMs;
     // The surface is worked out for a globe: on the flat map it is put away.
@@ -268,6 +270,7 @@ export class TerrainWater {
     }
     const [east, north] = this.eyeOverFrame(camera.positionWC);
     if (this.field && Math.hypot(east - this.field.east, north - this.field.north) < settings.recentreM) {this.wantedAt = null; return;}
+    if (this.twin && this.share(this.twin, now)) {this.wantedAt = null; return;}
     // Wanted, but the view's own ground and the hand on it come first.
     this.wantedAt ??= now;
     if (now < this.restAt && now - this.wantedAt < settings.longestMs) return;
@@ -285,6 +288,24 @@ export class TerrainWater {
     }, () => {
       if (token === this.token) this.readyAt = this.clock() + settings.retryMs;
     }).finally(() => {if (token === this.token) this.building = false;});
+  }
+
+  // What the twin has found is taken as it is, where this eye is well inside it, and while it is still looking there this
+  // one waits. A twin nobody draws has stopped following its eye and is not waited for.
+  share(twin, now) {
+    const near = field => {
+      const [east, north] = this.eyeOverFrame(this.viewer.camera.positionWC, twin.frame);
+      return Math.hypot(east - field.east, north - field.north) < this.settings.recentreM;
+    };
+    if (!twin.enabled || !twin.frame || twin.provider?.metadata?.version !== this.provider?.metadata?.version) return false;
+    if (twin.field && near(twin.field)) {
+      this.token++; this.rising = null;
+      Object.assign(this, {frame: twin.frame, origin: twin.origin, field: twin.field, survey: twin.survey});
+      this.laid = twin.laid && {...twin.laid, base: twin.rising?.base ?? twin.laid.base};
+      if (!this.flatMap) this.surface?.setWaterField(this.laid);
+      return true;
+    }
+    return twin.building && now - (twin.seenAt ?? -Infinity) < 1000;
   }
 
   // The points of the survey, row by row from its south-west corner.

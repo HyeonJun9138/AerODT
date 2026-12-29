@@ -1,9 +1,11 @@
 // 비행 조건 (2026-12-26): the aircraft of a planned flight, how it is flown, where from and to, how many are aboard,
-// the wind and the time of day, on one page beside what that flight is expected to be: its route, its stages and the
+// the wind and the weather it is shown in, on one page beside what that flight is expected to be: its route, its stages and the
 // height, the speed and the battery over its time. The page starts nothing. `request()` is what the map is asked to
 // fly (integrated_operations/ui/planning/plan_page.js puts 시뮬레이션 시작 into the bar).
 import {buildElement, buildSvg} from '../../../../../platform/web/dom_builder.js';
 import {clock, metres, roundCorners, sampleFlight} from '../../../../../platform/web/flight_plan.js';
+import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
+import {windOf, windRecord, windRow} from '../../../../../platform/web/wind_setting.js';
 import {aircraftFor, calmOnly, flies, PLAN_GROUPS} from '../../../integrated_operations/ui/planning/single_flight_aircraft.js';
 import {flightChart} from '../../../integrated_operations/ui/planning/flight_chart.js';
 const {drawnLinks, linkPath} = await import(import.meta.url.startsWith('file:')
@@ -14,6 +16,7 @@ const STYLES = [new URL('./plan_setup.css', import.meta.url).href,
 // What this browser last chose, as a convenience of this browser only.
 const DRAFT_KEY = 'aerodt.single.plan.v1';
 const FORECAST_DELAY_MS = 220;
+const PLAN_WIND_MAX_MPS = 12;
 // The stages of a flight in a few words each, as the bar of the flight itself names them.
 export const STAGE_NAMES = {gate_out: ['출발 지상이동', 'Taxi out'], takeoff: ['수직 이륙', 'Takeoff'],
   climb: ['상승 전환', 'Climb'], cruise: ['순항', 'Cruise'], descent: ['강하 전환', 'Descent'],
@@ -22,11 +25,6 @@ export const CONTROL_MODES = [
   {id: 'autopilot', name: '자동 비행', name_en: 'Automatic'},
   {id: 'manual', name: '수동 비행', name_en: 'Manual'},
 ];
-export const WIND_SPEEDS = [0, 3, 6, 9, 12];
-// Where the wind comes from.
-export const WIND_FROM = [[0, '북풍', 'North'], [45, '북동풍', 'Northeast'], [90, '동풍', 'East'], [135, '남동풍', 'Southeast'],
-  [180, '남풍', 'South'], [225, '남서풍', 'Southwest'], [270, '서풍', 'West'], [315, '북서풍', 'Northwest']];
-
 // The arrivals a departure is joined to, as the server worked out.
 export const arrivalsOf = (options, from) => {
   const names = new Map((options?.vertiports ?? []).map(port => [port.id, port.name ?? port.id]));
@@ -34,15 +32,6 @@ export const arrivalsOf = (options, from) => {
 };
 export const departuresOf = options => (options?.vertiports ?? []).filter(port => arrivalsOf(options, port.id).length)
   .map(port => ({id: port.id, name: port.name ?? port.id}));
-
-// The weather a flight is flown in: standard air with the chosen wind, or none at all. A calm flight carries no
-// weather, so it is the very plan it was before the wind could be chosen here.
-export function windRecord(speed, from) {
-  if (!(speed > 0)) return undefined;
-  const toward = Number(from) * Math.PI / 180, round = value => Number((-value * speed).toFixed(6)) + 0;
-  return {version: 1, temperature_c: 15, pressure_hpa: 1013.25, wind_east_mps: round(Math.sin(toward)),
-    wind_north_mps: round(Math.cos(toward)), rain_mm_h: 0, snow_water_mm_h: 0};
-}
 
 // The request the planned flight is asked with, or the reason it cannot be asked yet. It always says its own
 // weather, also when that is none: what is set in the map's weather window belongs to the map.
@@ -54,7 +43,7 @@ export function planRequest(aircraft, draft, options) {
   const passengers = Number(draft.passengers);
   if (!Number.isInteger(passengers) || passengers < 0 || passengers > seats) return {problem: `탑승객 0명부터 ${seats}명`, field: 'passengers'};
   return {request: {visual_asset_id: aircraft.plan, from_vertiport: from, to_vertiport: to, passengers,
-    flight_weather: calmOnly(aircraft, draft.control_mode) ? undefined : windRecord(draft.wind_mps, draft.wind_from),
+    flight_weather: calmOnly(aircraft, draft.control_mode) ? undefined : windRecord(draft.wind ?? {speed: 0}),
     ...(draft.control_mode === 'manual' && !aircraft.owned ? {control_mode: 'manual'} : {})}};
 }
 
@@ -177,26 +166,27 @@ export class PlanSetup {
     Object.assign(this, {kit, window, service, onChange});
     this.document = kit.document;
     this.list = []; this.options = null; this.network = null; this.sequence = 0; this.timer = null; this.charts = [];
-    this.draft = {control_mode: 'autopilot', from: null, to: null, passengers: null, wind_mps: 0, wind_from: 270, key: null, ...this.saved()};
+    this.draft = {control_mode: 'autopilot', from: null, to: null, passengers: null, key: null, ...this.saved()};
+    // The wind is the choice of every page that flies (platform/web/wind_setting.js); a planned flight takes 12 m/s at most.
+    this.view = viewSettingsOf(this.document, window.localStorage);
+    this.draft.wind = this.chosenWind();
     if (!CONTROL_MODES.some(mode => mode.id === this.draft.control_mode)) this.draft.control_mode = 'autopilot';
-    if (!WIND_SPEEDS.includes(this.draft.wind_mps)) this.draft.wind_mps = 0;
-    if (!WIND_FROM.some(([from]) => from === this.draft.wind_from)) this.draft.wind_from = 270;
     this.choose(choice);
   }
   el(tag, props, ...children) {return buildElement(this.document, tag, props, ...children);}
   word(ko, en) {return this.english ? en : ko;}
+  chosenWind() {return windOf(this.view.value.wind, {max: PLAN_WIND_MAX_MPS});}
 
   saved() {
     try {
       const raw = JSON.parse(this.window.localStorage?.getItem(DRAFT_KEY) ?? 'null');
       if (!raw || typeof raw !== 'object') return {};
-      return {key: typeof raw.key === 'string' ? raw.key : null, control_mode: raw.control_mode, from: raw.from, to: raw.to, passengers: raw.passengers,
-        ...(Number.isFinite(raw.wind_mps) ? {wind_mps: raw.wind_mps} : {}), ...(Number.isFinite(raw.wind_from) ? {wind_from: raw.wind_from} : {})};
+      return {key: typeof raw.key === 'string' ? raw.key : null, control_mode: raw.control_mode, from: raw.from, to: raw.to, passengers: raw.passengers};
     } catch {return {};}
   }
   keep() {
-    const {key, control_mode, from, to, passengers, wind_mps, wind_from} = this.draft;
-    try {this.window.localStorage?.setItem(DRAFT_KEY, JSON.stringify({key, control_mode, from, to, passengers, wind_mps, wind_from}));} catch { /* not kept */ }
+    const {key, control_mode, from, to, passengers} = this.draft;
+    try {this.window.localStorage?.setItem(DRAFT_KEY, JSON.stringify({key, control_mode, from, to, passengers}));} catch { /* not kept */ }
   }
   // The aircraft chosen before the page was opened: by the key of this page's list or by the planned flight's name.
   choose(choice) {
@@ -254,6 +244,8 @@ export class PlanSetup {
     if (this.timer !== null) this.window.clearTimeout(this.timer);
     this.timer = null; this.sequence += 1;
     this.watch?.disconnect(); this.watch = null;
+    this.unwatch?.(); this.unwatch = null;
+    this.unwatchWind?.(); this.unwatchWind = null;
     for (const chart of this.charts) chart.destroy();
     this.charts = [];
   }
@@ -357,32 +349,36 @@ export class PlanSetup {
     this.passengers = this.select('passengers', word('탑승객', 'Passengers'),
       Array.from({length: seats + 1}, (_, n) => ({id: n, name: english ? String(n) : n + '명'})), draft.passengers,
       value => {draft.passengers = Number(value); this.changed();});
-    const from = this.windFrom = this.select('wind_from', word('풍향', 'Wind from'), WIND_FROM.map(([id, ko, en]) => ({id, name: word(ko, en)})), draft.wind_from,
-      value => {draft.wind_from = Number(value); this.changed();});
-    const wind = this.wind = this.select('wind_mps', word('풍속', 'Wind speed'), [], '', value => {
-      draft.wind_mps = Number(value); from.hidden = !draft.wind_mps; this.changed();});
+    this.wind = windRow({document: this.document, language: english ? 'en' : 'ko', id: name => 'plan-wind-' + name, max: PLAN_WIND_MAX_MPS,
+      change: change => this.view.set({wind: change})});
+    this.unwatchWind?.();
+    this.unwatchWind = this.view.watch((_value, changed) => {
+      if (!changed.includes('wind')) return;
+      draft.wind = this.chosenWind();this.paintWind();this.changed();
+    });
     this.paintWind();
     const scene = this.service.scene;
-    const time = scene?.options?.length ? this.select('time', word('시각', 'Time of day'), scene.options, scene.value(), id => scene.set(id)) : null;
+    // The hour and the weather of the picture are chosen in the window every other screen has.
+    this.unwatch?.();
+    const look = scene ? this.el('button', {type: 'button', class: 'adt-select pf-weather', 'data-plan-field': 'weather', 'aria-haspopup': 'dialog',
+      onclick: () => scene.open()}) : null;
+    const paintLook = () => {look.textContent = scene.words(); look.setAttribute('aria-label', word('날씨와 시간: ', 'Weather and time: ') + look.textContent);};
+    if (look) {paintLook(); this.unwatch = scene.watch(paintLook);}
     const card = this.el('section', {class: 'pf-card pf-conditions'}, this.heading('sliders', word('비행 조건', 'Flight conditions')),
       this.el('div', {class: 'pf-fields'},
         this.el('div', {class: 'pf-field', 'data-field': 'mode'}, this.el('span', {text: word('조종 방식', 'Control')}), modes),
         this.el('div', {class: 'pf-way', 'data-field': 'route'}, this.field(word('출발지', 'From'), fromSelect, 'from'), this.swap,
           this.field(word('도착지', 'To'), this.toSelect, 'to')),
         this.field(word('탑승객', 'Passengers'), this.passengers, 'passengers'),
-        this.el('div', {class: 'pf-field', 'data-field': 'wind'}, this.el('span', {text: word('바람', 'Wind')}), this.el('div', {class: 'pf-pair'}, wind, from)),
-        time ? this.field(word('시각', 'Time of day'), time, 'time') : null));
+        look ? this.el('div', {class: 'pf-field', 'data-field': 'weather'}, this.el('span', {text: word('날씨', 'Weather')}), look) : null,
+        this.el('div', {class: 'pf-field', 'data-field': 'wind'}, this.wind.row)));
     this.paintArrivals();
     return card;
   }
-  // An aircraft whose planned flight is flown in still air says so in the field itself.
+  // An aircraft whose planned flight is flown in still air shows that and says so.
   paintWind() {
-    const calm = calmOnly(this.aircraft, this.draft.control_mode), speeds = calm ? [0] : WIND_SPEEDS;
-    this.wind.replaceChildren(...speeds.map(speed => this.el('option', {value: speed,
-      text: speed ? speed + ' m/s' : calm ? this.word('무풍 전용', 'Still air only') : this.word('무풍', 'Calm')})));
-    this.wind.value = String(calm ? 0 : this.draft.wind_mps);
-    this.wind.disabled = calm;
-    this.windFrom.hidden = calm || !this.draft.wind_mps;
+    const calm = calmOnly(this.aircraft, this.draft.control_mode);
+    this.wind.paint(calm ? {...this.draft.wind, speed: 0} : this.draft.wind, {held: calm, why: calm ? this.word('무풍 전용', 'Still air only') : ''});
   }
   paintArrivals() {
     this.toSelect.replaceChildren(...arrivalsOf(this.options, this.draft.from).map(port => this.el('option', {value: port.id, text: port.name})));

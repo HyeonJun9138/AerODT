@@ -13,16 +13,19 @@ export class StageRail{
     this.created=[];
     this.original=[...list.children].map(row=>{
       const button=row.querySelector('.rail-button'),span=button?.querySelector('span');
-      return {row,button,span,text:span?.textContent,title:button?.title,
+      return {row,button,span,text:span?.textContent,title:button?.title,picture:button?.querySelector('svg')??null,
         label:button?.getAttribute('aria-label'),hidden:button?.hidden};
     });
   }
   restore(){
     if(![...this.list.children].includes(this.holder))return;
     this.park();
-    for(const {row,button,span,text,title,label,hidden} of this.original){
+    for(const {row,button,span,text,title,label,hidden,picture} of this.original){
       if(!button)continue;
       if(span)span.textContent=text;
+      const now=button.dataset.picture&&button.querySelector('svg');
+      if(now&&picture&&now!==picture)now.replaceWith(picture);
+      delete button.dataset.picture;
       button.title=title??'';button.hidden=hidden;
       if(label==null)button.removeAttribute('aria-label');else button.setAttribute('aria-label',label);
       delete button.dataset.stageItem;delete button.dataset.workLabel;
@@ -57,12 +60,15 @@ export class StageRail{
     }
     if(this.holder.parent!==this.list&&this.holder.parentNode!==this.list)this.list.append(this.holder);
   }
+  // [the rail button, its word here, its picture here when that is another one]
   showTools(tools){
     this.restore();
     this.park();
-    const rows=tools.map(([id,label])=>{
+    const rows=tools.map(([id,label,icon])=>{
       const button=this.existing(id);
       this.label(button,label,label);
+      const drawn=icon&&button.querySelector('svg');
+      if(drawn){drawn.replaceWith(iconNode(this.document,icon,{size:18,className:'icon'}));button.dataset.picture=icon;}
       button.dataset.workLabel=label;
       return this.item(button);
     });

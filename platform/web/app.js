@@ -15,7 +15,7 @@ import {TrajectoryLayer} from '/visualization/trajectory_layer.js';
 import {assignedHoldingBay,HoldingBayLayer} from '/visualization/holding_bay_layer.js';
 import {loadCockpitProfiles} from '../../solutions/aam/integrated_operations/ui/cockpit/cockpit_profiles.js';
 import {DeckWalk} from '../../solutions/aam/integrated_operations/ui/cockpit/deck_walk.js';
-import {CockpitCamera} from '/visualization/cockpit_camera.js';
+import {CockpitCamera,SEAT} from '/visualization/cockpit_camera.js';
 import {FrameCadence} from '/visualization/frame_cadence.js';
 import {applyPanelState} from '/visualization/kp2_optics.js';
 import {screenCorners,screenTransform} from '/visualization/cockpit_projection.js';
@@ -32,6 +32,7 @@ import {RiskRadar} from '../../solutions/aam/integrated_operations/ui/prediction
 import {readOperating} from '../../solutions/aam/integrated_operations/ui/operations/operating_client.js';
 import {OperatingEnvironment} from '../../solutions/aam/integrated_operations/ui/operations/operating_environment.js';
 import {DestinationLoading} from './destination_loading.js';
+import {overTheMap} from './over_the_map.js';
 import {OperationsFocus} from '../../solutions/aam/integrated_operations/ui/operations/operations_focus.js';
 import {LiveGlobe,defaultFlightTrack,defaultTrajectory} from '/visualization/globe.js';
 import {FOLLOW_STYLE_KEY} from '/visualization/chase_follow.js';
@@ -52,6 +53,8 @@ import {iconNode} from './shell/icons.js';
 import {PlannedPages} from './shell/planned_page.js';
 import {StudioShell} from './shell/studio_shell.js';
 import {AppSidebar} from './shell/app_sidebar.js';
+import {changesAtOnce, fadeView, viewCue, viewVeil} from './shell/view_change.js';
+import {skyReadout, weatherReadout} from './shell/weather_card.js';
 import {ModeLoadingEntry} from './shell/mode_loading_entry.js';
 import {MapRest,firstMapView,markWorkspace} from './shell/map_rest.js';
 import {DomainCarousel,domainState,loadDomainStyle} from './shell/domain_carousel.js';
@@ -104,8 +107,10 @@ import {EditorLocationHint} from '../../solutions/aam/integrated_operations/ui/p
 import {loadCityBoundaries} from '../../solutions/aam/integrated_operations/ui/planning/city_boundaries.js';
 import {PlanPanel} from '../../solutions/aam/integrated_operations/ui/planning/plan_panel.js';
 import {SingleFlightBar} from '../../solutions/aam/integrated_operations/ui/planning/single_flight_bar.js';
+import {flightTiles} from '../../solutions/aam/integrated_operations/ui/planning/flight_tiles.js';
 import {DemandPanel} from '../../solutions/aam/integrated_operations/ui/planning/demand_panel.js';
 import {ScenarioControl} from '../../solutions/aam/integrated_operations/ui/operations/scenario_control.js';
+import {ScenarioStrip} from '../../solutions/aam/integrated_operations/ui/operations/scenario_strip.js';
 import {ScenarioVertiportMonitor} from '../../solutions/aam/integrated_operations/ui/operations/scenario_stakeholders.js';
 import {ManualAssignmentPanel} from '../../solutions/aam/integrated_operations/ui/cockpit/manual_assignment_panel.js';
 import {DemandSummary} from '../../solutions/aam/integrated_operations/ui/planning/demand_summary.js';
@@ -114,14 +119,16 @@ import {closeScheduleReview} from '../../solutions/aam/integrated_operations/ui/
 import {PilotPanel} from '../../solutions/aam/integrated_operations/ui/operations/pilot_panel.js';
 import {labelSizeSetting} from './label_size.js';
 import {displayQualitySetting} from './display_settings.js';
-import {sceneLookSetting,weatherDialog} from './scene_look_settings.js';
-import {SCENE_STYLES,QUALITY_CHOICES,qualityGrade,SCENE_TIMES,SCENE_WEATHER,SCENE_SEASONS,DEFAULT_SCENE_LOOK,sceneLook,departureSample,skyConditions} from '/visualization/scene_look.js';
+import {lookWords,sceneLookSetting,weatherDialog} from './scene_look_settings.js';
+import {viewSettingsOf} from './view_settings.js';
+import {buildingRows,offerViewSettings,openViewSettings} from './view_settings_window.js';
+import {SCENE_STYLES,QUALITY_CHOICES,qualityGrade,SCENE_TIMES,SCENE_WEATHER,SCENE_SEASONS,DEFAULT_SCENE_LOOK,sceneLook,departureSample,lookStation,skyConditions} from '/visualization/scene_look.js';
+import {settleGrade} from '/visualization/detail_grades.js';
 import {flightWeatherSetting} from '../../solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js';
 import {performanceSettings} from './performance_settings.js';
 import {performanceProfile} from '/visualization/performance_profile.js';
 import {handheld,HANDHELD} from '/visualization/memory_class.js';
 import {providerSetting} from './provider_settings.js';
-import {sliderSetting} from './slider_setting.js';
 import {ChangeWatch} from './change_watch.js';
 import {RouteCard} from '../../solutions/aam/integrated_operations/ui/planning/route_card.js';
 import {UamDisplayMenu} from '../../solutions/aam/integrated_operations/ui/planning/uam_display_menu.js';
@@ -201,15 +208,16 @@ function paintClock() {
   // what the screen is, but a seat changes what it answers as.
   const clock=$('clock'),tag=$('clock-mode');
   const role=$('role-badge')?.dataset.role || '';
-  // One flight being scrubbed is a simulation on screen just as a whole day is,
-  // so it wears the same ring. Its console exists only while it is showing,
-  // which is the same thing being asked.
-  const replaying=replayed!=null || Boolean(flight);
-  const mode=CLOCK_MODES[role] ? role : replaying ? 'scenario' : 'live';
+  // One flight says its state and time in its console, so it wears no ring here; with every panel put away (시야 집중)
+  // the clock says them, quietly. Its console exists only while it is showing, which is the same thing being asked.
+  const mode=CLOCK_MODES[role] ? role : flight ? 'flight' : replayed!=null ? 'scenario' : 'live';
   if(clock.dataset.mode!==mode)clock.dataset.mode=mode;
-  const label=operationsWatch?operationsWatch.clockLabel():mode==='scenario' && single?'비행 재생':mode==='scenario' && replayed!=null?'다수 비행':CLOCK_MODES[mode]??'';
+  // While its day has no connection the tag says that, in the dress of everything that waits (destination_loading.css).
+  const waiting=operationsWatch?.waiting??'';
+  if((clock.dataset.waiting??'')!==waiting){if(waiting)clock.dataset.waiting=waiting;else delete clock.dataset.waiting;}
+  const label=operationsWatch?operationsWatch.clockLabel():mode==='flight'?'비행 재생':mode==='scenario' && replayed!=null?'다수 비행':CLOCK_MODES[mode]??'';
   if(tag.textContent!==label)tag.textContent=label;
-  if(tag.hidden!==(mode==='live'))tag.hidden=mode==='live';
+  if(tag.hidden!==(mode==='live'&&!waiting))tag.hidden=mode==='live'&&!waiting;
 }
 paintClock();$('copyright-year').textContent=String(new Date().getUTCFullYear());
 // True while the home screen or a studio covers the whole map and the map rests behind it
@@ -546,8 +554,11 @@ const pilotPanel=createPanel(PilotPanel,{api:operatingProfileApi,document,onRisk
   notify:(status,message)=>notify(`pilot:${message}`,status,message)});
 // The console for that day. It is created once and drawn only when the operator
 // opens it, so nothing of it exists on a session that never loads a plan.
+// Its day at the foot of the map, and who is at each vertiport.
+const scenarioStrip=new ScenarioStrip({document,layer:()=>liveGlobe?.vertiportLayer,
+  api:{decks:()=>getJSON('/api/simulation/scenario/vertiports'),schedule:operatingReads.schedule}});
 const scenarioControl=new ScenarioControl({api:scenarioApi,mount:document.body,
-  departure,onStatus:status=>flightWeather?.setScenario(status),
+  departure,onStatus:status=>{flightWeather?.setScenario(status);scenarioStrip.setStatus(status);},
   onInspectFlight:id=>workWindows.open('analysis')?.controller.panel.openFailedFlight(id),
   displayClock:()=>{
     const samples=liveGlobe?.entityScene?.samples;
@@ -569,7 +580,7 @@ const scenarioControl=new ScenarioControl({api:scenarioApi,mount:document.body,
   // clock, the aircraft come off the map, and the plan is thrown away so
   // nothing on screen goes on offering a replay that is over. Pausing is what
   // keeps a day.
-  onClose:()=>{document.body.removeAttribute('data-scenario');flightWeather?.setScenario(null);
+  onClose:()=>{document.body.removeAttribute('data-scenario');flightWeather?.setScenario(null);scenarioStrip.close();
     if(missionId?.startsWith('scenario:'))stopMission();
     liveGlobe?.dropSource?.('scenario');
     liveGlobe?.setScenarioPassengers?.(false);paintClock();
@@ -902,6 +913,14 @@ const mapViews=(()=>{
     return [...(seat||globe.cockpit?.active?['pilot']:[]),'chase','fpv',...(globe.vertiportLayer?.records?.size?['ground']:[]),'top'];
   };
   const currentView=()=>liveGlobe?.cockpit?.active?'pilot':!followed()?'map':liveGlobe?.watchView?.view??'chase';
+  const veil=viewVeil(document);$('globe').append(veil);
+  // On a low screen in the seat the console takes its one row, so that the instruments can be read over it.
+  let folded=false;
+  const seatConsole=seated=>{
+    const controls=planPanel.controls,low=innerHeight<=500;
+    if(seated&&low&&controls?.root&&!controls.collapsed){controls.setCollapsed(true);folded=true;}
+    else if(!seated&&folded){folded=false;controls?.setCollapsed(false);}
+  };
   const view=id=>{
     const globe=liveGlobe;
     if(!globe||(id!=='map'&&!views().includes(id)))return false;
@@ -909,12 +928,15 @@ const mapViews=(()=>{
       if(globe.cockpit?.active)return true;
       if(single()){
         planPanel.setFollowing(true);
-        if(globe.cockpit?.requestEntry(performance.now(),{single:true}))return true;
+        if(globe.cockpit?.requestEntry(performance.now(),{single:true})){seatConsole(true);return true;}
       }else if(!$('cockpit-view').disabled){$('cockpit-view').click();return true;}
       notify('flight-view','warning','현재 기체 조종석 열기 불가');
       return false;
     }
-    const seated=globe.cockpit?.active;
+    const seated=globe.cockpit?.active,from=currentView();
+    // Out of the seat to behind the aircraft the cockpit is heard by itself (cockpit_view.js requestExterior).
+    if(from!==id&&(!seated||(id!=='chase'&&id!=='map')))soundCue(...viewCue(from,id));
+    if(changesAtOnce(from,id))fadeView(veil);
     if(id==='chase'){
       globe.watchView.end();
       // Out of the seat the camera goes out behind the aircraft and follows it: nothing else may take it there.
@@ -931,6 +953,7 @@ const mapViews=(()=>{
       follow();
       globe.watchView.show(id);
     }
+    seatConsole(false);
     aircraftDashboard?.paintFollowStyle?.();
     if(manualFlight.running)manualFlight.panel.focusControls();
     return true;
@@ -955,7 +978,24 @@ const mapViews=(()=>{
   const typing=({target,code})=>target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName??'')
     &&(target.type!=='range'||/^(Arrow|Page|Home$|End$)/.test(code));
   const covered=()=>!operationsMap.active||mapRested||cockpitEntry.visible||document.querySelector('dialog[open]');
-  return {followed,actions:{views,view,currentView,chase,chaseWay:()=>liveGlobe?.followStyle,photo,film,filmed},
+  // What can be set in the view in sight; the flight room answers the same questions of its own (drone_studio.js viewAdjust).
+  const glassInSight=()=>liveGlobe?.watchView?.view==='ground'?liveGlobe.watchView.glass:null;
+  const cabin=()=>liveGlobe?.cockpit,seatButtons={pilot:'pilotButton',overhead:'overheadButton',cabin:'rearButton',seat:'seatButton'};
+  const adjust={
+    read(){
+      const angle=cabin()?.active?null:liveGlobe?.followCameraHeight?.(),glass=glassInSight()?.row;
+      return cabin()?.active?cabin().adjustments():angle?{sides:true,angle}:glass?{lens:glass}:null;
+    },
+    from(side){if(!liveGlobe?.viewAircraftFrom(side))notify('view','warning','기체 방향 확인 후 시점 변경 가능');},
+    angle:steps=>liveGlobe?.adjustFollowHeight(steps),eye:steps=>liveGlobe?.adjustFollowHeight(steps),
+    look:id=>cabin()?.panel[seatButtons[id]]?.click(),near:id=>cabin()?.previewSeat(id==='seat'?null:id),
+    panel:id=>cabin()?.camera.lookAtPanel(id),units:id=>cabin()?.panel.setUnits(id),people:()=>cabin()?.panel.occupantsButton?.click(),
+    lens(steps){
+      const camera=cabin()?.camera,glass=glassInSight();
+      if(glass)glass.steps(steps);else camera?.setLens(steps?camera.fov+steps*SEAT.step:SEAT.fov);
+    },
+  };
+  return {followed,actions:{views,view,currentView,chase,chaseWay:()=>liveGlobe?.followStyle,adjust,photo,film,filmed},
     // The keys of a flight, where one or an aircraft of a day stands on the map and nothing is being written.
     key(event){
       if(event.defaultPrevented||event.repeat||event.ctrlKey||event.altKey||event.metaKey||typing(event)||covered())return;
@@ -992,7 +1032,7 @@ function syncSingleFlightBar(owner,plan){
   const named=flownName(shown,owner.run),name=named||(shown.vehicle?.label??'');
   liveGlobe?.flightLayer?.setFlightName(named);
   singleFlightBar.show({replay:flightCameFrom==='flight_records',
-    name:[name,from&&to?(en?`${from} to ${to}`:`${from} 출발, ${to} 도착`):''].filter(Boolean).join(', ')});
+    name,route:from&&to?(en?`${from} to ${to}`:`${from} 출발, ${to} 도착`):''});
 }
 // Only the display changes. A scheduled day in another console keeps its
 // connection, samples and clock. Physical traffic and manual flights stay live.
@@ -1032,7 +1072,13 @@ function syncScheduleContext(offer){
     if(offer)void offerScenario();
   }else if(!scenarioControl.unloadId)scenarioControl.removeRecovery();
 }
-let planPanel=createPanel(PlanPanel,{api:planApi,demandPanel,departure,onManual:args=>manualFlight.start(args),onManualStop:()=>manualFlight.stop(false),onDismiss:()=>singleFlightBar?.actions.back(),twinBusy:()=>scenarioControl.isOpen?'다수 비행 종료 후 새 비행과 기록 재생 가능':null,notify:(status,message)=>notify(`plan:${message}`,status,message),
+// The ground under a flight, for its height over it (flight_readouts.js); nothing while the terrain there is not loaded.
+function groundAt(longitude,latitude){
+  const globe=liveGlobe?.viewer?.scene.globe;
+  if(!globe||!Number.isFinite(longitude)||!Number.isFinite(latitude))return null;
+  return globe.getHeight(globalThis.Cesium.Cartographic.fromDegrees(longitude,latitude))??null;
+}
+let planPanel=createPanel(PlanPanel,{api:planApi,groundAt:at=>groundAt(at?.longitude,at?.latitude),demandPanel,departure,onManual:args=>manualFlight.start(args),onManualStop:()=>manualFlight.stop(false),onDismiss:()=>singleFlightBar?.actions.back(),twinBusy:()=>scenarioControl.isOpen?'다수 비행 종료 후 새 비행과 기록 재생 가능':null,notify:(status,message)=>notify(`plan:${message}`,status,message),
   onPickFlightRoute:pickFlightRoute,
   onFlightEndpoints:pair=>{
     const en=document.documentElement.lang==='en';
@@ -1121,16 +1167,10 @@ const providerRows={
 // "종류만 선택하게, 사람이 뭐 선택하게 하지 마. 밝기, 높이 보정도 공개할 값은 아니잖아").
 let buildingDetail=qualityGrade().buildings;
 const buildingLook=values=>({...values,quality:buildingDetail});
-// Dragged rather than picked: "a bit less than that" has no natural steps, and
-// a list of four numbers somebody chose is not what the question is.
-const percent=value=>`${Math.round(value*100)}%`;
-const buildingOpacityRow=sliderSetting({document,id:'building-opacity',label:'건물 진하기',
-  description:'낮출수록 건물 뒤 지도가 더 비침',min:.1,max:1,step:.05,fallback:.9,format:percent,
-  apply:(value,{live})=>{
-    // Preview while dragging; persist in this browser when the drag ends.
-    liveGlobe?.setBuildingAppearance(buildingLook({...libraryPanel.values?.buildings,opacity:value}));
-    return live?true:libraryPanel.setField('buildings','opacity',value);
-  }});
+// Whether they stand and how strongly they are drawn is one choice for the map and the flight rooms (view_settings.js).
+const viewSettings=viewSettingsOf(document);
+const cityRows=buildingRows({document,language:'ko',ids:{shown:'buildings',opacity:'building-opacity'},
+  preview:opacity=>liveGlobe?.setBuildingAppearance(buildingLook({...libraryPanel.values?.buildings,opacity}))});
 const libraryPanel=createPanel(LibraryPanel,{api:libraryApi,models:modelLibrary,notify:(status,message)=>notify(`library:${message}`,status,message),
   // The settings rows offer what the server describes, at the stored value.
   onDescribed:(description,values)=>{
@@ -1139,7 +1179,6 @@ const libraryPanel=createPanel(LibraryPanel,{api:libraryApi,models:modelLibrary,
       const field=description.sources?.find(source=>source.id===id)?.fields?.find(field=>field.name==='provider');
       row.setChoices(field?.choices ?? [],values?.[id]?.provider ?? null);
     }
-    buildingOpacityRow.setValue(values?.buildings?.opacity??.9);
   },
   // A display source carries everything the map needs, not just a switch.
   onDisplay:(id,values)=>{
@@ -1149,7 +1188,7 @@ const libraryPanel=createPanel(LibraryPanel,{api:libraryApi,models:modelLibrary,
       libraryPanel.values[id]={...values};livePanel.values[id]={...values};
     }
     const enabled=Boolean(values?.enabled);
-    const button=$({terrain:'terrain',buildings:'buildings'}[id]);
+    const button=$({terrain:'terrain'}[id]);
     if(button && button.getAttribute('aria-pressed')!==String(enabled))button.setAttribute('aria-pressed',String(enabled));
     if(id==='terrain'){liveGlobe?.setTerrainEnabled(enabled);void liveGlobe?.setTerrainSource(values?.provider);}
     else if(id==='buildings'){liveGlobe?.setBuildingsProvider(values?.provider);liveGlobe?.setBuildingAppearance(buildingLook(values));liveGlobe?.setBuildingsEnabled(enabled);}
@@ -1388,7 +1427,6 @@ document.addEventListener('keydown',event=>{
 });
 const operationsMap=new OperationsMapTools({document,menu:uamMenu,aircraftMenu:entityMenus.aircraft,
   baseLayers:$('map-visibility'),prediction:uamPredictionControls.root});
-$('map-sources').append(providerRows.terrain.row,providerRows.imagery.row,providerRows.buildings.row,buildingOpacityRow.row);
 // How large the map's own names are drawn. It applies to whatever map exists,
 // including one created after the setting was read, because the layers keep the
 // scale and every label they build later uses it.
@@ -1404,12 +1442,19 @@ flightWeather=flightWeatherSetting({document,presets:SCENE_WEATHER,validate:depa
 const mapSceneChoices={style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER,season:SCENE_SEASONS,quality:QUALITY_CHOICES};
 const sceneLookControl=sceneLookSetting({document,extension:flightWeather,choices:mapSceneChoices,
   normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK});
-$('scene-settings').append(sceneLookControl.row);
-// How the scene is drawn sits with the other graphics settings, not with the weather (scene_look_settings.js parts):
-// 환경 holds the time of day and the weather, 그래픽 the quality, the look and the display's own optimisation.
-sceneLookControl.parts.graphics.dataset.domainOnly='uam';
-$('quality-settings').append(sceneLookControl.parts.graphics);
-const mapWeather=weatherDialog({document,control:sceneLookControl,home:$('scene-settings')});
+// What the map has to set, in the one settings window (view_settings_window.js): how the scene is drawn sits with the
+// other graphics settings, not with the weather (scene_look_settings.js parts), and what is set once is folded away.
+const lookRow=sceneLookControl.row,graphicsPart=sceneLookControl.parts.graphics;
+const mapSettings=offerViewSettings(document,{
+  environment:lookRow,
+  graphics:[graphicsPart,...cityRows.rows],
+  details:[$('display-storage-note'),mapLabelSetting.row,providerRows.terrain.row,providerRows.imagery.row,providerRows.buildings.row],
+  opened:()=>$('settings').setAttribute('aria-expanded','true'),closed:()=>$('settings').setAttribute('aria-expanded','false')});
+const settingsHome=mapSettings.groups.environment;
+const mapWeather=weatherDialog({document,control:sceneLookControl,home:settingsHome});
+// 계획 비행 is set up on a page of its own: the same window, without the conditions of the next departures of a day.
+const planWeather=weatherDialog({document,control:sceneLookControl,home:settingsHome});
+planWeather.dialog.dataset.rows='look';
 const weatherButton=document.createElement('button');
 weatherButton.id='ops-weather';
 weatherButton.dataset.mapControl='weather';
@@ -1422,15 +1467,24 @@ const weatherWord=document.createElement('span');
 weatherWord.textContent='날씨';
 weatherButton.append(iconNode(document,'sun',{size:16}),weatherWord);
 weatherButton.onclick=()=>operationsWatch?operationsWatch.openWeather():mapWeather.open();
-$('render-settings').append(mapLabelSetting.row);
-mapLabelSetting.row.dataset.domainOnly='uam';
-for(const row of [providerRows.buildings.row,buildingOpacityRow.row])row.dataset.domainOnly='uam';
-const settingsPanel=$('settings-panel');
-const showSettings=open=>{settingsPanel.hidden=!open;$('settings').setAttribute('aria-expanded',String(open));};
-$('settings').onclick=()=>{
-  if(operationsMap.active&&mainWorkspace.active?.kind==='work-settings'){mainWorkspace.minimize();return;}
-  launchedWindows.openSettings(settingsPanel,{docked:operationsMap.active});
-};
+// The card of wind and weather over a flight on the map, in the corner it has in a flight room: the wind the flight
+// flies in (flight_weather.js air) and the sky it is drawn with. 실시간 모니터링 has both in its timeline.
+const weatherCard=weatherReadout(document,()=>mapWeather.open());
+weatherCard.button.id='flight-weather-card';weatherCard.button.hidden=true;document.body.append(weatherCard.button);
+function paintWeatherCard(){
+  const wind=operationsWatch||!operationsMap.active?null:flightWeather.air(),node=weatherCard.button;
+  if(node.hidden===Boolean(wind))node.hidden=!wind;
+  if(!wind)return;
+  const look=sceneLookControl.value,language=document.documentElement.lang==='en'?'en':'ko',{time,weather}=mapSceneChoices;
+  const sky=[time[look.time],weather[look.weather]].map(item=>interiorText(item.label)).join(', ');
+  weatherCard.update(wind,skyReadout(look,sky,language),language==='en'?'Wind of the flight':'비행에 작용하는 바람',language);
+}
+sceneLookControl.watch(paintWeatherCard);
+const weatherCardInterval=setInterval(()=>{if(!mapRested)paintWeatherCard();},1000);
+window.addEventListener('pagehide',()=>clearInterval(weatherCardInterval),{once:true});
+// The whole-earth map has its own sky and ground: of these it keeps the sound and the screen's motion.
+for(const row of [lookRow,graphicsPart,...cityRows.rows,mapLabelSetting.row,...Object.values(providerRows).map(row=>row.row)])row.dataset.domainOnly='uam';
+$('settings').onclick=()=>openViewSettings();
 function showOnlyOperationTool(surface,keep=null){
   operationsWatch?.hide();
   if(surface!=='map'&&uamMenu.isOpen)uamMenu.open(false);
@@ -1448,9 +1502,6 @@ const paintThemeToggle=()=>{const light=currentTheme()==='light',label=light?'�
   $('theme-toggle').setAttribute('aria-pressed',String(light));$('theme-toggle').setAttribute('aria-label',label);$('theme-toggle').title=label;};
 $('theme-toggle').onclick=()=>{toggleTheme();paintThemeToggle();};
 document.addEventListener('aerodt-theme',paintThemeToggle);paintThemeToggle();
-document.addEventListener('pointerdown',event=>{
-  if(!settingsPanel.classList.contains('ww-managed') && !settingsPanel.hidden && !settingsPanel.contains(event.target) && !$('settings').contains(event.target))showSettings(false);
-});
 try {
   await loadCesium();
   const {CockpitView}=await cockpitSeat;report('library','3D 지도 준비 중…');
@@ -1465,7 +1516,7 @@ try {
     isNavigating:()=>Boolean(document.hidden||liveGlobe?.entryActive||liveGlobe?.transitioning||liveGlobe?.approach||liveGlobe?.renderBudget?.moving)});
   // Read-only deck details share the operator panel's authoritative data.
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const destinationLoading=new DestinationLoading({document});
+  const destinationLoading=new DestinationLoading({document,host:$('clock')});
   const editorLocationHint=new EditorLocationHint({document,
     lookup:async(point,signal)=>(await routeApi.place(point.latitude,point.longitude,{signal})).name,
     loadCities:()=>loadCityBoundaries({signal:startupController.signal})});
@@ -1545,6 +1596,7 @@ try {
     // 자유 시점 or 진행 방향 고정, where the map's view controls offer it (UAM aircraft and the flight being flown).
     followStyle:entity=>entity?.kind==='uam'||replayPresentation?.selected?globe.followStyle:null,
     viewsInBar:()=>Boolean(singleFlightBar?.shown||fleetBar?.shown),
+    groundAt:entity=>groundAt(entity?.longitude_deg,entity?.latitude_deg),
     // The aircraft of the day that is flown from here, as its own flight has it.
     flownByHand:entity=>manualFlight.running&&(manualFlight.twin?String(entity?.entity_id).endsWith(manualFlight.twin)
       :Boolean(entity)&&replayPresentation?.entity?.entity_id===entity.entity_id)?manualFlight.displayed:null,
@@ -1568,12 +1620,13 @@ try {
   window.addEventListener('pagehide',()=>aircraftDashboard.destroy(),{once:true});
   window.addEventListener('pagehide',()=>{selectionPanel.destroy();globe.destroy();},{once:true});
   liveGlobe=globe;
+  globe.vertiportLayer?.keepNamesClear?.(()=>overTheMap(document,globe.viewer.canvas));
   // Canvas captions are outside the text-node translator. A language switch
   // can finish loading its phrasebook after a second switch or a page exit.
   const refreshAircraftWords=()=>{
     const language=interiorLanguageState();
     Promise.resolve(language?.ready).then(()=>{
-      if(liveGlobe===globe)globe.setAircraftStatusWords(interiorText);
+      if(liveGlobe===globe){globe.setAircraftStatusWords(interiorText);globe.setVertiportWords(interiorText);}
     });
   };
   document.addEventListener(LANGUAGE_EVENT,refreshAircraftWords);
@@ -1592,9 +1645,7 @@ try {
     showLife:(id,board,waiting)=>globe.vertiportLayer?.showTerminalLife?.(id,board,waiting)??0,
     notify:message=>notify('deck-walk','ready',message)});
   globe.onFoot=()=>deckWalk.walking;
-  globe.cockpit=new CockpitView({weather:{validate:departureSample,presets:SCENE_WEATHER},setPanelState:applyPanelState,onViewChange:()=>{syncCameraHeight();manualFlight.panel.focusControls();},globe,Camera:CockpitCamera,Cadence:FrameCadence,Throttle:CockpitThrottle,Stick:CockpitStick,screenCorners,screenTransform,readMission:id=>id===missionId?missionDetail:null,readClock:id=>id?.startsWith('scenario:')?scenarioControl.status:null,readControls:()=>manualFlight.readControls(),readManual:()=>({sample:manualFlight.sample,plan:manualFlight.plan}),readPsu:()=>manualFlight.readPsu(),onPsu:kind=>manualFlight.requestPsu(kind),onControl:(action,value)=>manualFlight.control(action,value),onGround:action=>action==='crew_in'?deckWalk.board():manualFlight.ground(action)});
-  aircraftDashboard.setControls(globe.cockpit.panel.toolbar,{view:globe.cockpit.panel.viewControls,display:globe.cockpit.panel.displayControls,onMenuOpen:()=>globe.cockpit.panel.setDockExpanded(false)});
-  globe.cockpit.panel.onDockOpen=()=>aircraftDashboard.closeMenus();
+  globe.cockpit=new CockpitView({weather:{validate:departureSample,station:lookStation,presets:SCENE_WEATHER},setPanelState:applyPanelState,onViewChange:()=>manualFlight.panel.focusControls(),globe,Camera:CockpitCamera,Cadence:FrameCadence,Throttle:CockpitThrottle,Stick:CockpitStick,screenCorners,screenTransform,readMission:id=>id===missionId?missionDetail:null,readClock:id=>id?.startsWith('scenario:')?scenarioControl.status:null,readControls:()=>manualFlight.readControls(),readManual:()=>({sample:manualFlight.sample,plan:manualFlight.plan}),readPsu:()=>manualFlight.readPsu(),onPsu:kind=>manualFlight.requestPsu(kind),onControl:(action,value)=>manualFlight.control(action,value),onGround:action=>action==='crew_in'?deckWalk.board():manualFlight.ground(action)});
   $('selection').dataset.workspaceSource='true';
   selectionWindows=new SelectionWindows({document,singleton:true,C:globalThis.Cesium,template:$('selection'),workspace:windowWorkspace,
     onDismiss:id=>{
@@ -1665,12 +1716,11 @@ try {
     $('place-names').setAttribute('aria-pressed',String(enabled));void globe.setPlaceNamesEnabled(enabled);
   };
   applySun(browserDisplay.toggle('sunlight',false));
-  applyPlaces(browserDisplay.toggle('place-names',true));
+  applyPlaces(viewSettings.value.marks.places);
   displayQuality.attach(globe.displayResolution);
   // The sky, light and air follow the stored look, at the grade this display was given.
   // The look is the UAM map's: the whole-earth domain has its own space look (space_scene.js).
-  const sceneTier=()=>{const display=globe.displayResolution;
-    return display?.mode==='efficient'?'low':display?.mode==='sharp'?'high':({constrained:'low',fast:'high'})[display?.tier]??'medium';};
+  const sceneTier=()=>settleGrade('auto',globe.displayResolution);
   // One 화질 choice decides the whole picture (scene_look.js QUALITY_GRADES): the display's resolution mode, what the
   // layers may draw and keep and the buildings' detail follow it here; the sky's own detail follows it in the look.
   let gradedFor=null;
@@ -1686,16 +1736,27 @@ try {
       if(values)globe.setBuildingAppearance(buildingLook(values));
     }
   };
+  // The button of the window says what is chosen, as the button of a flight room does.
+  let weatherNamed='';
+  const nameWeather=look=>{
+    const words='날씨와 시간'+(look.style==='classic'?'':': '+lookWords(look,mapSceneChoices));
+    if(words===weatherNamed)return;
+    weatherNamed=weatherButton.title=words;weatherButton.setAttribute('aria-label',words);
+  };
+  // While the monitoring page opens: the look of the hour, until the page itself has one (operations_watch.js).
+  let hourLook=null;
   const applySceneLook=look=>{
-    if(operationsWatch?.look)look=operationsWatch.look;
+    look=operationsWatch?.look??hourLook?.(look)??look;
     applyGrade(look.quality);
+    nameWeather(look);
     const drawn=activeDomain==='satellite'?{...look,style:'space'}:look;
     globe.setSceneLook(drawn,sceneTier());
     // The Han and the lakes under a UAM flight are given a water's surface; it needs the look's sky.
     globe.setTerrainWater(activeDomain==='uam'&&drawn.style==='realistic');
     // The sun switch belongs to the plain look; a time of day, or the real sun of the
     // space look, replaces it.
-    $('sunlight').hidden=drawn.style!=='classic';
+    // The operations map gives the look back while the page closes, after the settings have left it.
+    if($('sunlight'))$('sunlight').hidden=drawn.style!=='classic';
   };
   sceneLookControl.attach(applySceneLook);
   if(globe.displayResolution){
@@ -1862,13 +1923,6 @@ try {
     warning(error.message);
   }
   bootFinished=true;
-  const entryLocks=new Map();
-  globe.onEntry=active=>{
-    if(active){for(const element of document.body.children){
-      if(['loading','attribution','home'].includes(element.id))continue;
-      entryLocks.set(element,element.inert);element.inert=true;
-    }}else{for(const [element,inert] of entryLocks)element.inert=inert;entryLocks.clear();}
-  };
   // The home screen and the studios cover the whole map. While one is up and nothing is
   // being prepared behind it, the map is not drawn, its live stream is held and the UAM
   // polling and sound behind it wait (shell/map_rest.js). Taking the cover away wakes it.
@@ -1925,9 +1979,6 @@ try {
     for(const node of document.querySelectorAll('[data-domain-only]'))node.hidden=node.dataset.domainOnly!==id;
     if(operationsMap.active)$('layer-aircraft').hidden=true;
     // Rail labels and the badge come from the chosen solution (applySolution).
-    const settingsTitle=uam?'화면 및 음향 설정':'화면 설정';
-    $('settings-panel').setAttribute('aria-label',settingsTitle);
-    $('settings-panel').querySelector('h2').textContent=settingsTitle;
     globe.setUamDisplay({...uamMenu.state,all:uam&&uamMenu.state.all!==false});
     applySceneLook(sceneLookControl.value);
     globe.setScenarioPassengers(uam&&uamMenu.state.all&&uamMenu.state.passengers);
@@ -1994,11 +2045,6 @@ try {
   const setOperationsTools=active=>{
     if(!active)stopWatch();
     if(operationsMap.active===active)return;
-    if(!active){
-      const settings=[...mainWorkspace.entries.values()].find(entry=>entry.kind==='work-settings');
-      if(settings===mainWorkspace.active)mainWorkspace.minimize({focus:false});
-      settings?.onClose();
-    }
     operationsMap.setActive(active);
     if(active){
       $('layer-uam').dataset.mapControl='display';
@@ -2016,7 +2062,6 @@ try {
     if(!active){$('camera-height').hidden=true;$('camera-height').open=false;}
     if(!active)selectedHoldingBay?.clear();
     globe.setManualCameraInertia(!active);
-    $('settings').setAttribute('aria-controls',active?'main-workspace':'settings-panel');
     mainWorkspace.beforeReveal=active?()=>showOnlyOperationTool('main'):null;
     mainWorkspace.reopenPrevious=!active;
     windowWorkspace.beforeRaise=active?entry=>{
@@ -2162,8 +2207,8 @@ try {
         choice:initialModel,busy:dayOpen,onReturn:returnToDay,
         service:{aircraft:planAircraft,options:()=>planApi.options(),
           preview:request=>sendJSON('POST','/api/simulation/plans/preview',request),network:()=>routeApi.network(),
-          scene:{options:Object.entries(SCENE_TIMES).map(([id,time])=>({id,name:interiorText(time.label)})),
-            value:()=>sceneLookControl.value.time,set:id=>sceneLookControl.set('time',id)}},
+          scene:{words:()=>interiorText(lookWords(sceneLookControl.value,mapSceneChoices)),watch:sceneLookControl.watch,
+            open(){document.body.append(planWeather.dialog);planWeather.open();}}},
         onStart:(request,aircraft)=>startPlannedFlight(request,{aircraft})}).start()),
       flight_records:host=>pageModules.flight_records()
       .then(({RecordsPage})=>new RecordsPage({document,window,host,language:home.language,busy:dayOpen,onReturn:returnToDay,
@@ -2320,8 +2365,10 @@ try {
     const row=panel==='analysis'?workWindows.open('analysis'):
       panel==='multi'?workWindows.open('simulation'):null;
     if(ride)row?.controller?.plan?.demandPanel?.showRide(Boolean(scenarioControl.isOpen));
-    else if(row)row.body.querySelector('[aria-pressed="true"]')?.focus?.({preventScroll:true});
+    else focusPanel(row);
+    return row;
   };
+  const focusPanel=row=>row?.body.querySelector('[aria-pressed="true"]')?.focus?.({preventScroll:true});
   // The steps of 설계 and the rooms of 연구실 (shell/design_rooms.js).
   const openDesignRoom=async(solution,item,{covered=false,aircraft}={})=>{
     writeAddress(solution,item);
@@ -2453,10 +2500,20 @@ try {
     cover.mapStage('setup');
     if($('loading').dataset.phase==='leaving')$('loading').hidden=true;
     // The shared map is prepared behind the loading screen: it is drawn throughout.
-    const releaseMap=mapRest.hold();
+    const releaseMap=mapRest.hold(),opening=!entered;
+    globe.coverMap(1);
+    // The side bar gives the map its shape: it stands before the first view is worked out and waited for.
+    if(opening){appSidebar?.show({surface:'map',solution,item,panel:shown??null});globe.opensAfresh=!reducedMotion;}
+    // Back on the map from a design room: the whole region again, unless an aircraft is followed or a day is open on it.
+    const region=opening||monitoring||!globe.tracking&&!globe.selected&&!scenarioControl.isOpen;
+    if(region&&!opening)globe.reset(true);
+    let opened=null;
     // While the map is made ready: the styles of the first window, and for monitoring the day and its tracks.
     workWindows.prepareStyles();
-    const watchDay=monitoring?pageModules.operations_watch().then(page=>page.openWatchDay(startupController.signal)):null;
+    const watchDay=monitoring?pageModules.operations_watch().then(page=>{
+      hourLook=look=>sceneLook(page.hourLook(look));applySceneLook(sceneLookControl.value);
+      return page.openWatchDay(startupController.signal);
+    }):null;
     watchDay?.catch(()=>{});
     try{
       studioShell.close();
@@ -2471,7 +2528,7 @@ try {
         globe.setSingleReplay(false);
         operationsWatch=new OperationsWatch({document,window,globe,applySceneLook,ahead:watchDay,
           openPort:id=>vertiportPanel.showInfo(id),
-          choices:mapSceneChoices,normalize:sceneLook,settings:sceneLookControl.row,
+          choices:mapSceneChoices,normalize:sceneLook,skyConditions,settings:sceneLookControl.row,
           readLook:()=>sceneLookControl.value,rested:mapRested,
           focus:id=>operationsFocus.aircraft(id),onFrame:snapshot=>selectionWindows?.observe(snapshot)});
         operationsWatch.start();
@@ -2479,19 +2536,24 @@ try {
         await operationsWatch.drawn(1500);
       }
       applySolution(solution,item,shown);
-      if(panel)selectOperationsPanel(panel);
-      // The operations map has no entry flight: it is heard arriving as its cover is taken away.
+      // The window stands before the view is worked out beside it, and comes up with the map, not after it.
+      if(panel)opened=openOperationsPanel(panel,{ride});
+      // The picture the cover uncovers.
+      if(region)await globe.stageOpening({show:opening&&!reducedMotion,signal:startupController.signal});
+      // Heard arriving as its cover is taken away.
       if(entered||!uamEntry)soundCue('trn.enter');
       revealWorkspace(solution.domain);
       if(!panel&&!monitoring)void offerScenario();
     }catch(error){
       stopWatch();
       hideDomainReveal();uamEntry?.reveal();
+      if(!entered)appSidebar?.hide();
       goList(part,{modeId:item.id,solution});home.setStatus('openError',error.message);
       return;
-    }finally{cover.close();releaseMap();}
-    if(panel)openOperationsPanel(panel,{ride});
-    else $('layer-uam').focus({preventScroll:true});
+    }finally{hourLook=null;cover.close();globe.coverMap(-1);globe.playOpening();releaseMap();}
+    // The keyboard goes to the window, or to the map itself: a control would light up by itself over the new picture.
+    if(!panel)$('globe').focus({preventScroll:true});
+    else if(!ride)focusPanel(opened);
   };
   // Another flying place, chosen in the flight room: the room is opened again there behind its loading screen.
   const selectDronePlace=async site=>{
@@ -2736,6 +2798,14 @@ try {
     ...mapViews.actions,find:()=>$('focus').click(),
   }});
   window.addEventListener('pagehide',()=>{singleFlightBar?.destroy();fleetBar?.destroy();},{once:true});
+  // 촬영, 데이터 and 도움말 of the menu 비행 컨트롤 (shell/flight_controls_menu.js), for whatever flies on the map.
+  const followedEntity=()=>aircraftDashboard?.entity??null;
+  appSidebar.topbar.setControls(flightTiles({document,say:(ko,en)=>home.language==='en'?en:ko,
+    close:()=>appSidebar.topbar.showToolList(false,true),actions:{...mapViews.actions,
+    camera:()=>{const entity=followedEntity();return AircraftCameraPanel.supports(entity)?()=>aircraftCamera?.select(entity,{selected:true}):null;},
+    facts:()=>planPanel.displayedPlan?planPanel.controls?.facts?.()??[]:[],
+    details:()=>{const entity=followedEntity();return entity?()=>selectionWindows?.open(entity):null;},
+    flown:()=>manualFlight.running,input:()=>liveGlobe?.cockpit?.console?.controlsRoot,touch:()=>matchMedia('(pointer: coarse)').matches}}));
   syncSingleFlightBar(planPanel,planPanel.displayedPlan);
   // The work page is laid out beside whichever of the two is on screen.
   mainWorkspace.rail={getBoundingClientRect:()=>(appSidebar.shown?appSidebar.root:$('rail')).getBoundingClientRect()};
@@ -2794,17 +2864,12 @@ try {
     const enabled=$('sunlight').getAttribute('aria-pressed')!=='true';
     applySun(enabled);browserDisplay.setToggle('sunlight',enabled);
   };
-  $('buildings').onclick=()=>{
-    const enabled=$('buildings').getAttribute('aria-pressed')!=='true';
-    void libraryPanel.setField('buildings','enabled',enabled);
-  };
   $('terrain').onclick=()=>{
     const enabled=$('terrain').getAttribute('aria-pressed')!=='true';
     void libraryPanel.setField('terrain','enabled',enabled);
   };
   $('place-names').onclick=()=>{
-    const enabled=$('place-names').getAttribute('aria-pressed')!=='true';
-    applyPlaces(enabled);browserDisplay.setToggle('place-names',enabled);
+    viewSettings.set({marks:{places:$('place-names').getAttribute('aria-pressed')!=='true'}});
   };
   // Airspace: prohibited, restricted and danger areas and the rest, drawn on
   // the ground with the pointer naming each. The collection is asked for on
@@ -2824,56 +2889,30 @@ try {
       notify('airspace',count?'ready':'error',count?`공역 ${count}개 구역 표시${problems}`:`공역: 받은 구역 없음${problems}`);
     } catch {notify('airspace','error','공역 자료 수신 실패');}
   }};
-  $('airspace').onclick=()=>{
-    const enabled=$('airspace').getAttribute('aria-pressed')!=='true';
-    $('airspace').setAttribute('aria-pressed',String(enabled));
-    try {localStorage.setItem('aerodt.airspace',enabled?'1':'0');} catch {}
-    if(enabled)void airspace.on(); else globe.setAirspaceEnabled(false);
-  };
+  $('airspace').onclick=()=>viewSettings.set({marks:{airspace:$('airspace').getAttribute('aria-pressed')!=='true'}});
   // The switch is set from the remembered choice whichever page opens first, so
   // the map never draws airspace while its switch reads off (the map itself is
   // drawn on entering UAM, from the switch).
-  let airspaceRemembered=false;
-  try {airspaceRemembered=localStorage.getItem('aerodt.airspace')==='1';} catch {}
-  $('airspace').setAttribute('aria-pressed',String(airspaceRemembered));
-  if(activeDomain==='uam'&&airspaceRemembered)void airspace.on();
-  $('zoom-in').onclick=()=>globe.zoom(operationsWatch?1/1.3:operationsMap.active?1/1.1:.65);
-  const viewHeight=$('camera-height'),viewToggle=$('camera-height-toggle');
-  for(const [node,name] of [[viewToggle,'eye'],[$('camera-lower'),'down'],[$('camera-raise'),'up']]){
-    node.replaceChildren(iconNode(document,name,{size:16}));
-  }
-  const closeHeightOutside=event=>{if(!viewHeight.contains(event.target))viewHeight.open=false;};
-  viewHeight.addEventListener('toggle',()=>{
-    for(const type of ['pointerdown','focusin']){
-      if(viewHeight.open)document.addEventListener(type,closeHeightOutside,true);
-      else document.removeEventListener(type,closeHeightOutside,true);
+  let {places,airspace:airspaceShown}=viewSettings.value.marks,city=viewSettings.value.buildings;
+  $('airspace').setAttribute('aria-pressed',String(airspaceShown));
+  if(activeDomain==='uam'&&airspaceShown)void airspace.on();
+  // What was chosen, here or in a flight room, is drawn here.
+  viewSettings.watch(({marks,buildings})=>{
+    if(marks.places!==places)applyPlaces(places=marks.places);
+    if(marks.airspace!==airspaceShown){
+      airspaceShown=marks.airspace;
+      $('airspace').setAttribute('aria-pressed',String(airspaceShown));
+      if(activeDomain==='uam'){if(airspaceShown)void airspace.on();else globe.setAirspaceEnabled(false);}
+    }
+    if(buildings!==city){
+      city=buildings;
+      if(libraryPanel.values?.buildings)libraryPanel.onDisplay('buildings',{...libraryPanel.values.buildings,enabled:city.shown,opacity:city.opacity});
     }
   });
-  viewHeight.addEventListener('keydown',event=>{
-    if(event.key!=='Escape'||!viewHeight.open)return;
-    event.stopPropagation();event.preventDefault();viewHeight.open=false;viewToggle.focus();
-  });
-  const orbit=$('camera-orbit');
-  for(const button of orbit.querySelectorAll('button')){
-    button.onclick=()=>{
-      if(!globe.viewAircraftFrom(button.dataset.side)){
-        notify('view','warning','기체 방향 확인 후 시점 변경 가능');
-        return;
-      }
-      syncCameraHeight();
-    };
-  }
-  // 진행 방향 고정 or 자유 시점 while following (chase_follow.js), kept in this browser. The flight's bar and the
-  // summary strip offer the same two.
-  const followChoice=$('camera-follow');
+  $('zoom-in').onclick=()=>globe.zoom(operationsWatch?1/1.3:operationsMap.active?1/1.1:.65);
+  // 진행 방향 고정 or 자유 시점 while following (chase_follow.js), kept in this browser. The menu 시점 of the bar has the
+  // two, with the side and the angle the aircraft is seen from (mapViews).
   {let kept=null;try{kept=localStorage.getItem(FOLLOW_STYLE_KEY);}catch{}globe.setFollowStyle(kept);}
-  for(const button of followChoice.querySelectorAll('button')){
-    button.onclick=()=>{
-      const applied=globe.setFollowStyle(button.dataset.follow);
-      try{localStorage.setItem(FOLLOW_STYLE_KEY,applied);}catch{}
-      syncCameraHeight();aircraftDashboard?.paintFollowStyle?.();
-    };
-  }
   // What covers the middle of the map along its top and bottom (the summary strip, the flight console, the top bars):
   // the chase view puts the aircraft in the lower middle of what they leave open.
   function measureFollowCover(){
@@ -2893,28 +2932,8 @@ try {
   const readFollowCover=afterPaint(measureFollowCover);
   // The strip that opens for a pressed aircraft is part of the picture the camera is on its way to.
   if(globalThis.ResizeObserver&&$('aircraft-dashboard'))new ResizeObserver(()=>readFollowCover()).observe($('aircraft-dashboard'));
-  function syncCameraHeight(){
-    const height=globe.followCameraHeight(),group=$('camera-height'),hidden=height===null;
-    if(group.hidden!==hidden)group.hidden=hidden;
-    if(!height){if(group.open)group.open=false;return;}
-    for(const button of followChoice.querySelectorAll('button'))updateAttribute(button,'aria-pressed',button.dataset.follow===globe.followStyle);
-    if(group.dataset.unit!==height.unit){
-      group.dataset.unit=height.unit;
-      orbit.hidden=followChoice.hidden=height.unit!=='°';
-      $('camera-height-name').textContent=height.unit==='cm'?'눈높이':'시점 각도';
-    }
-    const value=Math.round(height.value)+(height.unit==='cm'?' cm':'°');
-    if($('camera-height-value').value!==value)$('camera-height-value').value=value;
-    const lower=$('camera-lower'),raise=$('camera-raise');
-    const atBottom=height.value<=height.min+.01,atTop=height.value>=height.max-.01;
-    if(lower.disabled!==atBottom)lower.disabled=atBottom;
-    if(raise.disabled!==atTop)raise.disabled=atTop;
-  }
-  for(const [id,steps] of [['camera-lower',-1],['camera-raise',1],['camera-height-reset',0]]){
-    $(id).onclick=()=>{globe.adjustFollowHeight(steps);syncCameraHeight();};
-  }
   $('zoom-out').onclick=()=>globe.zoom(operationsWatch?1.3:operationsMap.active?1.1:1.5);
-  const zoomFloor=()=>operationsWatch?globe.minimumRange():20;
+  const zoomFloor=()=>globe.minimumRange();
   $('zoom').oninput=event=>{
     const floor=zoomFloor();
     globe.setRange(floor*Math.exp(Number(event.target.value)/100*Math.log(globe.maximumZoomDistance/floor)));
@@ -2951,8 +2970,7 @@ try {
   const escape=event=>{if(event.key!=='Escape'||event.defaultPrevented||mapRested||globe.entryActive||document.querySelector('dialog[open]'))return;
     if(globe.cockpit?.pendingEntry){globe.cockpit.cancelEntry();return;}
     if(globe.cockpit?.active){if(globe.operationsView)globe.cockpit.requestExterior();else{soundCue('trn.seat',{variant:'out'});globe.cockpit.exit(true);}return;}
-    if(!$('settings-panel').hidden)showSettings(false);
-    else if(globe.operationsView&&mainWorkspace.escape({selected:Boolean(globe.selected||replayPresentation?.selected)}))event.preventDefault();
+    if(globe.operationsView&&mainWorkspace.escape({selected:Boolean(globe.selected||replayPresentation?.selected)}))event.preventDefault();
     else globe.select(null);};
   document.addEventListener('keydown',escape);
   $('track').onclick=()=>{
@@ -2969,7 +2987,7 @@ try {
   const interval=setInterval(()=>{
     if(mapRested)return;
     if(document.activeElement!==$('zoom'))$('zoom').value=100*Math.log(globe.range()/zoomFloor())/Math.log(globe.maximumZoomDistance/zoomFloor());
-    syncCameraHeight();readFollowCover();
+    readFollowCover();
     if(lastReceived && Date.now()-lastReceived>5000 && transportStatus==='ready')connectionStatus('stale','새 상태 수신 지연, 마지막 위치 유지');
     updateAttribute($('track'),'aria-pressed',replayPresentation?.selected?planPanel.following:globe.detailsTracked());
     if(manualFlight.running)manualFlight.panel.setInView(Boolean(globe.cockpit?.active)||mapViews.followed());

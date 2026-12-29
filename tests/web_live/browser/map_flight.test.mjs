@@ -65,7 +65,8 @@ test('P, C and V on the map act on what flies there, and Space presses nothing w
     planPanel:{displayedPlan:null,following:true,toggle:()=>said.push('replay')},singleFlightBar:{shown:true},replayPresentation:null,
     manualFlight:{running:false,control:action=>said.push('hand:'+action),panel:{input:{active:true}}},
     scenarioControl:{isOpen:false,togglePlay:()=>said.push('day'),capture:()=>said.push('photo'),toggleRecording:()=>said.push('film'),filmed:''},
-    liveGlobe:null,document:{open:null,querySelector(){return this.open;}},viewKey:()=>null};
+    liveGlobe:null,document:{open:null,querySelector(){return this.open;}},viewKey:()=>null,viewVeil:()=>({}),fadeView:apply=>apply(),changesAtOnce:()=>true,
+    viewCue(){},$:()=>({append(){}})};
   const {key,space}=new Function('page','with(page){'+source+'return mapViews;}')(page);
   const press=(code,more={})=>{const event={code,type:'keydown',target:{tagName:'BUTTON'},prevented:0,stopped:0,
     preventDefault(){this.prevented++;},stopPropagation(){this.stopped++;},...more};space(event);if(!event.stopped)key(event);return event;};

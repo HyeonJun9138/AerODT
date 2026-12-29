@@ -189,3 +189,18 @@ test('a tile is asked once whether the deck outlines touch it, until its box or 
   assert.equal(asked,2,'inverse collections still need the real intersections');
   memo.release();
 });
+
+test('planes that only choose tiles stay out of the programs, any other collection is cut as the engine does it',()=>{
+  const {C}=cesium(),asked=[];
+  const stage=C.ModelClippingPlanesPipelineStage={process(resources,model,frame){asked.push([this===stage,resources,model,frame]);return 'cut';}},own=stage.process;
+  const memo=installClippingMemos(C),collection=marked=>({clippingPlanes:{aerodtCullOnly:marked}});
+  assert.equal(stage.process('r',collection(true),'f'),undefined);
+  assert.equal(asked.length,0);assert.equal(memo.stats().unseen,1);
+  const said=[],told=collection(true);told.clippingPlanes.aerodtProgram=(...a)=>said.push(a);
+  stage.process({shaderBuilder:'builder'},told,{context:'context'});
+  assert.deepEqual(said,[['builder','context']],'what the programs get in their place');
+  for(const model of [collection(false),{clippingPlanes:{}},{},collection(undefined)])assert.equal(stage.process('r',model,'f'),'cut');
+  assert.equal(asked.length,4);assert.deepEqual(asked[0].slice(0,2),[true,'r']);
+  memo.release();
+  assert.equal(stage.process,own,'released, the engine has its own again');
+});

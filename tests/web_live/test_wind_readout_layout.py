@@ -14,10 +14,11 @@ TYPES = {".js": "text/javascript", ".css": "text/css"}
 PAGE = """<!doctype html><html data-theme="dark"><head>
 <link rel="stylesheet" href="/static/design_system/tokens.css">
 <link rel="stylesheet" href="/static/design_system/base.css">
+<link rel="stylesheet" href="/static/shell/app_sidebar.css">
 <link rel="stylesheet" href="/solutions/aam/flight_simulation/ui/drone_studio.css"></head>
 <body style="margin:0"><div class="drs-studio" style="display:flex;width:100vw;height:100vh"><div class="drs-stage"></div></div>
 <script type="module">
-import {weatherReadout} from '/solutions/aam/flight_simulation/ui/drone_weather.js';
+import {weatherReadout} from '/platform/web/shell/weather_card.js';
 window.readout = weatherReadout(document, () => {});
 document.querySelector('.drs-stage').append(readout.button);
 </script></body></html>"""

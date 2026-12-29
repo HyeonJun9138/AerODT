@@ -21,13 +21,14 @@ const distance=m=>finite(m)&&m>0?m:null;
 
 export function cockpitWeather(format,{atmosphere,plan,clock,heading}){
   if(!format)return null;
-  const {presets,validate}=format;
+  const {presets,validate,station}=format;
   const running=['playing','paused','finished'].includes(clock?.state);
   const saved=validate(plan?plan.request?.flight_weather??plan.flight_weather:running?clock.flight_weather:null);
   const light=atmosphere?.active?atmosphere.parameters:null;
   const scene=presets[light?.look?.weather];
   return {
-    station:saved??validate(light?.look?.station)??validate(scene?.station),
+    // Without a sample the air the sky is drawn with: the weather's own, at the amount chosen for it.
+    station:saved??validate(station?.(light?.look)??light?.look?.station)??validate(scene?.station),
     applied:!!saved,heading:finite(heading)?heading:null,condition:scene?.label,
     visibility:distance(light?.haze?.visibility),base:distance(light?.cloud?.base),
   };

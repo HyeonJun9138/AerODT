@@ -48,6 +48,8 @@
 // knows what the ground is. The one thing it can tell is height: ground well below the field's own
 // level is not given the field's lumps.
 
+import {GroundSurface} from './ground_surface.js';
+
 export const GROUND_DETAIL = Object.freeze({
   nearM: 30,      // full strength out to here
   farM: 140,      // gone by here
@@ -83,6 +85,8 @@ export function flatWaterLevel(heights, fieldLevel, {below = 2.5, bin = .25, lea
 // The words "slope" and "normalEC" must not appear below: Cesium asks the terrain for vertex normals
 // (and drops the material when it has none) if a globe material's source mentions either.
 export const GROUND_DETAIL_SOURCE = `
+// What here is water, near or far, for the stage the photograph is put right in (ground_surface.js).
+float aerodtWater = 0.0;
 float aerodtHash(vec2 cell) {
   // Cells repeat every 289: the numbers stay small enough to hash without banding far from the origin.
   vec2 p = mod(cell, 289.0);
@@ -152,6 +156,7 @@ czm_material czm_getMaterial(czm_materialInput materialInput)
   float reach = (1.0 - smoothstep(reachM.x, reachM.y, away)) * reachM.z * dry;
   float wet = (1.0 - smoothstep(waterM.x + shoreM.x, waterM.x + shoreM.y, materialInput.height))
     * (1.0 - smoothstep(shoreM.z, farM.x, away)) * waterM.z;
+  aerodtWater = (1.0 - smoothstep(waterM.x + shoreM.x, waterM.x + shoreM.y, materialInput.height)) * waterM.z;
   // Where a field of levels is laid, the water's level is the field's own at this place, and only
   // where the field says there is water near.
   if (fieldM.z > 0.0) {
@@ -164,7 +169,10 @@ czm_material czm_getMaterial(czm_materialInput materialInput)
     // a limit left those pixels dry, dotted lines across the water.
     wet = (1.0 - smoothstep(level + shoreM.x, level + shoreM.y, materialInput.height))
       * smoothstep(0.35, 0.65, told.g) * within * (1.0 - smoothstep(shoreM.z, farM.x, away));
+    aerodtWater = (1.0 - smoothstep(level + shoreM.x, level + shoreM.y, materialInput.height)) * smoothstep(0.35, 0.65, told.g) * within;
   }
+  // Where the map of open water is laid (water_field.js) the flight pass knows better what is water.
+  wet *= 1.0 - farM.z * step(away, farM.y);
   // Full coverage in the flight pass replaces these fragments. Avoid
   // evaluating four finite differences (and their noise octaves) twice.
   // Keep the original treatment of fringes, distant water and tile skirts.
@@ -258,11 +266,12 @@ const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 // Cesium 1.143 accounts for built-in terrain uniforms when splitting a
 // globe tile over multiple imagery passes, but not for a custom material.
 // With 16 overlapping images plus waterLevels the shader failed to link and
-// the entire render loop stopped. Reserve one slot for this globe only while
-// it builds commands. Cesium draws the remaining images on its next pass.
+// the entire render loop stopped. Reserve a slot for each of the material's own
+// pictures, for this globe only, while it builds commands. Cesium draws the
+// remaining images on its next pass.
 // This uses the same per-frame count as GlobeSurfaceTileProvider, never the
 // process-wide ContextLimits or any other view's GPU capabilities.
-function reserveWaterSampler(C,globe,material){
+function reserveSamplers(C,globe,material,own){
   const provider=globe?._surface?._tileProvider;
   const previous=provider?.endUpdate;
   if(!/^1\.143(?:\.0)?$/.test(C.VERSION)||typeof previous!=='function')return;
@@ -273,7 +282,7 @@ function reserveWaterSampler(C,globe,material){
     if(!enabled||globe.material!==material||!Number.isInteger(count)||count<0||
         state.numberOfTextureUniforms!==count||Object.isFrozen(state))
       return previous.call(this,frame);
-    state._numberOfTextureUniforms=count+1;
+    state._numberOfTextureUniforms=count+own;
     try{return previous.call(this,frame);}
     finally{state._numberOfTextureUniforms=count;}
   }
@@ -319,14 +328,17 @@ export class GroundDetail {
       fieldM: new C.Cartesian3(0, 0, 0),
       fieldLevelM: new C.Cartesian3(0, 25.5, 0),
     }}});
+    this.surface = new GroundSurface(C, viewer);
+    const pictures = this.surface.attach(this.material);
     viewer.scene.globe.material = this.material;
-    this.releaseSampler=reserveWaterSampler(C,viewer.scene.globe,this.material);
+    this.releaseSampler=reserveSamplers(C,viewer.scene.globe,this.material,1+pictures);
   }
 
   // The light of the scene's look (scene_look.js lookParameters): where it comes from and how much
   // of it is direct. Under an overcast the lumps keep their hollows but lose their lit sides, and
   // the water mirrors a grey sky with no glitter.
   setLight(parameters) {
+    this.surface?.setLight(parameters);
     const vector = parameters?.light?.vector, uniforms = this.material.uniforms;
     if (Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite)) {
       const length = Math.hypot(...vector) || 1;
@@ -349,8 +361,10 @@ export class GroundDetail {
   }
 
   // The level of the water beside the field (metres above the ellipsoid), or nothing for none.
-  setWaterPass(metres) {
-    this.material.uniforms.farM.y = Number.isFinite(metres) ? clamp(metres, 0, 4400) : 0;
+  // How far out the flight pass draws the water itself, and whether it draws all there is that far.
+  setWaterPass(metres, all = false) {
+    this.material.uniforms.farM.y = Number.isFinite(metres) ? clamp(metres, 0, all ? 16000 : 4400) : 0;
+    this.material.uniforms.farM.z = all ? 1 : 0;
   }
   setWater(level) {
     const uniforms = this.material.uniforms;
@@ -409,5 +423,6 @@ export class GroundDetail {
     if (globe?.material === material) globe.material = undefined;
     if (!material.isDestroyed?.()) material.destroy?.();
     this.material = null;
+    this.surface.destroy();
   }
 }

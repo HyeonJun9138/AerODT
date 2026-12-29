@@ -3,10 +3,21 @@
 // the authored flight GLB [x,y,z] becomes [x,-z,y] before modelMatrix.
 import {panelSurfaces, screenCorners} from './cockpit_projection.js';
 const RAD=Math.PI/180;
+// The seat of every flight, the flight room's (PilotHead) and the map's (CockpitCamera), 2026-12-30: the lens in degrees
+// across the longer side, how far a hand's drag turns the head (degrees a pixel at the first lens, less through a closer
+// one), how much a wheel turns the lens (degrees a pixel), a step of its buttons, and how far down and up the head goes.
+export const SEAT=Object.freeze({fov:78,min:20,max:90,step:5,turn:.003/RAD,wheel:.025,down:-55,up:75,overhead:Object.freeze({pitch:67,fov:90})});
 // Desktop render review: a small downward head angle includes the full panel
 // while keeping the horizon in view. This never changes the authored eye.
 const DEFAULT_PITCH=-22*RAD;
-const DEFAULT_FOV=78;
+const DEFAULT_FOV=SEAT.fov;
+// The lens a pilot chose holds for the next seat, on every page of this browser.
+export const SEAT_LENS_KEY='aerodt.vdt.pilotFov';
+export const clampLens=degrees=>{const n=Number(degrees);return Number.isFinite(n)&&n>0?Math.max(SEAT.min,Math.min(SEAT.max,Math.round(n))):SEAT.fov;};
+const keptLens=()=>{try{return clampLens(globalThis.localStorage?.getItem(SEAT_LENS_KEY));}catch{return SEAT.fov;}};
+const keepLens=degrees=>{try{globalThis.localStorage?.setItem(SEAT_LENS_KEY,String(clampLens(degrees)));}catch{}};
+// The switches over the pilot's head are the KP-2A cockpit's own.
+export const hasOverhead=profile=>Boolean(profile?.cockpit_module?.version?.startsWith('kp2a_')&&!profile.cockpit_module.transplant);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const finite3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -25,7 +36,7 @@ function seatFrame(id,profile){
   if(!finite3(view?.eye))return null;
   const frame=viewFrame(view,profile);
   return frame&&{...frame,eye:corrected(view.eye),yaw:id==='cabin'?Math.PI:0,
-    pitch:overhead?67*RAD:id==='cabin'?-8*RAD:DEFAULT_PITCH,fov:overhead?90:DEFAULT_FOV};
+    pitch:overhead?SEAT.overhead.pitch*RAD:id==='cabin'?-8*RAD:DEFAULT_PITCH,fov:overhead?SEAT.overhead.fov:DEFAULT_FOV};
 }
 function worldPose(C,frame,matrix,scale,heightCm=0){
   const {eye,forward,right,up,yaw,pitch}=frame;
@@ -148,6 +159,9 @@ export class PilotHead {
     this.fov = this.reach = 0;
   }
   faceForward() { this.yaw = 0; this.pitch = 0; this.entry = false; }
+  // 정면 and the Home key: the first look again, the instruments and the horizon.
+  lookAhead() { this.yaw = 0; this.pitch = this.entryPitch; this.entry = true; this.fov = 0; }
+  lookOverhead() { this.yaw = 0; this.pitch = SEAT.overhead.pitch * RAD; this.entry = false; this.fov = SEAT.overhead.fov; }
   // Until the pilot looks elsewhere the first look fits the picture, whatever its shape.
   showScreens(profile, aspect, fov) {
     if (!this.entry) return;
@@ -192,7 +206,7 @@ export class PilotHead {
   }
   drag(dx, dy, angleRatio = 1) {
     this.entry = false;
-    turnHead(this, dx, dy, .003 * angleRatio, -85 * RAD, 85 * RAD);
+    turnHead(this, dx, dy, SEAT.turn * RAD * angleRatio, SEAT.down * RAD, SEAT.up * RAD);
   }
   raise(steps) {
     if (Number.isFinite(steps)) this.heightCm = clamp(this.heightCm + steps * this.stepCm, -this.limitCm, this.limitCm);
@@ -259,7 +273,7 @@ export class CockpitCamera {
       !Number.isFinite(scale)||scale<=0||(this.hasEpoch&&epoch!==this.epoch)){
       this.exit();return false;
     }
-    this.epoch=epoch;this.hasEpoch=true;
+    this.epoch=epoch;this.hasEpoch=true;this.modelScale=scale;
     // The first look follows the shape of the window until the pilot looks elsewhere.
     if(this.fitted&&this.fitted!==this.viewer.camera.frustum.aspectRatio)this.resetLook();
     const pose=worldPose(this.C,this,matrix,scale,this.headHeight.heightCm);
@@ -274,23 +288,39 @@ export class CockpitCamera {
     return true;
   }
   look(dx,dy){
-    // Leave a few degrees above the overhead switches. Even a pure
-    // horizontal drag must preserve the pitch selected by the pilot.
+    // Even a pure horizontal drag must preserve the pitch selected by the pilot. Through a closer lens the head turns
+    // less for the same movement of the hand: what is under it stays under it.
     this.fitted=0;
-    if(this.active)turnHead(this,dx,dy,.003,-55*RAD,(this.preset==='overhead'?75:65)*RAD);
+    if(this.active)turnHead(this,dx,dy,SEAT.turn*RAD*this.fov/SEAT.fov,SEAT.down*RAD,SEAT.up*RAD);
   }
   zoom(delta,deltaMode=0){
     if(!this.active||!this.available()||!Number.isFinite(delta))return;
     const pixels=delta*(deltaMode===1?16:deltaMode===2?800:1);
+    this.setLens(this.fov+pixels*SEAT.wheel);
+  }
+  // The lens by a hand (wheel, pinch, buttons): kept for the next seat.
+  setLens(degrees){
+    if(!this.active||!this.available()||!Number.isFinite(degrees))return;
     this.fitted=0;
-    this.fov=clamp(this.fov+pixels*0.025,35,90);
+    this.fov=clamp(degrees,SEAT.min,SEAT.max);
     this.viewer.camera.frustum.fov=this.fov*RAD;
+    keepLens(this.fov);
+  }
+  // 계기 보기: the head turned to one display, or to the whole panel, and the lens closed in until it fills the picture.
+  lookAtPanel(display='all'){
+    if(!this.active||!this.available()||this.viewpoint!=='pilot')return false;
+    const head=this.headHeight,lens=this.viewer.camera.frustum;
+    const angle=head.lookAtPanel(this.profile,this.modelScale??1,lens.aspectRatio,display);
+    if(angle===null)return false;
+    this.preset='pilot';this.fitted=0;this.yaw=head.yaw;this.pitch=head.pitch;
+    this.fov=clamp(angle,SEAT.min,SEAT.max);lens.fov=this.fov*RAD;
+    return true;
   }
   // The bar of the flight stands over the foot of the picture: the three screens end above it.
   firstLook(profile=this.profile){
     const {canvas,camera}=this.viewer,height=canvas?.clientHeight;
     this.fitted=camera.frustum.aspectRatio;
-    return firstLook(profile,camera.frustum.aspectRatio,DEFAULT_PITCH,DEFAULT_FOV,height>500?2*FLIGHT_BAR_PX/height:0);
+    return firstLook(profile,camera.frustum.aspectRatio,DEFAULT_PITCH,keptLens(),height>500?2*FLIGHT_BAR_PX/height:0);
   }
   resetLook(){
     this.preset=this.viewpoint;
@@ -327,6 +357,8 @@ export class CockpitCamera {
   exit(keepPose=false){
     if(this.saved&&this.available()){
       const {frustum,inputs,...pose}=this.saved;
+      // The window may have another shape than when the pilot got in (a phone that was turned).
+      if(frustum.aspectRatio)frustum.aspectRatio=this.viewer.camera.frustum.aspectRatio??frustum.aspectRatio;
       this.viewer.camera.frustum=frustum;
       Object.assign(this.viewer.scene.screenSpaceCameraController,inputs);
       // 2D/morphing owns its own pose; do not restore an ECEF 3D view into it.

@@ -348,9 +348,6 @@ export class MainWorkspace{
     }
     const simulationFlow=this.active.kind==='work-simulation'?this.active.node.dataset.simulationFlow:null;
     const setup=['single','multi','records'].includes(simulationFlow);
-    // The settings stand beside the map and offer no other placement (2026-12-17, the owner: "지도와 함께라는 표기는
-    // 없애버려, 그냥 항상 하나로 통일"); on a screen too narrow for that the layout widens them by itself.
-    const settings=this.active.kind==='work-settings';
     const preferred=setup?480:this.active.minWidth;
     const find=selector=>visibleRect(this.window,this.document.querySelector(selector));
     // A visible transport console, or the aircraft dashboard along the bottom, needs a wider map strip beside the window.
@@ -358,7 +355,7 @@ export class MainWorkspace{
     const mapMinWidth=consoles.length||find('.adb-surface')?680:MAP_MIN_WIDTH;
     // The window starts under the frame's bar; with no bar, under the line of the chips and the clock.
     const bar=this.barBottom(),start=bar===null?78:Math.round(bar)+GAP;
-    const options={width,height,rail,minWidth:preferred,mapMinWidth,mode:setup||settings?'side':this.mode,context:this.contextWanted};
+    const options={width,height,rail,minWidth:preferred,mapMinWidth,mode:setup?'side':this.mode,context:this.contextWanted};
     const first=mainWorkspaceLayout({...options,top:start});
     // 크게 보기 covers the map, so it stays clear of what stands over the map: a console above it, the aircraft
     // dashboard and the minimised windows below it. Beside the map those stand in the map's strip instead.
@@ -408,7 +405,7 @@ export class MainWorkspace{
       const room=Math.round(camera.top)-GAP-layout.top;windowHeight=room>=200?room:availableHeight;
     }
     this.root.style.height=`${windowHeight}px`;
-    const fixed=networkEditor||setup||settings;
+    const fixed=networkEditor||setup;
     if(this.sideButton.hidden!==fixed)this.sideButton.hidden=fixed;
     if(this.focusButton.hidden!==fixed)this.focusButton.hidden=fixed;
     const expanded=String(layout.context||this.contextOverlay);

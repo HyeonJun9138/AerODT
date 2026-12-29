@@ -72,13 +72,14 @@ export class DroneSound {
   }
 
   // One moment of the flight. `seconds` is the page's clock; nothing is done without a context.
-  // `place` names where it is flown when that is not the field or the deck (AI Labs: 'campus', 'street').
-  update(state, {view, site, chaseEye, wind, look, milliseconds, place = null}) {
+  // `place` names where it is flown when that is not the field or the deck (AI Labs: 'campus', 'street');
+  // `deckDistanceM()`: how far the nearest vertiport is from the eye, asked only when something is heard.
+  update(state, {view, site, chaseEye, wind, look, milliseconds, place = null, deckDistanceM = null}) {
     if (!this.engine || !this.profile || !state || this.hidden) return false;
     if (milliseconds - this.last < UPDATE_MS && milliseconds >= this.last) return false;
     this.last = milliseconds;
     const frame = soundFrame({profile: this.profile, model: this.model, state, view, site, chaseEye, wind, look, memory: this.memory,
-      seconds: milliseconds / 1000, place});
+      seconds: milliseconds / 1000, place, deckDistanceM: deckDistanceM?.() ?? undefined});
     this.engine.update(frame, this.settings);
     return true;
   }

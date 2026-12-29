@@ -1,6 +1,8 @@
 // Personal map choices live in this browser/origin. Acquisition, estimation and
 // flight rules still use the shared Library API. Its field descriptions remain
 // the authority for available providers and value limits.
+import {BUILDING_OPACITY,viewSettingsOf} from './view_settings.js';
+
 const KEY = 'aerodt.map-display.v1';
 const FIELDS = {
   terrain: ['enabled', 'provider'],
@@ -13,7 +15,10 @@ const FIELDS = {
 // server holds. What a browser kept of them from the rows that used to offer them is dropped, and they are taken
 // out of the described fields so that neither the settings nor the Library draws a control for them.
 export const SYSTEM_FIELDS = Object.freeze({buildings: Object.freeze(['quality', 'distance', 'tint', 'brightness', 'vworld_height_offset'])});
-const TOGGLES = new Set(['sunlight', 'place-names']);
+const TOGGLES = new Set(['sunlight']);
+// Whether the buildings stand and how strongly they are drawn is one choice for every page that has a city under it
+// (view_settings.js `buildings`): the Library's form and the map read it there and write it there.
+const SHARED = Object.freeze({enabled: 'shown', opacity: 'opacity'});
 // What every opening of the map starts from (the operator's choice, 2026-11-19): bare-earth
 // ground, V-World imagery and the textured V-World city. A change holds while the page is
 // open and is not carried into the next opening; a reload, a relaunch or coming back to the
@@ -44,11 +49,14 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
   for (const [id, names] of Object.entries(SYSTEM_FIELDS)) for (const name of names) delete sources[id]?.[name];
   const toggles = {};
   for (const id of TOGGLES) if (typeof saved?.toggles?.[id] === 'boolean') toggles[id] = saved.toggles[id];
+  const view = viewSettingsOf(globalThis.document, storage ?? null);
+  const city = () => ({enabled: view.value.buildings.shown, opacity: view.value.buildings.opacity});
   let description = null;
   const persist = () => {
     try {
       if (!storage) throw new Error('Storage unavailable');
-      storage.setItem(KEY, JSON.stringify({sources, toggles}));
+      const {enabled, opacity, ...buildings} = sources.buildings ?? {};
+      storage.setItem(KEY, JSON.stringify({sources: {...sources, buildings}, toggles}));
     } catch {warn();} // still usable in memory; never fall back to a shared PUT
   };
   const fieldOf = (id, name) => description?.sources?.find(source => source.id === id)?.fields?.find(field => field.name === name);
@@ -61,6 +69,7 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
       const values = result.values[id];
       if (!values) continue;
       if (!object(sources[id])) sources[id] = {};
+      if (id === 'buildings') Object.assign(sources[id], city());
       for (const name of names) {
         const field = fieldOf(id, name);
         if (!field) continue;
@@ -74,6 +83,7 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
       const source = result.sources?.find(source => source.id === id);
       if (source) {
         if (SYSTEM_FIELDS[id]) source.fields = source.fields?.filter(field => !SYSTEM_FIELDS[id].includes(field.name));
+        if (id === 'buildings') for (const field of source.fields ?? []) if (field.name === 'opacity') field.min = BUILDING_OPACITY.min;
         source.note = ['이 브라우저에만 적용', source.note].filter(Boolean).join(', ');
         const provider = fieldOf(id, 'provider')?.choices?.find(choice => choice.id === values.provider);
         if (provider) source.provider = provider.label;
@@ -92,7 +102,7 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
     // whether this browser had them switched off. (If the server turns out not to offer one, the description's
     // overlay falls back as it always did and the map is told so then.)
     opening: Object.freeze({terrain: sources.terrain?.enabled === false ? null : sources.terrain?.provider ?? null,
-      buildings: sources.buildings?.provider ?? null, buildingsEnabled: sources.buildings?.enabled !== false}),
+      buildings: sources.buildings?.provider ?? null, buildingsEnabled: city().enabled}),
     toggle(id, fallback) {return toggles[id] ?? fallback;},
     setToggle(id, value) {
       if (!TOGGLES.has(id) || typeof value !== 'boolean') return false;
@@ -120,6 +130,8 @@ export function browserDisplaySettings({api, storage, onStorageError = () => {}}
         // Personal changes are committed only after any shared part succeeds.
         const answer = Object.keys(shared).length ? await api.apply({...patch, sources: shared}) : description;
         for (const [id, fields] of Object.entries(local)) sources[id] = {...sources[id], ...fields};
+        const shown = Object.entries(SHARED).filter(([name]) => Object.hasOwn(local.buildings ?? {}, name)).map(([name, to]) => [to, name === 'opacity' ? Math.max(BUILDING_OPACITY.min, local.buildings[name]) : local.buildings[name]]);
+        if (shown.length) view.set({buildings: Object.fromEntries(shown)});
         if (Object.keys(local).length) persist();
         return overlay(answer);
       },

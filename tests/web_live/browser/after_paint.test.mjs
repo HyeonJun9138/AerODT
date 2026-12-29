@@ -21,5 +21,5 @@ test('a reading asked for between frames is taken once, after the next frame is 
 test('the cover of the followed aircraft is read after a frame, not from the timer', () => {
   const app = readFileSync(new URL('../../../platform/web/app.js', import.meta.url), 'utf8');
   assert.match(app, /const readFollowCover=afterPaint\(measureFollowCover\);/);
-  assert.match(app, /syncCameraHeight\(\);readFollowCover\(\);/);
+  assert.match(app, /const interval=setInterval\(\(\)=>\{[\s\S]{0,400}readFollowCover\(\);/);
 });

@@ -195,19 +195,20 @@ test('the water is told its level, the wind and the time, and stands still when 
 test('the drone field gives both of its views the surface, lights it with its sky and updates it before each picture', () => {
   const scene = read('solutions/aam/flight_simulation/ui/drone_scene.js');
   assert.match(scene, /import \{GroundDetail, flatWaterLevel\} from '\/visualization\/ground_detail\.js';/);
-  assert.match(scene, /this\.detail = \[this\.map, this\.feed\]\.map\(viewer => new GroundDetail\(C, viewer, \(\) => this\.frame,\s+\{level: \(\) => this\.terrain \? this\.groundHeight : null, still: reducedMotion\}\)\);/);
-  assert.match(scene, /const parameters = this\.sky\.setLook\(look, tier\);[\s\S]{0,140}for \(const detail of this\.detail\) detail\.setLight\(parameters\);[\s\S]{0,140}return parameters;/);
+  // A room with the city round it has the ground and the water of the operations map (world_layers.js).
+  assert.match(scene, /this\.detail = this\.city \? \[\] : \[this\.map, this\.feed\]\.map\(viewer => new GroundDetail\(C, viewer, \(\) => this\.frame,\s+\{level: \(\) => this\.terrain \? this\.groundHeight : null, still: reducedMotion\}\)\);/);
+  assert.match(scene, /const parameters = this\.sky\.setLook\(look, [^\n]*\);[\s\S]{0,140}for \(const detail of this\.detail\) detail\.setLight\(parameters\);[\s\S]{0,140}return parameters;/);
   assert.match(scene, /this\.city = this\.terrain && !fullResolutionFeed;/, 'both terrain flight rooms, excluding research sensors');
-  assert.match(scene, /this\.sky = new DroneGround\(C, \[this\.map, this\.feed\], \{city: this\.city, still: reducedMotion\}\);\s+this\.setLook\(this\.sky\.look\);/, 'from the first picture');
+  assert.match(scene, /this\.sky = new DroneGround\(C, \[this\.map, this\.feed\], \{city: this\.city, still: reducedMotion,[^\n]*\}\);\s+this\.setLook\(this\.sky\.look\);/, 'from the first picture');
   assert.match(scene, /city: this\.city, cacheMiB:/, 'light the buildings on both cameras');
   assert.match(scene, /const air = sceneAir\(state, this\.wind, time\);/);
   assert.match(scene, /for \(const detail of this\.detail\) detail\.setWind\(air\.wind\);/);
-  assert.match(scene, /this\.detail\[0\]\.update\(air\.seconds\);\s+map\.resize\(\);\s+map\.render\(\);/);
-  assert.match(scene, /this\.detail\[1\]\.update\(air\.seconds\);\s+feed\.resize\(\);\s+feed\.render\(\);/);
-  assert.match(scene, /this\.detail\[1\]\.update\(sceneAir\(state, this\.wind, this\.renderedAt \?\? 0\)\.seconds\);\s+this\.feed\.forceResize\(\);\s+this\.feed\.render\(\);/, 'photographs too');
+  assert.match(scene, /this\.detail\[0\]\?\.update\(air\.seconds\);\s+map\.resize\(\);\s+map\.render\(\);/);
+  assert.match(scene, /this\.detail\[1\]\?\.update\(air\.seconds\);\s+feed\.resize\(\);\s+feed\.render\(\);/);
+  assert.match(scene, /this\.detail\[1\]\?\.update\(sceneAir\(state, this\.wind, this\.renderedAt \?\? 0\)\.seconds\);\s+this\.feed\.forceResize\(\);\s+this\.feed\.render\(\);/, 'photographs too');
   // The water: found in the ground round the field, and rippled by the scene's own wind.
   assert.match(scene, /const level = flatWaterLevel\(heights, this\.groundHeight\);\s+if \(level === null\) return;\s+this\.waterTries = WATER_TRIES;\s+for \(const detail of this\.detail\) detail\.setWater\(level\);/);
-  assert.match(scene, /if \(!this\.terrain \|\| this\.sky\?\.water \|\| this\.waterTries >= WATER_TRIES \|\| time < this\.waterAt\) return;/, 'a few spaced tries until a water survey is available');
+  assert.match(scene, /if \(!this\.terrain \|\| this\.city \|\| this\.waterTries >= WATER_TRIES \|\| time < this\.waterAt\) return;/, 'a few spaced tries where no survey of the water is made');
   // From the field's own ground being drawn, so behind the loading screen too: water when the studio is shown.
   assert.match(scene, /if \(!this\.warmingField\) this\.findWater\(time\);/);
   assert.match(scene, /for \(const detail of this\.detail\) detail\.setWind\(this\.wind\);/);

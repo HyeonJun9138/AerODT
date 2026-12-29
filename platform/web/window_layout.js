@@ -39,3 +39,11 @@ export function placeRect(size,a,occupied=[]){
 }
 export function readLayouts(storage){try{const data=JSON.parse(storage?.getItem(LAYOUT_KEY)??'null');if(data?.version!==1||!data.windows||typeof data.windows!=='object')return {};const answer={};for(const [key,r] of Object.entries(data.windows).slice(0,40)){if(r&&['x','y','width','height'].every(k=>Number.isFinite(r[k]))&&r.width>0&&r.height>0)answer[key]={x:r.x,y:r.y,width:r.width,height:r.height,snap:Object.hasOwn(SNAP_LABELS,r.snap)?r.snap:null,minimized:r.minimized===true};}return answer;}catch{return {};}}
 
+// How tall a window's rows are, whatever the height of the window around them.
+export function contentHeight(root){
+ if(typeof root?.getBoundingClientRect!=='function')return NaN;
+ const top=root.getBoundingClientRect().top;let bottom=top;
+ for(const child of root.children??[]){const box=child.getBoundingClientRect?.();if(box?.height)bottom=Math.max(bottom,box.bottom);}
+ const style=root.ownerDocument?.defaultView?.getComputedStyle?.(root);
+ return bottom-top+(root.scrollTop||0)+(parseFloat(style?.paddingBottom)||0)+(parseFloat(style?.borderBottomWidth)||0);
+}

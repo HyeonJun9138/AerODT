@@ -1,8 +1,10 @@
 import {BUILDING_COLOURS} from './building_streaming.js';
 import {shade} from './building_appearance.js';
 // Match ICDCDT/SDC's dark satellite-emphasis presentation, not physical state.
+// The globe where no picture of the ground has come yet.
+export const BARE_GLOBE = '#07111d';
 export function applySceneStyle(C, scene) {
-  scene.globe.baseColor = C.Color.fromCssColorString('#07111d');
+  scene.globe.baseColor = C.Color.fromCssColorString(BARE_GLOBE);
   scene.backgroundColor = C.Color.fromCssColorString('#050c13');
   scene.globe.enableLighting = false;
   scene.globe.showGroundAtmosphere = true;

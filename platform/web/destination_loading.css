@@ -1,24 +1,51 @@
-/* Feedback over the visible map only. The scene remains interactive. */
-.destination-loading{position:fixed;inset:var(--app-topbar-height,0px) var(--right-offset,0px) 30px var(--left-offset,76px);
-  z-index:4;display:grid;place-items:center;pointer-events:none;opacity:0;visibility:hidden}
+/* What the map is still waiting for, in the clock's place in the bar: a few words behind a softly breathing dot, gone as
+   soon as all is well. Nothing of it lies over the map (DESIGN.md 상태 말).
+   Two things speak there, in the same dress. The connection of a monitored day is the clock's own tag (#clock[data-waiting],
+   app.js paintClock), because without it there is no time to show. What is being fetched round the place on screen
+   (destination_loading.js) stands before the clock where the bar has room, and in its place where it has not. */
+.destination-loading,#clock[data-waiting] #clock-mode{font-family:var(--adt-font);font-size:var(--adt-text-small);line-height:20px;
+  font-weight:var(--adt-weight-medium);letter-spacing:0;color:var(--adt-color-text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.destination-loading{position:absolute;top:50%;translate:0 -50%;pointer-events:none;opacity:0;visibility:hidden}
 .destination-loading[data-active=true]{opacity:1;visibility:visible}
-.destination-loading-card{display:flex;flex-direction:column;align-items:center;gap:var(--adt-space-3);
-  padding:var(--adt-space-4) var(--adt-space-6);width:218px;max-width:calc(100% - var(--adt-space-8));box-sizing:border-box;
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);
-  box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:center}
-.destination-loading-card strong{display:block;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.destination-loading-detail:not([hidden]){display:block;margin-top:var(--adt-space-1);font-size:var(--adt-text-small);
-  color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;line-height:var(--adt-leading)}
-.destination-loading-spinner{order:2;position:relative;width:min(100%,164px);height:4px;overflow:hidden;
-  border-radius:var(--adt-radius-pill);background:var(--adt-color-border)}
-.destination-loading[data-counted=true] .destination-loading-spinner::after{width:var(--models-ready)}
-.destination-loading-spinner::after{content:"";position:absolute;inset:0 auto 0 0;width:40%;
-  border-radius:inherit;background:var(--adt-color-accent)}
+.destination-loading-card,.destination-loading-card>div{display:flex;align-items:center;gap:8px}
+.destination-loading-card strong{font-weight:inherit}
+.destination-loading-detail[hidden],.destination-loading[data-counted=true] strong{display:none}
+.destination-loading-spinner,#clock[data-waiting] #clock-mode::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--adt-color-accent)}
+#clock[data-waiting] #clock-mode{display:inline-flex;align-items:center;gap:8px;margin:0;padding:0;background:none}
+#clock[data-waiting=lost] #clock-mode::before{background:var(--adt-color-status-caution)}
+#clock[data-waiting=first] #state-time{display:none}
+#clock[data-waiting] #clock-mode+#state-time{margin-left:var(--adt-space-1)}
+/* The place: in its place, unless the bar has room before it. */
+.destination-loading{left:var(--adt-space-2)}
+#clock:has(>.destination-loading[data-active=true]) :is(#clock-mode,#state-time){opacity:0}
+@container studio-bar (min-width:1180px){
+  .destination-loading{left:auto;right:calc(100% + var(--adt-space-2))}
+  #clock:has(>.destination-loading[data-active=true]) :is(#clock-mode,#state-time){opacity:1}
+}
+/* A bar without the clock's words has no place for these either: they hang on its lower edge. */
+@container studio-bar (max-width:890px){
+  #app-topbar .destination-loading[data-active=true],#app-topbar #clock[data-waiting] #clock-mode{
+    position:fixed;z-index:3;top:calc(var(--adt-bar-height) + 60px);left:50%;translate:-50% 0;display:inline-flex;height:28px;padding:0 12px;
+    border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+}
+/* The clock's own box, once its two buttons stand at the end of the bar (app_topbar.js): the same room on both sides of
+   its words, and no ring round nothing where a narrow bar has put the words away. */
+#app-topbar #clock:not(:has(>button)){padding-right:var(--adt-space-2)}
+@container studio-bar (max-width:890px){
+  #app-topbar[data-operations] #clock:not(:has(>button)) #clock-mode{margin-right:0}
+}
+@container studio-bar (max-width:740px){
+  #app-topbar[data-operations] #clock:not(:has(>button)){padding:0}
+  #app-topbar[data-operations] #clock:not(:has(>button))::before{content:none}
+}
+.app-topbar[data-compact] #clock:not(:has(>button))::before{content:none}
+/* 시야 집중: the clock is a plate of its own there. */
+body[data-focus] #clock>.destination-loading[data-active=true]{position:static;translate:none;margin-right:10px}
+body[data-focus] #clock:has(>.destination-loading[data-active=true]) #state-time{opacity:1}
 @media(prefers-reduced-motion:no-preference){
-  .destination-loading{transition:opacity var(--adt-motion-leave) var(--adt-ease),visibility 0s var(--adt-motion-leave)}
-  .destination-loading[data-active=true]{transition:opacity var(--adt-motion-panel) var(--adt-ease)}
-  .destination-loading[data-active=true]:not([data-counted=true]) .destination-loading-spinner::after{animation:adt-loader-sweep 1.2s ease-in-out infinite alternate}
+  .destination-loading{transition:opacity var(--adt-motion-leave) ease,visibility 0s var(--adt-motion-leave)}
+  .destination-loading[data-active=true]{transition:opacity var(--adt-motion-panel) ease}
+  #clock :is(#clock-mode,#state-time){transition:opacity var(--adt-motion-panel) ease}
+  .destination-loading[data-active=true] .destination-loading-spinner,#clock[data-waiting] #clock-mode::before{animation:wait-breath 1.9s ease-in-out infinite alternate}
 }
-@media(prefers-reduced-motion:reduce){
-  .destination-loading[data-active=true]:not([data-counted=true]) .destination-loading-spinner::after{left:30%;animation:adt-loader-breathe 1.4s ease-in-out infinite alternate}
-}
+@keyframes wait-breath{from{opacity:1}to{opacity:.3}}

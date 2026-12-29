@@ -1,6 +1,6 @@
-// How the map's sky, light and air are drawn, as the three things a person chooses:
-// the look, the time of day and the weather. The numbers behind each choice live with
-// the renderer (scene_look.js); this is only the row of buttons and what was picked.
+// How the map's sky, light and air are drawn, as the few things a person chooses: the time of day, the weather, how much
+// falls, how high the cloud hangs, the season, and how all of it is drawn. The numbers behind each choice live with the
+// renderer (scene_look.js); this is only the rows and what was picked.
 //
 // Only visual choices persist. A domain may add a separate set of launch
 // controls. Its snapshot is never written to the display preference.
@@ -9,43 +9,103 @@
 // window). `parts.environment` is what the air is doing (time of day, weather, and a domain's own conditions) and is
 // what the 날씨와 시간 window shows; `parts.graphics` is how it is drawn (look, quality, distant-edge smoothing) and
 // sits with the other graphics settings. `row` holds both, in that order, for a place that shows them together.
+//
+// One window everywhere (2026-12-30, the owner: "시뮬레이션 운영 모드 둘다 다른게 많던데, 그런 날씨 조정도 다 맞춰주고"): the
+// operations map, the live monitoring and every flight room show these rows, in this order, and add their own under them.
 import {buildElement} from './dom_builder.js';
 import {iconNode} from './shell/icons.js';
+import {ViewSettings,viewSettingsOf} from './view_settings.js';
 
-const KEY='aerodt.scene-look.v1';
-const ROWS=[['style','표현'],['time','시간대'],['weather','날씨'],['season','계절'],['quality','화질']];
-const NOTES={
-  realistic:'하늘, 빛, 먼 거리 흐림을 함께 표현 (표시만 변경, 비행과 시뮬레이션 시각은 그대로)',
-  classic:'대기 표현 없이 지도를 또렷하게, 조명은 아래 태양 조명에서 선택',
+const ROWS=[['style','표현','Style'],['time','시간대','Time of day'],['weather','날씨','Weather'],['season','계절','Season'],['quality','화질','Quality']];
+// The two numbers of a weather, each a list of steps in the weather's own table (scene_look.js): what falls, as mm/h of
+// water (so rain and snow are one word, 강수량), and the height of the cloud over the ground.
+const NUMBERS={
+  amount:{ko:'강수량',en:'Precipitation',steps:weather=>weather?.falls?.steps,own:weather=>weather.station[weather.falls.field],
+    word:value=>value+' mm/h'},
+  ceiling:{ko:'구름 높이',en:'Cloud height',steps:weather=>weather?.ceiling,own:weather=>weather.cloud.base,
+    word:value=>value.toLocaleString('ko-KR')+' m'},
 };
+const NOTES={
+  realistic:['하늘, 구름, 빛, 시정 표현','Sky, clouds, light and visibility'],
+  classic:['하늘과 대기 표현 없음','No sky and no haze'],
+};
+// A slider goes through its steps by their proportion: the way from 1 to 2 mm/h is as long as that from 50 to 100.
+const REACH=1000;
+const placeOf=(steps,value)=>Math.round(REACH*Math.log(value/steps[0])/Math.log(steps.at(-1)/steps[0]));
+function stepAt(steps,place){
+  const value=steps[0]*(steps.at(-1)/steps[0])**(place/REACH);
+  return steps.reduce((best,step)=>Math.abs(Math.log(step/value))<Math.abs(Math.log(best/value))?step:best);
+}
+
+// How far one sees, written the same way on every screen.
+export const sightWords=metres=>metres<1000?Math.round(metres/10)*10+' m':(metres<10000?Math.round(metres/100)/10:Math.round(metres/1000))+' km';
+// The look that was chosen, wherever that was, whole: what nobody chose starts the same on every page.
+export const storedLook=({settings,normalize,defaults})=>normalize({...defaults,...settings.value.look});
+// The word of a choice, in the language of the page.
+export const choiceWord=(item,language='ko')=>language==='en'?item.label_en??item.label:item.label;
+// A look in a few words, as whatever opens the window names it: 한낮, 비 12 mm/h.
+export function lookWords(look,{time,weather},language='ko'){
+  const item=weather[look.weather],falls=item.falls&&(look.station?.[item.falls.field]||(look.amount??item.station[item.falls.field]));
+  return choiceWord(time[look.time],language)+', '+choiceWord(item,language)+(falls?' '+falls+' mm/h':'');
+}
 
 // `choices` is {style, time, weather}, each a table of id -> {label}; `normalize` makes
-// a stored or partial choice whole; `defaults` is what a browser with no choice gets.
-export function sceneLookSetting({document,storage,choices,normalize,defaults,apply=()=>{},extension=null,visualOnly=false,language='ko',choiceLabel=(_id,item)=>item.label}={}) {
+// a stored or partial choice whole; `defaults` is what a browser with no choice gets;
+// `conditions` what the air of a look is like ({visibility, coverage}), if the weather's table alone does not say it.
+// `settings` is the one record of what was chosen (view_settings.js), the page's unless told; `false` is a screen whose
+// sky is a matter of its own (a film), which neither takes a choice from the others nor gives them one.
+export function sceneLookSetting({document,settings,storage,choices,normalize,defaults,apply=()=>{},conditions=null,extension=null,language='ko'}={}) {
   const en=language==='en';
-  // A flight room stores its own visual preference. It must never import
-  // a station or write the planner's next departure conditions.
-  if(visualOnly||storage===false)storage=null;
-  else try {storage??=globalThis.localStorage;} catch {}
-  let saved;
-  try {saved=JSON.parse(storage?.getItem(KEY)||'null');} catch { /* an unreadable choice is no choice */ }
-  let value=normalize({...defaults,...(saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{})});
+  settings=settings===false?new ViewSettings():settings??viewSettingsOf(document,storage);
+  let value=normalize({...defaults,...settings.value.look});
   const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
-  if(extension||visualOnly)delete value.station;
-  const groups=new Map();
-  const visual=()=>extension?.visual(value)??value;
+  if(extension)delete value.station;
+  const groups=new Map(),sliders=new Map();
+  const visual=()=>extension?.visual?.(value)??value;
   const selected=(look,key)=>key==='season'?(look.season??'auto'):look[key];
-  const refresh=()=>{paint();apply({...visual()});};
+  const weatherOf=look=>choices.weather?.[look.weather];
+  // The number a look is drawn with: a station's (a departure that flies, an observation), the chosen one, the weather's own.
+  const numberOf=(look,key)=>{
+    const weather=weatherOf(look);
+    if(!NUMBERS[key].steps(weather))return null;
+    const sample=key==='amount'?look.station?.[weather.falls.field]:undefined;
+    return sample>0?sample:look[key]??NUMBERS[key].own(weather);
+  };
+  const watchers=new Set();
+  const refresh=()=>{paint();apply({...visual()});extension?.settled?.();say();for(const tell of watchers)tell();};
+  let mine=false;
+  function keep(chosen){mine=true;try{settings.set({look:chosen});}finally{mine=false;}}
+  // Another screen of this page chose.
+  function adopt(_value,changed){
+    if(mine||!changed.includes('look'))return;
+    value=normalize({...defaults,...settings.value.look});
+    if(extension)delete value.station;
+    extension?.select?.(value.weather,value);
+    refresh();
+  }
   const set=(key,id)=>{
-    if(key==='weather'&&extension?.locked)return false;
+    const shown=visual(),falls=key==='weather'||key==='amount';
+    if(falls&&extension?.locked)return false;
+    let chosen;
     if(key==='softEdges'){
       if(typeof id!=='boolean'||id===(value.softEdges!==false))return false;
-    }else if(selected(visual(),key)===id||!Object.hasOwn(choices[key]??{},id))return false;
-    if(key==='weather')extension?.select(id);
-    value=normalize({...value,[key]:id});
-    try {storage?.setItem(KEY,JSON.stringify(value));} catch { /* still applied to this tab */ }
+      chosen={softEdges:id};
+    }else if(Object.hasOwn(NUMBERS,key)){
+      const steps=NUMBERS[key].steps(weatherOf(shown));
+      if(!steps||!Number.isFinite(id)||id<steps[0]||id>steps.at(-1)||id===numberOf(shown,key))return false;
+      // The weather on show may be one an edited departure brought: the number is that weather's.
+      chosen={weather:shown.weather,[key]:id};
+    }else{
+      if(selected(shown,key)===id||!Object.hasOwn(choices[key]??{},id))return false;
+      // Another weather comes with its own amount and its own height.
+      chosen=key==='weather'?{weather:id,amount:null,ceiling:null}:{[key]:id};
+    }
+    const {station,...rest}=value;
+    value=normalize({...rest,...chosen});
+    if(falls)extension?.select?.(value.weather,value);
+    keep(chosen);
     refresh();
-    if(key==='weather'||key==='style')extension?.onChange();
+    if(falls||key==='style')extension?.onChange?.();
     return true;
   };
   // Left and right walk a group the way a radio group is walked.
@@ -57,14 +117,33 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
     if(set(key,next))groups.get(key).buttons.find(button=>button.getAttribute('data-choice')===next)?.focus?.();
   };
   // What a look does is said on hover over its choice, not as a line under the rows.
-  for(const [key,ko] of ROWS){
-    if(!choices[key]||(visualOnly&&key==='style'))continue;
-    const label=en?({style:'Style',time:'Time of day',weather:'Weather',season:'Season',quality:'Quality'})[key]:ko;
+  for(const [key,ko,english] of ROWS){
+    if(!choices[key])continue;
+    const label=en?english:ko;
     const buttons=Object.entries(choices[key]).map(([id,item])=>el('button',
-      {type:'button',role:'radio','data-choice':id,text:choiceLabel(id,item),title:key==='style'?(extension&&id==='realistic'?'도시의 빛, 구름과 시정을 함께 표현':NOTES[id]):undefined,onclick:()=>set(key,id),onkeydown:event=>step(key,event)}));
+      {type:'button',role:'radio','data-choice':id,text:choiceWord(item,language),title:key==='style'?NOTES[id]?.[en?1:0]:undefined,onclick:()=>set(key,id),onkeydown:event=>step(key,event)}));
     const row=el('div',{class:'scene-row','data-scene-row':key},el('span',{class:'scene-row-label',text:label}),
       el('div',{class:'scene-choices',role:'radiogroup','aria-label':label},...buttons));
     groups.set(key,{row,buttons});
+  }
+  // The weather's numbers: a slider and the value beside it, the one the picture is drawn with. The row of a number
+  // the chosen weather does not have folds away.
+  for(const [key,number] of Object.entries(NUMBERS)){
+    if(!Object.values(choices.weather??{}).some(number.steps))continue;
+    const label=en?number.en:number.ko;
+    const output=el('output',{class:'scene-number'});
+    const input=el('input',{type:'range',min:0,max:REACH,step:1,'aria-label':label,'data-scene-number':key,
+      oninput:()=>{const steps=number.steps(weatherOf(visual()));if(steps)set(key,stepAt(steps,Number(input.value)));},
+      onkeydown:event=>{
+        const steps=number.steps(weatherOf(visual())),now=numberOf(visual(),key);
+        const move={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1,PageUp:3,PageDown:-3,Home:-steps?.length,End:steps?.length}[event.key];
+        if(!move||!steps)return;
+        event.preventDefault?.();
+        const at=move>0?steps.findLastIndex(value=>value<=now):steps.findIndex(value=>value>=now);
+        set(key,steps[Math.max(0,Math.min(steps.length-1,at+move))]);
+      }});
+    const row=el('div',{class:'scene-row scene-row--number','data-scene-row':key},el('span',{class:'scene-row-label',text:label}),input,output);
+    sliders.set(key,{...number,row,input,output,fold:el('div',{class:'scene-fold'},el('div',{},row))});
   }
   const distance=el('strong'),coverage=el('strong'),purpose=el('span');
   const note=el('div',{class:'scene-conditions','aria-live':'polite'},
@@ -73,45 +152,99 @@ export function sceneLookSetting({document,storage,choices,normalize,defaults,ap
     el('span',{text:en?'Smooth distant edges':'원거리 윤곽 보정'}),el('i'));
   const rowOf=key=>groups.get(key)?.row;
   const environment=el('section',{class:'scene-look scene-look-part','data-scene-part':'environment','aria-label':en?'Weather and time':'날씨와 시간'},
-    rowOf('time'),rowOf('weather'),rowOf('season'),note,extension?.row);
+    rowOf('time'),rowOf('weather'),sliders.get('amount')?.fold,sliders.get('ceiling')?.fold,rowOf('season'),note,extension?.row);
   const graphics=el('section',{class:'scene-look scene-look-part','data-scene-part':'graphics','aria-label':en?'Graphics':'그래픽'},
     rowOf('quality'),rowOf('style'),edges);
   const row=el('section',{class:'scene-look','aria-label':en?'Scene appearance':'장면 표현'},environment,graphics);
+  // A row that cannot be set now is dimmed, and says why on hover.
+  function idle(row,why){
+    row.setAttribute('data-idle',String(Boolean(why)));
+    if(why)row.setAttribute('title',why);else row.removeAttribute('title');
+  }
+  function enable(control,on){
+    control.disabled=!on;
+    if(on)control.removeAttribute('disabled');else control.setAttribute('disabled','');
+  }
+  // What the sky on show is there for. An observation needs no word.
+  function say(){purpose.textContent=extension?.note??(en?'Display only':'표시만 변경');}
   function paint(){
     const plain=value.style!=='realistic';
-    extension?.paint(value);
+    extension?.paint?.(value);
     const drawn=visual();
-    const weather=extension?.conditions(drawn)??choices.weather[drawn.weather];
-    purpose.textContent=extension?.note??(en?'Display only':'표시만 변경');
+    const weather=(extension?.conditions??conditions)?.(drawn)??weatherOf(drawn);
+    say();
     note.hidden=plain;
     edges.hidden=plain;
     edges.setAttribute('aria-checked',String(value.softEdges!==false));
-    distance.textContent=(weather.visibility/1000)+' km';
+    distance.textContent=sightWords(weather.visibility);
     coverage.textContent=Math.round(weather.coverage*100)+'%';
+    const flying=extension?.locked?(en?'Weather of the flight':'비행에 적용된 기상'):'',choose=plain?(en?'For the realistic style':'사실적 표현에서 선택'):'';
     for(const [key,{row,buttons}] of groups){
       // A time of day and a weather are only something to choose while the air is drawn.
-      const locked=key==='weather'&&!!extension?.locked;
-      const idle=locked||(plain&&key!=='style'&&key!=='season');
-      row.setAttribute('data-idle',String(idle));
-      // A switched-off row says why on hover.
-      if(idle)row.setAttribute('title',locked?'비행에 적용된 기상': '사실적 표현에서 고름');else row.removeAttribute('title');
+      const why=key==='weather'&&flying||(key!=='style'&&key!=='season'&&choose)||'';
+      idle(row,why);
       for(const button of buttons){
         const chosen=button.getAttribute('data-choice')===selected(drawn,key);
         button.setAttribute('aria-checked',String(chosen));
-        if(visualOnly)button.setAttribute('data-sound',chosen?'none':'ui.tab');
-        button.setAttribute('tabindex',chosen&&!idle?'0':'-1');
-        button.disabled=idle;
-        if(idle)button.setAttribute('disabled','');else button.removeAttribute('disabled');
+        button.setAttribute('data-sound',chosen?'none':'ui.tab');
+        button.setAttribute('tabindex',chosen&&!why?'0':'-1');
+        enable(button,!why);
       }
     }
+    for(const [key,{fold,row,input,output,steps,word}] of sliders){
+      const list=steps(weatherOf(drawn)),why=key==='amount'&&flying||choose;
+      fold.setAttribute('data-off',String(!list));
+      idle(row,why);
+      enable(input,Boolean(list)&&!why);
+      // A row on its way out keeps the number it had.
+      if(!list)continue;
+      const now=numberOf(drawn,key);
+      // The knob stays where the hand holds it as long as it stands for the same step.
+      if(input.getAttribute('data-steps')!==list.length+'/'+list.at(-1)||stepAt(list,Number(input.value))!==now){
+        input.value=String(placeOf(list,Math.max(list[0],Math.min(list.at(-1),now))));
+        input.setAttribute('data-steps',list.length+'/'+list.at(-1));
+      }
+      output.textContent=word(now);
+      input.setAttribute('aria-valuetext',word(now));
+    }
   }
-  extension?.attach(value,refresh);
+  extension?.attach?.(value,refresh);
   paint();
+  const unwatch=settings.watch(adopt);
   return {row,parts:{environment,graphics},set,buttons:[...groups.values()].flatMap(group=>group.buttons),get value() {return {...visual()};},
     // A new weather observation repaints the controls without becoming a user edit.
-    reflect(input){value=normalize(input);paint();},
+    reflect(input){value=normalize(input);settings.hold?.(value);paint();},
     // The map arrives after the panel is built: it is told the stored choice at once.
-    attach(next) {apply=next;apply({...visual()});}};
+    attach(next) {apply=next;apply({...visual()});},
+    // Whatever else names the look in words is told when it changes. Returns the way to stop.
+    watch(tell){watchers.add(tell);return()=>watchers.delete(tell);},
+    // A room that closes no longer follows what other screens choose.
+    release(){unwatch();}};
+}
+
+// The last row of a screen that shows the weather there is: the observation, or what was chosen here instead. Any choice in
+// the rows above goes over to the second, and the first is the way back. `live` says which it is, `follow` is told a press.
+export function observedWeather({document,language='ko',conditions=null,live,follow}){
+  const en=language==='en',label=en?'Source':'기상 기준';
+  const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
+  const pick=real=>{if(real!==live()){follow(real);paint();}};
+  const buttons=[[true,en?'Observed':'실제 기상'],[false,en?'Chosen here':'직접 선택']].map(([real,text])=>el('button',
+    {type:'button',role:'radio','data-choice':real?'observed':'chosen',text,onclick:()=>pick(real),onkeydown:event=>{
+      if(!/^Arrow/.test(event.key))return;
+      event.preventDefault?.();pick(!real);buttons[real?1:0].focus?.();
+    }}));
+  const row=el('div',{class:'scene-row scene-row--source','data-scene-row':'source'},el('span',{class:'scene-row-label',text:label}),
+    el('div',{class:'scene-choices',role:'radiogroup','aria-label':label},...buttons));
+  function paint(){
+    const real=live();
+    for(const button of buttons){
+      const chosen=(button.getAttribute('data-choice')==='observed')===real;
+      button.setAttribute('aria-checked',String(chosen));
+      button.setAttribute('tabindex',chosen?'0':'-1');
+    }
+  }
+  // What is chosen in the rows above is told to the screen after they are drawn: only then is this no longer the observation.
+  return {row,paint,settled:paint,conditions,get note(){return live()?'':undefined;}};
 }
 
 // Lend the existing settings controls to the shortcut. A departure lock,
@@ -127,7 +260,9 @@ export function weatherDialog({document, control, home=null, language='ko', wind
     'aria-label':en?'Close':'닫기',onclick:()=>dialog.close()},iconNode(document,'close',{size:16}));
   dialog.append(el('header',{},iconNode(document,'sun',{size:18}),el('h2',{text:title}),close));
   if(!home)dialog.append(lent);
-  if(windHint)dialog.append(el('p',{class:'scene-wind-note',text:windHint}));
+  // Under the rows, so that these stand where they stand in every other window.
+  const note=windHint?el('p',{class:'scene-wind-note',text:windHint}):null;
+  if(note)dialog.append(note);
   dialog.addEventListener('click',event=>{
     if(event.target!==dialog)return;
     const rect=dialog.getBoundingClientRect();
@@ -141,7 +276,7 @@ export function weatherDialog({document, control, home=null, language='ko', wind
     from=null;
   });
   return {dialog,open(){
-    if(home){from={parent:lent.parentNode??null,next:lent.nextSibling??null};dialog.append(lent);}
+    if(home){from={parent:lent.parentNode??null,next:lent.nextSibling??null};if(note)dialog.insertBefore(lent,note);else dialog.append(lent);}
     dialog.showModal();
     // The window itself takes focus: a ring on its chosen time of day read as a second mark beside the raised one
     // (2026-12-17). The keyboard goes on from here into the window with Tab.

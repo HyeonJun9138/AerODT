@@ -98,7 +98,7 @@ test('only the cities with data, in the realistic UAM night or twilight, can req
   f.map.update(1,true);f.map.setLight(tick(0));f.map.update(2,false);
   f.map.setLight(tick());f.map.update(3,true);
   assert.equal(f.workers.length,0);
-  f.viewer.camera.positionCartographic.height=190000;f.map.update(5,false);
+  f.viewer.camera.positionCartographic.height=1200000;f.map.update(5,false);
   assert.equal(f.workers.length,0);
 });
 test('a second eye on the same scene is placed on the lamp field, and no patch is asked for or laid for it',()=>{
@@ -212,7 +212,7 @@ test('every fixture has exactly one owner across the street and district grids, 
  rasterLamps(map,streetPatch('district',-1,0),farWest);
  rasterLamps(map,streetPatch('city',0,0),city);
  assert.deepEqual(west,[]);
- assert.deepEqual(east,[0,0,2,1015,1015,2]);
+ assert.deepEqual(east,[0,0,2,1015,1015,2,500,403,0]);
  assert.deepEqual(other,[1016,99,1]);
  assert.deepEqual(district,[533,254,4,80,60,3]);
  assert.deepEqual(farWest,[-1,3,7]);
@@ -367,22 +367,22 @@ test('the arterial light field occupies four free slots of the same atlas, inclu
     const slots=[...patchesAround(x,y),...roads,{sx:1536,sy:1024}];
     assert.equal(new Set(slots.map(p=>p.sx+','+p.sy)).size,31);
     assert.ok(roads.every(p=>p.sx===1536&&p.sy>=1536&&p.sy+512<=4096));
-    for(const dx of [-750,750])for(const dy of [-750,750])
-      assert.ok(roads.some(p=>x+dx>=p.west+6&&x+dx<p.west+1530&&y+dy>=p.south+6&&y+dy<p.south+1530));
+    for(const dx of [-1500,1500])for(const dy of [-1500,1500])
+      assert.ok(roads.some(p=>x+dx>=p.west+12&&x+dx<p.west+3060&&y+dy>=p.south+12&&y+dy<p.south+3060));
   }
-  assert.deepEqual(lightBlocks(0,0),lightBlocks(500,300));
-  assert.equal(lightBlocks(865,0).filter(p=>lightBlocks(0,0).some(q=>q.id===p.id)).length,2);
+  assert.deepEqual(lightBlocks(0,0),lightBlocks(1000,600));
+  assert.equal(lightBlocks(1730,0).filter(p=>lightBlocks(0,0).some(q=>q.id===p.id)).length,2);
 });
 test('light follows the correct side of an arterial and has continuous phase across a rolling texture edge',()=>{
   const roads=lightBlocks(0,0);
-  const west=roads.find(p=>p.west< -10&&p.south===-6),east=roads.find(p=>p.west===-6&&p.south===-6);
+  const west=roads.find(p=>p.west< -20&&p.south===-12),east=roads.find(p=>p.west===-12&&p.south===-12);
   const map=readLightPaths(lightData([[-100,90,123,90,145,132],[94,60,-32,60,0,226]]));
   const left=paintLightPaths(map,west),right=paintLightPaths(map,east);
-  assert.ok(pixel(right,7,31)[0]>191,'eastbound on south side');
-  assert.ok(pixel(right,7,33)[0]<65,'westbound on north side');
-  assert.ok(pixel(right,7,21)[0]<65&&pixel(right,7,22)[0]<65,'westbound on both sides of a one-way road');
-  assert.deepEqual(pixel(right,90,31),[128,128,128,128]);
-  for(let y=15;y<40;y++)for(let x=0;x<4;x++)assert.deepEqual(pixel(left,x+508,y),pixel(right,x,y));
+  assert.ok(pixel(right,7,16)[0]>191,'eastbound on south side');
+  assert.ok(pixel(right,7,17)[0]<65,'westbound on north side');
+  assert.ok(pixel(right,7,11)[0]<65&&pixel(right,7,12)[0]<65,'westbound on both sides of a one-way road');
+  assert.deepEqual(pixel(right,90,16),[128,128,128,128]);
+  for(let y=7;y<22;y++)for(let x=0;x<4;x++)assert.deepEqual(pixel(left,x+508,y),pixel(right,x,y));
 });
 test('road data agree with the street origin and are optional when missing or damaged',async()=>{
  for(const name of ['capital','ulsan']){
@@ -556,4 +556,20 @@ test('the default pavement request keeps the browser worker as its fetch receive
     const map=await new PavementSource().around(pavementBlocks(0,0)[0]);
     assert.ok(map.segments.length);
   }finally{globalThis.fetch=original;}
+});
+
+test('the flat map keeps the lamps of the region for the way back',()=>{
+  const let_go=[],map=Object.assign(Object.create(NightRoads.prototype),{C:{},viewer:{camera:{positionCartographic:{longitude:2.2,latitude:.65,height:16000}}},
+    uniforms:{},level:1,region:'capital',origin:{},patches:[{id:1}],loaded:new Set([1]),pavement:{update() {}},
+    fixtures:{update:(now,grid,strength)=>let_go.push([grid,strength])},release() {let_go.push('released');}});
+  map.update(1,true);
+  assert.deepEqual(let_go,[[null,0]]);assert.equal(map.arriving,false);assert.equal(map.region,'capital');
+});
+
+test('a dark view says that its lamps are still on their way, a day and a place without any do not',()=>{
+  const at=state=>Object.assign(Object.create(NightRoads.prototype),{level:1,region:'seoul',origin:{},patches:[{id:1}],loaded:new Set([1])},state).arriving;
+  assert.equal(at({origin:null}),true);
+  assert.equal(at({loaded:new Set()}),true);
+  assert.equal(at({far:{pending:true}}),true);
+  for(const there of [{},{level:0,origin:null},{region:null,origin:null},{failed:'seoul',origin:null},{far:{pending:false}}])assert.equal(at(there),false);
 });

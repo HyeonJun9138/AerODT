@@ -8,7 +8,7 @@ export const WINDOW_TYPES=[
  ['psu','.psu-control','PSU',640,550],['risk','.risk-radar','주변 교통 레이더',420,450],
  ['decision','.dc-window','의사결정',620,560],['deck','.deck-detail','버티포트 상세',490,500],
  ['port-info','.vp-selection-info','버티포트 정보',1080,660],['demand','#demand-summary-window','운항 조건 확인',500,540],
- ['settings','#settings-panel','설정',350,500],['ai-library','.ai-library','AI 모델',460,480]
+ ['ai-library','.ai-library','AI 모델',460,480]
 ];
 // Only presentation dismiss controls belong here; scenario/flight stop is not a window close.
 const CLOSE_CONTROLS={drawer:'#drawer-close',selection:'button[aria-label="정보 창 숨기기"]',prediction:'.pred-close',analysis:'.oa-close',pilot:'button[aria-label="조종사 컨트롤 닫기"]',vertiport:'.vp-close',psu:'button[aria-label="PSU 컨트롤 닫기"]',risk:'button[aria-label="레이더 접기"]',decision:'button[aria-label="의사결정 로직 닫기"]',deck:'button[aria-label="버티포트 상세 닫기"]','port-info':'button[aria-label="버티포트 정보 닫기"]',demand:'.place-close',settings:'button[aria-label="설정 닫기"]','ai-library':'.place-close'};

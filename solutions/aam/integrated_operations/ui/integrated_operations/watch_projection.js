@@ -165,12 +165,28 @@ export function watchDeck(day,id,time,traffic){
   return deck;
 }
 
-export function watchSky(look,point,kind,time,presets){
-  const hour=time%86400/3600;
-  const phase=hour<6||hour>=19?'night':hour<10?'morning':hour<14?'noon':hour<17?'afternoon':'sunset';
-  const weather={sun:'clear',partly:'fair',cloud:'cloudy',rain:'rain',storm:'rain',fog:'fog',snow:'snow'}[kind];
-  const result={...look,style:look.style??'realistic',time:phase,weather:weather??look.weather};
-  delete result.station;delete result.observedWind;
+// The source gives the kind and the strength of what falls as a WMO code, not a rate: these are the amounts those words
+// stand for, in mm/h of water, as steps of the weather's own slider. A code that is not here keeps the weather's amount.
+const FALLING={51:.5,53:1,55:2,56:.5,57:2,61:2,63:6,65:20,66:2,67:12,80:3,81:10,82:40,95:20,96:25,99:40,
+  71:.5,73:1.8,75:5,77:.2,85:1,86:5};
+// Which of the five lights of the map (scene_look.js) stands over Korea at a second of the day. The sun of the date says when it is dark:
+// at the end of December until half past seven and from a quarter to six, in June until five and from a quarter past eight.
+const SOLAR_NOON=12.5,LATITUDE=37*Math.PI/180;
+export function hourLight(time,date=Date.now()){
+  const hour=time%86400/3600,day=(date/86400000+9/24)%365.25;
+  const tilt=-.4091*Math.cos(2*Math.PI*(day+10)/365.25),half=Math.acos(-Math.tan(LATITUDE)*Math.tan(tilt))*12/Math.PI;
+  if(hour<SOLAR_NOON-half-.25||hour>=SOLAR_NOON+half+.5)return 'night';
+  if(hour>=SOLAR_NOON+half-1)return 'sunset';
+  return hour<10?'morning':hour<14?'noon':'afternoon';
+}
+// Until the first report the sky is the usual one: a rain chosen on the map would stand there as the observed weather.
+export function watchStart({time,weather,amount,ceiling,station,observedWind,...drawn}){return drawn;}
+export function watchSky(look,point,kind,time,presets,date){
+  const weather={sun:'clear',partly:'fair',broken:'broken',cloud:'cloudy',rain:'rain',storm:'rain',fog:'fog',snow:'snow'}[kind];
+  const result={...look,style:look.style??'realistic',time:hourLight(time,date),weather:weather??look.weather};
+  delete result.station;delete result.observedWind;delete result.amount;delete result.ceiling;
+  const falls=presets?.[weather]?.falls,amount=falls&&FALLING[point?.weather_code];
+  if(amount)result.amount=amount;
   if(point&&Number.isFinite(point.wind_speed_ms)&&point.wind_speed_ms>=0&&
       (point.wind_speed_ms===0||Number.isFinite(point.wind_direction_deg))){
     const bearing=(point.wind_direction_deg??0)*Math.PI/180;
@@ -179,12 +195,11 @@ export function watchSky(look,point,kind,time,presets){
     // departure station's limits and any missing pressure or temperature.
     result.observedWind=[east,north];
     if(point.wind_speed_ms>12)return result;
-    // The source reports weather code, not precipitation rate. Use the same
-    // visual intensities as the simulator's rain and snow presets.
     const preset=presets?.[weather]?.station;
     result.station={version:1,temperature_c:point.temperature_c,pressure_hpa:point.pressure_hpa,
       wind_north_mps:north,wind_east_mps:east,
-      rain_mm_h:preset?.rain_mm_h??0,snow_water_mm_h:preset?.snow_water_mm_h??0};
+      rain_mm_h:preset?.rain_mm_h??0,snow_water_mm_h:preset?.snow_water_mm_h??0,
+      ...(amount?{[falls.field]:amount}:{})};
   }
   return result;
 }

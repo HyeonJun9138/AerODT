@@ -4,6 +4,7 @@
 // Tiles come through the dashboard's own relay: the browser never holds the key.
 import {loadOrthophotoProvider} from './orthophoto_imagery.js';
 import {recoverImageryTiles} from './visual_asset_loader.js';
+import {handheld} from './memory_class.js';
 
 export const KOREA = {west: 124.0, south: 32.8, east: 132.2, north: 39.2};
 export const TILE_LEVELS = {minimum: 6, maximum: 19};
@@ -63,13 +64,26 @@ function nationalPhotoCovers(tile,layer) {
 }
 
 // The opening satellite source has square, flat blue infill along the
-// Incheon coast even in completely downloaded z9-z12 tiles. The underlying
+// Incheon coast even in completely downloaded z9-z12 tiles, and every one of
+// its small scales has a veil and a season of its own: up to z14 it is another
+// picture, soft and green, and beside z15 it ended along a straight line
+// across the city wherever the eye was 4 to 6 km up. The underlying
 // World Imagery already covers the same Web Mercator tiles. Use it only
 // when it can supply at least the detail on the visible terrain. Never
 // hide a real image behind an error pixel or an offline relief layer.
-const LOCAL_PHOTO_M=5800,GLOBAL_PHOTO_M=15500;
+// The change is made where the national one is seen in its sharp scales only.
+// Returns null where no tile has a national photograph to compare with.
+// local: below, the national one alone; global: above, the world's alone. From fine on up the world's is asked for as fine
+// as the national one over it. Above away the national one is not asked for at all: half the pictures to load for the first
+// view of the map. A phone is given coarser pictures for its small screen, reads no z15 up there, and has the national
+// ones by one step finer round the middle of the screen (showForeground).
+export const PHOTO_HEIGHTS=Object.freeze({
+  screen:Object.freeze({local:2700,global:4300,fine:2550,away:7500}),
+  phone:Object.freeze({local:5200,global:6900,fine:5100,away:9000}),
+});
+const {local:LOCAL_PHOTO_M,global:GLOBAL_PHOTO_M,fine:WORLD_FINE_M,away:NATIONAL_M}=PHOTO_HEIGHTS[handheld()?'phone':'screen'];
 function sharpWorldPhoto(tiles,base,photo){
-  if(!tiles?.length)return false;
+  if(!tiles?.length)return null;
   let covered=false;
   for(const tile of tiles){
     let world=Infinity,national=-1;
@@ -85,16 +99,17 @@ function sharpWorldPhoto(tiles,base,photo){
     if(!Number.isFinite(world)||world<national)return false;
     covered=true;
   }
-  return covered;
+  return covered||null;
 }
 
 function reduceWorldUnderPhoto(layer,nationalLayer) {
   const create=layer._createTileImagerySkeletons;
   if(typeof create!=='function')return null;
-  const own=Object.hasOwn(layer,'_createTileImagerySkeletons'),spacings=new WeakMap();
-  let used=false;
+  const own=Object.hasOwn(layer,'_createTileImagerySkeletons'),spacings=new WeakMap(),reduced=new Map();
+  let used=false,fine=false;
   layer._createTileImagerySkeletons=function(tile,terrain,index){
-    if(tile.level<10||typeof terrain?.getLevelMaximumGeometricError!=='function'||!nationalPhotoCovers(tile,nationalLayer()))
+    reduced.delete(tile);
+    if(fine||tile.level<10||typeof terrain?.getLevelMaximumGeometricError!=='function'||!nationalPhotoCovers(tile,nationalLayer()))
       return create.call(this,tile,terrain,index);
     let spacing=spacings.get(terrain);
     if(!spacing){
@@ -104,13 +119,34 @@ function reduceWorldUnderPhoto(layer,nationalLayer) {
       spacings.set(terrain,spacing);
     }
     used=true;
+    reduced.set(tile,terrain);
     return create.call(this,tile,spacing,index);
   };
-  return ()=>{
+  const stop=()=>{
     if(own)layer._createTileImagerySkeletons=create;
     else delete layer._createTileImagerySkeletons;
+    reduced.clear();
     return used;
   };
+  // Whether the world's photograph is wanted in full. On the way up the coarse pictures under the national photograph
+  // are asked for again, sharp, a few tiles at a time and while that photograph still hides them.
+  stop.want=(full,loading)=>{
+    fine=full;
+    if(!full){if(reduced.size>4000)reduced.clear();return;}
+    let turns=6;
+    for(const [tile,terrain] of reduced){
+      const entries=tile.data?.imagery;
+      if(entries){
+        if(!turns--)return;
+        const mine=[];
+        entries.forEach((entry,i)=>{if((entry.readyImagery??entry.loadingImagery)?.imageryLayer===layer)mine.push(i);});
+        for(const i of mine.toReversed())entries.splice(i,1)[0].freeResources();
+        if(create.call(layer,tile,terrain,mine[0]??0))tile.state=loading;
+      }
+      reduced.delete(tile);
+    }
+  };
+  return stop;
 }
 
 // A low-level photograph of the centre covers several kilometres. Four
@@ -266,14 +302,18 @@ export class VWorldImagery {
   }
   // The world layer and photo already have the same terrain, attribution
   // and camera. Change only the blend weight, never rebuild the stack.
-  updateOverview(height,now){
+  updateOverview(height,now,arrival){
     for(const layer of this.layers)if(layer.recoveryProbe)this.checkRecovery(layer,now);
     if(!this.overview)return;
     const layer=this.layers[0],base=this.worldLayer;
+    if(this.away(layer,base,Number.isFinite(arrival)?Math.min(height,arrival):height,now))return;
     if(!layer||layer.show===false||layer.isDestroyed?.())return;
     if(!base?.aerodtGlobalPhoto||base.show===false||base.alpha!==1||base.isDestroyed?.()){
-      layer.alpha=1;this.overviewReady=false;return;
+      layer.alpha=1;this.overviewReady=layer.aerodtComing=false;return;
     }
+    // The world's photograph is whole without this one, so a tile whose program with both is still being linked is drawn
+    // without it (globe_tile_retention.js), and it is seen once every tile is ready for it.
+    layer.aerodtComing=true;
     const elapsed=Math.max(0,Math.min(80,now-(this.lastOverview??now)));
     this.lastOverview=now;
     const range=Number.isFinite(height)?height:0;
@@ -281,16 +321,39 @@ export class VWorldImagery {
     if(now>=(this.nextOverview??0)){
       this.nextOverview=now+95;
       const tiles=this.viewer.scene.globe?._surface?._tilesToRender;
-      if(sharpWorldPhoto(tiles,base,layer))this.worldSharpAt=now;
+      const sharp=sharpWorldPhoto(tiles,base,layer);
+      if(sharp||sharp===null&&this.overviewReady)this.worldSharpAt=now;
       this.overviewReady=now-(this.worldSharpAt??-Infinity)<480;
     }
-    const t=this.overviewReady?Math.min(1,Math.max(0,(range-LOCAL_PHOTO_M)/(GLOBAL_PHOTO_M-LOCAL_PHOTO_M))):0;
-    const wanted=1-t*t*(3-2*t);
     const alpha=layer.alpha??1;
+    // On the way up it stays until the world's is sharp; on the way down it has no part above the change.
+    const t=this.overviewReady||alpha<.05&&range>=GLOBAL_PHOTO_M?Math.min(1,Math.max(0,(range-LOCAL_PHOTO_M)/(GLOBAL_PHOTO_M-LOCAL_PHOTO_M))):0;
+    let wanted=1-t*t*(3-2*t);
+    if(wanted>alpha&&alpha<.5&&this.leaning())wanted=Math.min(wanted,.02);
     if(wanted===alpha)return;
     const delta=elapsed/(wanted>alpha?240:410);
     layer.alpha=Math.max(alpha-delta,Math.min(alpha+delta,wanted));
     this.viewer.scene.requestRender();
+  }
+  leaning(){return Boolean(this.viewer.scene.globe?._surface?._tileProvider?.aerodtGlobeTileRetention?.leaning());}
+  // High above, where the world's photograph is seen alone, the national one is put away and asks for nothing. It is
+  // back, unseen at first, before the way down needs it.
+  away(layer,base,height,now){
+    if(!layer||layer.isDestroyed?.())return true;
+    const high=Number.isFinite(height)?height:0,worldly=Boolean(base?.aerodtGlobalPhoto&&base.show!==false&&base.alpha===1&&!base.isDestroyed?.());
+    this.restoreWorld?.want?.(worldly&&high>WORLD_FINE_M,this.C.QuadtreeTileLoadState?.LOADING??1);
+    if(layer.recoveryProbe)return false;
+    const first=this.lastOverview===undefined;
+    if(worldly&&high>NATIONAL_M*(layer.aerodtAway?.92:1)&&(first||layer.aerodtAway||layer.alpha===0&&!this.leaning())){
+      if(!layer.aerodtAway){layer.aerodtAway=true;layer.alpha=0;layer.show=false;this.lastOverview=now;this.viewer.scene.requestRender();}
+      return true;
+    }
+    if(layer.aerodtAway){
+      layer.aerodtAway=false;layer.show=true;
+      this.worldSharpAt=now;this.overviewReady=true;
+      this.viewer.scene.requestRender();
+    }
+    return false;
   }
   // Cesium 1.143's TileImagery can substitute a ready parent immediately,
   // but does not start loading one until a terrain tile asks for its level.

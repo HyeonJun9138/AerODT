@@ -3,6 +3,7 @@
 // part had passed its own tests (ride_in.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {OUTSIDE} from '../../../visualization/web/chase_follow.js';
 import {between, minus, rideWorld, size, wrap} from './ride_world.mjs';
 
 const near = (a, b, eps) => assert.ok(Math.abs(a - b) <= eps, `${a} against ${b}`);
@@ -105,7 +106,7 @@ test('the glide to a flight that is flown by hand ends in the place it is then f
     assert.ok(flight.duration >= 1.4 && flight.duration <= 3.4);
     w.camera.setView(flight); flight.complete(); assert.equal(await glide, true);
     const eye = w.camera.positionWC, view = {...w.camera.directionWC};
-    assert.ok(w.camera.positionCartographic.height >= low + 19.99);
+    assert.ok(w.camera.positionCartographic.height >= low + OUTSIDE.floor_m - .01);
     w.as(() => w.globe.flyToFlight(w.sample));
     for (let k = 0; k < 200; k += 1) {w.frame(); assert.ok(between(w.camera.directionWC, view) < .05 && size(minus(w.camera.positionWC, eye)) < .05, 'nothing moves once more');}
     near(wrap(w.stands().round - 180), 0, .1);

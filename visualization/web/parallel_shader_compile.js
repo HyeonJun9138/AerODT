@@ -97,6 +97,10 @@ function leaveUnlinked(C, stateOf) {
   return () => {Program.replaceCache = replace;};
 }
 
+// A program that nobody waits for, as of houses and trees that fade in, is left to the graphics driver for half as long as
+// its link took once that is reported complete: the driver does its own half of the translation then (see firstDraws),
+// and the first draw waits for what is left of it. Of a program that took 4.4 s that was 0.3 s of a standing picture.
+const LONG_LINK_MS = 300, LONGEST_PATIENCE_MS = 2500;
 const LONGEST_TURN_FRAMES = 6;   // how many frames a finished program may wait for its turn to be linked
 
 // The first draw of a program waits until the graphics driver has done its own half of the translation, on the thread that
@@ -288,6 +292,11 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
     stats.completed++; stats.longestMs = Math.max(stats.longestMs, ms);
     return true;
   };
+  const resting = entry => {
+    if (!entry) return false;
+    const time = now(), took = (entry.readyAt ??= time) - entry.started;
+    return took > LONG_LINK_MS && time - entry.readyAt < Math.min(LONGEST_PATIENCE_MS, took / 2);
+  };
   // Whose draws were put off, and in which frame the last one was (heldBack).
   const held = new WeakMap();
   const putOff = (command, frame) => {
@@ -306,6 +315,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
         if (this.pass !== pass.GLOBE && frame !== undefined) {
           // ...but none waits more than a few frames for its turn: what it draws is missing until then.
           const entry = state.pending.get(shader);
+          if (this.owner?.aerodtPatient && resting(entry)) {state.deferred++;stats.spreadDraws++; putOff(this, frame); return undefined;}
           if (entry) entry.readyFrame ??= frame;
           if (state.linkedFrame === frame && !(entry && frame - entry.readyFrame >= LONGEST_TURN_FRAMES)) {state.deferred++;stats.spreadDraws++; putOff(this, frame); return undefined;}
           state.linkedFrame = frame;
@@ -328,13 +338,13 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       return last !== undefined && frame - last <= 1;
     },
     // One link a frame, or as many as fit into `spendMs`: where a person waits for the aircraft and nothing moves.
-    // `covered`: a loading screen stands in front, no stop can be seen.
-    warm(gl,shader,frame,spendMs=0,covered=spendMs>0){
+    // `covered`: a loading screen stands in front, no stop can be seen. `patient`: something else is shown until then.
+    warm(gl,shader,frame,spendMs=0,covered=spendMs>0,patient=false){
       if(!shader||shader._program)return true;
       const state=stateOf(gl);
       if(!state)return true;
       const again=state.linkedFrame===frame;
-      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined)||again&&!(state.linkedMs<spendMs))return false;
+      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
       const began=now();
       ready(gl,state,shader);
       forgetFirstLook(shader);

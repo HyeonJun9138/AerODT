@@ -157,7 +157,7 @@
   .domain-arrival[data-domain=drone] .domain-arrival__art{content:url("./shell/branding/rotors/drone_camera.webp")}
   .domain-arrival:is([data-domain=uam],[data-domain=drone]) .domain-arrival__art,
   #cockpit-entry:not([hidden]) .cockpit-entry-aircraft,
-  #operations-loading[open]:not([data-failed]) #operations-loading-aircraft{
+  #operations-loading:is([open],[data-leaving]):not([data-failed]) #operations-loading-aircraft{
     animation:aircraft-hover var(--adt-motion-hover-flight) ease-in-out infinite
   }
   .domain-arrival[data-domain=satellite] .domain-arrival__art{
@@ -173,7 +173,7 @@
     50%{rotate:2.6deg}
   }
   .domain-arrival__progress::after{transition:width var(--adt-motion-hover) linear}
-  :where(.domain-arrival,#operations-loading[open],.studio-shell__loading)::before{
+  :where(.domain-arrival,#operations-loading:is([open],[data-leaving]),.studio-shell__loading)::before{
     animation:arrival-horizon var(--adt-motion-entry) var(--adt-ease) both
   }
   @keyframes arrival-horizon{from{opacity:0;transform:translateY(-6px)}}
@@ -227,11 +227,11 @@
 /* On slow frames the full-screen radial washes and moving shadow compete
    with the field. Keep the skyline, aircraft and status, using two narrow
    strips for the sky and text contrast until this dialog closes. */
-#operations-loading[open][data-slow-frames]{
+#operations-loading:is([open],[data-leaving])[data-slow-frames]{
   --panorama:url("./shell/branding/airspace.svg");
   background:linear-gradient(var(--adt-color-bg),var(--sky) 43%,var(--adt-color-bg) 76%) 0 0/2px 100% repeat-x
 }
-#operations-loading[open][data-slow-frames]::after{
+#operations-loading:is([open],[data-leaving])[data-slow-frames]::after{
   background:linear-gradient(transparent 40%,var(--haze) 59%,var(--adt-color-bg) 92%) 0 0/2px 100% repeat-x
 }
 #operations-loading[data-slow-frames] #operations-loading-aircraft{filter:none}

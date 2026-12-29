@@ -3,21 +3,17 @@ body[data-aam-watch] #globe canvas{touch-action:none}
 .aam-watch{
   --aw-line:1px solid var(--adt-color-border);
   --aw-muted:var(--adt-color-text-3);
-  position:fixed;z-index:9;inset:var(--app-topbar-height,58px) 0 0 var(--rail-width,60px);pointer-events:none;
+  position:fixed;z-index:6;inset:var(--app-topbar-height,58px) 0 0 var(--rail-width,60px);pointer-events:none;
   font:var(--adt-text-body)/1.4 var(--adt-font);font-variant-numeric:tabular-nums;
   color:var(--adt-color-text-1)
 }
 .aam-watch *{box-sizing:border-box}
-body[data-aam-watch] .destination-loading{z-index:12;bottom:auto;top:calc(var(--map-top,64px) + 64px)}
-body[data-aam-watch] .destination-loading-card{width:auto;flex-direction:row;gap:10px;padding:9px 14px}
-body[data-aam-watch] .destination-loading-card strong{font-size:var(--adt-text-small)}
-body[data-aam-watch] .destination-loading-spinner{order:0;width:40px;height:3px}
 .aam-watch[hidden],.aam-watch [hidden]{display:none!important}
 .aam-watch button,.aam-watch select{white-space:nowrap;font-size:var(--adt-text-body)}
 .aam-watch .adt-btn{min-height:32px;padding:5px 10px;gap:6px}
 .aam-watch .adt-icon-btn{min-width:32px;padding:5px}
 .aam-watch button[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
-.aam-watch>:is(aside,footer,.aw-notice,.aw-controls){
+.aam-watch>:is(aside,footer,.aw-controls){
   pointer-events:auto;position:absolute;background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
   border:var(--aw-line);border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-overlay)
 }
@@ -25,6 +21,8 @@ body[data-aam-watch] .destination-loading-spinner{order:0;width:40px;height:3px}
 .aw-regions{display:flex;gap:4px}
 .aw-controls [aria-expanded=true]{color:var(--adt-color-accent);border-color:var(--adt-color-accent)}
 .aw-overview,.aw-overview svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.aw-overview{animation:aw-overview 400ms ease}
+@keyframes aw-overview{from{opacity:0}}
 .aw-overview path{stroke-linecap:round;stroke-width:5;stroke:var(--adt-color-accent);filter:drop-shadow(0 0 1px white) drop-shadow(0 1px 2px #071422)}
 .aw-overview [data-dots$=surface]{stroke:var(--adt-color-status-caution)}
 .aam-watch .aw-city{position:absolute;left:0;top:0;pointer-events:none;box-shadow:var(--adt-shadow-overlay);
@@ -43,7 +41,6 @@ body[data-aam-watch] .destination-loading-spinner{order:0;width:40px;height:3px}
 .aw-regions .adt-btn:hover{background:var(--adt-color-surface-raised-hover)}
 .aw-regions b{font-size:var(--adt-text-small);min-width:2ch;font-weight:600}
 .aw-regions [aria-pressed=true] b{color:var(--adt-color-accent)}
-.aw-notice{left:50%;top:66px;transform:translateX(-50%);padding:10px}
 .aw-weather{display:flex;gap:12px;align-items:center;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 .aw-weather b{font-size:var(--adt-text-strong);color:var(--adt-color-text-1)}
 .aam-watch aside{top:12px;right:14px;max-height:calc(100% - 26px);width:min(365px,96%);display:flex;flex-direction:column;min-height:0;overflow:hidden;border-left:var(--aw-line);background:var(--adt-color-frame)}

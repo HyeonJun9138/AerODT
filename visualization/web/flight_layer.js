@@ -26,11 +26,9 @@ import {PassengerBoardingLayer, boardingWindow, walkersAt} from './passenger_boa
 import {composeAircraftLabel,uamPhaseName} from './entity_labels.js';
 import {NameplateCollection,PLATE_HEIGHT,PLATE_PADDING} from './entity_nameplates.js';
 import {handheld} from './memory_class.js';
-export const STAGE_COLORS = {
-  gate_out: '#7fe0a3', takeoff: '#6edc96', climb: '#ffb457', cruise: '#7fe9f5',
-  descent: '#a5c8ff', landing: '#78beff', gate_in: '#7fe0a3', charge: '#ffd166',
-};
-export const PATH_WIDTH = 3;
+import {FarAircraft} from './far_aircraft.js';
+import {PATH_WIDTH, STAGE_COLORS} from './flight_stages.js';
+export {PATH_WIDTH, STAGE_COLORS};
 export const VEHICLE_PIXELS = 15;
 // A glTF in this library is loaded forward-axis X, but a heading frame points
 // its +Y along the heading; the model is turned back by this quarter to fly
@@ -153,6 +151,7 @@ export class FlightLayer {
     this.assets = assets; this.onWarning = onWarning;this.turnaround=new ManualTurnaround(C,viewer,{assets,warning:onWarning});
     this.plan = null; this.owned = []; this.vehicle = null; this.visible = true;
     this.model = null; this.modelLoading = false; this.modelFailed = false;
+    this.far = undefined; this.farMark = null;
     this.modelLoadGeneration = 0;
     this.models = viewer.scene.primitives.add(new C.PrimitiveCollection());
     this.sample = null;
@@ -201,6 +200,7 @@ export class FlightLayer {
     this.passengers?.destroy(); this.passengers=null;
     if(this.flightName)this.names.remove(this.flightName.label);
     this.flightName=null;this.labelScratch={};
+    this.dropFarPicture();
     for (const entity of this.owned) this.entities.remove(entity);
     this.owned = []; this.vehicle = null; this.sample = null;
     this.markerPosition=null;this.markerColor=null;this.pointFollowsModel=false;
@@ -360,6 +360,7 @@ export class FlightLayer {
           : this.color('#ffffff', .5),
         arcType: C.ArcType?.NONE, distanceDisplayCondition: this.within()}}),
     };
+    this.addFarPicture();
     // Its name is the plate the aircraft of a day carry. An entity's label samples its world position on the
     // data-source tick, before a late pose can reach the model; the plate takes its position directly and still
     // obeys depth, distance and marker picking.
@@ -408,7 +409,10 @@ export class FlightLayer {
     this.vehicle.marker.position=position;
     if(this.flightName&&!this.cockpitLabelsHidden)this.flightName.label.position=position;
     const color=sample.color??'#ffffff';
-    if(this.markerColor!==color){this.vehicle.marker.point.color=this.color(color,1);this.markerColor=color;}
+    if(this.markerColor!==color){
+      this.vehicle.marker.point.color=this.color(color,1);this.markerColor=color;
+      if(this.farMark)this.farMark.tint=this.color(color,1);
+    }
     this.updateLabelText();
     this.vehicle.drop.show = this.visible && !sample.manual && this.display?.paths!==false;
     if (!sample.manual) {
@@ -441,12 +445,45 @@ export class FlightLayer {
     label.text=this.sample?.manual?`내 조종 ${base||this.callsign}`:base;
     this.labelHasText=Boolean(label.text);
   }
+  // Too far off for its model to be made out the aircraft is a small true picture of itself, as those of a day are
+  // (far_aircraft.js). The point stands in until the model is there, and where such a picture cannot be drawn.
+  addFarPicture(){
+    const {C,scene}=this;
+    if(this.far===undefined)this.far=FarAircraft.fits(C,scene)?new FarAircraft(C,scene,{onLost:()=>this.dropFarPicture()}):null;
+    if(!this.far?.draws)return;
+    this.farMark=this.far.add(this.vehicle.marker,{asset:this.plan.aircraft?.asset_id,kind:'uam',tint:this.color('#ffffff',1)});
+    this.farMark.size=Number(this.asset()?.size_m)||0;this.farMark.weight=1.5;
+  }
+  dropFarPicture(){
+    if(!this.farMark)return;
+    this.far.remove(this.farMark);this.farMark=null;
+    if(this.vehicle?.marker?.point)this.vehicle.marker.point.show=true;
+    this.pointFollowsModel=false;
+  }
+  placeFarPicture(ready){
+    const mark=this.farMark,s=this.sample,at=this.markerPosition,{C,scene}=this;
+    if(!mark)return;
+    mark.show=Boolean(ready&&s&&at&&this.visible&&this.display?.aircraft!==false);
+    if(!mark.show)return;
+    mark.position=C.Matrix4.getTranslation(this.model.modelMatrix,this.farPlace??=new C.Cartesian3());
+    mark.heading=s.heading_deg||0;mark.pitch=s.pitch_deg||0;mark.roll=s.roll_deg||0;mark.tilt=Number(s.tilt_deg)||0;
+    mark.time=Number(s.time_s)||0;mark.trails=s.kind!=='ground'&&s.airborne!==false;
+    const eye=scene.camera?.positionWC,fovy=scene.camera?.frustum?.fovy,span=mark.size||10;
+    const metres=eye?Math.hypot(eye.x-at.x,eye.y-at.y,eye.z-at.z):Infinity;
+    if(metres>VISIBLE_METRES){mark.show=false;return;}
+    // The same sizes on the screen at which an aircraft of a day changes between the two (entity_scene.js).
+    const pixels=Number.isFinite(fovy)?span*(scene.canvas?.clientHeight||900)/(2*Math.max(1,metres)*Math.tan(fovy/2)):0;
+    const t=Math.min(1,Math.max(0,(32-pixels)/8));
+    mark.translucencyByDistance={nearValue:t*t*(3-2*t)};
+  }
   syncFlightPoint(){
     const point=this.vehicle?.marker?.point;
     if(!point)return;
     const ready=Boolean(this.model?.ready&&!this.modelFailed&&!this.modelPartsPending&&this.modelTexturesReady!==false);
+    this.placeFarPicture(ready);
     if(ready===Boolean(this.pointFollowsModel))return;
     this.pointFollowsModel=ready;
+    if(this.farMark)point.show=!ready;
     // Keep the full fallback until the aircraft can be drawn. Fade in a
     // small map marker only beyond the distance of a recognisable rig.
     point.pixelSize=ready?VEHICLE_PIXELS-8:VEHICLE_PIXELS;
@@ -465,6 +502,8 @@ export class FlightLayer {
     this.labelScratch.anchor=position;
     const wide=this.labelScratch.labelWidth=label.size.width,eye=this.scene.camera?.positionWC;
     const offset=flightLabelOffset(this.C,this.scene,this.modelFailed?null:this.model,position,this.labelOffset,this.labelScratch,this.labelExtent);
+    // A small picture stands larger than the model it is the picture of.
+    if(this.farMark?.show)offset.y-=5*this.farMark.shown;
     const shown=!this.labelScratch.obscured&&(this.labelHasText??(this.display?.labels!==false))&&this.display?.aircraft!==false&&
       !(eye&&Math.hypot(eye.x-position.x,eye.y-position.y,eye.z-position.z)>LABEL_FAR_METRES);
     alignFlightName(this.C,this.scene,label,position,offset,this.labelScratch,shown&&this.labelScratch.profileProjected);
@@ -634,6 +673,7 @@ export class FlightLayer {
     this.removeLabelFrame?.(); this.removeLabelFrame=null;
     this.clear(); this.plan = null;
     this.names?.destroy();this.names=null;
+    this.far?.destroy();this.far=null;
     if (this.models) {this.scene.primitives.remove(this.models); this.models = null;}
   }
 }

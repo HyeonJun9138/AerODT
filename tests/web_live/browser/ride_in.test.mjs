@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ridePose, rideView, sightPast, turnDuration} from '../../../visualization/web/approach_path.js';
-import {CHASE, ChaseFollow, liftFor, lookLift, lookTilt, placeOffset} from '../../../visualization/web/chase_follow.js';
+import {CHASE, OUTSIDE, ChaseFollow, liftFor, lookLift, lookTilt, placeOffset} from '../../../visualization/web/chase_follow.js';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
 import {CameraRangeMotion} from '../../../visualization/web/camera_motion.js';
 
@@ -254,13 +254,13 @@ test('a view button and the ground are measured from the aircraft while it still
     same(w.globe.followOffset(new Cartesian3()), w.from(), 1e-6);
     const range = w.stands().range, up = w.stands().up;
     assert.equal(w.globe.viewAircraftFrom('side'), true);
-    const at = w.stands(); near(at.up, up, 1e-6); near(at.range, range, 1e-6); near(Math.abs(wrap(at.round)), 90, 5);
-    follow(w, 80, now); assert.equal(w.chase.aside, null);
-    near(w.stands().range, range, 1e-6); near(wrap(w.stands().round - at.round), 0, 1e-6);
+    // Eased round to the side, as far off and as high as it stood, while the glide ends.
+    follow(w, 200, now); assert.equal(w.chase.aside, null);
+    const at = w.stands(); near(at.up, up, .5); near(at.range, range, 1e-3); near(Math.abs(wrap(at.round)), 90, 1);
     // Raised over the ground it keeps the picture: the frame is not put back onto the aircraft in one step.
     const v = stopped().w; delete v.globe.keepAboveGround;
     const view = {...v.camera.directionWC}, eye = {...v.camera.positionWC};
-    v.globe.viewer.scene.globe.getHeight = () => eye.z - 19; v.globe.keepAboveGround();
+    v.globe.viewer.scene.globe.getHeight = () => eye.z - .7; v.globe.keepAboveGround();
     near(v.camera.positionWC.z, eye.z + 1, 1e-6); assert.ok(between(v.camera.directionWC, view) < .2);
   }
 });

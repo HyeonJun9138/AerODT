@@ -291,12 +291,12 @@ test('the deck outlines travel with every batch, and a deck that moves drops the
   const panel = readFileSync('solutions/aam/integrated_operations/ui/planning/route_panel.js', 'utf-8');
   const app = readFileSync('platform/web/app.js', 'utf-8');
   // The same outlines the building layer is told to leave alone go to the server.
-  assert.match(globe, /this\.vworldBuildings\?\.setCleared\?\.\(cleared, overlapsFootprint\)/);
+  assert.match(globe, /onCleared:\(cleared,overlaps\)=>this\.vworldBuildings\?\.setCleared\?\.\(cleared,overlaps\)/);
   assert.match(globe, /return \{cleared:\(this\.clearedGround \?\? \[\]\)\.map\(ring=>ring\.map\(point=>\[point\.longitude,point\.latitude\]\)\)/);
   // Every batch, not only the first: the server keeps no state between them.
   assert.match(panel, /this\.api\.conflicts\(\{links: batch, cleared: request\.cleared \?\? \[\]\}\)/);
   // And a deck that moved takes the old answers with it.
-  assert.match(globe, /if \(moved\) \{this\.routeLayer\?\.clearConflicts\?\.\(\); this\.onClearedGround\?\.\(\);\}/);
+  assert.match(globe, /if\(this\.vertiports\.clearGround\(records\)\)\{this\.routeLayer\?\.clearConflicts\?\.\(\);this\.onClearedGround\?\.\(\);\}/);
   assert.match(app, /globe\.onClearedGround=\(\)=>routePanel\.dropConflicts\(\)/);
 });
 

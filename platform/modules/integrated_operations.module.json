@@ -35,6 +35,8 @@
     "tools/plan_aam_watch.py",
     "tools/record_aam_region.py",
     "docs/adr/20261217_aam_watch.md",
+    "tests/web_live/browser/day_strip.test.mjs",
+    "tests/web_live/browser/scenario_strip.test.mjs",
     "tests/web_live/browser/operations_watch.test.mjs",
     "tests/web_live/test_operations_watch.py",
     "tests/web_live/test_plan_aam_watch.py",
@@ -105,6 +107,7 @@
     "solutions/aam/integrated_operations/ui/operations/role_mode.js",
     "solutions/aam/integrated_operations/ui/operations/scenario_control.js",
     "solutions/aam/integrated_operations/ui/operations/scenario_stakeholders.js",
+    "solutions/aam/integrated_operations/ui/operations/scenario_strip.js",
     "solutions/aam/integrated_operations/ui/operations/stakeholder_panel.js"
   ],
   "must_not_import": [

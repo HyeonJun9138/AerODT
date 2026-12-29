@@ -48,6 +48,9 @@ function aircraftView(dialog, art, runway, active) {
   };
 }
 
+// How long the cover of the map takes to dissolve (workspace_tools.css), and the moment after which nothing of it is left.
+const DISSOLVED_MS = 440;
+
 // The map, piloted flights and automatic tests share a cover. Each opening
 // owns its callbacks, so an aborted flight cannot repaint the one after it.
 export class WorkspaceLoading {
@@ -68,8 +71,9 @@ export class WorkspaceLoading {
   // its plan, its flight and the map, `manual` when the pilot is seated instead of the flight being computed,
   // `replay` when a record is read). `back` is the word on the way back.
   open(kind, {title, label, detail = '', language = 'ko', portrait, modelUrl, cancel, back: backLabel, visual = false, runway = false, schedule = false, manual = false, replay = false}) {
-    const {dialog, cancel: button} = this;
+    const {dialog, cancel: button} = this, covers = this;
     if (dialog.open) throw new Error('A workspace is already opening');
+    this.gone?.();
     const find = selector => dialog.querySelector(selector);
     const bar = find('.operations-loading-bar');
     const number = find('#operations-loading-percent');
@@ -118,6 +122,7 @@ export class WorkspaceLoading {
       if (state?.pending === 'preparing') return ['기체 모델 준비 중…', 'Preparing aircraft models…'];
       if (state?.pending === 'facilities') return ['버티포트 시설 준비 중…', 'Preparing vertiport facilities…'];
       if (state?.pending === 'buildings') return ['주변 건물 준비 중…', 'Preparing nearby buildings…'];
+      if (state?.pending === 'lights') return ['야간 불빛 준비 중…', 'Preparing city lights…'];
       if (state?.pending === 'routes') return ['항로 이름표 준비 중…', 'Preparing route labels…'];
       if (state?.tilesLoaded) return ['지도 화면 확인 중…', 'Checking the map view…'];
       return ['주변 지도 불러오는 중…', 'Loading the local map…'];
@@ -249,12 +254,23 @@ export class WorkspaceLoading {
         retry.onclick = button.onclick = null;
         retry.hidden = true;
         delete dialog.dataset.failed;
+        // The map behind it is whole, and it is uncovered softly; what a flight room shows starts moving at once.
+        const dissolves = kind === 'operations' || kind === 'plan';
+        if (dissolves) dialog.dataset.leaving = 'true';
         dialog.close();
-        art.replaceChildren();
-        delete dialog.dataset.portrait;
-        delete dialog.dataset.workspace;
-        delete dialog.dataset.runway;
-        delete dialog.dataset.slowFrames;
+        let timer;
+        const gone = covers.gone = () => {
+          clearTimeout(timer);
+          if (covers.gone === gone) covers.gone = null;
+          delete dialog.dataset.leaving;
+          art.replaceChildren();
+          delete dialog.dataset.portrait;
+          delete dialog.dataset.workspace;
+          delete dialog.dataset.runway;
+          delete dialog.dataset.slowFrames;
+        };
+        if (dissolves) timer = setTimeout(gone, DISSOLVED_MS);
+        else gone();
       },
     };
     const back = () => {

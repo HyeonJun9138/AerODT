@@ -1,0 +1,17 @@
+{
+ "size": 512,
+ "channels": [
+  "wave tilt along the wind",
+  "wave tilt across the wind",
+  "ground grain",
+  "tree crowns from above"
+ ],
+ "mean": [
+  0.5,
+  0.5,
+  0.5011,
+  0.5472
+ ],
+ "made_by": "tools/visual_assets/build_surface_detail.py",
+ "source": "computed, no photograph"
+}

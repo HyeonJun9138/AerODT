@@ -11,7 +11,7 @@ registerHooks({resolve(specifier, context, next) {
   return next(specifier.startsWith('/visualization/') ?
     new URL('visualization/web/' + specifier.slice(15), repo).href : specifier, context);
 }});
-const {precipitationSetting, weatherReadout} = await import(new URL('solutions/aam/flight_simulation/ui/drone_weather.js', repo).href);
+const {skyReadout, weatherReadout} = await import(new URL('platform/web/shell/weather_card.js', repo).href);
 const SKY = {name: '낮, 맑음', visibility: '시정 60 km'};
 const wind = (speed_mps, from_deg, up, profile) => ({speed_mps, from_deg, ned_mps: [0, 0, -up], profile});
 const parts = readout => {
@@ -37,19 +37,12 @@ test('a shifting wind keeps the room of the longest form of every reading, in bo
   }
 });
 
-test('rain and snow have one name in the flight rooms and in the weather of the map, short enough for one line', () => {
-  const english = JSON.parse(readFileSync(new URL('platform/web/language/en/uam_integrated_operations.json', repo), 'utf8'));
-  const map = readFileSync(new URL('solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js', repo), 'utf8');
-  for (const weather of ['rain', 'snow']) {
-    const [ko, en] = ['ko', 'en'].map(language => {
-      const setting = precipitationSetting(fakeDocument, language);
-      setting.paint({weather});
-      return setting.row.children[0].textContent;
-    });
-    assert.ok(map.includes(`_mm_h','${ko}','mm/h'`), ko);
-    assert.ok(ko.length <= 9 && en.length <= 12, ko + ' ' + en);
-    if (weather === 'snow') assert.equal(english[ko], en);
-  }
+test('the bar of a flight room says the amount that falls, the one its picture is drawn with', () => {
+  const said = look => skyReadout(look, '낮, ' + look.weather, 'ko').name;
+  assert.match(said({time: 'noon', weather: 'rain'}), /rain 12 mm\/h$/);
+  assert.match(said({time: 'noon', weather: 'rain', amount: 60}), /rain 60 mm\/h$/);
+  assert.match(said({time: 'noon', weather: 'snow', amount: .5}), /snow 0\.5 mm\/h$/);
+  assert.doesNotMatch(said({time: 'noon', weather: 'clear'}), /mm\/h/);
 });
 
 test('only a wind that changes by itself keeps spare room', () => {

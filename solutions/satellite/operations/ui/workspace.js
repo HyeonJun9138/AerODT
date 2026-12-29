@@ -3,7 +3,7 @@
 // and what a value means is its tooltip. Its look is in space_view.css with the map's other tools.
 // A window is as tall as what it shows (no empty box under it), up to the height given here.
 import {ensureSpaceViewStyle} from './space_view.js';
-import {contentHeight} from '../../../../platform/web/settings_windows.js';
+import {contentHeight} from '../../../../platform/web/window_layout.js';
 
 // The same names as the tools that open them in the frame's bar (DESIGN.md 글: no English beside or for Korean).
 const TITLES={live:'실시간 위성',library:'라이브러리',simulation:'임무계획',prediction:'예측',analysis:'분석',stakeholders:'이해관계자'};

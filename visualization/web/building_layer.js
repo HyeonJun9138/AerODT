@@ -4,8 +4,8 @@ import {buildingTileOptions} from './building_streaming.js';
 export const LEAVING_BYTES=24*1024*1024;
 // Rendering lifecycle only. Geometry is not a Live Twin observation.
 export class BuildingLayer {
-  constructor({load,attach,onStatus=()=>{},nearMetres=20000,farMetres=25000,retentionMs=15000}) {
-    Object.assign(this,{load,attach,onStatus,nearMetres,farMetres,retentionMs});
+  constructor({load,attach,onStatus=()=>{},nearMetres=20000,farMetres=25000,loadMetres=nearMetres,retentionMs=15000}) {
+    Object.assign(this,{load,attach,onStatus,nearMetres,farMetres,loadMetres,retentionMs});
     this.enabled=true;this.near=false;this.pending=false;this.tileset=null;
     this.retryAt=0;this.disposed=false;this.unavailable=false;this.surfaceReady=true;this.now=0;this.hiddenAt=null;this.trimmed=false;
   }
@@ -46,7 +46,8 @@ export class BuildingLayer {
     this.now=now;
     this.near=Number.isFinite(altitude) && altitude<(this.near?this.farMetres:this.nearMetres);
     this.apply();
-    if(!this.enabled || !this.near || !this.surfaceReady || this.tileset || this.pending || this.unavailable)return;
+    // What the city begins with is fetched before the city is shown: on the way down it is there in time.
+    if(!this.enabled || !(this.near||altitude<this.loadMetres) || !this.surfaceReady || this.tileset || this.pending || this.unavailable)return;
     if(now<this.retryAt){this.status('error');return;}
     this.pending=true;this.status('loading');
     this.load().then(tiles=>{

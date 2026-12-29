@@ -1,188 +1,157 @@
-// A flying site that is a vertiport (VehicleTwin, the Jamsil deck): the decks the flight uses are drawn as AAM's
-// OpsSim draws them (vertiport_layer.js, from the same compiled layout), and every other vertiport of the area
-// is marked where it stands by an arrow and its name.
-import {VertiportLayer, footprintsOf, insideFootprint, overlapsFootprint} from '/visualization/vertiport_layer.js';
-import {HOST_OUTSET_M, HOST_RETRIES, HOST_RETRY_MS, HostBuildings} from '/visualization/deck_host_buildings.js';
+// The vertiports of a flight's two pictures, the one round the aircraft and the onboard camera's.
+//
+// What a vertiport is, how it is lit, named, cleared round and brought up is the map's (vertiport_world.js): the same deck
+// looks the same on both pages. Here is only what a flight adds to it: which decks are its own, from what height they are
+// flown, how far the others are from the aircraft, and which of them the onboard camera can see.
+import {VertiportWorld, portsPending, routeNetwork, vertiportRecords} from '/visualization/vertiport_world.js';
+import {handheld} from '/visualization/memory_class.js';
+import {interiorText} from '../../../../platform/web/shell/interior_language.js';
+import {normalizeScale} from '../../../../platform/web/label_size.js';
+import {viewSettingsOf} from '../../../../platform/web/view_settings.js';
 
-const PIN_FONT = '600 26px Pretendard, "Segoe UI", system-ui, sans-serif';
-// How far above its deck (or the ground) a name stands, and from how far it is read.
-const PIN_LIFT_M = 70, PIN_FAR_M = 60000;
-
-// A name over a down arrow, drawn once per vertiport. The destination is the accent colour.
-export function pinCanvas(document, name, {accent = false} = {}) {
-  const canvas = document.createElement('canvas'), measure = canvas.getContext('2d');
-  measure.font = PIN_FONT;
-  const width = Math.ceil(measure.measureText(name).width) + 36, height = 74;
-  canvas.width = width; canvas.height = height;
-  const g = canvas.getContext('2d');
-  const fill = accent ? '#0b84cc' : 'rgba(22,34,44,.86)';
-  g.fillStyle = fill; g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
-  g.beginPath(); g.roundRect(1, 1, width - 2, 44, 9); g.fill(); g.stroke();
-  // The arrow under the name points at the deck.
-  g.beginPath(); g.moveTo(width / 2 - 11, 46); g.lineTo(width / 2 + 11, 46); g.lineTo(width / 2, 72); g.closePath(); g.fill(); g.stroke();
-  g.font = PIN_FONT; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(name, width / 2, 24);
-  return canvas;
-}
+// Vertiports farther from the flight's origin than this belong to another region: nothing of them is seen from here.
+const REGION_M = 100000;
+// The onboard camera's picture has the flight's own decks and the ones this near to the aircraft; one that is left behind
+// goes a little later than it came.
+const CAMERA_NEAR_M = 3000, CAMERA_LEAVE_M = 4000;
+// How long the loading screen waits for the list of the others. Later they come up in the picture, one after another.
+const LIST_WAIT_MS = 6000;
+const WORDS = {ko: ['출발', '도착'], en: ['From', 'To']};
 
 export class SiteVertiports {
-  // `onDeck(id, top)` hears the height (m above the ellipsoid) a drawn deck's top came to stand at. The decks are
-  // measured once `ready` resolves (the ground is attached); one measured too early is measured again (tick).
-  constructor(C, viewers, site, {document, language = 'ko', onDeck = () => {}, ready = null}) {
-    this.C = C; this.site = site; this.entities = []; this.layers = [];
-    const records = site.vertiports.filter(item => item.record).map(item => item.record);
-    viewers.forEach((viewer, index) => {
-      const scene = viewer.scene;
-      const layer = new VertiportLayer(C, viewer, {
-        groundHeights: async points => {
-          const provider = scene.terrainProvider;
-          const places = points.map(point => C.Cartographic.fromDegrees(point.longitude, point.latitude));
-          try {
-            if (provider?.availability) return (await C.sampleTerrainMostDetailed(provider, places)).map(place => place.height ?? null);
-            if (Number.isFinite(provider?.metadata?.max_level)) {
-              return (await C.sampleTerrain(provider, provider.metadata.max_level, places)).map(place => place.height ?? null);
-            }
-          } catch { /* the drawn ground answers below */ }
-          return places.map(place => scene.globe.getHeight(place) ?? null);
-        },
-        heightAt: (longitude, latitude) => scene.globe.getHeight(C.Cartographic.fromDegrees(longitude, latitude)),
+  // `onDeck(id, top, record)` hears the height (m above the ellipsoid) a drawn deck's top came to stand at, the flight's own
+  // and every other. The decks are measured once `ready` resolves (the ground is attached). `buildings`: the photo cities of
+  // the two pictures, which are cut at the decks. `scenery`: round a drone's place they stand and are lit as anywhere, those
+  // beyond the ground it flies over (`site.range_m`), without the names and the corridors of an air taxi's way.
+  constructor(C, viewers, site, {language = 'ko', onDeck = () => {}, ready = null, buildings = [], scenery = false, fetch, storage} = {}) {
+    Object.assign(this, {C, site, language, buildings, scenery, closed: false});
+    this.own = (site.vertiports ?? []).filter(item => item.record).map(item => item.record);
+    this.records = this.own;
+    const hand = handheld();
+    this.worlds = [];
+    for (const [index, viewer] of viewers.entries()) {
+      const world = new VertiportWorld(C, viewer, {handheld: hand,
+        // The names and the corridors are in the main picture only: the onboard camera's is a camera's.
+        marks: index === 0 && !scenery, routes: index === 0 && !scenery, plates: false, translate: interiorText,
+        // Both pictures show the same city: its outlines are worked out once, for the main one.
+        ground: this.worlds[0], onCut: rings => this.clear(rings),
         // The first picture is the one the flight is stood on. A deck whose ground is not measured yet is not said.
-        onPlaced: (id, info) => {if (index === 0 && Number.isFinite(info?.top) && !layer.grounds.get(id)?.uncertain) onDeck(id, info.top);},
-      });
-      layer.setLabelsVisible?.(false);
-      void Promise.resolve(ready).catch(() => {}).then(() => layer.show(records)).catch(() => {});
-      this.layers.push(layer);
+        onPlaced: (id, info) => {
+          if (index === 0 && Number.isFinite(info?.top) && !world.layer.grounds.get(id)?.uncertain) onDeck(id, info.top, world.layer.records.get(id));
+        }});
+      world.cover(true);
+      world.keepKinds();
+      this.worlds.push(world);
+    }
+    const {marks, names} = viewSettingsOf(globalThis.document, storage).value;
+    this.setMarks(marks, normalizeScale(names.percent ?? 100) / 100);
+    this.layers = this.worlds.map(world => world.layer);
+    this.asking = new AbortController();
+    // The ground under the decks is cleared at once, the flight's own first: it depends on where they are, not on their height.
+    if (this.own.length) this.worlds[0].clearGround(this.own);
+    this.listedAt = performance.now();
+    const ask = {fetch, signal: this.asking.signal}, stood = Promise.resolve(ready).catch(() => {});
+    this.listed = vertiportRecords(ask).catch(() => null).then(records => {
+      this.listedAt = -Infinity;
+      if (!records || this.closed) return;
+      this.records = this.inRegion(records);
+      this.worlds[0].clearGround(this.records);
     });
-    // The marks are in the main picture only: the onboard camera's is a camera's.
-    const [viewer] = viewers;
-    this.pins=[];
-    for (const item of site.vertiports) {
-      if (item.role === 'origin') continue;
-      const name = language === 'en' ? item.name_en : item.name;
-      const goal=item.role==='destination',image=pinCanvas(document,name,{accent:goal});
-      this.entities.push(viewer.entities.add({
-        position: C.Cartesian3.fromDegrees(item.longitude, item.latitude, item.platform_height_m + PIN_LIFT_M),
-        billboard: {
-          image,
-          verticalOrigin: C.VerticalOrigin.BOTTOM, heightReference: C.HeightReference.RELATIVE_TO_GROUND,
-          disableDepthTestDistance: goal ? Number.POSITIVE_INFINITY : 0,
-          scaleByDistance: new C.NearFarScalar(400, .62, 30000, .38),
-          distanceDisplayCondition: new C.DistanceDisplayCondition(250, PIN_FAR_M),
-        },
-      }));
-      const place=C.Cartographic.fromDegrees(item.longitude,item.latitude);
-      this.pins.push({goal,item,place,entity:this.entities.at(-1),width:image.width*.62,height:image.height*.62});
-    }
-    this.pins.sort((a,b)=>Number(b.goal)-Number(a.goal));
-    this.viewer = viewer;
+    // The flight's own decks first: it stands on one of them.
+    void stood.then(() => this.closed ? null : Promise.all(this.worlds.map(world => world.show(this.own, {clear: false})))).catch(() => {})
+      .then(() => this.listed).then(() => {
+        if (this.closed) return null;
+        this.cameraPorts = null;
+        return this.worlds[0].show(this.records, {clear: false});
+      }).then(() => scenery ? null : routeNetwork(ask)).then(found => {
+        if (found && !this.closed) void this.worlds[0].showRoutes(found.network, found.segments);
+      }).catch(() => {});
   }
 
-  // Nameplates stay attached to their geographic anchor. Never move a pin
-  // onto a different deck to make space. Reserve the destination first.
-  layoutPins(reserved) {
-    const {C,viewer:{scene},pins}=this;
-    const {clientWidth:w,clientHeight:h}=scene.canvas;
-    const project=C.SceneTransforms.worldToWindowCoordinates;
-    const boxes=reserved.slice();
-    for(const pin of pins){
-      const at=pin.position,eye=scene.camera?.positionWC;
-      const distance=eye&&at?C.Cartesian3.distance(at,eye):null;
-      const p=at&&(distance==null||distance>=250&&distance<=PIN_FAR_M)
-        ?project(scene,at,pin.screen??=new C.Cartesian2()):null;
-      const extra=pin.entity.show?4:12;
-      const box=pin.box??={};
-      let show=false;
-      if(p){
-        box.left=p.x-pin.width/2;box.right=p.x+pin.width/2;
-        box.top=p.y-pin.height;box.bottom=p.y;
-        show=box.left>=extra && box.top>=extra && box.right<=w-extra && box.bottom<=h-extra &&
-          !boxes.some(b=>box.left<b.right+extra && box.right>b.left-extra && box.top<b.bottom+extra && box.bottom>b.top-extra);
-        if(show)boxes.push(box);
-      }
-      if(pin.entity.show!==show)pin.entity.show=show;
-    }
+  // The flight's own decks as it was started with them, and every other of the region as it is kept now.
+  inRegion(records) {
+    const {C} = this, {longitude, latitude} = this.site.origin, own = new Map(this.own.map(record => [record.id, record]));
+    const here = C.Cartesian3.fromDegrees(longitude, latitude), reach = this.scenery ? this.site.range_m ?? 0 : -Infinity;
+    const others = records.filter(({id, layout: {frame, platform}}) => {
+      const away = C.Cartesian3.distance(here, C.Cartesian3.fromDegrees(frame.longitude, frame.latitude));
+      return !own.has(id) && away < REGION_M && away - deckReach(platform) > reach;
+    });
+    return [...this.own, ...others];
   }
 
-  // One admission per rendered frame per viewer. A hidden camera must not
-  // fill its queue or hold up the main view. The frame time is in ms.
-  drawFacilities(index, time) {
-    this.layers[index]?.tickFacilityDetail(time, time);
+  // The two ends of the flight: on a route both are named and the network steps back; in free flight the destination is
+  // marked among all the others.
+  setFlight({route = false} = {}) {
+    const {deck} = this.site, [departure, arrival] = WORDS[this.language] ?? WORDS.ko;
+    const to = deck?.destination ?? null, from = route ? deck?.vertiport ?? null : null;
+    this.worlds[0]?.setEnds(from || to ? {from, to, departure, arrival} : null, {quiet: route});
   }
 
+  // How much of each vertiport is drawn (`decks`) and how often its name is moved (`picture.marks`): the row of the table
+  // of detail in use (detail_grades.js).
+  setDetail(decks, picture) {for (const world of this.worlds) world.setDetail(decks, picture);}
+  // The outlines nothing else stands in, for both photo cities and whatever is laid on the ground round them.
+  get rings() {return this.worlds[0]?.rings ?? null;}
+  clear(rings) {for (const layer of this.buildings) layer.setDeckFootprints(rings);}
+
+  // Behind the loading screen everything in reach comes up as fast as it can, and is waited for.
+  cover(on) {for (const world of this.worlds) world.cover(on);}
   facilitiesReady(feed) {
-    return !this.layers[0]?.facilityDetail?.pendingVisible && (!feed || !this.layers[1]?.facilityDetail?.pendingVisible);
+    return !(performance.now() - this.listedAt < LIST_WAIT_MS) && !this.worlds[0]?.pending && (!feed || !portsPending(this.layers[1]));
   }
 
-  // The layers' own beat: their lamps, and the measuring again of a deck that stood on unmeasured ground.
-  tick(seconds) {
-    for (const layer of this.layers) {
-      const sky = layer.scene?.aerodtAtmosphere;
-      layer.tickLights(seconds, sky?.active ? sky.parameters : null);
-    }
-    if(this.pins && !(seconds-this.pinsAt<1)){
-      this.pinsAt=seconds;
-      for(const pin of this.pins){
-        const h=this.viewer.scene.globe.getHeight(pin.place)??0;
-        if(pin.ground===h)continue;
-        pin.ground=h;
-        const {longitude,latitude,platform_height_m}=pin.item;
-        pin.position=this.C.Cartesian3.fromDegrees(longitude,latitude,h+platform_height_m+PIN_LIFT_M);
-      }
+  // What the page marks (platform/web/map_marks.js) and how large its names are written, as on the map. The decks themselves
+  // stay whatever is switched off: the flight stands on one of them.
+  setMarks({all = true, ...marks} = {}, scale = 1) {
+    const on = key => all !== false && marks[key] !== false;
+    for (const world of this.worlds) {
+      world.setDisplay({all: true, ports: true, ...Object.fromEntries(['routes', 'portLabels', 'routeLabels', 'lights'].map(key => [key, on(key)]))});
+      world.setLabelScale(scale);
     }
   }
-
-  clearBuildings(buildings) {
-    const collection = this.C.ClippingPolygonCollection;
-    if (this.buildingRequest || !collection || !this.C.ClippingPolygon) return;
-    const layers = buildings.filter(layer => collection.isSupported(layer.viewer.scene));
-    if (!layers.length) return;
-    const sites = [];
-    for (const {record} of this.site.vertiports) {
-      const layout = record?.layout;
-      const [deck] = footprintsOf([layout], 0);
-      if (deck) sites.push({layout, deck});
-    }
-    if (!sites.length) return;
-
-    const decks = sites.map(site => site.deck);
-    const clips = footprintsOf(sites.map(site => site.layout));
-    const apply = rings => layers.forEach(layer => layer.setDeckFootprints(rings));
-    apply(clips);
-    // Both views draw the same decks. Look up their buildings once, including any stands or
-    // walls outside a deck, using the same footprints and neighbour clearance as the operations map.
-    const hosts = new HostBuildings({overlaps: overlapsFootprint, inside: insideFootprint});
-    this.buildingRequest = new AbortController();
-    const {signal} = this.buildingRequest;
-    const resolve = async attempt => {
-      const result = await hosts.under(decks, clips, {signal});
-      if (signal.aborted) return;
-      if (result.hosts.length || result.reaches.some(reach => reach > 0)) {
-        const outlines = sites.map(({layout}, i) => result.reaches[i] > 0
-          ? footprintsOf([layout], HOST_OUTSET_M + result.reaches[i])[0] : clips[i]);
-        apply([...outlines, ...result.hosts]);
-      }
-      if (result.failed.length && attempt < HOST_RETRIES) {
-        this.buildingRetry = setTimeout(() => resolve(attempt + 1), HOST_RETRY_MS);
-      }
-    };
-    void resolve(0);
+  // Before a viewer's picture, on every one of its pictures: its lamps, the furniture that is due and the deck the aircraft
+  // ({model, size}) stands on. A camera that is not looked through asks for nothing. The time is in ms.
+  drawFacilities(index, time, aircraft) {this.worlds[index]?.frame(time, {aircraft});}
+  // The names and the corridors of the main picture, before it is drawn. `position`: the aircraft, `taken()`: what lies over
+  // the picture, where no name goes; `range`: how far the camera looks (m).
+  drawNames(time, {position = null, taken = null, range = 0} = {}) {
+    const [world] = this.worlds;
+    if (!world?.marks || this.closed) return;
+    world.setDistances(position, time);
+    if (range > 0) world.scaleRoutes(range);
+    world.names(time, {taken});
+    world.lines(time);
   }
+  // The onboard camera's own decks, looked at about once a second.
+  followCamera(position, time) {
+    const world = this.worlds[1];
+    if (!world || !position || time - (this.cameraAt ?? -Infinity) < 1000) return;
+    this.cameraAt = time;
+    const {C} = this, own = new Set(this.own.map(record => record.id)), had = this.cameraPorts ?? own;
+    const near = this.records.filter(({id, layout: {frame}}) => own.has(id) || C.Cartesian3.distance(position,
+      C.Cartesian3.fromDegrees(frame.longitude, frame.latitude)) < (had.has(id) ? CAMERA_LEAVE_M : CAMERA_NEAR_M));
+    if (this.cameraPorts && near.length === had.size && near.every(({id}) => had.has(id))) return;
+    this.cameraPorts = new Set(near.map(({id}) => id));
+    void world.show(near).catch(() => {});
+  }
+  // How far the nearest deck that stands is from a place, in metres; null where there is none.
+  nearest(position) {return this.worlds[0]?.nearest(position) ?? null;}
 
   destroy() {
-    this.buildingRequest?.abort();
-    clearTimeout(this.buildingRetry);
-    for (const entity of this.entities.splice(0)) this.viewer.entities.remove(entity);
-    if(this.pins)this.pins.length=0;
-    for (const layer of this.layers.splice(0)) layer.destroy?.();
+    this.closed = true;
+    this.asking.abort();
+    for (const world of this.worlds.splice(0)) world.destroy();
+    this.layers.length = 0;
   }
 }
 
+// How far (m) a deck's edge is from the middle of its platform.
+const deckReach = platform => platform?.outline_radius_m ?? Math.hypot(...(platform?.size_m ?? [60, 60])) / 2;
 // Where a deck lies about the flight's origin: its centre in local metres and the radius its top reaches.
 export function deckDisc(site, id) {
   const item = site.vertiports?.find(port => port.id === id);
   const platform = item?.record?.layout?.platform;
   if (!item || !platform) return null;
   const [east = 0, north = 0] = platform.outline_center_m ?? [0, 0];
-  const radius = platform.outline_radius_m ?? Math.hypot(...(platform.size_m ?? [60, 60])) / 2;
-  return {north: item.north_m + north, east: item.east_m + east, radius};
+  return {north: item.north_m + north, east: item.east_m + east, radius: deckReach(platform)};
 }

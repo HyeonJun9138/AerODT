@@ -30,6 +30,14 @@ function fixture() {
   return {camera, inputs, frustum, cockpit, atAircraft: camera.last.destination};
 }
 
+test('a phone turned while the pilot sits in the seat keeps its shape when the seat is left', () => {
+  const f = fixture();
+  f.camera.frustum.aspectRatio = 2.5;
+  f.cockpit.exit(true);
+  assert.equal(f.camera.frustum, f.frustum);
+  assert.equal(f.camera.frustum.aspectRatio, 2.5, 'not the 1.7 of the window the pilot got in with: the picture stood stretched');
+});
+
 test('leaving on purpose leaves the camera at the aircraft, not back at the vertiport', () => {
   const f = fixture();
   f.cockpit.exit(true);

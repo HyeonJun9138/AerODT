@@ -3,6 +3,7 @@
 import {siteFrame} from './skyline_mesh.js';
 import {ringKind,RING_KIND} from './far_building_ring.js';
 import {handheld} from './memory_class.js';
+import {BLOCK_PAINT_GLSL} from './block_faces_shader.js';
 
 export const DISTRICT_BOUNDS={capital:[126.75,37.395,127.21,37.67],ulsan:[129.15,35.41,129.46,35.674]};
 const RAD=Math.PI/180,GRID=512,HOLD_MS=300,ARRIVAL_MS=110;
@@ -158,71 +159,71 @@ uniform vec4 u_eye;    // local origin relative to camera, maximum optical reach
 uniform vec4 u_focus;  // centre and radius of the loaded city
 uniform vec4 u_look;   // focal length, night, fade, direct light
 out vec3 v_delta;
-out vec4 v_block;
-out float v_wall;
+out vec4 v_block;   // how much of it shows, metres above its foot, its height, 1 for an office and -1 for homes
+out vec3 v_from;
+out vec4 v_local;   // metres from its middle along both sides, and half of each side
 void main(){
   vec3 offset=u_eye.xyz+anchor.xyz;
   float distanceM=length(offset);
   float h=abs(anchor.w);
   float extent=length(offset-u_focus.xyz);
-  float outside=smoothstep(.90*u_focus.w,.99*u_focus.w,extent);
+  float outside=smoothstep(.945*u_focus.w,.965*u_focus.w,extent);
   float reach=min(u_eye.w,13600.+16300.*smoothstep(18.,92.,h));
   float pixels=h*u_look.x/max(1.,distanceM);
-  float show=u_look.z*max(outside,missing)*smoothstep(1350.,2850.,distanceM)
-      *smoothstep(1.15,3.35,pixels)*(1.-smoothstep(.76*reach,reach,distanceM));
+  float share=smoothstep(1350.,2850.,distanceM)*smoothstep(1.15,3.35,pixels)*(1.-smoothstep(.76*reach,reach,distanceM));
+  // In such a band every building comes and goes at a place of its own: all of them half there would stand as a sieve.
+  float show=u_look.z*max(outside,missing)*clamp((share-fract(dot(floor(anchor.xy),vec2(.7549,.5698)))*.88)/.12,0.,1.);
   if(show<=.02){gl_Position=vec4(2.,2.,2.,1.);return;}
   vec3 up=normalize(czm_viewerPositionWC+offset);
   vec3 east=normalize(cross(vec3(0.,0.,1.),up)),north=cross(up,east);
   vec2 xy=corner.xy*shape.xy*.48;
   float z=mix(-27.,h,corner.z);
   v_delta=offset+east*dot(xy,vec2(shape.z,-shape.w))+north*dot(xy,shape.wz)+up*z;
-  v_block=vec4(show,z,fract(anchor.x*.013+anchor.y*.071),sign(anchor.w));
-  v_wall=xy.x+xy.y;
+  v_block=vec4(show,z,h,sign(anchor.w));
+  v_local=vec4(xy,.48*shape.xy);
+  v_from=anchor.xyz;
   gl_Position=czm_projection*vec4(czm_viewRotation*v_delta,1.);
   czm_vertexLogDepth();
 }`;
+// The same faces, paints and light as the plain blocks of the photo city in front of them (building_streaming.js), so the
+// change from one to the other is not seen.
 const FRAGMENT=`
-uniform vec4 u_look;
+${BLOCK_PAINT_GLSL}
 in vec3 v_delta;
+in vec3 v_from;
 in vec4 v_block;
-in float v_wall;
+in vec4 v_local;
 void main(){
-  vec3 normal=normalize(cross(dFdx(v_delta),dFdy(v_delta)));
-  float size=max(fwidth(v_block.y),.46*fwidth(v_wall));
+  vec3 dx=dFdx(v_delta),dy=dFdy(v_delta),up=normalize(czm_viewerPositionWC+v_delta),normal=normalize(cross(dx,dy));
+  vec3 wide=max(fwidth(vec3(v_local.xy,v_block.y)),vec3(.01));
   // Opposite threshold from the incoming textured surface. Using the same
   // half of the dither pattern would expose terrain between both layers.
   if(1.-buildingThreshold()>v_block.x)discard;
-  float roof=step(.74,dot(normal,normalize(czm_viewerPositionWC)));
-  float sun=max(0.,dot(czm_viewRotation*normal,czm_lightDirectionEC));
-  float seed=v_block.z;
-  vec3 paint=mix(vec3(.55,.62,.68),vec3(.80,.79,.73),.58*seed+.2-.17*v_block.w);
-  float rise=smoothstep(0.,36.,v_block.y);
-  vec3 day=paint*(.53+.13*rise+.29*u_look.w*sun-.12*roof);
-  // A stable pattern in facade metres, filtered to the mean as a floor
-  // shrinks below a pixel. No random changes on camera turns.
-  vec2 cell=vec2(v_wall/6.5,v_block.y/3.55)+seed*47.;
-  vec3 hash=fract(floor(cell).xyx*vec3(.1031,.103,.0973));
-  hash+=dot(hash,hash.yzx+33.33);
-  float occupied=fract((hash.x+hash.y)*hash.z);
-  float glass=smoothstep(.08,.3,fract(cell.y))*(1.-smoothstep(.8,.98,fract(cell.y)));
-  float windowLight=smoothstep(.36,.84,occupied)*glass;
-  float band=mix(windowLight,.26+.09*seed,smoothstep(1.1,5.2,size));
-  // Sunlit glazing, slab edges and a recessed plinth. Filter bands into
-  // one facade colour before they alias. Reuse the night window cadence.
-  float bays=smoothstep(.025,.16,fract(cell.x))*(1.-smoothstep(.84,.975,fract(cell.x)));
-  float detail=1.-smoothstep(.9,3.1,size);
-  float pane=mix(.37,glass*bays,detail)*(.54+.36*seed)*(1.-roof);
-  float grazing=1.-abs(dot(normal,normalize(v_delta)));
-  vec3 glazing=mix(vec3(.27,.36,.43),vec3(.65,.74,.8),grazing*grazing);
-  day=mix(day,glazing*(.74+.2*sun),pane);
-  day*=.86+.14*smoothstep(0.,13.,v_block.y);
-  vec3 amber=mix(vec3(1.,.69,.41),vec3(.55,.78,1.),smoothstep(.2,.84,seed));
-  vec3 night=vec3(.056,.07,.106)+amber*band*(.42+.24*seed)*(.6+.4*rise)*(1.-roof);
-  out_FragColor=vec4(mix(day,night,u_look.y),1.);
+  float h=v_block.z;
+  bool home=v_block.w<0.,roof=dot(normal,up)>.74,end=abs(v_local.x)*v_local.w>abs(v_local.y)*v_local.z;
+  // A district of flats is painted alike, more or less. Offices all differ.
+  vec3 own=blockNoise(floor(v_from.xy/3.)+floor(v_from.z/3.)),near=blockNoise(floor(v_from.xy/270.)+floor(v_from.z/270.));
+  vec3 seed=floor(vec3(own.x,near.y,own.z)*15.99);
+  vec2 size=2.*v_local.zw,at=v_local.xy,px=wide.xy;
+  float face=8.;
+  vec3 paint=roofPaint(own.y);
+  if(!roof){
+    size=vec2(end?size.y:size.x,h);
+    at=vec2((end?v_local.y:v_local.x)+.5*size.x,v_block.y);
+    px=vec2(end?wide.y:wide.x,wide.z);
+    float pick=home?.6*near.x+.4*own.x:own.x;
+    bool glazed=!home&&own.y<.30&&h>24.;
+    face=glazed?4.:home?(h>25.&&v_local.z>1.8*v_local.w&&v_local.z>12.?(end?2.:dot(normal,vec3(0.,0.,1.))<0.?0.:1.):3.):h>17.?5.:6.;
+    paint=(glazed?glassPaint(own.x):home?homePaint(pick):officePaint(pick))*(.72+.54*own.z);
+  }
+  vec4 wall=blockSurface(paint,face,seed,at,size,px),panes=vec4(0.);
+  if(u_cityNight>0.){panes.xy=blockPanes(face,seed,at,size);panes.zw=fwidth(panes.xy);}
+  out_FragColor=vec4(czm_linearToSrgb(citySurfaceShade(wall.rgb,wall.a,panes,czm_viewRotation*v_delta,
+      czm_viewerPositionWC+v_delta)),1.);
   czm_writeLogDepth();
 }`;
 
-function createBatch(C,context,layer,threshold,groups){
+function createBatch(C,context,layer,{glsl,uniforms},groups){
   const buffers=[],arrays=[];
   let program;
   function destroy(){
@@ -247,10 +248,10 @@ function createBatch(C,context,layer,threshold,groups){
       vertexBuffer:cubes,instanceDivisor:1,offsetInBytes,strideInBytes:32});
     for(const buffer of buffers)buffer.vertexArrayDestroyable=false;
     program=C.ShaderProgram.fromCache({context,attributeLocations:{corner:0,anchor:1,shape:2,missing:3},
-      vertexShaderSource:new C.ShaderSource({sources:[VERTEX]}),fragmentShaderSource:new C.ShaderSource({sources:[threshold+FRAGMENT]})});
+      vertexShaderSource:new C.ShaderSource({sources:[VERTEX]}),fragmentShaderSource:new C.ShaderSource({sources:[glsl+FRAGMENT]})});
     const renderState=C.RenderState.fromCache({cull:{enabled:true,face:C.CullFace.BACK},depthTest:{enabled:true},depthMask:true});
     const center=C.Cartesian3.fromArray(layer.origin);
-    const uniformMap={u_eye:()=>layer.eye,u_focus:()=>layer.focus,u_look:()=>layer.look};
+    const uniformMap={...uniforms,u_eye:()=>layer.eye,u_focus:()=>layer.focus,u_look:()=>layer.look};
     const commands=(groups??[[0,layer.mask.cells.length]]).map(([first,count])=>{
       const array=new C.VertexArray({context,indexBuffer:indices,attributes:[
         {index:0,vertexBuffer:points,componentsPerAttribute:3,componentDatatype:C.ComponentDatatype.FLOAT},
@@ -276,8 +277,8 @@ function createBatch(C,context,layer,threshold,groups){
 // The main skyline owns the region, map attribution and lifecycle. This
 // auxiliary layer never requests terrain and samples at most once per cell.
 export class DistrictSilhouettes{
-  constructor(C,viewer,region,tileset,threshold){
-    this.C=C;this.scene=viewer.scene;this.region=region;this.threshold=threshold;
+  constructor(C,viewer,region,tileset,surface){
+    this.C=C;this.scene=viewer.scene;this.region=region;this.surface=surface;
     this.eye=new C.Cartesian4();this.focus=new C.Cartesian4();this.look=new C.Cartesian4();
     this.controller=new AbortController();
     this.listen=tileset.tileVisible.addEventListener(tile=>{
@@ -334,7 +335,7 @@ export class DistrictSilhouettes{
     }
     this.scene.requestRender();
     if(pending.next<count)return;
-    this.batch=createBatch(C,this.scene.context,this,this.threshold,pending.groups);
+    this.batch=createBatch(C,this.scene.context,this,this.surface,pending.groups);
     this.pending=this.instances=null;
   }
   sync(now,frame,ports){

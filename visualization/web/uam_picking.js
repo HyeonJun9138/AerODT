@@ -10,7 +10,7 @@ const idOf = picked => typeof picked?.id==='string'?picked.id:picked?.id?.id;
 const deckBackground = picked => /^vertiport:[^:]+:(deck|platform|base)$/.test(idOf(picked)??'');
 // The band of a route and the marks of a pad (route_layer.js) are seen through, and nothing to press themselves while no
 // editor is open. An aircraft in its corridor or on its stand keeps the reach it has anywhere else.
-const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|hub):/.test(idOf(picked)??'');
+const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|trunk|hub):/.test(idOf(picked)??'');
 
 // CSS/window coordinates match Cesium mouse events, regardless of render scale.
 // Only visible UAMs gain slack. Do not create invisible pick geometry or drill
@@ -59,7 +59,8 @@ export function pickNearbyUam(C, scene, pointer, picked, entityScene, flightLaye
   if(flightLayer?.plan&&flightLayer.visible&&flightLayer.display?.aircraft!==false&&flightLayer.sample?.position){
     const at=flightLayer.sample.position;
     consider(C.Cartesian3.fromDegrees(at.longitude,at.latitude,at.altitude_m),flightLayer.model,hit=>Boolean(flightLayer.pick(hit))&&
-      Boolean(hit.primitive)&&(hit.primitive===flightLayer.model||(C.PointPrimitive&&hit.primitive instanceof C.PointPrimitive)));
+      Boolean(hit.primitive)&&(hit.primitive===flightLayer.model||hit.primitive===flightLayer.farMark||
+        (C.PointPrimitive&&hit.primitive instanceof C.PointPrimitive)));
   }
   nearby.sort((a,b)=>a.distance-b.distance);
   const edges=[];

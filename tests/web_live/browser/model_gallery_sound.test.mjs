@@ -4,9 +4,12 @@
 // and the touchdown are no interface sounds: they are the model's own, played by the stage (library_stage_sound.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
 import {miniDocument, miniEvent} from './shell_dom.mjs';
 import {InterfaceSound} from '../../../platform/web/shell/sound/interface_sound.js';
-import {ModelGalleryStudio} from '../../../solutions/cinema/studio/ui/model_gallery_studio.js';
+// The page reads the renderer's own weather table by the path the server gives it.
+registerHooks({resolve:(id,ctx,next)=>next(id.startsWith('/visualization/')?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx)});
+const {ModelGalleryStudio}=await import('../../../solutions/cinema/studio/ui/model_gallery_studio.js');
 
 test('detailed scenery starts on outdoors and does not appear for a cutout or a studio shot',async()=>{
   const {studio,press}=page();
@@ -49,7 +52,7 @@ test('the background picker loads the indoor sets and the neon aerial preset',()
     assert.equal(studio.settings.landscape,id==='neon'?'city':'studio');
     assert.equal(studio.scenePick.select.value,id);
   }
-  assert.equal(studio.settings.weather,'neon');
+  assert.deepEqual([studio.settings.neon,studio.settings.time,studio.settings.weather],[true,'night','clear']);
   assert.equal(studio.settings.altitude,150);
 });
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {skylineMesh,STYLES,siteFrame,validCatalog,LANDMARKS,DISTRICT_LANDMARKS,towerFrame} from '../../../visualization/web/skyline_mesh.js';
-import {CitySkyline,skylineReach,handover} from '../../../visualization/web/city_skyline.js';
+import {CitySkyline,skylineReach,handover,TowerWatch,TOWER_WAIT_MS} from '../../../visualization/web/city_skyline.js';
 import {sceneLook,lookParameters} from '../../../visualization/web/scene_look.js';
 import {PHOTO_SHADE_GLSL} from '../../../visualization/web/building_streaming.js';
 
@@ -74,10 +74,32 @@ test('one source owns each tower at either end. An unready mesh never punches a 
     assert.equal(handover(k,1380,8000,true),0);
     assert.equal(handover(k,6100,10000,true),1);
     assert.equal(handover(k,8200,8000,true),0);
-    const ramp=Array.from({length:81},(_,i)=>handover(k,1900+50*i,20000,true));
-    assert.ok(ramp.some(v=>v>.25&&v<.75)&&ramp.every((v,i)=>!i||v>=ramp[i-1]&&v-ramp[i-1]<.115));
+    // Never something in between for as long as the camera stays: a tower is wholly there or wholly the other one.
+    assert.ok(Array.from({length:81},(_,i)=>handover(k,1900+50*i,20000,true)).every(v=>v===0||v===1));
   }
   assert.doesNotMatch(PHOTO_SHADE_GLSL,/u_citySwap|cityTower/);
+});
+
+test('a tower is drawn by the photo mesh where that is on the map, and by the silhouette where only a stand-in is',()=>{
+  const rad=Math.PI/180,{lon,lat}=LANDMARKS.lotte,told=[],watch=new TowerWatch(key=>told.push(key));
+  const tile=(far,tall=560)=>({_header:{boundingVolume:{region:[(lon-.004)*rad,(lat-.004)*rad,(lon+.004)*rad,(lat+.004)*rad,30,30+tall]},
+    extras:{aerodtFar:far}},_contentResource:{url:'x/a.b3dm'},content:{trianglesLength:900}});
+  const photo=tile(false),plain=tile(true),share=(t,d=2400)=>{const v=watch.share('lotte',t,d,20000);watch.tick(t);return v;};
+  watch.seen(photo,1000);assert.equal(share(1000),0);
+  // A hall at its foot says nothing about the tower.
+  watch.seen(tile(true,40),1010);assert.equal(share(1010),0);
+  // The mesh goes: the silhouette is there before the stand-in is painted.
+  watch.seen(plain,1500);assert.deepEqual(told,['lotte']);assert.equal(share(1500),1);
+  // The mesh comes back: only after it has been dissolved in does the silhouette go, softly.
+  let last=1,between=0;
+  for(let t=1520;t<4000;t+=20){
+    watch.seen(photo,t);const v=share(t);
+    assert.ok(v<=last&&last-v<.05);if(t<1520+TOWER_WAIT_MS)assert.equal(v,1);
+    if(v>0&&v<1)between++;last=v;
+  }
+  assert.equal(last,0);assert.ok(between>10&&!watch.moving);
+  // Out of the picture nothing changes, whatever the distance.
+  assert.equal(share(9000,5000),0);
 });
 
 function harness(){
@@ -154,7 +176,7 @@ test('camera registration moves only the display mesh, without depending on whic
   }
 });
 
-test('fog and snow suspend an existing skyline instead of loading another copy every time visibility changes',async()=>{
+test('fog suspends an existing skyline instead of loading another copy every time visibility changes',async()=>{
   const {layer,queue,made,killed,phases,tick}=harness();
   tick(0);queue[0].f(capital);await settle();tick(150);
   layer.mesh.ready=true;tick(201);tick(950);assert.deepEqual(phases.at(-1),[1,1]);
@@ -162,7 +184,7 @@ test('fog and snow suspend an existing skyline instead of loading another copy e
   layer.mesh.show=value=>seen.push(value);
   for(let i=0;i<5;i++){
     const t=1000+2000*i;
-    tick(t,true,'night','fog');tick(t+200,true,'noon','snow');
+    tick(t,true,'night','fog');tick(t+200,true,'noon','fog');
     assert.equal(seen.at(-1),false);assert.deepEqual(phases.at(-1),[0,0]);
     tick(t+500,true);assert.deepEqual(phases.at(-1),[0,0]);
     tick(t+1300,true,'night');

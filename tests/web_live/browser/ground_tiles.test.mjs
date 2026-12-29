@@ -47,10 +47,10 @@ test('only a place the index lists is asked for its manifest; anything that fail
 test('the drone field draws it over the photograph of the place, in both views, in the look of the scene', () => {
   const sky = readFileSync(new URL('../../../visualization/web/drone_sky.js', import.meta.url), 'utf8');
   assert.match(sky, /place \? bounded\(loadGroundTiles\(C, place, \{signal\}\)\) : null,/);
-  assert.match(sky, /const drawn = viewer\.imageryLayers\.addImageryProvider\(own, 2\);/);
-  assert.match(sky, /this\.atmospheres\[index\]\.styleLayer\(drawn\);/);
+  assert.match(sky, /const drawn = viewer\.imageryLayers\.addImageryProvider\(own, viewer\.imageryLayers\.length\);/);
+  assert.match(sky, /world\.dress\(drawn\);/);
   const scene = readFileSync(new URL('../../../solutions/aam/flight_simulation/ui/drone_scene.js', import.meta.url), 'utf8');
-  assert.match(scene, /photo: site\.ground_photo, place: site\.id\}/);
+  assert.match(scene, /photo: site\.ground_photo \?\? \(site\.deck \? 'vworld' : 'world'\), place: site\.id\}/);
 });
 
 // 2026-12-17 the user chose the V-World photograph for the drone field again: the place's own tiles are kept, parked

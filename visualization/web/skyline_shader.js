@@ -2,6 +2,7 @@
 // depth buffer still occludes the silhouettes; atmosphere_pass applies the
 // same optical depth as for the foreground. No screen overlay or pick ID.
 import {towerFrame} from './skyline_mesh.js';
+import {BLOCK_FACES_GLSL,BLOCK_PAINT_GLSL} from './block_faces_shader.js';
 
 const literals=v=>'vec3('+v.map(x=>x.toFixed(6)).join(',')+')';
 const axis=name=>literals(towerFrame(name).up);
@@ -59,6 +60,7 @@ export const SKY_MATERIAL=`
 in vec4 v_profile;
 in vec2 v_panel;
 in vec3 v_delta;
+${BLOCK_FACES_GLSL}${BLOCK_PAINT_GLSL}
 float towerHash(vec2 p){
     vec3 t=fract(p.xyx*vec3(.1031,.1030,.0973));
     t+=dot(t,t.yzx+33.33);
@@ -92,16 +94,39 @@ czm_material czm_getMaterial(czm_materialInput mi){
     float edge=1.-smoothstep(.003,.016+min(.23,sidePixel*.64),f);
     float crest=1.-smoothstep(1.3,3.6+min(dz,10.),height-z);
     float roof=v_panel.y;
-    vec3 tint=mix(vec3(.75,.80,.84),vec3(.50,.63,.72),seed);
-    if(kind<1.5)tint=mix(vec3(.72,.69,.65),vec3(.84,.85,.84),seed);
-    if(kind==3.)tint=vec3(.83,.65,.37);
-    if(kind==5.)tint=mix(vec3(.52,.68,.77),vec3(.69,.24,.17),edge*.55);
-    if(kind==9.)tint=vec3(.72,.81,.85);
     float value=.58+.37*skyStyle.x*sun+.09*rim+.035*vertical;
-    vec3 day=tint*(value-.035*roof);
-    // Glass catches a neutral part of the sky; the warm component follows
-    // the same directional light as the real tiled facades.
-    day*=mix(vec3(1.),vec3(1.09,.93,.78),skyStyle.z*sun);
+    vec3 day;
+    if(kind<7.5){
+        // The walls, paints and light of the plain blocks of the city (block_faces_shader.js, PHOTO_SHADE_GLSL), so that a
+        // tower on the skyline is of the same make as the streets before it.
+        bool home=kind<1.5;
+        vec3 own=blockNoise(vec2(seed*917.,height*3.1)),paint=home?homePaint(own.x):own.y<.45?glassPaint(own.x):officePaint(own.x);
+        if(kind==3.)paint=vec3(.36,.215,.075);
+        float across=max(.5,dx/max(.0008,fwidth(v_panel.x)));
+        vec4 face=roof>.5?vec4(roofPaint(own.z),0.):
+            blockSurface(paint*(.76+.46*own.z),home?3.:own.y<.45||kind==3.?4.:5.,floor(own*15.99),vec2(v_panel.x*across,z),vec2(across,height),vec2(dx,dz));
+        float direct=skyStyle.x;
+        vec3 warm=mix(vec3(1.),vec3(1.09,.93,.78),skyStyle.z),wall=face.rgb*(.74+(.44*sun-.06)*direct);
+        wall*=mix(mix(vec3(1.),vec3(.93,.97,1.04),direct*(1.-sun)),warm,.35+.52*sun);
+        vec3 reflected=reflect(normalize(v_delta),normal),up=normalize(czm_viewerPositionWC+v_delta);
+        float rise=dot(reflected,up);
+        vec3 air=mix(mix(vec3(.095,.13,.19),vec3(.37,.53,.74),smoothstep(-.67,.24,rise)),vec3(.45,.505,.568),1.-direct);
+        wall=mix(wall,air,face.w*min(.62,.03+.5*(.055+.78*pow(1.-facing,4.5))));
+        if(kind==5.)wall=mix(wall,vec3(.36,.045,.022),edge*.7);
+        day=czm_linearToSrgb(wall*mix(vec3(1.),czm_lightColor/max(max(czm_lightColor.r,czm_lightColor.g),max(czm_lightColor.b,.001)),.35*sun));
+    }else{
+        // Steel blue glass behind upright fins, in panels that each catch another part of the sky, as the photo mesh has it.
+        vec3 tint=vec3(.75,.80,.84);
+        if(kind==9.){
+            float fine=1.-smoothstep(.8,3.2,max(dx,dz)),fin=towerHash(vec2(floor(v_profile.x/3.1),floor(z/13.)+seed*70.));
+            tint=mix(vec3(.510,.580,.635),vec3(.630,.690,.728),smoothstep(.55,1.,vertical))*(1.+(.34*fin-.17)*mix(.35,1.,fine));
+            tint*=1.-.10*step(.93,fract(z/39.))*fine;
+        }
+        day=tint*(value-.035*roof);
+        // Glass catches a neutral part of the sky; the warm component follows
+        // the same directional light as the real tiled facades.
+        day*=mix(vec3(1.),vec3(1.09,.93,.78),skyStyle.z*sun);
+    }
     vec2 blocks=vec2(v_profile.x/7.,z/4.);
     float room=towerHash(floor(blocks)+seed*119.);
     float soft=towerHash(floor(blocks/vec2(3.,3.))+seed*81.);
@@ -109,8 +134,8 @@ czm_material czm_getMaterial(czm_materialInput mi){
     occupancy=mix(occupancy,.34+.19*seed,smoothstep(8.,26.,max(dz,dx)));
     float windowRow=mix(smoothstep(.17,.28,fract(blocks.y))*(1.-smoothstep(.87,.95,fract(blocks.y))),
         .63,smoothstep(.5,3.5,dz));
-    vec3 lamp=mix(vec3(1.,.66,.35),vec3(.52,.78,1.),smoothstep(.16,.78,seed));
-    vec3 lit=vec3(.052,.067,.108)+vec3(.032,.042,.069)*facing;
+    vec3 lamp=mix(vec3(1.,.74,.46),vec3(.86,.94,1.),smoothstep(.16,.62,seed));
+    vec3 lit=vec3(.058,.055,.052)+vec3(.034,.032,.030)*facing;
     lit+=lamp*occupancy*windowRow*(.37+.18*seed)*(1.-roof);
     lit+=vec3(.78,.78,.80)*(.125*edge+.15*crest);
     if(kind==3.)lit+=vec3(.49,.24,.056)*(.34+edge*.56+crest*.45);

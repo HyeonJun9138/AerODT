@@ -17,6 +17,9 @@
   "겨울": "Winter",
   "맑음": "Clear",
   "구름 조금": "Few clouds",
+  "구름 많음": "Broken clouds",
+  "강수량": "Precipitation",
+  "구름 높이": "Cloud height",
   "흐림": "Overcast",
   "단기": "Short-term",
   "중기": "Mid-term",
@@ -174,5 +177,8 @@
   "예측 갱신이 지연되고 있습니다. 유효한 구간까지만 표시합니다.": "Prediction updates are delayed. Showing only the valid segment.",
   "예측 좌표 또는 기준 시각이 맞지 않아 표시하지 않습니다.": "Not shown: prediction coordinates or reference time do not match",
   "{} (편집 중)": "{} (editing)",
-  "건물: 국토교통부 브이월드": "Buildings: V-World, Ministry of Land, Infrastructure and Transport"
+  "건물: 국토교통부 브이월드": "Buildings: V-World, Ministry of Land, Infrastructure and Transport",
+  "하늘, 구름, 빛, 시정 표현": "Sky, clouds, light and visibility",
+  "하늘과 대기 표현 없음": "No sky and no haze",
+  "사실적 표현에서 선택": "For the realistic style"
 }

@@ -492,7 +492,7 @@ test('the map gives the budget and the display resolution what a trial is judged
  assert.match(frame,/lastMs:this\.timing\.lastMs,pixels:this\.displayResolution\?\.motionPixels,arrivals:\[this\.pendingTiles,\s*city\?\.numberOfPendingRequests,city\?\.numberOfTilesProcessing,city\?\.numberOfTilesTotal,this\.vertiportLayer\?\.lastDeckFrame\]/);
  // A flight, a change of map or a recording is no view at rest, whatever the camera budget says of a hand on it. A
  // cockpit, whose attitude never stands still and whose pixels this budget holds, is judged by its frames as they come.
- assert.match(frame,/lastMs:this\.timing\.lastMs,arrived:this\.renderBudget\?\.arrived,\s*moving:moving&&!this\.cockpit\?\.active,scripted:Boolean\(this\.travelling\|\|this\.entryActive\|\|this\.transitioning\|\|this\.recorder\)/);
+ assert.match(frame,/lastMs:this\.timing\.lastMs,arrived:this\.renderBudget\?\.arrived,\s*moving:moving&&!this\.cockpit\?\.active,scripted:Boolean\(this\.travelling\|\|this\.entryActive\|\|this\.opening\?\.settling\|\|this\.transitioning\|\|this\.recorder\)/);
  assert.ok(frame.indexOf('this.renderBudget?.update(')<frame.indexOf('this.displayResolution.observe('),'the budget knows of this frame first');
  // The card's own time goes to both, and the frame about to be drawn is marked once its size is settled. Not on a phone.
  assert.match(globe,/this\.graphicsTime=this\.handheld\?null:new GraphicsTime\(v\.scene\);/);

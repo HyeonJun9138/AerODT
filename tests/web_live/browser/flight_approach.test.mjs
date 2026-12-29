@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
+import {CHASE,outsideView} from '../../../visualization/web/chase_follow.js';
 
 const SAMPLE = {position: {latitude: 37.52, longitude: 127.02, altitude_m: 120}, heading_deg: 40};
 
@@ -43,7 +44,7 @@ test('the approach is flown, not jumped: one eased flight and nothing before it'
   // has no distance left to travel and nothing to jump.
   assert.equal(Math.round(options.offset.range), 180);
   assert.equal(Math.round(options.offset.heading * 180 / Math.PI), 40);
-  assert.equal(Math.round(options.offset.pitch * 180 / Math.PI), -28);
+  assert.equal(Math.round(options.offset.pitch * 180 / Math.PI), -15);
   // It resolves only on arrival, so the cockpit cannot cut across the glide.
   let settled = false;
   arrival.then(() => {settled = true;});
@@ -54,7 +55,8 @@ test('the approach is flown, not jumped: one eased flight and nothing before it'
 });
 
 test('the first exterior view fits the model without using a stale or invalid span',()=>{
-  for(const [size_m,range] of [[10,55],[12,66],[0,180],[NaN,180],[1,44],[45,180]]){
+  // Two and a half sizes (chase_follow.js outsideView).
+  for(const [size_m,range] of [[10,25],[12,30],[0,180],[NaN,180],[1,outsideView(1).range],[45,112.5]]){
     const {globe,flights}=harness();
     globe.flightLayer={asset:()=>({size_m})};
     globe.flyToFlightSmoothly(SAMPLE);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BUILDING_REACH,cameraEnvironment,CameraEnvironment} from '../../../visualization/web/camera_environment.js';
+import {cameraEnvironment,CameraEnvironment} from '../../../visualization/web/camera_environment.js';
+import {DETAIL} from '../../../visualization/web/detail_grades.js';
 import {cellsFor} from '../../../visualization/web/vworld_building_layer.js';
 test('a tracked deck keeps its foreground and requests a smaller region than a city overview',()=>{
  const options={height:350,range:200,maximum:40000};
@@ -23,8 +24,8 @@ test('camera transitions converge smoothly, then stabilize rather than requestin
  const close={height:300,range:100,following:true,maximum:40000};
  let last=40000;
  for(let now=200;now<10000;now+=200){const next=policy.update(close,now).range;assert.ok(next<=last);last=next;}
- // The closest inspection circle, 900 m widened by the preset (1,440 m, shown in 100 m bands).
- const floor=Math.ceil(900*BUILDING_REACH/100)*100;
+ // The least circle behind an aircraft (detail_grades.js `behind`), shown in 100 m bands.
+ const floor=Math.ceil(DETAIL.auto.city.behind/100)*100;
  assert.equal(last,floor);assert.equal(policy.update(close,11000).range,floor);
  assert.ok(policy.update(city,11200).range>floor);assert.ok(policy.value.range<40000);
 });

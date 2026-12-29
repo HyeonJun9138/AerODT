@@ -119,9 +119,9 @@ test('the sidebar carries a 소리 row in every domain it stands in, and the row
   const make = sound => new AppSidebar({document, window: {innerWidth: 1440}, storage: {getItem: () => null, setItem() {}}, catalog: () => catalog, sound}).mount();
   const sidebar = make(set), solution = catalog.solutions[0];
   sidebar.show({surface: 'studio', solution, item: solution.stages[0].items[0]});
-  assert.deepEqual([...sidebar.foot.children].map(node => node.textContent), ['음향 설정', '밝은 화면'], 'the settings dialog is distinct from the mute toggle');
+  assert.deepEqual([...sidebar.foot.children].map(node => node.textContent), ['소리 설정', '밝은 화면'], 'the settings dialog is distinct from the mute toggle');
   const row = sidebar.soundButton, panel = sidebar.soundPanel;
-  assert.equal(row.title, '음향 설정, 소리 켬'); assert.equal(row.dataset.on, 'true');
+  assert.equal(row.title, '소리 켬'); assert.equal(row.dataset.on, 'true');
   assert.equal(panel.hidden, true);
   row.onclick();
   assert.equal(panel.hidden, false); assert.equal(row.getAttribute('aria-expanded'), 'true');
@@ -130,7 +130,7 @@ test('the sidebar carries a 소리 row in every domain it stands in, and the row
   // The row says whether sound is on.
   sidebar.soundControls.switch.onclick();
   assert.equal(set.value.enabled, false);
-  assert.equal(row.title, '음향 설정, 소리 끔'); assert.equal(row.dataset.on, 'false');
+  assert.equal(row.title, '소리 끔'); assert.equal(row.dataset.on, 'false');
   assert.equal(sidebar.foot.children[0], row, 'the row is the same element, so it keeps its place and its focus');
   // Escape and the row itself close it; leaving the sidebar closes it.
   sidebar.soundKey({key: 'Escape', stopPropagation() {}});
@@ -141,7 +141,7 @@ test('the sidebar carries a 소리 row in every domain it stands in, and the row
   assert.equal(panel.hidden, true);
   sidebar.setLanguage('en');
   sidebar.show({surface: 'studio', solution, item: solution.stages[0].items[0]});
-  assert.equal(row.textContent, 'Sound settings'); assert.equal(row.title, 'Sound settings, Sound off');
+  assert.equal(row.textContent, 'Sound settings'); assert.equal(row.title, 'Sound off');
   sidebar.destroy();
   assert.equal(set.watchers.size, 0, 'nothing of the sidebar is left watching');
   // A sidebar given no set (the tests of the shell alone) is as it was.
@@ -156,10 +156,9 @@ test('the sidebar carries a 소리 row in every domain it stands in, and the row
   assert.match(app, /new InterfaceSound\(\{document,window,cues:soundCues,settings:soundSettings\}\)/);
   assert.match(app, /new EntitySoundControls\(\{audio:new SelectedEntityAudio\(\),readSample:soundMoment,settings:soundSettings\}\)/);
   assert.match(app, /footer:\[[^\]]*\],sound:soundSettings,/);
-  const section = html.match(/<section class="sound-settings"[\s\S]*?<\/section>/)[0];
-  assert.deepEqual([...section.matchAll(/<label for="(sound-[a-z]+)">([^<]+) <input[^>]*value="(\d+)"/g)].map(match => [match[1], match[2], match[3]]),
-    [['sound-volume', '전체', '60'], ['sound-interface', '조작음과 알림', '70'], ['sound-aircraft', '기체', '100'],
-      ['sound-traffic', '주변 기체', '65'], ['sound-environment', '환경', '60']]);
+  // The settings window of every page carries the same panel, not rows of its own (view_settings_window.js).
+  assert.doesNotMatch(html, /class="sound-settings"|id="sound-volume"/);
+  assert.match(readFileSync(new URL('view_settings_window.js', root), 'utf8'), /page\.sound=new SoundPanel\(\{document,settings:soundSettingsOf\(document\),language/);
 });
 
 test('the interface\'s sounds follow the set: its level, the overall level and the switch', () => {

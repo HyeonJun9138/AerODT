@@ -66,9 +66,8 @@ test('both consoles and the clock offer the same switch, and the way back is alw
   assert.ok(html.indexOf('id="focus-exit"')<html.indexOf('id="clock"')+400,'and inside the clock bar, which focus mode keeps');
   const bar=readFileSync(new URL('flight_control_bar.js',web),'utf8');
   const scenario=readFileSync(platformWebResource('domains/uam/operations/scenario_control.js'),'utf8');
-  for(const [name,text] of [['flight console',bar],['scenario console',scenario]])
-    assert.ok(/focusMode|onFocusMode/.test(text),`${name} offers focus mode`);
-  assert.match(bar,/id: 'flight-focus-mode'|'flight-focus-mode'/);
+  assert.ok(/focusMode|onFocusMode/.test(scenario),'the scenario console offers focus mode');
+  assert.doesNotMatch(bar,/focusMode/,'one flight has the control of the bar and no second one in its console');
   assert.match(scenario,/scenario-focus-mode/);
   const app=readFileSync(new URL('app.js',web),'utf8');
   assert.match(app,/onFocusMode:\(\)=>focusMode\.set\(true\)/);

@@ -57,6 +57,23 @@ function timingOf(url) {
   }
 }
 
+// A far tile of plain blocks is measured on its way through, so that the shader can give it floors and windows
+// (far_block_faces.js). Without that module, or where it finds something else, the tile goes on as it came.
+// A photo tile of a district whose pictures lie under a veil is told how to lift it (photo_tints.js).
+let dressing, tinting;
+async function dressed(url, body) {
+  if (!(body instanceof ArrayBuffer) || !url.includes('.b3dm')) return body;
+  try {
+    tinting ??= import('./photo_tints.js');
+    const {tintOf, tintedTile} = await tinting, tint = tintOf(url);
+    if (!/[?&]texture=far(&|$)/.test(url)) return tint ? tintedTile(body, tint) : body;
+    dressing ??= import('./far_block_faces.js');
+    return (await dressing).dressFarBlocks(body, tint);
+  } catch {
+    return body;
+  }
+}
+
 self.onmessage = async ({data}) => {
   if (data.index) return prepareIndex(data.index);
   const {id} = data;
@@ -76,7 +93,8 @@ self.onmessage = async ({data}) => {
   try {
     const response = await fetch(data.url, {headers: data.headers ?? undefined, signal: controller.signal, credentials: 'same-origin'});
     const {status} = response;
-    const body = status === 204 ? undefined : data.responseType === 'arraybuffer' ? await response.arrayBuffer() : await response.text();
+    const sent = status === 204 ? undefined : data.responseType === 'arraybuffer' ? await response.arrayBuffer() : await response.text();
+    const body = status === 200 ? await dressed(data.url, sent) : sent;
     if (controller.signal.aborted) return;
     const transfer = body instanceof ArrayBuffer ? [body] : [];
     if (status < 200 || status >= 300) {

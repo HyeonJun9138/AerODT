@@ -2,6 +2,7 @@ import {LABEL_FADE_MS,labelFadeAlpha,labelDistanceAlpha} from './label_fade.js';
 import {GroundHeight,reachFor,NAME_REACH,DETAIL_SHARE} from './overlay_reach.js';
 import {entityInputs,constantProperty,CameraTravel,TRAVEL_MARGIN_M} from './infrastructure_label_fade.js';
 import {liveColour,liveColourChanged} from './settled_annotations.js';
+import {overviewShare} from './overview_share.js';
 const read=(p,t)=>p?.getValue?p.getValue(t):p;
 const same=(a,b)=>a&&b&&['red','green','blue','alpha'].every(k=>a[k]===b[k]);
 const differs=(a,b)=>a[0]!==b[0]||a[1]!==b[1]||a[2]!==b[2]||a[3]!==b[3];
@@ -111,6 +112,9 @@ export class RouteGeometryFade {
     const time=viewer.clock.currentTime;
     // The camera does not move while a pass runs.
     const pass={flat:viewer.scene.mode===this.C.SceneMode.SCENE2D,eye:undefined,height:this.ground.read(viewer)};
+    // What the network's light takes the place of from high up (route_light.js) goes as that comes.
+    this.updateOverview(layer,viewer);
+    const light=layer.overview??0;
     const bounded=this.travel.advance(viewer,pass.flat),generation=this.travel.generation;
     const step=slice?.count>1?slice.count:1,offset=step>1?slice.index:0;
     let ordinal=-1;
@@ -150,7 +154,8 @@ export class RouteGeometryFade {
           position=kept.constant?kept.position??this.nearest(kept.positions,viewer):read(e.position,time)??this.nearest(read(e.polyline?.positions,time),viewer);
         }
         const alpha=this.alphaIn(pass,g,position,range,viewer,now,enabled&&layer.visible&&e.show!==false,fadeMs,
-          e.aerodtPreserveFade&&!e.aerodtRouteGeometryFadeConsumed&&!this.ignorePreservedGeometry,reach);
+          e.aerodtPreserveFade&&!e.aerodtRouteGeometryFadeConsumed&&!this.ignorePreservedGeometry,reach)*
+          (light?1-light*(1-(layer.far?.get(e)??1)):1);
         // Colours already brought to this strength, with nothing on the entity
         // changed since, would be read and left as they are.
         if(item.tinted!==alpha){
@@ -182,6 +187,13 @@ export class RouteGeometryFade {
       if(this.restartSlices.size>=step){this.ignorePreservedGeometry=false;this.restartSlices=null;}
     }
   }
+  // How high the camera stands over the ground, or how wide the flat map is, and how much of the network is light there.
+  updateOverview(layer,viewer) {
+    if(!layer.setOverview)return false;
+    const {frustum}=viewer.camera??{},flat=viewer.scene.mode===this.C.SceneMode.SCENE2D;
+    const height=flat?frustum.right-frustum.left:this.ground.read(viewer);
+    return layer.setOverview(height,overviewShare(height));
+  }
   // The columns over the FATOs are one primitive of their own (fato_columns.js): they
   // arrive with the rest of the network, and how far along the ground they are drawn
   // is kept in step with the camera's height as the corridors' is.
@@ -189,9 +201,10 @@ export class RouteGeometryFade {
     const columns=layer?.columns;
     if(!columns?.primitive)return;
     columns.setReach(reachFor(260000,this.ground.read(viewer)));
-    columns.setStrength(this.alpha(columns,undefined,{near:0,far:Infinity},viewer,now,enabled&&layer.visible,fadeMs,false));
+    columns.setStrength(this.alpha(columns,undefined,{near:0,far:Infinity},viewer,now,enabled&&layer.visible,fadeMs,false)*(1-(layer.overview??0)));
   }
   updateMeshes(layer,viewer,now,fadeMs=LABEL_FADE_MS,enabled=true) {
+    if(layer)this.updateOverview(layer,viewer);
     this.updateColumns(layer,viewer,now,fadeMs,enabled);
     if(!layer?.primitive?.ready)return;
     // Flush a real hide once so re-entry starts at zero. An unchanged hidden

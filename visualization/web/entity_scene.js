@@ -10,12 +10,14 @@ import {stageAirframe} from './parallel_shader_compile.js';
 import {projectView,projectMap,categoryRange,drawsSymbol,screenCell,nearLabelPolicy,inLabelBand} from './render_policy.js';
 import {RotorObservationPose as RotorSpin} from './rotor_observation_pose.js';
 import {ControlSurfacePose} from './control_surface_pose.js';
-import {GearPose,gearInput} from './gear_pose.js';
+import {GROUND_PHASES,GearPose,gearInput} from './gear_pose.js';
+import {overviewShare} from './overview_share.js';
 import {LABEL_FADE_MS,labelFadeAlpha} from './label_fade.js';
 import {mapEntityLabel} from './entity_labels.js';
 import {NameplateCollection} from './entity_nameplates.js';
 import {handheld} from './memory_class.js';
 import {ICON_SIZE_PX,headingAxis,iconRotation,paintIcon,paintProfile,profileAspect,turns} from './entity_icon.js';
+import {FarAircraft,FarMark} from './far_aircraft.js';
 import {ChargingCables,chargingInlet} from './charging_cables.js';
 import {keepUsage} from './map_label_buffers.js';
 
@@ -30,8 +32,17 @@ const HOVER_GLYPH_SCALE = 1.45;
 const SELECTED_GLYPH_SCALE = 1.2;
 // A scheduled UAM below this screen size reads better as one batched heading
 // glyph than as hundreds of separately drawn, detailed cabin models.
-const UAM_MODEL_ENTER_PX = 32;
-const UAM_MODEL_HOLD_PX = 24;
+const UAM_MODEL_PX = Object.freeze({enter:32,hold:24});
+// In flight its small true picture (far_aircraft.js) is the better likeness for longer: it is filtered, where the thin
+// parts of a model fall between the pixels. One that stands keeps the model it has, on its gear and with its shadow.
+const PICTURED_MODEL_PX = Object.freeze({enter:40,hold:32});
+const OTHER_MODEL_PX = Object.freeze({enter:16,hold:12});
+const STANDING = new Set(['parked','gate_in','gate_out','charge']);
+// What an air taxi does, in quiet colours, where it is a drop of light (far_aircraft.js).
+const PHASE_TINTS = {rising:'#ffb066',flying:'#ffe6ad',settling:'#c8b0ff'};
+const RISING = new Set(['takeoff','climb']), SETTLING = new Set(['descent','landing','approach','final']);
+// From this share of the overview (overview_share.js) on, one that stands on a deck is part of its vertiport.
+const DECKED_FROM = {leave:.5,stay:.35};
 const UAM_GLYPH_MAX_PX = 28;
 // How long a mark takes to thin out over the model that has just come in under it.
 const GLYPH_DISSOLVE_MS = 320;
@@ -160,6 +171,13 @@ export class EntityScene {
     // every lookup below is by kind, and an unknown kind is silently skipped at
     // replace(), which is how an injected obstacle went undrawn.
     this.layers.drone=this.layers.uam;this.layers.bird=this.layers.uam;
+    // Air taxis and airliners too far off for their model are small true pictures of the airframe (far_aircraft.js).
+    // Where those cannot be drawn or have not arrived, the painted glyph is what is left.
+    this.far=FarAircraft.fits(C,viewer.scene)?new FarAircraft(C,viewer.scene,{onLost:()=>this.farPicturesLost()}):null;
+    // Who plays a recorded day says where an aircraft was in the seconds before, as [seconds ago, x, y, z] each.
+    if(this.far?.trails)this.far.trails.before=(id,seconds)=>this.trailBefore?.(id,seconds)??[];
+    // How much of the map seen whole there is at a height (0 to 1): who is named and which points there are goes by it.
+    this.overviewFor=overviewShare;
     this.stats={total:0,visible:0,models:0,labels:0,candidates:0};this.fadingLabels=new Set();
   }
   // Whether the map's camera follows an aircraft, set by the map: the names'
@@ -184,7 +202,13 @@ export class EntityScene {
   // The billboard an item is drawn as, made the first time it needs one. An
   // item that never reaches the middle distance never makes one.
   billboardFor(item) {
-    const layer=this.layers[item.entity.kind];
+    const kind=item.entity.kind,layer=this.layers[kind];
+    if(!item.billboard && layer && (kind==='uam'||kind==='aircraft') && this.far?.draws){
+      item.billboard=this.far.add(item.entity.entity_id,{asset:item.assetId,kind,tint:this.farTint(item)});
+      item.billboard.size=this.sizeOf(item.assetId,articulatedFlight(item.entity));
+      item.billboardAlpha=undefined;
+      this.poseFarMark(item);
+    }
     if(item.billboard || !layer?.billboards)return item.billboard ?? null;
     const image=this.icon(scheduled(item.entity)?'scheduled':item.entity.kind);
     if(!image)return null;
@@ -207,8 +231,41 @@ export class EntityScene {
   }
   releaseBillboard(item) {
     if(!item.billboard)return;
-    this.layers[item.entity.kind]?.billboards?.remove(item.billboard);
+    if(item.billboard instanceof FarMark)this.far.remove(item.billboard);
+    else this.layers[item.entity.kind]?.billboards?.remove(item.billboard);
     item.billboard=null;item.aspect=null;
+  }
+  // How large an item is on the screen (px) when its model comes in, and when it goes again.
+  modelSizes(item,map) {
+    if(item.entity.kind!=='uam')return OTHER_MODEL_PX;
+    if(!map && this.far?.pictures(item.assetId) && !STANDING.has(item.entity.flight_phase))return PICTURED_MODEL_PX;
+    return deckRig(item,map)?OTHER_MODEL_PX:UAM_MODEL_PX;
+  }
+  // This machine cannot draw them after all: the aircraft go back to the painted glyph.
+  farPicturesLost() {
+    for(const item of this.items.values()){
+      if(!(item.billboard instanceof FarMark))continue;
+      this.endGlyphDissolve(item);this.releaseBillboard(item);this.applyVisibility(item,item.selected);
+    }
+    this.needsLod=true;
+  }
+  // The colour of the drop an air taxi is from high up tells what it does: on its way, taking off, landing.
+  farTint(item) {
+    const {kind,flight_phase:phase}=item.entity,plain=this.colors[scheduled(item.entity)?'scheduled':kind];
+    if(kind!=='uam'||!this.C?.Color?.fromCssColorString)return plain;
+    this.phaseColours??=Object.fromEntries(Object.entries(PHASE_TINTS).map(([key,css])=>[key,this.C.Color.fromCssColorString(css)]));
+    return RISING.has(phase)?this.phaseColours.rising:SETTLING.has(phase)?this.phaseColours.settling:GROUND_PHASES.has(phase)?plain:this.phaseColours.flying;
+  }
+  // Where a far aircraft is and how it lies in the air, at the time the display shows, as its model would be.
+  poseFarMark(item) {
+    const mark=item.billboard,id=item.entity.entity_id,time=this.samples.renderTime(id),manual=this.manualSample(item);
+    mark.position=item.position;mark.tint=this.farTint(item);mark.time=time;mark.trails=!GROUND_PHASES.has(item.entity.flight_phase);
+    if(manual){mark.heading=manual.heading_deg??0;mark.pitch=manual.pitch_deg??0;mark.roll=manual.roll_deg??0;mark.tilt=manual.tilt_deg??0;return;}
+    mark.heading=this.samples.headingAt(id,time);
+    const t=item.telemetry=this.samples.telemetryAt(id,time,item.telemetry??{}),attitude=item.entity.orientation_source==='attitude';
+    mark.pitch=attitude?t.pitch_deg??0:0;mark.roll=attitude?t.roll_deg??0:0;
+    mark.tilt=item.entity.tilt_deg??item.entity.tilt_visual_deg??0;
+    if(Number.isFinite(item.entity.tilt_deg)&&Number.isFinite(t.tilt_deg))mark.tilt=t.tilt_deg;
   }
   pilotOwned(item){return this.manualDisplay?.id===item.entity.entity_id;}
   labelText(item,layer){
@@ -217,10 +274,19 @@ export class EntityScene {
   }
   labelColour(item){return this.pilotOwned(item)?(this.pilotColour??=this.C.Color.fromCssColorString('#6fffe0')):this.C.Color.WHITE;}
   startLabelFade(item,now) {
+    item.labelLeaving=undefined;
     item.labelFadeStart=now;item.labelFadeDuration=now<(this.arrivalUntil??0)?this.arrivalDuration:LABEL_FADE_MS;
     item.labelAlpha=0;this.fadingLabels.add(item);
     item.label.fillColor=this.labelColour(item).withAlpha(0);
     item.label.backgroundColor=this.C.Color.BLACK.withAlpha(0);
+  }
+  // A name the camera has risen away from thins out as it came, and comes back from where it was.
+  dimLabel(item,now) {
+    if(item.labelLeaving===undefined){item.labelLeaving=now;item.labelLeft=item.labelAlpha??1;this.fadingLabels.add(item);}
+  }
+  keepLabel(item,now) {
+    item.labelLeaving=undefined;item.labelFadeDuration=LABEL_FADE_MS;item.labelFadeStart=now-(item.labelAlpha??0)*LABEL_FADE_MS;
+    this.fadingLabels.add(item);
   }
   fadeLabelsIn(now=performance.now(),duration=LABEL_FADE_MS) {
     this.arrivalStart=now;this.arrivalDuration=duration;this.arrivalUntil=now+duration;
@@ -265,10 +331,13 @@ export class EntityScene {
     }
     for(const item of this.fadingLabels){
       if(!item.label || this.items.get(item.entity.entity_id)!==item){this.fadingLabels.delete(item);continue;}
-      const alpha=labelFadeAlpha(now-item.labelFadeStart,item.labelFadeDuration);item.labelAlpha=alpha;
+      const leaving=item.labelLeaving!==undefined,alpha=leaving?item.labelLeft*(1-labelFadeAlpha(now-item.labelLeaving,LABEL_FADE_MS)):
+        labelFadeAlpha(now-item.labelFadeStart,item.labelFadeDuration);
+      item.labelAlpha=alpha;
+      if(leaving&&alpha<=0){this.fadingLabels.delete(item);item.labelLeaving=undefined;this.layers[item.entity.kind].labels.remove(item.label);item.label=null;continue;}
       item.label.fillColor=this.labelColour(item).withAlpha(alpha);
       item.label.backgroundColor=this.C.Color.BLACK.withAlpha((item.labelSmall?.55:.7)*alpha);
-      if(alpha===1)this.fadingLabels.delete(item);
+      if(alpha===1&&!leaving)this.fadingLabels.delete(item);
     }
   }
   releaseModel(item) {
@@ -476,8 +545,7 @@ export class EntityScene {
         if(!projectView(item.position,view,this.promotionProjection??={}) ||
           chooseLod({distance,previous:'model',selected:item.selected||this.pilotOwned(item),
             sizeM:this.sizeOf(item.assetId,articulatedFlight(item.entity)),viewportHeight:view.height,
-            fov:camera.frustum.fovy,modelEnterPixels:item.entity.kind==='uam'?UAM_MODEL_ENTER_PX:16,
-            modelHoldPixels:item.entity.kind==='uam'&&!deckRig(item,false)?UAM_MODEL_HOLD_PX:12})!=='model')continue;
+            fov:camera.frustum.fovy,modelHoldPixels:this.modelSizes(item,false).hold})!=='model')continue;
       }
       if(!item.selected && !this.pilotOwned(item) && promoted>=2){this.modelPromotionQueue.add(item);continue;}
       this.attachModelForFrame(item,true);
@@ -516,7 +584,14 @@ export class EntityScene {
     const modelWanted=visible && this.layers[item.entity.kind].showModels!==false && item.lod==='model' && !!item.model && !item.failed;
     // Parsing a GLB is not GPU readiness. Keep the glyph until Cesium can draw
     // the model, while allowing the model to prepare its asynchronous resources.
-    if(item.model){item.model.show=modelWanted;item.modelWasReady=item.model.ready!==false;
+    const modelStood=item.model?.show && item.modelAttached===true;
+    // The chosen one keeps its model from afar, and changes to its picture where the others do: that has the ring round
+    // it. One without a picture is marked once it is down to a few pixels.
+    const pictured=Boolean(item.handOver && (selected||this.pilotOwned(item)) && this.far?.ready(item.assetId));
+    const locator=scheduled(item.entity) && !item.failed && (selected||this.pilotOwned(item)) &&
+      item.pixels<(pictured?(item.located?item.handOver.enter:item.handOver.hold):5);
+    item.located=locator;
+    if(item.model){item.model.show=modelWanted && !(locator && pictured);item.modelWasReady=item.model.ready!==false;
       if(!deferModelTransfer){
         const attach=Boolean(modelWanted || (!item.failed && (item.model.ready===false || item.modelTexturesReady===false)));
         if(attach && item.modelAttached===false && item.model.ready!==false && item.modelTexturesReady!==false && !selected && !this.pilotOwned(item)){
@@ -530,7 +605,6 @@ export class EntityScene {
     // that FAILED still falls back to the point: that is what the warning tells
     // the operator, and a broken asset should look like a broken asset rather
     // than like a smaller aircraft.
-    const locator=scheduled(item.entity) && !item.failed && (selected||this.pilotOwned(item)) && item.pixels<5;
     const wantsGlyph=visible && (locator || (!modelVisible &&
       (item.lod==='billboard' || (item.lod==='model' && !item.failed))));
     const glyph=wantsGlyph?this.billboardFor(item):item.billboard;
@@ -543,6 +617,8 @@ export class EntityScene {
         item.glyphFade=performance.now();(this.fadingGlyphs??=new Set()).add(item);
       }
       glyph.show=wantsGlyph || item.glyphFade!==undefined;
+      // A far picture comes up softly by itself, but not where it takes the place of the model.
+      if(modelStood && wantsGlyph)glyph.shown=1;
       const size=locator?ICON_SIZE_PX:item.lod==='model'?28:item.entity.kind==='uam'?uamGlyphPixels(item):ICON_SIZE_PX;
       glyph.width=glyph.height=size;
     }
@@ -582,6 +658,8 @@ export class EntityScene {
     const previous=this.items.get(this.hoveredId);if(previous){previous.hovered=false;this.applyVisibility(previous,previous.selected);}
     this.hoveredId=id;
     const item=this.items.get(id);if(item){item.hovered=true;this.applyVisibility(item,item.selected);}
+    // Its name may be one that is only written while it is pointed at.
+    if((previous??item)?.entity.kind==='uam'&&(previous?.label||item&&!item.label))this.needsLod=true;
   }
   setAssets(catalog){for(const asset of catalog.assets ?? [])if(asset.uri?.startsWith('/visual-assets/'))this.assets.set(asset.asset_id,asset);this.needsLod=true;}
   // {asset_id: metres}. Models already loaded at another size are let go so the
@@ -867,7 +945,7 @@ export class EntityScene {
       if(item.label){const text=this.labelText(item,layer);
         if(item.label.text!==text)item.label.text=text;item.label.show=Boolean(text)&&!item.labelOccluded;}
       const drawn=displayAssetId(sample.entity,this.assets);   // KP-2A or KP2A-SKID, fixed per aircraft
-      if(item.assetId!==drawn){this.releaseModel(item);item.failed=false;item.compactFailed=false;item.assetId=drawn;}
+      if(item.assetId!==drawn){this.releaseModel(item);this.releaseBillboard(item);item.failed=false;item.compactFailed=false;item.assetId=drawn;}
     }
     for(const [id,item] of this.items)if(!this.samples.entries.has(id)){
       const layer=this.layers[item.entity.kind];layer.points.remove(item.point);if(item.label)layer.labels.remove(item.label);
@@ -921,8 +999,10 @@ export class EntityScene {
     }
     candidates.sort((a,b)=>a.distance-b.distance);
     const saved=[];
+    if(this.far)this.far.lens=true;
     const restore=()=>{
       let failure=null;
+      if(this.far)this.far.lens=false;
       for(let i=saved.length-1;i>=0;i--){
         const {value,pointShow,pointPosition,billboard,billboardShow,billboardPosition,model,modelShow,modelMatrix,attached}=saved[i];
         try{if(model){model.show=modelShow;model.modelMatrix=modelMatrix;
@@ -952,6 +1032,7 @@ export class EntityScene {
           if(value.billboard)value.billboard.show=false;
           if(value.point)value.point.show=false;
         }else if(value.billboard){
+          if(value.billboard instanceof FarMark)this.poseFarMark(value);
           value.billboard.position=value.position;value.billboard.show=true;
           if(value.point)value.point.show=false;
         }else if(value.point){value.point.position=value.position;value.point.show=true;}
@@ -1347,6 +1428,7 @@ export class EntityScene {
       // have used, so an aircraft turns over the interval rather than snapping
       // when the next sample lands.
       if(item.billboard?.show){
+        if(item.billboard instanceof FarMark){this.poseFarMark(item);continue;}
         item.billboard.position=item.position;
         const id=item.entity.entity_id,kind=item.entity.kind;
         const heading=this.samples.headingAt(id,this.samples.renderTime(id));
@@ -1493,7 +1575,7 @@ export class EntityScene {
       const tanHalf=view.map?view.mapHeight/(2*Math.max(1,view.mapWidth)):Math.tan(camera.frustum.fovy/2);
       Object.assign(view,{width,height:screenHeight,tanHalf,aspect:width/Math.max(1,screenHeight)});
       this.pointInterval=height>2000000?100:50;this.candidates.length=0;
-      this.lodScan={iterator:this.items.values(),selectedId,tracking,view,width,screenHeight,mapMode:view.map,tanHalf,fov:view.map?2*Math.atan(tanHalf):camera.frustum.fovy,cameraHeight:height,
+      this.lodScan={iterator:this.items.values(),selectedId,tracking,view,width,screenHeight,mapMode:view.map,tanHalf,fov:view.map?2*Math.atan(tanHalf):camera.frustum.fovy,cameraHeight:height,overview:this.overviewFor(height),
         ranges:{aircraft:categoryRange('aircraft',height),satellite:categoryRange('satellite',height),
           uam:categoryRange('uam',height),drone:categoryRange('uam',height),bird:categoryRange('uam',height)},
         symbols:{aircraft:drawsSymbol('aircraft',height),satellite:drawsSymbol('satellite',height),
@@ -1529,15 +1611,17 @@ export class EntityScene {
       // pilot and the dedicated 2D traffic map independent of this filter.
       const tinyStand=this.operationsView && !view.map && scheduled(item.entity) && item.entity.flight_phase==='parked'
         && item.pixels>0 && item.pixels<(item.previousLod==='hidden'?4:3) && !this.pilotOwned(item);
-      if(!item.selected && (!visible || tinyStand)){
+      // From the overview nothing that stands on a deck adds a point of its own to the light of its vertiport.
+      const decked=item.entity.kind==='uam' && scan.overview>(item.previousLod==='hidden'?DECKED_FROM.stay:DECKED_FROM.leave)
+        && GROUND_PHASES.has(item.entity.flight_phase) && !item.hovered && !this.pilotOwned(item);
+      if(!item.selected && (!visible || tinyStand || decked)){
         item.lod='hidden';this.applyVisibility(item,item.selected);if(item.label){layer.labels.remove(item.label);item.label=null;}continue;
       }
       if(!projected){item.projection.x=width/2;item.projection.y=screenHeight/2;item.projection.depth=Math.max(1,item.distance);}
-      const fleetThresholds=item.entity.kind==='uam' && !deckRig(item,view.map);
+      const sizes=item.handOver=this.modelSizes(item,view.map);
       item.candidateLod=chooseLod({distance:item.distance,previous:item.previousLod,
         selected:item.selected||this.pilotOwned(item),sizeM:size,viewportHeight:screenHeight,fov:scan.fov,
-        symbol:scan.symbols[item.entity.kind],modelEnterPixels:fleetThresholds?UAM_MODEL_ENTER_PX:16,
-        modelHoldPixels:fleetThresholds?UAM_MODEL_HOLD_PX:12});
+        symbol:scan.symbols[item.entity.kind],modelEnterPixels:sizes.enter,modelHoldPixels:sizes.hold});
       if(item.candidateLod==='model' && layer.showModels===false)item.candidateLod='billboard';
       this.candidates.push(item);
     }
@@ -1626,8 +1710,11 @@ export class EntityScene {
       const uam=item.entity.kind==='uam';
       // Whether this one may be named at all, before any count is taken: the
       // counts are taken below, in an order that holds from scan to scan.
+      // From the overview only the one that is pointed at, followed or looked up says its name; on the way down the
+      // nearest ones join in.
+      const named=item.selected || (uam && item.hovered);
       const inRange=this.pilotOwned(item) || (uam ? scan.cameraHeight<=(item.label?UAM_LABEL_HEIGHT_EXIT_M:UAM_LABEL_HEIGHT_ENTER_M) &&
-        item.distance<=Math.min(uamLabelRange(scan.cameraHeight)*(item.label?UAM_LABEL_RANGE_EXIT_RATIO:1),categoryRange('uam',scan.cameraHeight)) :
+        item.distance<=Math.min(uamLabelRange(scan.cameraHeight)*(1-scan.overview)*(item.label?UAM_LABEL_RANGE_EXIT_RATIO:1),categoryRange('uam',scan.cameraHeight)) :
         !scan.tracking && nearPolicy && inLabelBand(item.entity.kind,nearPolicy.kind) && item.distance<=nearPolicy.range);
       // Most candidates never get a name. Do not format text and construct
       // collision rectangles for every distant dot on every orbit step.
@@ -1637,8 +1724,9 @@ export class EntityScene {
       const closeFollow=uam && item.selected && scan.tracking && !view.map && item.lod==='model'
         && item.model?.ready && !item.failed && item.pixels>=(item.label?160:130) *
           (this.operationsView && item.entity.source==='scenario'?Math.max(.6,Math.min(1,screenHeight/500,width/500)):1);
-      if(closeFollow || !labelsEnabled || item.lod==='hidden' || !onScreen || (!item.selected && (!inRange || (moving&&!item.label&&!uam)))){
-        if(item.label){layer.labels.remove(item.label);item.label=null;}
+      if(closeFollow || !labelsEnabled || item.lod==='hidden' || !onScreen || (!named && (!inRange || (moving&&!item.label&&!uam)))){
+        if(item.label && scan.overview>0 && !closeFollow && labelsEnabled && item.lod!=='hidden')this.dimLabel(item,now);
+        else if(item.label){layer.labels.remove(item.label);item.label=null;}
         this.applyVisibility(item,item.selected);continue;
       }
       item.labelOrder=labelQueue.length;labelQueue.push(item);
@@ -1652,7 +1740,7 @@ export class EntityScene {
     // first, then the pilot's own aircraft, then every UAM that already shows
     // its name, by its id - so a name on screen keeps the place it has and a
     // new one only takes room that is free - and the rest as they were.
-    const labelRank=item=>item.selected?0:this.pilotOwned(item)?1:item.entity.kind==='uam'&&item.label?2:3;
+    const labelRank=item=>item.selected?0:this.pilotOwned(item)||item.hovered&&item.entity.kind==='uam'?1:item.entity.kind==='uam'&&item.label?2:3;
     for(const item of labelQueue)item.labelRank=labelRank(item);
     labelQueue.sort((a,b)=>a.labelRank-b.labelRank || (a.labelRank===2
       ?(a.entity.entity_id<b.entity.entity_id?-1:a.entity.entity_id>b.entity.entity_id?1:0):a.labelOrder-b.labelOrder));
@@ -1662,12 +1750,15 @@ export class EntityScene {
     const nameAreaLimit=this.operationsView ? width*screenHeight*.18 : Infinity;
     const nameRight=this.operationsView ? width-Math.min(72,width*.2) : width;
     let nameArea=0;
+    // The names of the vertiports keep their places: no aircraft writes its own over them.
+    if(this.operationsView)for(const {x,y,w,h} of this.namesTaken?.()??[])labelBounds.push({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2});
     for(const item of labelQueue){
       const layer=this.layers[item.entity.kind],p=item.projection,onScreen=true;
       const uam=item.entity.kind==='uam';
       const labelsEnabled=true;
       const automatic=this.pilotOwned(item) || (uam ? labels<120 && nameArea<nameAreaLimit : Boolean(nearPolicy) && labels<nearPolicy.max);
-      if(!item.selected && !automatic){
+      const named=item.selected || (uam && item.hovered);
+      if(!named && !automatic){
         if(item.label){layer.labels.remove(item.label);item.label=null;}
         continue;
       }
@@ -1700,7 +1791,7 @@ export class EntityScene {
       let overlaps=labelBounds.some(b=>box.left<b.right+2 && box.right+2>b.left && box.top<b.bottom+2 && box.bottom+2>b.top);
       // Keep UAM names around crowded decks: try nearby slots before hiding.
       // Reuse the previous slot first to avoid swapping sides on every scan.
-      if(uam && !item.selected){
+      if(uam && (!item.selected || scan.overview>.5)){
         const slots=[[offsetX,offsetY],[-textWidth-16,offsetY],
           [offsetX,textHeight+12],[-textWidth-16,textHeight+12],
           [offsetX,offsetY-textHeight-12],[-textWidth-16,offsetY-textHeight-12],
@@ -1715,7 +1806,7 @@ export class EntityScene {
         }
       }
       const admitted=Boolean(text) && labelsEnabled && item.lod!=='hidden' && onScreen &&
-        (item.selected || this.pilotOwned(item) || (automatic && fits && !overlaps));
+        (named || this.pilotOwned(item) || (automatic && fits && !overlaps));
       // A single collision scan must not destroy and recreate a moving UAM
       // nameplate (which would also restart its entrance fade). Keep its last
       // accepted slot briefly while the camera or the aircraft settles.
@@ -1735,6 +1826,7 @@ export class EntityScene {
         else if(item.labelSmall!==small){item.label.font=small?'10px sans-serif':'12px sans-serif';
           item.label.backgroundColor=C.Color.BLACK.withAlpha((small?.55:.7)*(item.labelAlpha??1));item.label.pixelOffset=new C.Cartesian2(small?8:10,small?-8:-10);}
         item.labelRect={width:textWidth,height:textHeight};
+        if(item.labelLeaving!==undefined)this.keepLabel(item,now);
         item.label.show=Boolean(text)&&!item.labelOccluded;
         item.labelSmall=small;
         if(this.pilotOwned(item))item.label.fillColor=this.labelColour(item).withAlpha(item.labelAlpha??1);
@@ -1750,12 +1842,12 @@ export class EntityScene {
     // Ready slots must go to the largest approaching glyph, not catalogue order.
     // Otherwise an unrelated distant aircraft can occupy the only moving slot
     // while the deck immediately in front of the camera waits for a full scan.
-    const warm=this.candidates.filter(item=>item.lod==='billboard' && item.pixels>=(item.entity.kind==='uam'?UAM_MODEL_HOLD_PX:3) && (!item.model || item.failed)
+    const warm=this.candidates.filter(item=>item.lod==='billboard' && item.pixels>=(item.entity.kind==='uam'?this.modelSizes(item,false).hold:3) && (!item.model || item.failed)
       && this.layers[item.entity.kind].showModels!==false).sort((a,b)=>b.pixels-a.pixels||a.distance-b.distance);
     // A 3px heading glyph may be kilometres from needing its detailed cabin.
     // Do not fill the resident GPU budget with those invisible UAM rigs. Keep
     // the existing earlier prefetch for other categories and start UAM work
-    // just before its 32px model tier; the glyph covers preparation.
+    // just before its model tier; the glyph covers preparation.
     for(const item of warm)this.loadModel(item);
     this.trimModels(now);
     Object.assign(this.stats,{visible:this.frameItems.length,candidates:this.candidates.length,models,labels,nearLabels,automaticLabels,labelBand:this.labelBand},this.modelStats());
@@ -1764,6 +1856,7 @@ export class EntityScene {
   destroy(){
     for(const unit of this.carriers?.values()??[])unit.destroy();
     this.carriers?.clear();
+    this.far?.destroy();
     this.manualTurnaround?.destroy();this.removeLabelOcclusion?.();this.labelOcclusion?.dispose();this.chargingCables?.destroy();this.disposed=true;this.fadingLabels.clear();this.lodScan=null;for(const item of this.residentModels)this.releaseModel(item);this.frameItems.length=0;
     for(const item of this.items?.values()??[])item.loadAbort?.abort();
     for(const kept of [this.warmed,this.rigs]){for(const entry of kept?.values()??[])this.finishWarmAsset(entry,true);kept?.clear();}}

@@ -3,24 +3,51 @@ import assert from 'node:assert/strict';
 import {sceneLookSetting} from '../../../platform/web/scene_look_settings.js';
 import {flightWeatherSetting} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js';
 import {SCENE_STYLES,SCENE_TIMES,SCENE_WEATHER,DEFAULT_SCENE_LOOK,sceneLook,departureSample,skyConditions} from '../../../visualization/web/scene_look.js';
+import {LOOK_KEY,ViewSettings} from '../../../platform/web/view_settings.js';
 import {fakeDocument as document} from './fake_dom.mjs';
 
 function harness(initial={}){
  const changes=[],applied=[],motion=[];
  let saved=JSON.stringify(initial);
- const field=flightWeatherSetting({document,presets:SCENE_WEATHER,validate:departureSample,conditions:skyConditions,
+ const view=new ViewSettings({storage:{getItem:key=>key===LOOK_KEY?saved:null,setItem:(key,v)=>{if(key===LOOK_KEY)saved=v;}}});
+ const field=flightWeatherSetting({document,view,presets:SCENE_WEATHER,validate:departureSample,conditions:skyConditions,
    onChange:()=>changes.push(field.departure()),onMotion:running=>motion.push(running)});
- const look=sceneLookSetting({document,extension:field,choices:{style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER},
-   normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK,storage:{getItem:()=>saved,setItem:(_,v)=>{saved=v;}}});
+ const look=sceneLookSetting({document,settings:view,extension:field,choices:{style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER},
+   normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK});
  look.attach(input=>applied.push(input));
- return {changes,field,look,applied,motion,saved:()=>JSON.parse(saved)};
+ return {changes,field,look,view,applied,motion,saved:()=>JSON.parse(saved)};
 }
-test('the original flight is unchanged until a wet preset or explicit simulation setting is chosen',()=>{
+test('a weather, an amount and a cloud height chosen for the picture never change the next flight',()=>{
+ const {field,look,saved,applied,changes}=harness();
+ look.set('weather','rain');look.set('amount',60);look.set('ceiling',400);
+ look.set('weather','snow');look.set('amount',5);
+ assert.deepEqual(field.departure(),{});
+ assert.deepEqual(changes,[],'nor is a prepared flight prepared again for it');
+ assert.equal(applied.at(-1).amount,5);assert.equal(applied.at(-1).station,undefined);
+ assert.deepEqual([saved().weather,saved().amount,saved().station],['snow',5,undefined]);
+ assert.equal(field.note,'표시만 변경');
+});
+test('the switch hands the weather on show, with its amount, to the next flight, and the rows above then set that flight',()=>{
+ const {field,look,saved,applied}=harness();
+ look.set('weather','rain');look.set('amount',60);
+ field.toggle.click();
+ assert.deepEqual(field.departure().flight_weather,{...SCENE_WEATHER.rain.station,rain_mm_h:60});
+ look.set('amount',30);assert.equal(field.departure().flight_weather.rain_mm_h,30);
+ assert.equal(field.departure().flight_weather.wind_east_mps,SCENE_WEATHER.rain.station.wind_east_mps);
+ assert.equal(look.value.station.rain_mm_h,30,'the picture is drawn with the numbers of the departure');
+ // The height of the cloud is only seen: no flight model takes it.
+ look.set('ceiling',400);assert.equal(look.value.ceiling,400);
+ assert.deepEqual(Object.keys(field.departure().flight_weather).sort(),Object.keys(SCENE_WEATHER.rain.station).sort());
+ look.set('weather','snow');assert.deepEqual(field.departure().flight_weather,SCENE_WEATHER.snow.station);
+ assert.ok(!saved().station);assert.equal(applied.at(-1).station.snow_water_mm_h,1.8);
+ field.toggle.click();assert.deepEqual(field.departure(),{});
+});
+test('the departure stays the standard one until it is switched on, and its numbers are copies',()=>{
  const {field,look,saved,applied}=harness();
  assert.deepEqual(field.departure(),{});
  look.set('weather','cloudy');
  assert.deepEqual(field.departure(),{});
- look.set('weather','rain');
+ look.set('weather','rain');field.toggle.click();
  const wx=field.departure().flight_weather;
  assert.deepEqual(wx,SCENE_WEATHER.rain.station);
  assert.deepEqual(applied.at(-1).station,wx);
@@ -29,7 +56,7 @@ test('the original flight is unchanged until a wet preset or explicit simulation
  assert.ok(!saved().station,'only display preferences go in persistent storage');
  look.set('time','night');
  assert.equal(field.departure().flight_weather.rain_mm_h,12);
- look.set('weather','clear');
+ look.set('weather','clear');field.toggle.click();
  assert.deepEqual(field.departure(),{});
  assert.ok(!look.value.station);
 });
@@ -63,7 +90,7 @@ test('wind is entered as a bearing from north, invalid edits revert, custom rate
 });
 test('authoritative conditions survive pause, reconnect and mode changes, then release on reset',()=>{
  const {field,look,applied,motion}=harness();
- look.set('weather','rain');
+ look.set('weather','rain');field.toggle.click();
  const server={state:'playing',flight_weather:{...SCENE_WEATHER.snow.station,snow_water_mm_h:4}};
  field.setScenario(server);
  assert.equal(look.value.weather,'snow');
@@ -81,8 +108,21 @@ test('authoritative conditions survive pause, reconnect and mode changes, then r
  assert.deepEqual(field.departure().flight_weather,SCENE_WEATHER.rain.station);
  field.setSingle({request:{flight_weather:server.flight_weather}});
  assert.equal(look.value.station.snow_water_mm_h,4);
+ assert.equal(field.row.hidden,false,'a record says which weather it was flown in');
  field.setSingle(null);
  assert.deepEqual(field.departure().flight_weather,SCENE_WEATHER.rain.station);
+});
+test('one planned flight has no next departures to set: the row stands only where many flights leave',()=>{
+ const {field,look}=harness();
+ assert.equal(field.row.hidden,false);
+ field.setSingle({request:{}});
+ assert.equal(field.row.hidden,true);assert.ok(!field.locked);
+ look.set('weather','snow');
+ assert.equal(field.row.hidden,true,'and not after a choice either');
+ field.setSingle(null);
+ assert.equal(field.row.hidden,false);
+ field.setSingle({request:{}});field.setScenario({state:'playing'});
+ assert.equal(field.row.hidden,false,'a day of flights takes over from the one');
 });
 test('paused default flights allow a display preview only and never send a new sample on resume',()=>{
  const {field,look}=harness();
@@ -92,7 +132,22 @@ test('paused default flights allow a display preview only and never send a new s
  assert.deepEqual(field.departure(),{});
  assert.ok(field.toggle.disabled);
  field.setScenario(null);
+ assert.deepEqual(field.departure(),{});
+ field.toggle.click();
  assert.equal(field.departure().flight_weather.snow_water_mm_h,1.8);
+});
+test('while a flight runs in the air it was given, its weather and amount stand, and the cloud height can still be moved',()=>{
+ const {field,look}=harness();
+ look.set('weather','rain');
+ field.setScenario({state:'playing',flight_weather:{...SCENE_WEATHER.rain.station,rain_mm_h:40}});
+ const row=key=>look.row.querySelectorAll('div.scene-row').find(item=>item.getAttribute('data-scene-row')===key);
+ assert.equal(row('amount').querySelector('output').textContent,'40 mm/h','the amount of that flight');
+ assert.equal(row('amount').querySelector('input').disabled,true);
+ assert.equal(look.set('amount',10),false);assert.equal(look.set('weather','snow'),false);
+ assert.equal(row('ceiling').querySelector('input').disabled,false);
+ assert.equal(look.set('ceiling',500),true);assert.equal(look.value.ceiling,500);
+ field.setScenario(null);
+ assert.equal(row('amount').querySelector('output').textContent,'12 mm/h');
 });
 
 test('editing precipitation on a dry sky updates the displayed preset and notifies a previously prepared plan',()=>{
@@ -105,4 +160,43 @@ test('editing precipitation on a dry sky updates the displayed preset and notifi
  assert.equal(look.value.weather,'clear');
  assert.deepEqual(field.departure(),{});
  assert.equal(changes.length,mark+2);
+});
+
+test('the wind chosen on another page is the wind of the departure, which takes it only when asked, up to its own limit',()=>{
+ const {field,look,view,changes}=harness();
+ view.set({wind:{speed:9,from:90}});
+ assert.deepEqual(field.departure(),{},'a wind for the flight rooms never changes the next mission by itself');
+ assert.equal(changes.length,0);
+ assert.equal(field.wind.value.speed,9);
+ field.toggle.click();
+ assert.ok(Math.abs(field.departure().flight_weather.wind_east_mps+9)<1e-6);
+ // Another weather keeps the wind somebody chose.
+ look.set('weather','snow');
+ assert.ok(Math.abs(field.departure().flight_weather.wind_east_mps+9)<1e-6);
+ assert.equal(field.departure().flight_weather.snow_water_mm_h,1.8);
+ view.set({wind:{speed:15}});
+ assert.ok(Math.abs(field.departure().flight_weather.wind_east_mps+12)<1e-6,'a departure takes no more than 12 m/s');
+});
+test('the row of the departure is the row of the rooms: a press asks for it, for this page and the others',()=>{
+ const {field,view}=harness();
+ field.wind.strengths[2].click();
+ assert.equal(view.value.wind.speed,6);
+ assert.equal(field.toggle.getAttribute('aria-checked'),'true');
+ const sample=field.departure().flight_weather;
+ assert.ok(Math.abs(Math.hypot(sample.wind_east_mps,sample.wind_north_mps)-6)<1e-6);
+ // The same strength asked for again, over a switch that was set off by hand, stays off: the hand decides.
+ field.toggle.click();field.wind.strengths[2].click();
+ assert.deepEqual(field.departure(),{});
+});
+test('a planned flight in still air shows still air, and a weather that was given to it its own',()=>{
+ const {field,look}=harness();
+ look.set('weather','rain');
+ field.setSingle({request:{}});
+ assert.deepEqual(look.value.observedWind,[0,0],'its clouds and windsocks stand still');
+ assert.equal(field.row.hidden,true,'nothing about the departures of a day beside it');
+ field.setSingle({request:{flight_weather:{...SCENE_WEATHER.snow.station}}});
+ const {wind_east_mps:east,wind_north_mps:north}=SCENE_WEATHER.snow.station;
+ assert.deepEqual(look.value.observedWind,[east,north],'the wind it flies in');assert.equal(look.value.weather,'snow');
+ field.setSingle(null);
+ assert.equal(look.value.observedWind,undefined);assert.equal(look.value.weather,'rain');assert.equal(field.row.hidden,false);
 });

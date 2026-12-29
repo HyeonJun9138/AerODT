@@ -114,6 +114,7 @@
     "solutions/aam/integrated_operations/ui/planning/records_page.css",
     "solutions/aam/integrated_operations/ui/planning/records_page.js",
     "solutions/aam/integrated_operations/ui/planning/single_flight_bar.js",
+    "solutions/aam/integrated_operations/ui/planning/flight_tiles.js",
     "solutions/aam/integrated_operations/ui/planning/uam_display_menu.js",
     "solutions/aam/integrated_operations/ui/planning/vertiport_height_editor.js"
   ],

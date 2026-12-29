@@ -100,8 +100,13 @@
 .fl-overlays span[data-cloud]::before{width:13px;height:13px;vertical-align:-2px;filter:blur(1.2px);
   background:linear-gradient(90deg,var(--one) 50%,var(--other) 50%)}
 .fl-overlays span[data-flow=rotor]::before{background:var(--adt-flight-symbol)}
-.fl-message{position:absolute;top:19%;left:50%;width:max-content;max-width:95%;transform:translateX(-50%);padding:10px 16px;pointer-events:none}
+/* A short word under the tools of the stage, behind a dot, as over the map (platform/web/destination_loading.css). */
+.fl-message{position:absolute;top:calc(var(--rim) + 52px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:95%;
+  box-sizing:border-box;min-height:28px;padding:3px 12px;border-radius:var(--adt-radius-pill);font-size:var(--adt-text-small);line-height:1.5;pointer-events:none}
+.fl-message[hidden]{display:none}
+.fl-message::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--brand)}
 .fl-message[data-error=true]{color:var(--adt-flight-danger)}
+.fl-message[data-error=true]::before{background:currentColor}
 .fl-base{position:absolute;bottom:var(--rim);left:50%;transform:translateX(-50%);width:min(calc(100% - 2 * var(--rim)),740px);padding:16px 0 10px}
 .fl-inflight{display:grid;grid-template-columns:repeat(4,1fr)}
 .fl-fact{padding:0 clamp(12px,2.5cqw,26px)}

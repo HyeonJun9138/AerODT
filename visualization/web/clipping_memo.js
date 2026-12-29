@@ -46,7 +46,7 @@ export function installClippingMemos(C){
     ||!C.Rectangle?.clone||!C.Matrix4?.multiply||!C.Plane?.transform||!C.Intersect)return null;
   if(planes.aerodtClippingMemo)return planes.aerodtClippingMemo;
   const {Rectangle,Matrix4,Plane,Cartesian3}=C,{OUTSIDE,INSIDE,INTERSECTING}=C.Intersect;
-  const stats={rectangleHits:0,planeHits:0,planeTransforms:0,keptClipped:0,keptPolygonClipped:0,polygonHits:0,polygonAnswers:0};
+  const stats={rectangleHits:0,planeHits:0,planeTransforms:0,keptClipped:0,keptPolygonClipped:0,polygonHits:0,polygonAnswers:0,unseen:0};
   // A marked collection: wholly inside still counts as clipped (see above).
   const reported=(collection,value)=>{
     if(value===INSIDE&&collection.aerodtAlwaysClip===true){stats.keptClipped++;return INTERSECTING;}
@@ -168,7 +168,18 @@ export function installClippingMemos(C){
     }
     return reported(this,intersection);
   };
+  // The octagon round the city only tells the traversal which tiles to leave out. Its sides stand outside the circle the
+  // city has faded away in (building_streaming.js), so they never cut a pixel, yet each pixel read all eight from a
+  // texture and turned them into the camera's frame: a quarter of what the city cost on built-in graphics (3.3 of
+  // 12.3 ms, 2026-12-30). A collection marked `aerodtCullOnly` stays out of the programs. What they get in its place is
+  // said by `aerodtProgram`.
+  const stage=C.ModelClippingPlanesPipelineStage,cut=stage?.process;
+  if(typeof cut==='function')stage.process=function(resources,model,frame){
+    if(model?.clippingPlanes?.aerodtCullOnly===true){stats.unseen++;model.clippingPlanes.aerodtProgram?.(resources.shaderBuilder,frame?.context);return;}
+    return cut.call(this,resources,model,frame);
+  };
   const memo={stats:()=>({...stats}),release(){
+    if(typeof cut==='function')stage.process=cut;
     if(polygon.computeRectangle!==computeRectangle)polygon.computeRectangle=computeRectangle;
     if(planes.computeIntersectionWithBoundingVolume!==intersect)planes.computeIntersectionWithBoundingVolume=intersect;
     if(collection&&polygonIntersect&&collection.computeIntersectionWithBoundingVolume!==polygonIntersect)collection.computeIntersectionWithBoundingVolume=polygonIntersect;

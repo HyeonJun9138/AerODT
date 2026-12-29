@@ -62,6 +62,21 @@ test('new child shader keeps the previous parent until every child can draw; pic
   assert.equal(f.provider.updateForPick, originalPick);
 });
 
+test('tells how much of the ground waits for its programs, and how much of that is bare', () => {
+  const f = fixture(), retention = retainGlobeTiles(f.scene, f.parallel);
+  f.frame([f.root]);
+  assert.deepEqual([retention.late(), retention.bare()], [0, 0]);
+  f.frame([f.a, f.b, f.c]);
+  assert.deepEqual([retention.late(), retention.bare()], [1, 0], 'the parent stands in for it');
+  f.ready.add(f.a.shader);
+  f.frame([f.a, f.b, f.c]);
+  assert.deepEqual([retention.late(), retention.bare()], [0, 0]);
+  const g = fixture(), first = retainGlobeTiles(g.scene, g.parallel);
+  g.ready.delete(g.root.shader);
+  g.frame([g.a, g.b, g.c]);
+  assert.deepEqual([first.late(), first.bare()], [1, 1], 'the sky shows where it will be');
+});
+
 test('without a previously drawn and ready ancestor the ordinary Cesium path is preserved', () => {
   const f = fixture();
   const retention = retainGlobeTiles(f.scene, f.parallel);
@@ -249,4 +264,65 @@ test('the illuminated terrain remains continuous at sunrise, beyond the shadow r
  shadow._program='done';f.ready.add(shadow);render(true);
  f.scene.shadowMap.enabled=false;render(false);
  retention.release();
+});
+
+// The program of a tile depends on how many pictures lie on it: `one` with the world's photograph alone, `two` with the
+// national one that fades in over it.
+function fading(alpha) {
+  const f = fixture(), layer = {aerodtComing: true, show: true, alpha}, drawn = [];
+  f.provider._imageryLayers = {length: 2, get: i => i ? layer : {show: true, alpha: 1}};
+  for (const tile of [f.a, f.b, f.c]) {
+    tile.one = {_program: 'ready'}; tile.two = {_program: null}; f.ready.add(tile.one);
+    Object.defineProperty(tile, 'shader', {get: () => layer.alpha > 0 ? tile.two : tile.one});
+  }
+  const retention = retainGlobeTiles(f.scene, f.parallel);
+  return {...f, layer, retention, drawn: state => state.commandList.map(c => [c.owner.id, c.shaderProgram === c.owner.one ? 'one' : 'two'].join()).sort()};
+}
+
+test('a photograph that starts to fade in takes no ground away while the programs with it are linked', () => {
+  const f = fading(.01);
+  f.ready.delete(f.root.shader);   // not one ancestor can stand in
+  const first = f.frame([f.a, f.b, f.c]);
+  assert.deepEqual(f.drawn(first), ['a,one', 'b,one', 'c,one'], 'every tile stands in for itself, as it was');
+  assert.equal(f.layer.alpha, .01, 'the layer keeps its weight');
+  assert.equal(f.retention.lastDecision().plain, 3);
+  assert.deepEqual(f.retention.lastDecision().waiting, []);
+  assert.equal(f.retention.stats().pendingWithoutFallbackFrames, 0);
+  f.ready.add(f.b.two);
+  assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['a,one', 'b,two', 'c,one'], 'and takes its new program as soon as it is there');
+  for (const tile of [f.a, f.c]) f.ready.add(tile.two);
+  assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['a,two', 'b,two', 'c,two']);
+});
+
+test('tiles new to the picture keep the ground they come from, drawn without that photograph', () => {
+  const f = fading(0);
+  f.root.one = {_program: 'ready'}; f.root.two = {_program: null}; f.ready.add(f.root.one);
+  Object.defineProperty(f.root, 'shader', {get: () => f.layer.alpha > 0 ? f.root.two : f.root.one});
+  f.frame([f.root]);
+  f.layer.alpha = .01;
+  for (const tile of [f.a, f.b, f.c]) f.ready.delete(tile.one);   // neither with it nor without
+  assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['root,one']);
+  assert.deepEqual(f.retention.lastDecision().waiting, []);
+  assert.equal(f.retention.lastDecision().plain, 1);
+  assert.equal(f.retention.leaning(), true, 'and the photograph waits before it is seen');
+  assert.equal(f.layer.alpha, .01);
+});
+
+test('once it is seen, a parent that has the photograph comes before a tile without it', () => {
+  const f = fading(1);
+  f.frame([f.root]);
+  assert.deepEqual(f.frame([f.a, f.b, f.c]).commandList.map(c => c.owner.id), ['root']);
+  f.ready.delete(f.root.shader);
+  assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['a,one', 'b,one', 'c,one'], 'without one, better the other photograph than the sky');
+});
+
+test('a photograph that has just gone stays, unseen, until the programs without it are there', () => {
+  const f = fading(0);
+  f.ready.delete(f.root.shader);
+  for (const tile of [f.a, f.b, f.c]) {f.ready.delete(tile.one); f.ready.add(tile.two);}
+  const alphas = [], show = f.provider.showTileThisFrame;
+  f.provider.showTileThisFrame = function (tile) {alphas.push(f.layer.alpha); return show.call(this, tile);};
+  assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['a,two', 'b,two', 'c,two']);
+  assert.ok(alphas.every(alpha => alpha > 0 && alpha < .01), 'too faint to be seen');
+  assert.equal(f.layer.alpha, 0);
 });

@@ -253,7 +253,7 @@ test('a studio loader uses the owning field for its scene and keeps the action a
 
 test('a slow flight cover keeps the local panorama without full-screen radial gradients or the animated shadow',()=>{
   const css=readFileSync(new URL('../../../platform/web/loading.css',import.meta.url),'utf8');
-  const slow=css.slice(css.indexOf('#operations-loading[open][data-slow-frames]')).split('@media')[0];
+  const slow=css.slice(css.indexOf('#operations-loading:is([open],[data-leaving])[data-slow-frames]')).split('@media')[0];
   assert.match(slow,/airspace\.svg"/);
   assert.equal(slow.match(/repeat-x/g)?.length,2);
   assert.doesNotMatch(slow,/radial-gradient|#flow|display:none/);

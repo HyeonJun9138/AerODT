@@ -42,12 +42,14 @@ test('a refused change goes back to what the server holds', async () => {
   assert.equal(row.value, 'osm', 'an unknown stored value falls back to the first choice');
 });
 
-test('the settings panel groups terrain, imagery and building providers under map sources', () => {
+test('the settings window folds the kinds of terrain, imagery and buildings under its details', () => {
   const app = readFileSync(new URL('app.js', web), 'utf8');
   assert.match(app, /providerSetting\(\{document,id:'imagery-provider'/);
   assert.match(app, /providerSetting\(\{document,id:'building-provider'/);
-  // The three kinds a person chooses, then how strongly the buildings are drawn: all a person sets about the map's data.
-  assert.match(app, /\$\('map-sources'\)\.append\(providerRows\.terrain\.row,providerRows\.imagery\.row,providerRows\.buildings\.row,buildingOpacityRow\.row\)/);
+  // The three kinds a person chooses are all there is about the map's data; how strongly the buildings are drawn stands
+  // with the rest of how the picture looks, in the same two rows as in a flight room.
+  assert.match(app, /details:\[[^\]]*providerRows\.terrain\.row,providerRows\.imagery\.row,providerRows\.buildings\.row\]/);
+  assert.match(app, /graphics:\[graphicsPart,\.\.\.cityRows\.rows\]/);
   assert.doesNotMatch(app, /\$\('building-settings'\)/);
   assert.match(app, /libraryPanel\.setField\('imagery','provider',value\)/);
   assert.match(app, /setBuildingsProvider\(values\?\.provider\)/);

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {CHASE, ChaseFollow, FOLLOW_STYLE_KEY, FOLLOW_STYLES, HeadingSpring, bearingOf, carryOffset, drawnHeading, elevationOf,
+import {CHASE, ChaseFollow, FOLLOW_STYLE_KEY, FOLLOW_STYLES, HeadingSpring, SIDE_DEG, bearingOf, carryOffset, drawnHeading, elevationOf,
   followStyle, lookLift, turnOffset, uncoveredBelow} from '../../../visualization/web/chase_follow.js';
 import {CameraGlide} from '../../../visualization/web/camera_glide.js';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
@@ -222,12 +222,28 @@ test('the map follows with it and the view menu offers it, in noun words', async
   assert.equal(globe.match(/camera\.lookAt\([^;]*this\.chaseAim\(/g)?.length, 3, 'the tracked aircraft, the flight being flown and one that was only looked for');
   assert.match(globe, /this\.chase\?\.handTaken\(\)/);
   const page = await read('platform/web/index.html');
-  assert.match(page, /id="camera-follow" class="adt-seg"[^>]*>\s*<button type="button" data-follow="heading" aria-pressed="(?:true|false)">진행 방향 고정<\/button>\s*<button type="button" data-follow="free" aria-pressed="(?:true|false)">자유 시점<\/button>/);
+  // The two ways, the sides and the angle are in the one menu 시점 (flight_views.js), and nowhere else on the page.
+  assert.doesNotMatch(page, /camera-follow|camera-height|camera-orbit/);
   const app = await read('platform/web/app.js');
   assert.match(app, /localStorage\.getItem\(FOLLOW_STYLE_KEY\)/);
   assert.match(app, /globe\.setFollowCover\(top,bottom\)/);
   for (const text of [page, await read('platform/web/aircraft_dashboard.js')]) {
     for (const words of text.match(/(자유 시점|진행 방향 고정)[^<'"]*/g) ?? []) assert.ok(!words.includes('·'), words);
+  }
+});
+
+test('from the front, a side or the rear quarter it is eased round, at its own height and distance, and stays there', () => {
+  for (const style of ['heading', 'free']) for (const side of ['front', 'side', 'rear']) {
+    const r = rig({style});
+    run(r, 240);
+    const before = r.fromAircraft(), height = elevationOf(before), range = Math.hypot(before.x, before.y, before.z);
+    r.chase.settleBeside(SIDE_DEG[side]);
+    r.frame();
+    assert.ok(Math.abs(wrap(bearingOf(r.fromAircraft()) - bearingOf(before))) < 3, 'no cut');
+    run(r, 240);
+    const now = r.fromAircraft();
+    assert.ok(Math.abs(wrap(bearingOf(now) - (r.heading + 180 + SIDE_DEG[side]))) < .1, `${style} ${side}`);
+    assert.ok(Math.abs(elevationOf(now) - height) < .1 && Math.abs(Math.hypot(now.x, now.y, now.z) - range) < .1 * range);
   }
 });
 
@@ -283,11 +299,11 @@ test('the drone chase changes way without a jump, and held to the heading eases 
   assert.ok(Math.abs(r.behind()) < .05, `then behind: ${r.behind()}`);
   // Where the drone sits: a third of the way down from the middle of the clear band.
   const fovy = radians(40);
-  for (const clear of [1, .6]) {
-    r.orbit.frame(fovy, clear);
+  for (const cover of [null, {top: 40, bottom: 200}]) {
+    r.orbit.frame(fovy, 800, cover);
     const eye = r.step(120).at(-1), look = {x: eye.pivot.east_m - eye.east_m, y: eye.pivot.north_m - eye.north_m, z: eye.pivot.up_m - eye.up_m};
     const toward = {x: r.state.east_m - eye.east_m, y: r.state.north_m - eye.north_m, z: r.state.altitude_m + .3 - eye.up_m};
-    const wanted = Math.atan(CHASE.below * clear * Math.tan(fovy / 2)) * 180 / Math.PI;
+    const wanted = Math.atan(uncoveredBelow(800, cover?.top, cover?.bottom) * Math.tan(fovy / 2)) * 180 / Math.PI;
     assert.ok(Math.abs(angle(look, toward) - wanted) < .05, `${angle(look, toward).toFixed(3)}° below the look point, wanted ${wanted.toFixed(3)}°`);
   }
   // Back to free: the bearing is held where it is and the drone returns to the middle.

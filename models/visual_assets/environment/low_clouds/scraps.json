@@ -1,0 +1,15 @@
+{
+ "made_by": "tools/visual_assets/build_low_clouds.py",
+ "source": "computed, no photograph",
+ "licence": "own work",
+ "side_m": 8192.0,
+ "high_m": 640.0,
+ "range_m": 256.0,
+ "cells": 256,
+ "layers": 40,
+ "wisp_cells": 64,
+ "sheet": [
+  2048,
+  2816
+ ]
+}

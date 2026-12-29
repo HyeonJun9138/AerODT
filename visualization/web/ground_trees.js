@@ -3,6 +3,7 @@
 // the aerial photograph), its kind from where it stands and the colour of its crown, grown from rules into a small
 // kit of shapes and placed by instancing (tools/ground_tiles: tree_db.py, make_trees.py,
 // tree_tiles.py). Static 3D Tiles under the visual assets, three levels by distance, listed in one index.
+import {DETAIL, HAND_DETAIL} from './detail_grades.js';
 export const GROUND_TREES_ROOT = '/visual-assets/environment/ground_trees';
 const PLACE = /^[a-z0-9_]{1,64}$/;
 const MIB = 1024 * 1024;
@@ -18,15 +19,15 @@ const STREET_LAYERS = [
 const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 const seasonOverrides = new WeakMap();
 
-// A viewer can be replaying a different date from the other windows. Use Seoul's
-// calendar day, including the nine hours before the UTC date changes.
+// The season of a date by Seoul's calendar day, including the nine hours before the UTC date changes.
+export const seasonOn = date => SEASONS[Math.floor(((new Date(date.getTime() + 9 * 3600000).getUTCMonth() + 10) % 12) / 3)];
+
+// A viewer can be replaying a different date from the other windows.
 export function vegetationSeason(C, viewer) {
   const choice = seasonOverrides.get(viewer);
   if (choice) return choice;
   const time = viewer?.clock?.currentTime;
-  const date = time && C?.JulianDate?.toDate ? C.JulianDate.toDate(time) : new Date();
-  const month = new Date(date.getTime() + 9 * 3600000).getUTCMonth();
-  return SEASONS[Math.floor(((month + 10) % 12) / 3)];
+  return seasonOn(time && C?.JulianDate?.toDate ? C.JulianDate.toDate(time) : new Date());
 }
 
 export function setVegetationSeason(viewer, season) {
@@ -156,11 +157,13 @@ export function loadGroundStructures(place, options) {
 // near trees stand within about 195 m and the limbed ones within 585 m; at 28 within 110 and 330 m. A handheld page
 // (a frame there is counted in draws and triangles: an iPhone's flight room drew 589 commands at 20 frames a second,
 // 2026-12-17) and the light quality take the coarser figure; the sharp quality a finer one.
-export const TREE_DETAIL = Object.freeze({high: 12, auto: 16, medium: 16, low: 28, handheld: 28, light: 40});
+// The figures stand in detail_grades.js; `handheld` is a phone's of 자동 and `light` its coarsest.
+const trees = row => row.plants.trees;
+export const TREE_DETAIL = Object.freeze({high: trees(DETAIL.high), auto: trees(DETAIL.auto), medium: trees(DETAIL.medium), low: trees(DETAIL.low),
+  handheld: trees(HAND_DETAIL.auto), light: trees(HAND_DETAIL.low)});
 export function treeDetail(quality = 'auto', {handheld = false} = {}) {
-  const error = TREE_DETAIL[quality] ?? TREE_DETAIL.auto;
-  if (!handheld) return error;
-  return quality === 'low' ? TREE_DETAIL.light : quality === 'high' ? TREE_DETAIL.auto : Math.max(error, TREE_DETAIL.handheld);
+  const rows = handheld ? HAND_DETAIL : DETAIL;
+  return trees(rows[quality] ?? rows.auto);
 }
 
 // The tileset for one viewer (each WebGL context holds its own). A drone's views turn all the time: like the photo
@@ -245,7 +248,8 @@ export class GroundPlaces {
     if (streets) for (const spec of STREET_LAYERS) {
       this.layers.push({...spec, street: true, root: '/visual-assets/environment/' + spec.name});
     }
-    if (trees) this.layers.push({root: GROUND_TREES_ROOT, range: 1550, forest: true});
+    // `trees` may be asked again and again: these stand back while the whole map is planted (groves.js).
+    if (trees) this.layers.push({root: GROUND_TREES_ROOT, range: 1550, forest: true, wanted: typeof trees === 'function' ? trees : null});
     this.active = new Map();
     this.retry = new Map();
     this.stop = viewer.scene.preUpdate?.addEventListener(() => this.update());
@@ -284,6 +288,7 @@ export class GroundPlaces {
     for (const layer of this.layers) {
       if (!visible) break;
       if (layer.street && (!streets || camera.height > (layer.height ?? (light ? 320 : 530)))) continue;
+      if (layer.wanted && !layer.wanted()) {this.survey = undefined; continue;}
       const range = light && layer.street ? layer.light : layer.range;
       if (!layer.sites) {this.read(layer, now); continue;}
       let nearest, best = Infinity, port, portBest = Infinity;
@@ -332,7 +337,8 @@ export class GroundPlaces {
       this.active.set(site.url, item);
       const attach = site.forest || site.street ? addGroundTrees : addGroundStructure;
       const options = site.street ? {foliage: false, error: light ? 7 : 4, cacheMiB: light ? 3 : 6} :
-        {error: this.error, cacheMiB: site.supplement ? 12 : 48};
+        // The leaf picture alone is 21 MiB of it: with less, a stand stays at its coarsest tiles for ever.
+        {error: this.error, cacheMiB: site.supplement ? 26 : 48};
       attach(this.C, this.viewer, site, options).then(tileset => {
         if (!tileset || this.viewer.isDestroyed?.()) return;
         if (this.active.get(site.url) !== item) {

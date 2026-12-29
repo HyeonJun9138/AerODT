@@ -15,7 +15,7 @@ export function fleetStatus(row,english){
   const label=phases[key]?.[english?1:0]??row.phase;
   return Number.isFinite(row.battery)?label+', '+Math.round(row.battery)+'%':label;
 }
-const weatherNames={sun:'Clear',partly:'Partly cloudy',cloud:'Cloudy',snow:'Snow',rain:'Rain',fog:'Fog',storm:'Storm',unknown:'Unknown'};
+const weatherNames={sun:'Clear',partly:'Few clouds',broken:'Broken clouds',cloud:'Overcast',snow:'Snow',rain:'Rain',fog:'Fog',storm:'Storm',unknown:'Unknown'};
 const cityNames={'여의도':'Yeouido','잠실':'Jamsil','상암':'Sangam','용산':'Yongsan','목동':'Mokdong','미아':'Mia',
   '봉천':'Bongcheon','사당':'Sadang','성수':'Seongsu','연신내':'Yeonsinnae','천호':'Cheonho','광화문':'Gwanghwamun',
   '강남':'Gangnam','가산':'Gasan','마곡':'Magok','망우':'Mangu','수서':'Suseo','인천':'Incheon',
@@ -48,7 +48,6 @@ export function watchPanel(document,english){
   const metric=(key,label)=>'<div><span>'+label+'</span><b data-w="'+key+'">—</b></div>';
   const names={all:t('전체','All'),seoul:t('서울','Seoul'),ulsan:t('울산','Ulsan')};
   root.innerHTML=`
-    <div class="aw-notice" data-w="notice" role="status" hidden></div>
     <div class="aw-controls">
       <div class="aw-regions" data-w="regions" role="group" aria-label="${t('운항 지역','Region')}" hidden>
         ${Object.entries(names).map(([id,label])=>`<button class="adt-btn" type="button" data-region="${id}">${label}<b>—</b></button>`).join('')}
@@ -138,13 +137,20 @@ export function watchPanel(document,english){
       set(button.children[2],t('지상 ','Taxi ')+ground[id]);
     }
   }
+  function dissolve(node){
+    if(!node.animate)return;
+    const copy=node.cloneNode(true);copy.removeAttribute('data-w');copy.setAttribute('aria-hidden','true');node.after(copy);
+    copy.animate({opacity:[1,0]},{duration:400,easing:'ease',fill:'forwards'}).onfinish=()=>copy.remove();
+  }
   // At country scale the usual aircraft labels are culled. Project both city
   // summaries and lightweight track dots from the same displayed sample.
   function overview(globe,day,traffic){
+    // A picture held over a change of region keeps the plates that stood on it; they come and go with it.
+    if(globe.heldPicture)return;
     const scene=globe.viewer.scene;
     const range=globe.is2D()?globe.range():globe.viewer.camera.positionCartographic.height;
     const visible=!!day.regions?.ulsan&&range>155000&&range<3000000&&!globe.transitioning;
-    if(w.overview.hidden===visible)w.overview.hidden=!visible;
+    if(w.overview.hidden===visible){if(!visible)dissolve(w.overview);w.overview.hidden=!visible;}
     if(!visible)return;
     const {C}=globe,box=root.getBoundingClientRect(),canvas=scene.canvas.getBoundingClientRect();
     const project=({lon,lat,alt=0})=>{

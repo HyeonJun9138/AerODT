@@ -13,8 +13,7 @@ export const WIND_SPEEDS = Object.freeze({
   moderate: {mps: 6, label: '보통 바람', label_en: 'Moderate'},
   strong: {mps: 9, label: '강한 바람', label_en: 'Strong'},
 });
-export const COMPASS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
-export const COMPASS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export {COMPASS, COMPASS_EN, compassName} from './compass.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const rad = deg => deg * Math.PI / 180;
@@ -25,10 +24,6 @@ export function windVector(fromDeg, speed) {
   return [-s * Math.cos(a), -s * Math.sin(a), 0];
 }
 
-export function compassName(fromDeg, language = 'ko') {
-  const index = Math.round((((fromDeg % 360) + 360) % 360) / 45) % 8;
-  return (language === 'en' ? COMPASS_EN : COMPASS)[index];
-}
 
 // How far the sock stands out from hanging straight down, in degrees: 0 hanging, 90 level.
 export function sockLift(speed) {

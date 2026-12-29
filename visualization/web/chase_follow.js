@@ -30,6 +30,35 @@ export const CHASE = Object.freeze({
   step_s: 0.1,         // the longest step taken at once: after a stall the spring and the lift catch up gradually
   gap_s: 1,            // after a longer one the view is round with the aircraft at once
 });
+// The outside view by the size of the aircraft (the longer of its measures, metres): one table for every aircraft that is
+// followed, on the map (globe.js) and in the flight room (drone_view_angle.js ChaseOrbit). A map with nothing followed
+// keeps its own limits.
+export const OUTSIDE = Object.freeze({
+  first: 2.5,          // sizes away at the first look, after 기본 and after the Home key
+  nearest: .65,        // sizes away at the nearest: rotors, doors and people can be looked at
+  least_m: .7,
+  first_least_m: 6,    // a drone is flown by what lies round it: that stays in the picture
+  farthest_m: 4000,    // in a flight room, which ends with its city; the map goes out to its own limit
+  floor_m: 1.7,        // the eye over the ground: as high as a person's
+  unknown_m: 12,       // an aircraft whose size is not known yet
+  small_m: 5,          // smaller than this it is a drone: seen from close to the ground, and quicker in its heading
+  small_floor_m: .18, small_omega: 6,
+});
+export function outsideView(size) {
+  const o = OUTSIDE, known = Number.isFinite(size) && size > 0 ? size : o.unknown_m, small = known < o.small_m;
+  const nearest = Math.max(o.least_m, known * o.nearest);
+  return {range: Math.max(o.first_least_m, nearest, known * o.first), nearest, farthest: o.farthest_m,
+    floor: small ? o.small_floor_m : o.floor_m, omega: small ? o.small_omega : CHASE.omega, elevation: CHASE.elevation_deg, small};
+}
+// How much further off the first look is on a touch screen, whose bars and rows of buttons leave a low band open: in a
+// low, wide picture the lens's fixed angle lies across it, so the aircraft would fill that band.
+export function outsideFit(width, height, touch = true) {
+  if (!touch || !(width > 0 && height > 0)) return 1;
+  const inset = width > height ? 100 : 208;
+  return Math.max(1, Math.min(1.85, .235 * Math.max(width, height) / Math.max(1, height - 2 * inset)));
+}
+// 앞에서, 옆에서, 뒤에서: the way the camera looks, in degrees clockwise from the aircraft's heading.
+export const SIDE_DEG = Object.freeze({front: 145, side: 90, rear: 28});
 const RAD = Math.PI / 180, NOWHERE = Object.freeze({x: 0, y: 0, z: 0});
 export const followStyle = chaseWay;
 const wrap = degrees => degrees - 360 * Math.round(degrees / 360);
@@ -154,6 +183,13 @@ export class ChaseFollow {
     this.settle = {};
     return true;
   }
+  // From the front, a side or the rear quarter (SIDE_DEG): the same easing to that side of the aircraft, at the height it
+  // is seen from now. In the free way the camera keeps the bearing it has come to.
+  settleBeside(degrees) {
+    if (!Number.isFinite(degrees)) return false;
+    this.settle = {to: degrees, level: true};
+    return true;
+  }
   // The operator moved the view: an easing in progress stops where it has got to.
   handTaken() {this.settle = null;}
   // A move that ends riding with this aircraft (globe.js focus) asks every frame where that is now: the heading the
@@ -201,16 +237,18 @@ export class ChaseFollow {
     const smooth = this.turned(heading, now);
     const chase = this.style === 'heading' && !hold;
     let turn = 0, settling = false;
-    if (chase && Number.isFinite(smooth)) {
-      if (Number.isFinite(this.heading)) {turn = smooth - this.heading; if (turn) turnOffset(c, turn, c);}
+    if (!hold && Number.isFinite(smooth)) {
+      if (chase && Number.isFinite(this.heading)) {turn = smooth - this.heading; if (turn) turnOffset(c, turn, c);}
       const settle = this.settle;
       if (settle) {
+        const to = settle.to ?? 0;
         if (settle.started === undefined) {
-          settle.started = now; settle.bearing = wrap(bearingOf(c) - smooth - 180); settle.elevation = elevationOf(c);
+          settle.started = now; settle.bearing = wrap(bearingOf(c) - smooth - 180 - to); settle.elevation = elevationOf(c);
           settle.ms = 1000 * (s.settle_s + s.settle_turn_s * Math.abs(settle.bearing) / 180);
         }
         const t = Math.min(1, Math.max(0, (now - settle.started) / settle.ms)), k = t * t * (3 - 2 * t);
-        placeOffset(smooth + 180 + settle.bearing * (1 - k), settle.elevation + (s.elevation_deg - settle.elevation) * k,
+        const level = settle.level ? settle.elevation : s.elevation_deg;
+        placeOffset(smooth + 180 + to + settle.bearing * (1 - k), settle.elevation + (level - settle.elevation) * k,
           Math.hypot(c.x, c.y, c.z), c);
         settling = true;
         if (t >= 1) this.settle = null;

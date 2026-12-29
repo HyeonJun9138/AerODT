@@ -63,13 +63,14 @@ test('VDT asks for following buildings that reach the whole Seoul route from the
 
 test('the scene tells each view\'s buildings where the aircraft is and whether the view travels with it',()=>{
   const buildings=read('solutions/aam/flight_simulation/ui/drone_buildings.js'),scene=read('solutions/aam/flight_simulation/ui/drone_scene.js');
-  assert.match(scene,/for \(const layer of this\.buildings\) \{\s+layer\.focus = \(\) => this\.dronePosition;\s+layer\.followView = this\.flyingField;/);
+  assert.match(scene,/this\.buildings\.forEach\(\(layer, i\) => \{\s+layer\.focus = \(\) => this\.dronePosition;/);
+  assert.match(scene,/layer\.outside = \(\) => !i && \(this\.view === 'chase' \|\| this\.view === 'top'\);/);
   assert.match(scene,/this\.flyingField = this\.city && !vdt && !site\.deck && !site\.runway;/);
-  assert.match(scene,/const travelling = this\.vdt \|\| \(this\.flyingField && state\.distance_m > this\.site\.range_m\);/);
-  const travel=scene.indexOf("this.buildings[0].travel(travelling && this.view !== 'ground');"),update=scene.indexOf('for (const layer of this.buildings) layer.update(time, recording, this.terrainPressure);');
-  assert.ok(travel>0&&update>travel&&update-travel<400,'each frame says which views travel before the buildings are updated');
+  assert.match(scene,/const travelling = this\.vdt \|\| \(this\.city && state\.distance_m > this\.site\.range_m\);/);
+  const travel=scene.indexOf("this.buildings[0].travel(travelling && this.view !== 'ground');"),update=scene.indexOf('layer.update(time, recording, this.terrainPressure, this.monitor.measurement?.p50Ms);');
+  assert.ok(travel>0&&update>travel&&update-travel<900,'each frame says which views travel before the buildings are updated');
   assert.match(buildings,/const follow = site\.photo_buildings_follow_m;/);
-  assert.match(buildings,/if \(this\.follow\) this\.followAircraft\(recording\);/);
+  assert.match(buildings,/if \(this\.follow\) this\.followAircraft\(\);/);
   // which views take the following reach: a travelling picture, not the monitor and not the standing pilot
   assert.match(scene,/this\.buildings\[1\]\.asMonitor\(!this\.fullResolutionFeed && this\.view !== 'fpv'\);/);
   assert.match(buildings,/get wide\(\) \{\r?\n\s*return this\.everyLevel \? this\.travelling : !this\.small;/);

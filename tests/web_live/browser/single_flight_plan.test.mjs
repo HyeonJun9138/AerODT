@@ -9,6 +9,7 @@ import {miniDocument,build} from './shell_dom.mjs';
 import {PLAN_GROUPS,RETIRED,aircraftFor,calmOnly,conceptName,flies,plannedAircraft,recordedAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
 import {MAP_VIEW,SingleFlightBar} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_bar.js';
 import {CHASE_WAYS,FLIGHT_VIEWS,viewChoices} from '../../../visualization/web/flight_views.js';
+import {flightTiles} from '../../../solutions/aam/integrated_operations/ui/planning/flight_tiles.js';
 import {CONTROL_MODES,PlanSetup,planRequest} from '../../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/plan_setup.js';
 import {aircraftOptions} from '../../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/model_studio.js';
 import {AppTopbar} from '../../../platform/web/shell/app_topbar.js';
@@ -108,6 +109,27 @@ test('a design saved after the page was read is waited for, no other aircraft is
   setup.leave();
 });
 
+test('the page of a planned flight opens the weather window of every other screen and names what is chosen there',()=>{
+  const document=miniDocument(),told=new Set();
+  let words='한낮, 맑음',opened=0;
+  const service={aircraft:async()=>[],options:async()=>OPTIONS,preview:async()=>null,
+    scene:{words:()=>words,open:()=>{opened++;},watch:tell=>{told.add(tell);return()=>told.delete(tell);}}};
+  const window={AbortController,localStorage:{getItem:()=>null,setItem(){}},setTimeout:()=>1,clearTimeout(){}};
+  const select=(options,value,change)=>build(document,['select',{}]);
+  const kit={document,english:false,select,icon:()=>build(document,['svg.icon',{}]),seg:()=>build(document,['div',{}]),button:text=>build(document,['button',{},text])};
+  const setup=new PlanSetup({kit,window,service,choice:null,onChange(){}});
+  setup.options=OPTIONS;setup.list=plannedAircraft(OPTIONS);
+  const card=setup.conditionsCard(setup.list[0]);
+  const field=card.querySelectorAll('div').find(node=>node.getAttribute('data-field')==='weather'),pick=field.querySelector('button');
+  assert.deepEqual([field.querySelector('span').textContent,pick.textContent,pick.getAttribute('aria-haspopup')],['날씨','한낮, 맑음','dialog']);
+  pick.click();assert.equal(opened,1);
+  words='밤, 비 60 mm/h';for(const tell of told)tell();
+  assert.deepEqual([pick.textContent,pick.getAttribute('aria-label')],['밤, 비 60 mm/h','날씨와 시간: 밤, 비 60 mm/h']);
+  // Drawn again there is one listener, and none once the page is left.
+  setup.conditionsCard(setup.list[0]);assert.equal(told.size,1);
+  setup.leave();assert.equal(told.size,0);
+});
+
 test('after a reload the aircraft and the way of flying are the ones chosen before',async()=>{
   const document=miniDocument(),kept=new Map(),storage={getItem:key=>kept.get(key)??null,setItem:(key,value)=>kept.set(key,value)};
   const service={aircraft:async(_,asked)=>plannedAircraft(await asked),options:async()=>OPTIONS,preview:async()=>null};
@@ -165,9 +187,9 @@ test('one flight takes the map bar as a flight room does, and hands it back as i
   bar.back.onclick();assert.deepEqual(went,['single','tasks']);
   assert.equal(bar.flightViews.hidden,true);assert.equal(bar.flightViews.children.length,0);
   assert.equal(bar.flightList.children.length,0);
-  // What gives way to the flight is said in the style sheet: the day's windows, the long settings and the layer list.
+  // What gives way to the flight is said in the style sheet: the day's windows, and nothing of what every flight has.
   const css=read('shell/app_sidebar.css');
-  assert.match(css,/#app-topbar\[data-flight\]\{[^}]*& \.app-topbar__tools>\.app-topbar__tool,\s*& \.app-topbar__panel \.app-topbar__more-list,\s*& \.app-topbar__quick>:is\(\[data-for="settings"\],\[data-for="layer-uam"\]\)\{display:none!important\}/);
+  assert.match(css,/#app-topbar\[data-flight\]\{[^}]*& \.app-topbar__tools>\.app-topbar__tool,\s*& \.app-topbar__panel \.app-topbar__more-list\{display:none!important\}/);
   bar.destroy();
 });
 
@@ -191,9 +213,9 @@ test("the flight's bar names its aircraft and offers the one list of views, with
   const flight=new SingleFlightBar({document,window,topbar:bar,actions:{
     back:()=>calls.push('back'),view:id=>{calls.push('view:'+id);view=id;},currentView:()=>view,views:()=>has,
     chase:id=>{calls.push('chase:'+id);way=id;view='chase';},chaseWay:()=>way,find:()=>calls.push('find')}});
-  flight.show({name:'Joby S4'});
+  flight.show({name:'Joby S4',route:'여의도 출발, 잠실 도착'});
   assert.equal(bar.backLabel.textContent,'비행 시뮬레이션');
-  assert.match(bar.flightViews.textContent,/기체Joby S4/);
+  assert.deepEqual([...bar.flightViews.querySelectorAll('.app-topbar__flight-tag')].map(tag=>tag.textContent),['Joby S4','여의도 출발, 잠실 도착'],'the aircraft, then the way');
   assert.match(bar.flightViews.textContent,/시점추적/);
   const rows=()=>flight.menu.querySelector('.flight-views').children.filter(node=>!node.hidden)
     .map(node=>node.textContent+(node.getAttribute('aria-keyshortcuts')??''));
@@ -204,8 +226,7 @@ test("the flight's bar names its aircraft and offers the one list of views, with
   assert.deepEqual(CHASE_WAYS.map(one=>one.ko),['진행 방향 고정','자유 시점']);
   assert.deepEqual(pressed(),['true','false']);
   assert.equal(document.getElementById('single-flight-views').parentNode,document.body);
-  assert.deepEqual(bar.flightList.children.map(node=>[node.textContent,node.getAttribute('aria-keyshortcuts')]),[['사진C','C'],['녹화V','V']],
-    'the photo and the film of a flight room, and no tool of a day of many aircraft');
+  assert.equal(bar.flightList.children.length,0,'the photo and the film are in 촬영 of the menu, as in a flight room');
   // A view chosen is asked of the page; what the bar shows is what the page then says.
   flight.viewItems.get('top').onclick();
   assert.deepEqual(calls,['view:top']);assert.equal(flight.viewName.textContent,'상공');
@@ -247,16 +268,22 @@ test('a single flight is photographed and filmed from its controls, and the bar 
   const flight=new SingleFlightBar({document,window,topbar:bar,actions:{views:()=>['chase'],currentView:()=>'chase',
     photo:()=>calls.push('photo'),film:()=>{calls.push('film');filmed=filmed?'':'00:00';},filmed:()=>filmed}});
   flight.show({name:'KP2A'});
-  const [photo,film]=bar.flightList.children;
+  // 촬영 of the menu (flight_tiles.js): the rows are made when the tile is opened, so they say what is true then.
+  let camera=null;
+  const tiles=flightTiles({document,say:ko=>ko,close:()=>calls.push('close'),actions:{...flight.actions,camera:()=>camera,details:()=>null,flown:()=>false,touch:()=>false}});
+  const rows=()=>tiles.capture.rows(),[photo,film]=rows();
+  assert.deepEqual(rows().map(node=>[node.textContent,node.getAttribute('aria-keyshortcuts')]),[['사진C','C'],['녹화V','V']]);
+  assert.equal(tiles.data.has(),false,'nothing in the middle of the map, no 데이터');
+  camera=()=>calls.push('camera');assert.equal(rows()[2].textContent,'기체 카메라');rows()[2].onclick();assert.deepEqual(calls.splice(0),['close','camera']);
   assert.equal(flight.filmSign.hidden,true);
-  photo.onclick();film.onclick();
-  assert.deepEqual(calls,['photo','film']);
+  photo.onclick();film.onclick();timers[0]();
+  assert.deepEqual(calls.filter(call=>call!=='close'),['photo','film']);calls.splice(0,calls.length,'photo','film');
   assert.equal(flight.filmSign.hidden,false);filmed='00:12';timers[0]();
-  assert.match(flight.filmSign.textContent,/녹화 중00:12/);assert.match(film.textContent,/녹화 종료/);
+  assert.match(flight.filmSign.textContent,/녹화 중00:12/);assert.match(rows()[1].textContent,/녹화 종료/);
   flight.filmSign.onclick();
-  assert.deepEqual(calls,['photo','film','film']);assert.equal(flight.filmSign.hidden,true);assert.match(film.textContent,/^녹화V/);
+  assert.deepEqual(calls,['photo','film','film']);assert.equal(flight.filmSign.hidden,true);assert.match(rows()[1].textContent,/^녹화V/);
   // A flight that is closed while it is filmed keeps what there is.
-  film.onclick();flight.hide();assert.equal(calls.length,5);assert.equal(filmed,'');
+  flight.actions.film();flight.hide();assert.equal(calls.length,5);assert.equal(filmed,'');
   // One aircraft of a day: the day's console has both, and letting go of the aircraft ends no recording of the day.
   filmed='00:40';flight.show({name:'UAM0059',fleet:true});
   assert.equal(bar.flightList.children.length,0);timers.at(-1)();

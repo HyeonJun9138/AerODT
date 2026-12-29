@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {OPENING_CHOICES,SYSTEM_FIELDS,browserDisplaySettings} from '../../../platform/web/browser_display_settings.js';
 import {LibraryPanel,describeState} from '../../../platform/web/library_panel.js';
+import {VIEW_START,viewSettingsOf} from '../../../platform/web/view_settings.js';
 import {fakeDocument} from './fake_dom.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('browser_display_fixture.json', import.meta.url)));
@@ -20,7 +21,7 @@ test('two computers retain independent choices after server changes, refreshes a
   const s=server(),aStore=storage(),bStore=storage(),held=structuredClone(s.value.values);
   const a=browserDisplaySettings({api:s.api,storage:aStore}),b=browserDisplaySettings({api:s.api,storage:bStore});
   const original=await a.api.describe();await b.api.describe();
-  await a.api.apply({sources:{buildings:{opacity:.3,enabled:false},imagery:{provider:'vworld_midnight'}}});
+  await a.api.apply({sources:{buildings:{opacity:.4,enabled:false},imagery:{provider:'vworld_midnight'}}});
   await b.api.apply({sources:{buildings:{opacity:.85},imagery:{provider:'world_imagery'}}});
   assert.equal(s.sent.length,0,'display edits never write the server');
   assert.deepEqual(s.value.values,held,'source settings preserved');
@@ -32,11 +33,11 @@ test('two computers retain independent choices after server changes, refreshes a
   const after=await a.api.describe();
   assert.equal(after.values.buildings.brightness,.4);
   assert.equal((await b.api.describe()).values.buildings.brightness,.4);
-  assert.equal(after.values.buildings.opacity,.3);
+  assert.equal(after.values.buildings.opacity,.4);
   assert.equal((await b.api.describe()).values.buildings.opacity,.85);
   const reopened=browserDisplaySettings({api:s.api,storage:aStore});
   const again=await reopened.api.describe();
-  assert.equal(again.values.buildings.opacity,.3,'other choices are remembered');
+  assert.equal(again.values.buildings.opacity,.4,'other choices are remembered');
   assert.equal(again.values.imagery.provider,'vworld_satellite','the map data choice starts afresh at every opening');
 });
 
@@ -71,7 +72,7 @@ test('all personal fields stay local while acquisition, UAM and estimation still
   for(const id of ['terrain','imagery'])assert.deepEqual(result.values[id],patch.sources[id]);
   // The buildings keep their kind, whether they are shown and how strongly: the rest is the system's (2026-12-17,
   // the owner: "종류만 선택하게, 밝기, 높이 보정도 공개할 값은 아니잖아"), neither kept here nor sent to the server.
-  assert.deepEqual(result.values.buildings,{...s.value.values.buildings,enabled:false,provider:'vworld_hybrid',opacity:.25});
+  assert.deepEqual(result.values.buildings,{...s.value.values.buildings,enabled:false,provider:'vworld_hybrid',opacity:.35},'a photographed city fainter than that is not drawn at all');
   assert.deepEqual(result.sources.find(s=>s.id==='buildings').fields.map(field=>field.name),['enabled','provider','opacity'],'no form is given the others to draw');
   assert.deepEqual([...SYSTEM_FIELDS.buildings],['quality','distance','tint','brightness','vworld_height_offset']);
   assert.match(result.sources.find(s=>s.id==='buildings').provider,/혼합/);
@@ -103,6 +104,8 @@ test('invalid local values are recovered and invalid edits cannot bypass source 
   const p=browserDisplaySettings({api:s.api,storage:store});
   const expected=structuredClone(s.value.values);
   for(const [id,fields] of Object.entries(OPENING_CHOICES))Object.assign(expected[id],fields);
+  // Whether the city stands and how strongly start the same on every page, whatever the server holds.
+  Object.assign(expected.buildings,{enabled:VIEW_START.buildings.shown,opacity:VIEW_START.buildings.opacity});
   assert.deepEqual((await p.api.describe()).values,expected,'the server values, under the opening map data');
   for(const fields of [{opacity:9},{enabled:'false'}])await assert.rejects(p.api.apply({sources:{buildings:fields}}));
   // What the system decides cannot be set from the page at all: asked for, it changes nothing here or on the server.
@@ -119,13 +122,28 @@ test('unavailable storage stays local in memory and reports its persistence limi
   assert.equal(warnings,1);assert.equal(s.sent.length,0);
 });
 
-test('sunlight and place-name toggles survive reopening independently of another computer',()=>{
+test('the sunlight survives reopening independently of another computer, and the place names are the record of every page',()=>{
   const s=server(),store=storage(),a=browserDisplaySettings({api:s.api,storage:store});
-  a.setToggle('sunlight',true);a.setToggle('place-names',false);
+  a.setToggle('sunlight',true);
+  assert.equal(a.setToggle('place-names',false),false);
   assert.equal(a.setToggle('uam',false),false);
   const again=browserDisplaySettings({api:s.api,storage:store}),b=browserDisplaySettings({api:s.api,storage:storage()});
-  assert.equal(again.toggle('sunlight',false),true);assert.equal(again.toggle('place-names',true),false);
-  assert.equal(b.toggle('sunlight',false),false);assert.equal(b.toggle('place-names',true),true);
+  assert.equal(again.toggle('sunlight',false),true);
+  assert.equal(b.toggle('sunlight',false),false);
+  const old=storage();old.setItem('aerodt.map-display.v1',JSON.stringify({toggles:{'place-names':false}}));
+  assert.equal(viewSettingsOf(null,old).value.marks.places,false,'hidden before there was one record: hidden still');
+});
+
+test('the city hidden or weakened in a flight room is so on the map, and the other way round',async()=>{
+  const s=server(),store=storage(),map=browserDisplaySettings({api:s.api,storage:store}),room=viewSettingsOf(null,store);
+  await map.api.describe();
+  room.set({buildings:{shown:false,opacity:.5}});
+  const values=(await map.api.describe()).values.buildings;
+  assert.deepEqual([values.enabled,values.opacity],[false,.5]);
+  await map.api.apply({sources:{buildings:{enabled:true}}});
+  assert.deepEqual(room.value.buildings,{shown:true,opacity:.5});
+  assert.equal(browserDisplaySettings({api:s.api,storage:store}).opening.buildingsEnabled,true);
+  assert.equal(s.sent.length,0);
 });
 
 test('failed mixed shared edits keep personal preferences at the last accepted values',async()=>{
@@ -138,9 +156,9 @@ test('failed mixed shared edits keep personal preferences at the last accepted v
 test('Library form and external settings rows apply the effective local values',async()=>{
   const s=server(),prefs=browserDisplaySettings({api:s.api,storage:storage()}),applied=[];
   const panel=new LibraryPanel({document:fakeDocument,api:prefs.api,onDisplay:(id,values)=>applied.push([id,values])});
-  await panel.sync();await panel.setField('buildings','opacity',.3);
+  await panel.sync();await panel.setField('buildings','opacity',.4);
   panel.render(fakeDocument.createElement('div'));await panel.ready;
-  assert.equal(Number(panel.body.querySelector('[name=buildings__opacity]').value),.3);
+  assert.equal(Number(panel.body.querySelector('[name=buildings__opacity]').value),.4);
   for(const name of SYSTEM_FIELDS.buildings)assert.equal(panel.body.querySelector(`[name=buildings__${name}]`),null,`${name} is not offered`);
   panel.body.querySelector('[name=buildings__opacity]').value='.45';await panel.save();
   assert.equal(applied.findLast(([id])=>id==='buildings')[1].opacity,.45);

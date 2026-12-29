@@ -9,6 +9,8 @@ import {DistrictSilhouettes} from './district_silhouettes.js';
 import {SKY_VERTEX,SKY_FRAGMENT,SKY_MATERIAL} from './skyline_shader.js';
 import {residentHeight} from './resident_terrain.js';
 import {heldBack} from './parallel_shader_compile.js';
+import {RING_KIND,ringKind} from './far_building_ring.js';
+import {createBeacons} from './tower_beacons.js';
 
 const rad=180/Math.PI;
 const anchors=Object.fromEntries(Object.keys(LANDMARKS).map(k=>[k,towerFrame(k).point]));
@@ -21,10 +23,54 @@ export function skylineReach(parameters,distanceSetting,height){
   const limit=BUILDING_DISTANCES[distanceSetting]??36000;
   return Math.min(limit,groundHazeReach(parameters?.haze?.visibility,height,.923));
 }
+// Without word of what the photo city has drawn there, a tower belongs to the silhouette from this far on.
+const TOWER_FROM={namsan:2900,lotte:3500};
 export function handover(key,d,limit,ready){
-  if(!ready||!(limit>0)||!Number.isFinite(d))return 0;
-  const enter=key==='namsan'?ramp(2260,3460,d):ramp(2710,4190,d);
-  return enter*(1-ramp(limit*.81,limit,d));
+  if(!ready||!(limit>0)||!Number.isFinite(d)||d<TOWER_FROM[key])return 0;
+  return 1-ramp(limit*.81,limit,d);
+}
+// Which of its two makers draws a tower. The photo mesh does wherever it is on the map. Its plain stand-in is no tower:
+// of the Lotte tower it has two slivers a few metres wide, so there the silhouette takes over, and in the same picture,
+// as nothing else is left. A mesh that comes back is dissolved in by building_arrival.js first; then the silhouette
+// goes. Going by distance alone, a camera that stayed between the two saw a sieve of both for as long as it stayed.
+export const TOWER_WORD_MS=320,TOWER_WAIT_MS=760,TOWER_FADE_MS=520;
+export class TowerWatch{
+  constructor(change=()=>{}){this.change=change;this.towers={};for(const key of Object.keys(LANDMARKS))this.towers[key]={photo:-Infinity,plain:-Infinity,since:null,share:null};}
+  // What of the photo city is drawn in this picture, tile by tile and before anything is painted.
+  seen(tile,now){
+    let holds=tile.aerodtTowers;
+    if(holds===undefined){
+      const box=tile._header?.boundingVolume?.region,kind=ringKind(tile);
+      holds=null;
+      // Tall enough to be the tower itself and not a hall at its foot.
+      if(kind!==RING_KIND.none&&box&&box[5]-box[4]>170)for(const [key,{lon,lat}] of Object.entries(LANDMARKS)){
+        const x=lon/rad,y=lat/rad;
+        if(box[0]<=x&&box[2]>=x&&box[1]<=y&&box[3]>=y)(holds??=[]).push(key);
+      }
+      tile.aerodtTowers=holds;
+    }
+    if(!holds||!tile.content?.trianglesLength)return;
+    const plain=ringKind(tile)===RING_KIND.far;
+    for(const key of holds){
+      const t=this.towers[key];
+      if(!plain){t.photo=now;continue;}
+      t.plain=now;
+      if(t.share!==1&&now-t.photo>TOWER_WORD_MS){t.share=1;t.since=null;this.change(key);}
+    }
+  }
+  // The silhouette's share of a tower at `d` metres.
+  share(key,now,d,limit){
+    const t=this.towers[key],photo=now-t.photo<=TOWER_WORD_MS,plain=now-t.plain<=TOWER_WORD_MS;
+    if(!photo)t.since=null;
+    else t.since??=now;
+    const known=photo||plain,own=known?(photo?0:1):t.share===null||Math.max(t.photo,t.plain)===-Infinity?Math.sign(handover(key,d,limit,true)):t.share>.5?1:0;
+    if(t.share===null)t.share=own;
+    else if(own===1)t.share=1;
+    else if(!photo||now-t.since>=TOWER_WAIT_MS)t.share=Math.max(0,t.share-Math.min(80,now-this.at)/TOWER_FADE_MS);
+    return t.share*(1-ramp(limit*.81,limit,d));
+  }
+  tick(now){this.at=now;}
+  get moving(){return Object.values(this.towers).some(t=>t.share>0&&t.share<1);}
 }
 async function loadCatalog(region,signal){
   const res=await fetch('/visual-assets/environment/street_lights/'+region+'_skyline.json',{signal});
@@ -60,6 +106,10 @@ function drawCity(C,viewer,data){
     C.Cartographic.fromDegrees(lon,lat,0,sample);
     return residentHeight(C,scene.globe,sample);
   });
+  let beacons=null;
+  try{
+    beacons=createBeacons(C,scene,data,(lon,lat)=>residentHeight(C,scene.globe,C.Cartographic.fromDegrees(lon,lat,0,sample)));
+  }catch(error){console.warn('Tower lamps unavailable',error);}
   const geometry=skylineGeometry(C,mesh),appearance=skylineAppearance(C),{material}=appearance;
   try{
     const primitive=scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({geometry}),appearance,
@@ -69,15 +119,17 @@ function drawCity(C,viewer,data){
       triangles,
       // Its geometry is there and it is being drawn: the photographed towers fade out as this comes in.
       get ready(){return primitive.ready&&!heldBack(C,scene,primitive);},
-      show(value){primitive.show=value;},
+      show(value){primitive.show=value;if(!value)beacons?.draw(0,0);},
       draw({eye,center,range,namsan,lotte,reach,level,share,parameters}){
         const {skyClip,skyBlend,skyStyle}=material.uniforms;
         skyClip.x=center.x-eye.x;skyClip.y=center.y-eye.y;skyClip.z=center.z-eye.z;skyClip.w=range;
         skyBlend.x=namsan;skyBlend.y=lotte;skyBlend.z=reach;skyBlend.w=level;
         skyStyle.x=parameters.light.direct;skyStyle.y=share;
         skyStyle.z=1-ramp(5,30,parameters.sun.elevation);
+        beacons?.draw(performance.now(),level*share,parameters.haze?.extinction);
       },
       destroy(){
+        beacons?.destroy();
         scene.primitives.remove(primitive);
         if(!material.isDestroyed())material.destroy();
       },
@@ -107,6 +159,7 @@ export class CitySkyline{
   clear(){
     this.pending?.abort();this.pending=null;this.data=null;
     this.focus?.setSkyline(0,0);this.focus=null;
+    this.unwatch?.();this.unwatch=this.towers=null;
     if(this.districts)this.viewer.scene.primitives.remove(this.districts);
     this.districts=null;
     this.mesh?.destroy();this.mesh=null;
@@ -160,18 +213,30 @@ export class CitySkyline{
     const visible=ready?ramp(0,540,now-this.started)*(1-ramp(13000,24000,p.height)):0;
     if(!ready||now-this.started<550)this.viewer.scene.requestRender();
     const main=region==='capital'&&visible>0,frame=this.frame;
-    frame.namsan=main?visible*handover('namsan',distance(anchors.namsan,eye),reach,true):0;
-    frame.lotte=main?visible*handover('lotte',distance(anchors.lotte,eye),reach,true):0;
+    if(main&&!this.towers)this.watch(focus);
+    this.now=now;
+    for(const key of ['namsan','lotte'])frame[key]=main?visible*this.towers.share(key,now,distance(anchors[key],eye),reach):0;
+    this.towers?.tick(now);
+    if(this.towers?.moving)this.viewer.scene.requestRender();
     frame.eye=eye;frame.center=focus.ground.origin;frame.range=focus.shownRange;
     frame.reach=reach;frame.level=focus.cityNight;frame.share=visible;frame.parameters=parameters;
     this.mesh.draw(frame);
-    if(ready&&this.C.DrawCommand&&this.viewer.scene.context?.instancedArrays&&focus.tileset?.tileVisible){
+    if(ready&&this.C.DrawCommand&&this.viewer.scene.context?.instancedArrays&&focus.tileset?.tileVisible&&focus.surface){
       this.districts??=this.viewer.scene.primitives.add(
-        new DistrictSilhouettes(this.C,this.viewer,region,focus.tileset,COVERAGE_GLSL));
+        new DistrictSilhouettes(this.C,this.viewer,region,focus.tileset,focus.surface));
       this.districts.show=reach>2800;
       if(this.districts.show)this.districts.sync(now,frame,ports);
     }
     focus.setSkyline(frame.namsan,frame.lotte);
+  }
+  // The word of a stand-in comes while the picture is being put together, so the tower is there in the same one.
+  watch(focus){
+    this.towers=new TowerWatch(key=>{
+      if(!(this.frame[key]>=0)||!this.mesh?.ready||this.suspended)return;
+      this.frame[key]=1;this.mesh.draw(this.frame);focus.setSkyline(this.frame.namsan,this.frame.lotte);
+    });
+    const towers=this.towers;
+    this.unwatch=focus.tileset?.tileVisible?.addEventListener?.(tile=>towers.seen(tile,this.now));
   }
   stats(){
     const f=this.frame;

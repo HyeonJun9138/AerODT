@@ -5,6 +5,8 @@
 // (frame_clock.js); the display cursor (time, newest state, rate, reserve, remembered hold); and the followed
 // aircraft's drawn step. Per message: when it was applied, its state time, sequence, rate and size. Only a page
 // opened with ?diagnostics creates one (app.js); nothing here runs otherwise, and stopping puts every hook back.
+import {saveFile} from './view_capture.js';
+
 export const FRAME_COLUMNS = ['begin_stamp', 'begin_ms', 'pre_stamp', 'pre_ms', 'post_stamp', 'post_ms', 'shown_ms',
   'cursor_s', 'newest_s', 'rate', 'reserve_s', 'hold_s', 'state_s', 'clock_rate', 'followed', 'step_m', 'drawn_s'];
 export const MESSAGE_COLUMNS = ['at_ms', 'state_s', 'sequence', 'clock_rate', 'entities', 'accepted'];
@@ -17,7 +19,7 @@ export class FrameCapture {
     Object.assign(this, {globe, now, stamp, clock});
     this.save = save ?? ((text, name) => {
       const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
-      globe.save(url, name); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveFile(url, name); setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     this.active = false; this.done = null;
   }

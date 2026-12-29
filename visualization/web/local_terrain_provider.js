@@ -1,6 +1,7 @@
 // Rendering adapter: local ellipsoidal heights replace world terrain only in
 // covered tiles. No authoritative asset/flight altitude is modified here.
 import {yieldTerrainWork} from './terrain_work_yield.js';
+import {withRelief} from './terrain_relief.js';
 export function intersectsBounds(rect, bounds) {
   const degrees=180/Math.PI;
   return bounds.some(([w,s,e,n])=>w<=rect.east*degrees && e>=rect.west*degrees &&
@@ -24,7 +25,7 @@ function heightTileWork(C, original, rectangle, buffer, size, childTileMask, cre
     heights[i]=weight*h+(1-weight)*world;
     return weight<1;
   };
-  return {count,sample,finish:()=>new C.HeightmapTerrainData({buffer:heights,width:size,height:size,childTileMask,credits:credit?[credit]:[]})};
+  return {count,sample,finish:()=>withRelief(C,new C.HeightmapTerrainData({buffer:heights,width:size,height:size,childTileMask,credits:credit?[credit]:[]}))};
 }
 
 export function mergeHeightTile(C, original, rectangle, buffer, size, childTileMask, credit) {
@@ -149,7 +150,7 @@ function applyCells(C,cells,bytes) {
 export class LocalTerrainProvider {
   constructor(C,world,metadata,{fetchTile,fetchSamples,fetchCells,onFallback=()=>{},source='local',yieldWork=yieldTerrainWork,retryDelayMs=400}={}) {
     if(!LOCAL_TERRAIN_SOURCES.includes(source))throw new Error('Unknown terrain source');
-    this.C=C;this.world=world;this.metadata=metadata;this.onFallback=onFallback;
+    this.C=C;this.world=world;this.metadata=metadata;this.onFallback=onFallback;this.source=source;
     this.yieldWork=yieldWork;this.retryDelayMs=retryDelayMs;
     this.tilingScheme=world.tilingScheme;this.errorEvent=world.errorEvent;this.credit=world.credit;
     this.hasWaterMask=false;this.hasVertexNormals=false;this.pending=0;

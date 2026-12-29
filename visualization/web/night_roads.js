@@ -5,6 +5,8 @@ import {LIGHT_SPAN,lightBlocks} from './road_light_paths.js';
 import {RoadPavement} from './road_pavement.js';
 import {StreetFixtures} from './street_fixtures.js';
 import {patchesAround,STREET_INNER,STREET_LEVELS} from './night_road_raster.js';
+import {DISTRICT_CEILING_M,FarLights} from './far_lights.js';
+import {OVERVIEW_HEIGHTS} from './overview_share.js';
 
 export function streetNight(parameters){
   const day=parameters?.tones?.daylight;
@@ -13,7 +15,11 @@ export function streetNight(parameters){
   const night=Math.max(0,Math.min(1,(1-day)*1.6));
   return night*(2-night);
 }
-export function regionAt(longitude,latitude){
+// Up to here the lamps of a land are drawn (atmosphere_pass.js ATMOSPHERE_FADE_HEIGHTS).
+const NIGHT_CEILING_M=900000;
+export function regionAt(longitude,latitude,height=0){
+  // From high above the land is seen as far as the eye goes, and each region has a map of all of it (far_lights.js).
+  if(height>OVERVIEW_HEIGHTS[0])return longitude>128.2&&latitude<36.7?'ulsan':'capital';
   // A margin outside each asset for oblique views at the edge.
   if(longitude>=126.31&&longitude<=127.39&&latitude>=37.30&&latitude<=37.8)return 'capital';
   if(longitude>=128.91&&longitude<=129.61&&latitude>=35.29&&latitude<=35.78)return 'ulsan';
@@ -60,12 +66,19 @@ export class NightRoads{
     this.uniforms=streetUniforms(C);
     this.level=0;this.offset=new C.Cartesian3();
     this.loaded=new Set();
+    this.far=new FarLights(viewer.scene);
     this.fixtures=new StreetFixtures(C,viewer.scene);
     this.pavement=new RoadPavement(C,viewer,()=>claimMapCredit(C,viewer.scene));
   }
   stageUniforms(){
     const u=this.uniforms;
-    return {...this.pavement.uniforms,u_carRange:()=>this.carRange??0,u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
+    const none={x:0,y:0,z:0,w:0},middle={x:0,y:0,z:0},own=()=>this.ownField;
+    return {u_ownFieldAlong:()=>own()?.along??none,u_ownFieldSide:()=>own()?.side??none,
+      u_ownFieldMiddle:()=>{
+        const at=own()?.middle,eye=this.viewer.camera.positionWC;
+        if(at){middle.x=at.x-eye.x;middle.y=at.y-eye.y;middle.z=at.z-eye.z;}
+        return middle;
+      },...this.pavement.uniforms,u_carRange:()=>this.carRange??0,u_streetMotion:()=>this.still?0:1,u_streetEast:()=>u.streetEast,u_streetNorth:()=>u.streetNorth,u_streetEye:()=>u.streetEye,
       u_streetField:()=>u.streetField,u_streetLevels:()=>u.streetLevels,
       u_streetRiverEast:()=>u.riverEast,u_streetRiverNorth:()=>u.riverNorth,
       u_streetReady:()=>u.streetReady,u_streetAtlas:()=>this.texture??this.dayImage??this.viewer.scene.context.defaultTexture};
@@ -76,6 +89,7 @@ export class NightRoads{
     const next=streetNight(parameters);
     if(!this.realistic||Boolean(this.level)!==Boolean(next))this.release();
     this.level=next;
+    this.fixtures.air=parameters?.haze?.extinction??0;
   }
   request(region){
     const {viewer,C}=this;
@@ -113,6 +127,7 @@ export class NightRoads{
     const u=this.uniforms;
     u.streetEye.z=u.streetField.z=0;this.riverImage=null;
     u.streetReady.x=u.streetReady.y=u.streetReady.z=0;
+    this.far.clear();
     // The stage only borrows this texture via a callback.
     this.texture?.destroy();
     this.texture=null;this.litAt=null;
@@ -124,7 +139,7 @@ export class NightRoads{
     this.fixtures.clear();
   }
   wanted(x,y,altitude){
-    const near=altitude<2400,district=altitude<11000,paths=altitude<1320;
+    const near=altitude<2400,district=altitude<DISTRICT_CEILING_M,paths=altitude<1320;
     const wx=paths?Math.round(x/LIGHT_SPAN):null,wy=paths?Math.round(y/LIGHT_SPAN):null;
     const cellX=Math.floor(x/(near?nearSpan:districtSpan)),cellY=Math.floor(y/(near?nearSpan:districtSpan));
     if(this.patches&&this.wx===wx&&this.wy===wy&&this.x===cellX&&this.y===cellY&&this.near===near&&this.district===district)return;
@@ -154,13 +169,16 @@ export class NightRoads{
       else ready.z+=bit;
     }
   }
-  upload(){
-    const {C,viewer,pending}=this;
+  atlas(){
     if(!this.texture){
       this.texture=this.createTexture();
-      this.releaseCredit=claimMapCredit(C,viewer.scene);
+      this.releaseCredit=claimMapCredit(this.C,this.viewer.scene);
     }
-    this.texture.copyFrom({source:{width:512,height:512,arrayBufferView:this.result},xOffset:pending.sx,yOffset:pending.sy});
+    return this.texture;
+  }
+  upload(){
+    const {pending}=this;
+    this.atlas().copyFrom({source:{width:512,height:512,arrayBufferView:this.result},xOffset:pending.sx,yOffset:pending.sy});
     this.loaded.add(pending.id);
     if(pending.level==='near'||pending.level==='district')this.fixtures.set(pending.id,this.heads);
     this.flags();
@@ -228,6 +246,11 @@ export class NightRoads{
       f.y=(material.eyeM.y-material.fieldM.y)*material.fieldM.z;
     }
   }
+  // Whether the lamps of a dark view are still on their way: what a map waits for before it is uncovered.
+  get arriving(){
+    return Boolean(this.level&&this.region&&this.failed!==this.region&&
+      (!this.origin||this.patches?.length&&!this.loaded.size||this.far?.pending));
+  }
   update(now,flat=false,water=null){
     if(this.closed)return;
     const {C,viewer,uniforms:u}=this,camera=viewer.camera,position=camera.positionCartographic;
@@ -242,8 +265,10 @@ export class NightRoads{
       catch{this.clearDay();this.blockedImage=water.laid.image;}
       return;
     }
-    const region=position&&!flat&&position.height<80000?
-      regionAt(position.longitude*180/Math.PI,position.latitude*180/Math.PI):null;
+    // The flat map shows no lamps. They are kept for the way back, which would stay dark until they were read again.
+    if(flat&&this.region){this.fixtures.update(now,null,0,this);return;}
+    const region=position&&!flat&&position.height<NIGHT_CEILING_M?
+      regionAt(position.longitude*180/Math.PI,position.latitude*180/Math.PI,position.height):null;
     if(this.failed&&this.failed===region)return;
     try{
       if(this.region!==region){
@@ -253,6 +278,7 @@ export class NightRoads{
       if(!this.origin)return;
       const {x,y}=this.aim(camera);
       this.wanted(x,y,position.height);
+      this.far.update(now,region,position.height,()=>this.atlas());
       if(this.result){
         if(this.patches.some(p=>p.id===this.pending.id))this.upload();
         this.result=this.pending=this.heads=null;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {InfrastructureLabelFade} from '../../../visualization/web/infrastructure_label_fade.js';
 import {RouteGeometryFade} from '../../../visualization/web/route_geometry_fade.js';
-import {ARRIVAL_FADE_MS, LABEL_FADE_MS, labelFadeAlpha, labelDistanceAlpha} from '../../../visualization/web/label_fade.js';
+import {LABEL_FADE_MS, labelFadeAlpha, labelDistanceAlpha} from '../../../visualization/web/label_fade.js';
 import {GroundHeight, reachFor} from '../../../visualization/web/overlay_reach.js';
 const C={NearFarScalar:class {constructor(near,nearValue,far,farValue){Object.assign(this,{near,nearValue,far,farValue});}},Cartesian3:{distance:(a,b)=>Math.abs(a.x-b.x)},SceneMode:{SCENE2D:2}};
 const viewer={scene:{mode:3},camera:{positionWC:{x:500},positionCartographic:{height:500}}};
@@ -68,38 +68,19 @@ test('planned UAM scale threshold fades before its hard show cutoff',()=>{
  e.label.scale=.2;f.update([e],viewer,1100,true,.2);assert.equal(e.label.translucencyByDistance.nearValue,0);
 });
 
-// ---- the arrival hand-over ---------------------------------------------
-// What the opening flight held back becomes visible all at once. If a frame is
-// drawn between that and the first fade update, the network is on screen at
-// full strength for a frame, gone the next, and only then fades in - which is
-// what it looked like: a flash, a blink, then a slow appearance.
-
-test('a fade started on the arrival keeps the arrival length all the way up', () => {
-  // The window is only about which length a fade is given when it starts, so a
-  // label that began on the slow curve is not jerked onto the fast one.
-  assert.ok(ARRIVAL_FADE_MS > LABEL_FADE_MS, 'the arrival is the slower of the two');
-  assert.equal(labelFadeAlpha(0, ARRIVAL_FADE_MS), 0);
-  assert.equal(labelFadeAlpha(ARRIVAL_FADE_MS, ARRIVAL_FADE_MS), 1);
-  assert.equal(labelFadeAlpha(ARRIVAL_FADE_MS * 2, ARRIVAL_FADE_MS), 1, 'clamped');
-  // Half way along its own length, whatever that length is.
-  assert.equal(labelFadeAlpha(ARRIVAL_FADE_MS / 2, ARRIVAL_FADE_MS), labelFadeAlpha(LABEL_FADE_MS / 2));
-  // At the moment the ordinary fade would be finished, the arrival is not.
-  assert.ok(labelFadeAlpha(LABEL_FADE_MS, ARRIVAL_FADE_MS) < 1);
-  assert.equal(labelFadeAlpha(100, 0), 1, 'a zero length cannot divide by zero');
-});
+// ---- a fade keeps the length it was given ---------------------------------
+const SLOW_MS = 2200;
 
 test('the length a fade is given is fixed when it starts, not read again later', () => {
   const fade = new InfrastructureLabelFade(C);
   const entity = {position: {x: 0}, label: {distanceDisplayCondition: {near: 0, far: 1000}}};
-  // Starts during the arrival window, so it is given the slow length.
-  fade.update([entity], viewer, 0, true, 0, ARRIVAL_FADE_MS);
+  fade.update([entity], viewer, 0, true, 0, SLOW_MS);
   assert.equal(entity.label.translucencyByDistance.nearValue, 0, 'nothing is drawn at full strength on the first pass');
-  // Later frames pass the ordinary length, because the window has closed. The
-  // fade already running must not be jerked onto it.
+  // Later frames pass the ordinary length. The fade already running must not be jerked onto it.
   fade.update([entity], viewer, LABEL_FADE_MS, true, 0, LABEL_FADE_MS);
   assert.ok(entity.label.translucencyByDistance.nearValue < 1, 'still on the slow curve');
-  assert.equal(entity.label.translucencyByDistance.nearValue, labelFadeAlpha(LABEL_FADE_MS, ARRIVAL_FADE_MS));
-  fade.update([entity], viewer, ARRIVAL_FADE_MS, true, 0, LABEL_FADE_MS);
+  assert.equal(entity.label.translucencyByDistance.nearValue, labelFadeAlpha(LABEL_FADE_MS, SLOW_MS));
+  fade.update([entity], viewer, SLOW_MS, true, 0, LABEL_FADE_MS);
   assert.equal(entity.label.translucencyByDistance.nearValue, 1);
 });
 
@@ -107,23 +88,10 @@ test('the route geometry fade takes its length the same way', () => {
   const fade = new RouteGeometryFade(C);
   const key = {};
   const range = {near: 0, far: 260000};
-  assert.equal(fade.alpha(key, null, range, viewer, 0, true, ARRIVAL_FADE_MS), 0);
+  assert.equal(fade.alpha(key, null, range, viewer, 0, true, SLOW_MS), 0);
   assert.equal(fade.alpha(key, null, range, viewer, LABEL_FADE_MS, true, LABEL_FADE_MS),
-    labelFadeAlpha(LABEL_FADE_MS, ARRIVAL_FADE_MS));
-  assert.equal(fade.alpha(key, null, range, viewer, ARRIVAL_FADE_MS, true, LABEL_FADE_MS), 1);
-});
-
-test('the arrival opens the slow window and keeps asking to be drawn', () => {
-  // The hand-over order is checked where it happens, in entry_performance. What
-  // is left here is that the window and the per-frame painter are one piece of
-  // code - a frame during the arrival cannot use a different length from the
-  // pass that put everything at zero - and that a still camera is asked to keep
-  // drawing, since a request-render viewer would otherwise stop the fade half
-  // way up and leave the network permanently half visible.
-  const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globe, /startArrivalFade\(now=performance\.now\(\)\) \{\r?\n\s*this\.arrivalFadeUntil=now\+ARRIVAL_FADE_MS;\r?\n\s*this\.lastAnnotation=-Infinity;\r?\n\s*this\.paintInfrastructureFade\(now\);/);
-  assert.match(globe, /if\(now<\(this\.arrivalFadeUntil \?\? 0\)\)v\.scene\.requestRender/);
-  assert.match(globe, /fadeLength\(now\) \{return now<\(this\.arrivalFadeUntil \?\? 0\)\?ARRIVAL_FADE_MS:LABEL_FADE_MS;\}/);
+    labelFadeAlpha(LABEL_FADE_MS, SLOW_MS));
+  assert.equal(fade.alpha(key, null, range, viewer, SLOW_MS, true, LABEL_FADE_MS), 1);
 });
 
 // ---- kept inputs and the camera's travel ------------------------------------
@@ -318,6 +286,23 @@ test('at the same screen position a port outranks a waypoint, and an inspected r
   assert.equal(node.label.text,'junction');
   node.label.show=false;paint(1500);
   assert.equal(alpha(node),0);
+});
+
+test('a name that is only partly there is listed with its place, for the clouds that look past its plate',()=>{
+  const scene={mode:3,canvas:{clientWidth:800,clientHeight:450},cartesianToCanvasCoordinates:p=>({x:p.x,y:p.y})};
+  const v={scene,camera:{positionWC:{x:-1940},positionCartographic:{height:300}}}, f=new InfrastructureLabelFade(C);
+  // The name of a route section goes between 2,320 and 2,900 m.
+  const link={id:'path',position:{x:600,y:200},aerodtRoute:{kind:'link',id:'path'},label:{text:'path',distanceDisplayCondition:{near:0,far:1e5}}};
+  const paint=t=>{f.beginLayout(v,{markers:new Map()},{});f.update([link],v,t);f.finishLayout();};
+  paint(0);assert.deepEqual(f.faint,[],'one that is not there yet is not in the way');
+  paint(2000);
+  const alpha=link.label.translucencyByDistance.nearValue;
+  assert.ok(alpha>.4&&alpha<.8);
+  assert.equal(f.faint.length,1);
+  assert.deepEqual([f.faint[0].position,f.faint[0].distance,f.faint[0].alpha],[link.position,2540,alpha]);
+  assert.ok(f.faint[0].w>20&&f.faint[0].h>10&&f.faint[0].dy<0);
+  v.camera.positionWC.x=-1200;paint(2100);
+  assert.deepEqual([link.label.translucencyByDistance.nearValue,f.faint.length],[1,0],'a whole plate hides what is behind it');
 });
 
 test('a marker reads across city zoom, and its name stays clear of the outgoing links',()=>{

@@ -1,8 +1,7 @@
-import {loadVWorldBuildings, vworldBuildingLift, followingBuildingBox, FacadeLight, CITY_PHOTO_SHADE, PHOTO_SHADE_GLSL, COVERAGE_GLSL} from '/visualization/building_streaming.js';
-import {beginBuildingArrivals} from '/visualization/building_arrival.js';
+import {BuildingTileFocus, BuildingViewCache, buildingRange, loadVWorldBuildings, vworldBuildingLift, followingBuildingBox, PHOTO_SHADE_GLSL} from '/visualization/building_streaming.js';
+import {CameraEnvironment} from '/visualization/camera_environment.js';
+import {FRAME_RATE} from '/visualization/frame_pace.js';
 import {facadeTextureCodec} from '/visualization/vworld_compressed_textures.js';
-import {CitySkyline} from '/visualization/city_skyline.js';
-import {TOWER_CUT} from '/visualization/skyline_shader.js';
 import {cutTileset} from '/visualization/clip_tileset.js';
 import {groundFitShader, loadGroundFit} from '/visualization/ground_fit.js';
 
@@ -12,11 +11,19 @@ const GROUND_WAIT_MS = 8000;
 const MIB = 1024 * 1024;
 // Whether the fit picture's first row reaches the shader as its top (north) row (Cesium's TextureUniform loading).
 const GROUND_FIT_FLIP = 0;
-// A field the aircraft leaves (VDT, `site.photo_buildings_follow_m`): the box of buildings kept goes with the
-// view's camera and the aircraft (building_streaming.js followingBuildingBox). It is moved in steps of this many
-// metres, not every frame.
+// A rig whose pictures are measured, on a field the aircraft leaves (VDT, `site.photo_buildings_follow_m`): the box of
+// buildings kept goes with the view's camera and the aircraft (building_streaming.js followingBuildingBox). It is moved
+// in steps of this many metres, not every frame.
 const FOLLOW_STEP_M = 40;
+// How often the city is laid anew round a view that moves, as on the operations map (globe.js frame).
+const LAY_MS = 200;
 
+// The photo buildings of one view of a flight room. A room with the city round it (`city`) shows the operations map's:
+// the same circle of photo houses, the same plain blocks behind it as far as the air lets them be seen, the same walls,
+// light, landmark towers and dissolving, by the same class (building_streaming.js BuildingTileFocus) and the same row of
+// detail_grades.js, whatever kind of flight it is. What is a room's own is the height its houses stand at, how much it
+// keeps for views that stand and turn, and the look ahead of a flight. The flat exercise ground and a rig whose pictures
+// are measured have a fixed box of buildings and none of that.
 export class DroneBuildings {
   // `cacheMiB` is how much of the photo buildings this view keeps in memory. `everyLevel`: the view
   // stays in one place and is looked round beforehand (the pilot's), so it holds the coarser tiles
@@ -25,28 +32,40 @@ export class DroneBuildings {
     Object.assign(this, {C, viewer, campus, site, onStatus, cacheMiB, everyLevel, screenSpaceError});
     const {latitude, longitude, height_m: height} = site.origin;
     this.center = C.Cartesian3.fromDegrees(longitude, latitude, height);
-    this.facade = city ? new FacadeLight(C) : null;
+    this.city = city;
+    // One of the drone places has limits of its own (detail_grades.js `place`).
+    this.place = false;
+    if (city) {this.environment = new CameraEnvironment(); this.views = new BuildingViewCache(C);}
     this.ready = false;
     this.visible = false;
     this.enabled = false;
   }
 
-  setCacheMiB(value) {
-    this.cacheMiB = value;
-    const {tileset} = this;
-    if (!tileset) return;
-    tileset.cacheBytes = this.cacheMiB * MIB;
-    tileset.maximumCacheOverflowBytes = Math.max(24, Math.round(this.cacheMiB / 4)) * MIB;
+  // The `city` part of the row the page is drawn by (detail_grades.js).
+  setDetail(city) {
+    this.detail = city;
+    this.cityFocus?.setDetail(city);
+    this.laidAt = null;
+  }
+
+  // Whether the city stands and how strongly it is drawn: from 90 % up its walls are solid, under it the ground shows
+  // through them, by the rule of the operations map (building_streaming.js setAppearance).
+  setAppearance({shown = true, opacity = 1} = {}) {
+    this.opacity = opacity;
+    this.cityFocus?.setAppearance({opacity});
+    if (this.exposure) this.dressBox();
+    // Switched off there are no buildings at all, a field's plain ones included.
+    if (shown !== this.enabled || !shown) this.setEnabled(shown);
+    this.viewer.scene.requestRender();
   }
 
   setEnabled(enabled) {
     this.enabled = enabled;
     if (!enabled) {
       this.releaseFlightView();
-      this.dropSkyline();
-      this.campus.showBuildings(true);
+      this.campus.showBuildings(false);
       if (this.tileset) this.tileset.show = false;
-      this.publish('model');
+      this.publish('off');
       return;
     }
     if (this.tileset) {
@@ -60,38 +79,19 @@ export class DroneBuildings {
     }
   }
 
-  setCityLight(parameters, level) {
-    if (!this.facade || !this.exposure || !this.enabled) return;
-    this.facade.update(this.exposure, this.viewer.camera, level, parameters?.look?.style === 'realistic', parameters);
-    if (!this.cityFocus || this.small) return;
-    const focus = this.cityFocus;
-    focus.cityNight = this.facade.cityNight;
-    const range = this.far || this.box?.reach || this.limit;
-    if (this.circle) {
-      // u_flightRange uses eye-space distance. The photo centre follows in
-      // 40 m steps and is not the origin of that fade.
-      this.circle.drawCenter = this.viewer.camera.positionWC;
-      this.circle.drawRange = range;
-    }
-    if (focus.shownRange !== range) {
-      focus.shownRange = range;
-      this.exposure.setUniform('u_flightRange', range);
-    }
-    focus.ground.origin = this.circle?.center ?? this.viewer.camera.positionWC;
-    // Use the same depth-tested skyline, real district footprints and
-    // coverage hand-off as the operations map. No second tileset.
-    this.skyline ??= new CitySkyline(this.C, this.viewer);
-    this.skyline.update(performance.now(), true, focus, parameters);
-  }
+  // The words and numbers of these walls, for the houses raised where the photo city has none (world_layers.js).
+  get surface() { return this.cityFocus?.surface ?? null; }
+  // Whether the city stands in a picture that is looked at at full size: then the far blocks stand behind it.
+  get shown() { return Boolean(this.enabled && !this.small && this.tileset?.show); }
 
-  dropSkyline() {
-    this.skyline?.destroy();
-    this.skyline = null;
+  setCityLight(parameters, level, realistic = parameters?.look?.style === 'realistic') {
+    if (this.enabled) this.cityFocus?.setCityLight(this.viewer.camera, level, realistic, parameters);
   }
 
   setDirect(value) {
     this.direct=value;
     this.exposure?.setUniform('u_buildingDirect',value);
+    this.laidAt=null;
   }
 
   setDeckFootprints(rings) {
@@ -108,7 +108,7 @@ export class DroneBuildings {
     const {height_m: height, orthometric_height_m: msl, longitude, latitude} = site.origin;
     // Keep the index and the root on the same variant across the terrain wait.
     const codec = facadeTextureCodec(C, viewer.scene);
-    if (this.facade) C.Resource?._Implementations?.aerodtOffThreadFetch?.prepareIndex?.(
+    if (this.city) C.Resource?._Implementations?.aerodtOffThreadFetch?.prepareIndex?.(
       longitude, latitude, codec);
     // The city is raised to the ground it stands on. On bare-earth terrain that is the geoid there plus the map's
     // constant (building_streaming.js vworldBuildingLift): the site's own figure (32 m at Gwangnaru) was measured
@@ -126,7 +126,8 @@ export class DroneBuildings {
       const tileset = await loadVWorldBuildings(C, {scene: viewer.scene, lift, codec});
       if (this.closed) {tileset.destroy(); return;}
       this.tileset = tileset;
-      this.setCacheMiB(this.cacheMiB);
+      tileset.cacheBytes = this.cacheMiB * MIB;
+      tileset.maximumCacheOverflowBytes = Math.max(24, Math.round(this.cacheMiB / 4)) * MIB;
       tileset.maximumScreenSpaceError = this.screenSpaceError;
       tileset.dynamicScreenSpaceError = false;
       // The pilot's view loads what is round the pilot through Cesium's flight-preload camera (DroneScene.surroundLook).
@@ -147,83 +148,18 @@ export class DroneBuildings {
         tileset.immediatelyLoadDesiredLevelOfDetail = false;
       }
       tileset.show = this.enabled;
-      // The provider's photos have deep baked shadows: they are lifted a little, and the walls are then lit by the
-      // scene's sun as the operations map lights them (PHOTO_SHADE_GLSL). The lift used to be several times as
-      // strong with no shading at all: pale walls burned out to white, their shadows went magenta, and a block of
-      // flats had no lit and unlit side (2026-11-25).
-      const freeCity = this.followView && this.facade;
-      const swap = freeCity && new C.Cartesian3();
       const fit = await Promise.race([fitting, new Promise(resolve => setTimeout(resolve, GROUND_WAIT_MS, null))]);
       if (this.closed) {tileset.destroy(); return;}
       const fitted = fit ? groundFitShader(C, fit, lift, {flip: GROUND_FIT_FLIP}) : null;
       this.fitted = Boolean(fitted);
-      this.exposure = new C.CustomShader({
-        uniforms: {u_buildingDirect: {type: C.UniformType.FLOAT, value: this.direct ?? 1}, ...this.facade?.uniforms(C),
-          ...(freeCity ? {
-            u_citySwap: {type: C.UniformType.VEC3, value: swap},
-            u_flightRange: {type: C.UniformType.FLOAT, value: site.photo_buildings_m ?? 1600},
-            u_buildingAltitudeFade: {type: C.UniformType.FLOAT, value: 1},
-          } : {}), ...fitted?.uniforms},
-        ...(fitted?.vertexShaderText ? {vertexShaderText: fitted.vertexShaderText} : {}),
-        fragmentShaderText: [
-          fitted?.fragmentText ?? '',
-          freeCity ? COVERAGE_GLSL + TOWER_CUT : '',
-          this.facade ? CITY_PHOTO_SHADE : PHOTO_SHADE_GLSL,
-          'void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {',
-          fitted?.hide ?? '',
-          freeCity ? `
-            float threshold = buildingThreshold();
-            float d = length(fsInput.attributes.positionEC);
-            float edge = 1. - smoothstep(.90*u_flightRange,.99*u_flightRange,d);
-            if (edge*u_buildingAltitudeFade < threshold) discard;
-            if (cityTowerReplaced(fsInput.attributes.positionWC,threshold)) discard;
-          ` : '',
-          '    vec3 rgb = clamp(material.diffuse, vec3(0.0), vec3(1.0));',
-          '    rgb = rgb / (0.86 + 0.14 * rgb);',
-          '    material.diffuse = max(vec3(0.008), buildingPhotoShade(rgb, fsInput.attributes.positionEC, fsInput.attributes.positionWC));',
-          '}',
-        ].join('\n'),
-      });
-      tileset.customShader = this.exposure;
+      this.limit = site.photo_buildings_m ?? site.range_m + 175;
+      if (this.city) this.layCity(performance.now(), fitted);
+      else this.boxBuildings(fitted);
       if (fitted) {
-        const updateEye = () => fitted.updateEye(this.exposure, viewer.camera);
+        const updateEye = () => fitted.updateEye(this.cityFocus?.shader ?? this.exposure, viewer.camera);
         updateEye();
         this.stopFit = viewer.scene.preRender.addEventListener(updateEye);
       }
-      if (freeCity) {
-        this.endArrivals = beginBuildingArrivals(C, tileset, () => !this.small);
-        this.cityFocus = {tileset, solid: true, distance: 'city', ground: {}, setSkyline: (namsan, lotte) => {
-          if (swap.x === namsan && swap.y === lotte) return;
-          swap.x = namsan; swap.y = lotte;
-          this.exposure.setUniform('u_citySwap', swap);
-        }};
-      }
-      // Round a field on the real ground the whole view across the river is wanted, not only the campus.
-      const limit = site.photo_buildings_m ?? site.range_m + 175;
-      const follow = site.photo_buildings_follow_m;
-      this.limit = limit;
-      this.follow = Number.isFinite(follow) && follow > limit ? follow : 0;
-      // A free flight can leave the field in either view. Move the window
-      // with that view even at places without a larger photo radius.
-      if (this.followView && !this.follow) this.follow = limit;
-      // Beyond the photo buildings a place may keep the far stand-ins the relay makes (far_building_ring.js): every
-      // building as a plain prism, a draw a tile, out to `far_buildings_m`. The photo meshes stay inside the reach
-      // they had, now a circle. Without it the city ended at the box and the ground beyond it lay bare, which a
-      // drone a hundred metres up, or a pilot on a hill, looks straight at.
-      const far = site.far_buildings_m;
-      this.farMost = Number.isFinite(far) && far > limit && tileset.aerodtFarError > 0 ? far : 0;
-      if (this.farMost) this.circle = {center: C.Cartesian3.clone(this.center), range: limit};
-      this.far = this.farNow();
-      tileset.aerodtPhotoCircle = this.far ? this.circle : null;
-      const globeToSite = C.Transforms.eastNorthUpToFixedFrame(this.center);
-      const inverse = C.Matrix4.inverse(tileset.clippingPlanesOriginMatrix, new C.Matrix4());
-      this.clipInverse = inverse;
-      tileset.clippingPlanes = new C.ClippingPlaneCollection({
-        unionClippingRegions: true,
-        modelMatrix: C.Matrix4.multiply(inverse, globeToSite, new C.Matrix4()),
-        planes: [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) =>
-          new C.ClippingPlane(new C.Cartesian3(x, y, 0), this.far || limit)),
-      });
       if (this.deckFootprints) this.setDeckFootprints(this.deckFootprints);
       this.removeVisible = tileset.tileVisible.addEventListener(tile => this.observeBuilding(tile));
       this.travel(this.travelling);
@@ -236,12 +172,95 @@ export class DroneBuildings {
     }
   }
 
+  // The city round this view. Its circle goes by the height of the eye, or by how near the aircraft is that the view goes
+  // with from outside (`outside`, set by the scene); round an eye that stands on the field and turns (`standing`) it lies
+  // round that eye and not ahead of it, for all of it has been loaded before (surround_preload.js).
+  layCity(now, fit = null, frameMs = 0) {
+    const {C, viewer, tileset} = this, {camera} = viewer, height = camera.positionCartographic?.height;
+    this.laidAt = now;
+    if (!this.cityFocus) {
+      const focus = this.cityFocus = new BuildingTileFocus(C, tileset, {textured: true, fit, keepMB: this.cacheMiB});
+      focus.place = this.place;
+      if (this.detail) focus.setDetail(this.detail);
+      focus.holdDetail();
+      if (this.opacity !== undefined) focus.setAppearance({opacity: this.opacity});
+      tileset.maximumScreenSpaceError = focus.baseError();
+    }
+    if (!Number.isFinite(height)) return;
+    const focus = this.cityFocus, {detail} = focus, following = Boolean(this.outside?.()) && !this.small;
+    const range = following ? C.Cartesian3.distance(camera.positionWC, this.focus?.() ?? camera.positionWC) : 0;
+    const environment = this.environment.update({height, range, following, maximum: buildingRange('auto', height), behind: detail.behind}, now);
+    if (this.standing?.() || this.small) environment.focusFraction = 0;
+    focus.rangeOverride = this.small ? detail.beside : null;
+    focus.update(camera, {height, frameMs, now, view: this.views.read(viewer, {height, environment}, now), targetFps: FRAME_RATE,
+      direct: this.direct ?? 1, detail});
+  }
+
+  // The walls of a fixed box. Those that let the ground through blend and are another program: made anew when the choice
+  // goes over the line.
+  dressBox(fitted = this.boxFit) {
+    const {C, tileset, opacity = 1} = this, solid = opacity >= .9, share = Math.max(.35, opacity) + .08, former = this.exposure;
+    this.boxFit = fitted;
+    if (former && this.solidBox === solid) {if (!solid) former.setUniform('u_buildingOpacity', share); return;}
+    this.solidBox = solid;
+    // The provider's photos have deep baked shadows: they are lifted a little, and the walls are then lit by the
+    // scene's sun as the operations map lights them (PHOTO_SHADE_GLSL). The lift used to be several times as
+    // strong with no shading at all: pale walls burned out to white, their shadows went magenta, and a block of
+    // flats had no lit and unlit side (2026-11-25).
+    this.exposure = new C.CustomShader({
+      ...(solid ? {} : {translucencyMode: C.CustomShaderTranslucencyMode?.TRANSLUCENT}),
+      uniforms: {u_buildingDirect: {type: C.UniformType.FLOAT, value: this.direct ?? 1}, ...fitted?.uniforms,
+        ...(solid ? {} : {u_buildingOpacity: {type: C.UniformType.FLOAT, value: share}})},
+      ...(fitted?.vertexShaderText ? {vertexShaderText: fitted.vertexShaderText} : {}),
+      fragmentShaderText: [
+        fitted?.fragmentText ?? '',
+        PHOTO_SHADE_GLSL,
+        'void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {',
+        fitted?.hide ?? '',
+        `
+              vec3 rgb = clamp(material.diffuse, vec3(0.0), vec3(1.0));
+              rgb = rgb / (0.86 + 0.14 * rgb);
+              material.diffuse = max(vec3(0.008), buildingPhotoShade(rgb, fsInput.attributes.positionEC, fsInput.attributes.positionWC));`,
+        solid ? '' : 'material.alpha *= u_buildingOpacity;',
+        '}',
+      ].join('\n'),
+    });
+    tileset.customShader = this.exposure;
+    former?.destroy?.();
+  }
+
+  // The fixed box of a field without the city round it.
+  boxBuildings(fitted) {
+    const {C, site, tileset, limit} = this;
+    this.dressBox(fitted ?? null);
+    // Round a field on the real ground the whole view across the river is wanted, not only the campus.
+    const follow = site.photo_buildings_follow_m;
+    this.follow = Number.isFinite(follow) && follow > limit ? follow : 0;
+    // Beyond the photo buildings a place may keep the far stand-ins the relay makes (far_building_ring.js): every
+    // building as a plain prism, a draw a tile, out to `far_buildings_m`. The photo meshes stay inside the reach
+    // they had, now a circle. Without it the city ended at the box and the ground beyond it lay bare, which a
+    // drone a hundred metres up, or a pilot on a hill, looks straight at.
+    const far = site.far_buildings_m;
+    this.far = Number.isFinite(far) && far > limit && tileset.aerodtFarError > 0 ? far : 0;
+    if (this.far) this.circle = {center: C.Cartesian3.clone(this.center), range: limit};
+    tileset.aerodtPhotoCircle = this.far ? this.circle : null;
+    const globeToSite = C.Transforms.eastNorthUpToFixedFrame(this.center);
+    const inverse = C.Matrix4.inverse(tileset.clippingPlanesOriginMatrix, new C.Matrix4());
+    this.clipInverse = inverse;
+    tileset.clippingPlanes = new C.ClippingPlaneCollection({
+      unionClippingRegions: true,
+      modelMatrix: C.Matrix4.multiply(inverse, globeToSite, new C.Matrix4()),
+      planes: [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) =>
+        new C.ClippingPlane(new C.Cartesian3(x, y, 0), this.far || limit)),
+    });
+  }
+
   // A feed first opened kilometres into free flight will never see the
   // launch pad. Only real nearby building geometry can retire its fallback.
   observeBuilding(tile) {
     if (this.ready || !this.enabled || !(tile.content?.trianglesLength > 0)) return;
     const box = tile.contentBoundingVolume?.boundingSphere ?? tile.boundingSphere;
-    const center = this.followView ? this.viewer.camera.positionWC : this.center;
+    const center = this.city ? this.viewer.camera.positionWC : this.center;
     const reach = this.site.ground === 'terrain' ? this.limit : 95;
     if (box && this.C.Cartesian3.distance(box.center, center) <= box.radius + reach) this.ready = true;
   }
@@ -265,7 +284,7 @@ export class DroneBuildings {
   }
 
   // This view is shown as the small monitor beside another view's picture (true) or is the picture itself.
-  // The monitor keeps the field's own reach round the aircraft, not the following one. It is 295 pixels wide,
+  // The monitor has photo houses near it and nothing behind them (detail_grades.js `beside`). It is 295 pixels wide,
   // where a building two kilometres off is three pixels; and the provider's coarsest tiles are about 40 000
   // triangles each whatever detail is asked for (2026-11-30: 49 tiles and 2.05 M triangles in the monitor at
   // any screen-space error from 12 to 48), so only the area kept decides what the monitor costs.
@@ -273,50 +292,12 @@ export class DroneBuildings {
     if (this.small === Boolean(on)) return;
     if (on) {
       this.releaseFlightView();
-      this.dropSkyline();
-    } else if (this.followView && this.enabled && this.tileset && !this.ready) {
+    } else if (this.city && this.enabled && this.tileset && !this.ready) {
       this.deadline = performance.now() + READY_TIMEOUT_MS;
       this.publish('loading');
     }
     this.small = Boolean(on);
-    this.reachFar();
-    if (this.small && this.cityFocus) {
-      this.cityFocus.shownRange = this.limit;
-      this.exposure.setUniform('u_flightRange', this.limit);
-    }
-  }
-
-  // How far out the stand-ins are kept now: the place's own reach, less of it at a lower quality of picture, and
-  // none for the small monitor beside another view (295 pixels wide, where the far city is a few rows of pixels).
-  // Measured over Haneul Park at 150 m, the whole city in view: 82 tiles and 0.19 M triangles without them, 258 and
-  // 1.18 M with, 3.4 and 6.9 ms a picture on the processor (2026-12-16).
-  farNow() {
-    if (!this.farMost || this.small) return 0;
-    // Low quality still gets the inexpensive outer neighbourhood in free flight.
-    const share = Math.max(this.followView ? .2 : 0, this.farShare ?? 1);
-    const far = this.limit + (this.farMost - this.limit) * share;
-    return far > this.limit + 1 ? far : 0;
-  }
-
-  // `share` of the far reach, 0 to 1 (DroneScene.setQuality).
-  setFarShare(share) {
-    this.farShare = Math.max(0, Math.min(1, share));
-    this.reachFar();
-  }
-
-  // Put the box and the circle where the reach now is: a change of quality, or of what the view is shown as.
-  reachFar() {
-    const tileset = this.tileset;
-    if (!tileset?.clippingPlanes || !this.farMost) return;
-    const far = this.farNow();
-    if (far === this.far) return;
-    this.far = far;
-    tileset.aerodtPhotoCircle = far ? this.circle : null;
-    // A following box is laid out again by followAircraft; a standing one here.
-    if (this.follow) {if (this.box) this.box.wide = null; return;}
-    const planes = tileset.clippingPlanes;
-    for (let i = 0; i < planes.length; i++) planes.get(i).distance = far || this.limit;
-    this.viewer.scene.requestRender();
+    this.laidAt = null;
   }
 
   // The following reach is for a picture that goes with the aircraft. The monitor does without it (above), and
@@ -331,7 +312,7 @@ export class DroneBuildings {
   // refine. Lead by ground velocity rather than the heading of an orbiting eye.
   preloadFlight(state, active, now) {
     const {C, tileset, viewer} = this;
-    if (!active || !this.followView || !this.enabled || this.small || !tileset ||
+    if (!active || !this.city || !this.enabled || this.small || !tileset ||
         this.cacheMiB < 256 || tileset.totalMemoryUsageInBytes > tileset.cacheBytes * .9) {
       this.releaseFlightView();
       return;
@@ -397,23 +378,19 @@ export class DroneBuildings {
   // aircraft (`focus`, set by the scene), each by `reach`. Over the pad that is the field's own box, so what
   // loads before the studio opens is what it always was. Until 2026-11-29 the box stayed on the pad, and a
   // flight to Jamsil (5.7 km) had no buildings under it or ahead of it for all but its first 1.6 km.
-  followAircraft(recording = false) {
+  followAircraft() {
     const C = this.C, eye = this.viewer.camera.positionWC;
-    // The pilot can remain on the ground kilometres behind the drone. Keep
-    // one bounded window per viewer rather than loading the whole strip.
-    const craft = this.followView ? eye : this.focus?.() ?? eye;
+    const craft = this.focus?.() ?? eye;
     const away = C.Cartesian3.distance(craft, this.center);
     const wide = Boolean(this.wide);
-    const budget = this.followView && this.far && !recording ? this.photoBudgetM ?? Infinity : Infinity;
     const box = this.box ??= {eye: new C.Cartesian3(), craft: new C.Cartesian3(), away: -1e9, wide: null, reach: 0,
       frame: new C.Matrix4(), back: new C.Matrix4(), local: new C.Cartesian3()};
-    if (wide === box.wide && budget === box.budget && Math.abs(away - box.away) < FOLLOW_STEP_M &&
+    if (wide === box.wide && Math.abs(away - box.away) < FOLLOW_STEP_M &&
         C.Cartesian3.distance(eye, box.eye) < FOLLOW_STEP_M && C.Cartesian3.distance(craft, box.craft) < FOLLOW_STEP_M) return;
     C.Cartesian3.clone(eye, box.eye);
     C.Cartesian3.clone(craft, box.craft);
     box.away = away;
     box.wide = wide;
-    box.budget = budget;
     C.Transforms.eastNorthUpToFixedFrame(eye, undefined, box.frame);
     const at = C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(box.frame, box.back), craft, box.local);
     const sides = followingBuildingBox({limit: this.limit, follow: this.follow, wide, away, east: at.x, north: at.y});
@@ -428,11 +405,12 @@ export class DroneBuildings {
     [sides.toWest, sides.toEast, sides.toSouth, sides.toNorth].forEach((distance, i) => {planes.get(i).distance = distance + beyond;});
     if (this.circle) {
       C.Cartesian3.midpoint(eye, craft, this.circle.center);
-      this.circle.range = Math.min(budget, sides.reach + C.Cartesian3.distance(eye, craft) / 2);
+      this.circle.range = sides.reach + C.Cartesian3.distance(eye, craft) / 2;
     }
   }
 
-  update(now, recording = false, underPressure = false) {
+  // `frameMs`: the middle of the room's last frames, by which a city that is too much is drawn more coarsely.
+  update(now, recording = false, underPressure = false, frameMs = 0) {
     if (!this.enabled || !this.tileset) return;
     if (this.tileset.aerodtTileWindow) {
       // Compare successive view directions, including orbits with a stationary
@@ -443,7 +421,8 @@ export class DroneBuildings {
       const saved=this.lastDirection??={};
       saved.x=eye.x;saved.y=eye.y;saved.z=eye.z;saved.at=now;
     }
-    if (this.follow) this.followAircraft(recording);
+    if (this.follow) this.followAircraft();
+    if (this.cityFocus && (this.laidAt === null || now - this.laidAt >= LAY_MS)) this.layCity(now, null, frameMs);
     if (this.ready && !this.visible) {
       this.visible = true;
       this.campus.showBuildings(false);
@@ -463,14 +442,13 @@ export class DroneBuildings {
   destroy() {
     this.closed = true;
     this.releaseFlightView();
-    this.dropSkyline();
-    this.endArrivals?.();
     this.removeVisible?.();
     this.stopFit?.();
     if (this.tileset) {
       this.tileset.customShader = undefined;
       this.viewer.scene.primitives.remove(this.tileset);
     }
+    this.cityFocus?.destroy();
     this.exposure?.destroy();
   }
 }

@@ -153,14 +153,14 @@ await session('dark',async(page,shot)=>{
 for(const theme of ['dark','light'])await session(theme,async(page,shot)=>{
   await stand(page,'river');
   await page.locator('#settings').click();
-  const panel=page.locator('.ww-settings-window, #settings-panel:not([hidden])').first();
+  const panel=page.locator('#view-settings[open]');
   await panel.waitFor({timeout:20000});
   await pause(900);
   const rows=panel.locator('.scene-row');
   assert.equal(await rows.count(),3,'look, time of day and weather');
   const chosen=()=>panel.locator('.scene-choices button[aria-checked="true"]').allInnerTexts();
   const look=()=>page.evaluate(()=>{const a=aerodtDiagnostics.globe.sceneAtmosphere;return {active:a.active,...a.parameters?.look};});
-  report.settings[theme]={initial:await chosen(),look:await look(),advancedOpen:await panel.locator('details.settings-advanced').evaluate(node=>node.open)};
+  report.settings[theme]={initial:await chosen(),look:await look(),advancedOpen:await panel.locator('[data-settings-group="details"]').evaluate(node=>node.open)};
   assert.equal(report.settings[theme].advancedOpen,false,'the detailed groups start folded');
   await shot('settings');
   await panel.getByRole('radio',{name:'해질녘'}).click();await pause(1800);
@@ -174,7 +174,7 @@ for(const theme of ['dark','light'])await session(theme,async(page,shot)=>{
   await shot('settings-classic');
   await panel.getByRole('radio',{name:'사실적'}).click();await pause(1200);
   assert.equal((await look()).active,true);
-  await panel.locator('details.settings-advanced > summary').click();await pause(600);
+  await panel.locator('[data-settings-group="details"] > summary').click();await pause(600);
   await shot('settings-advanced');
   report.settings[theme].after=await chosen();
 });

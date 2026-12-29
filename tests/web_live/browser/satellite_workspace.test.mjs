@@ -157,6 +157,6 @@ test('the satellite map says no sentence under its switches and no English in it
   assert.doesNotMatch(menus,/note:/,'neither the 항공기 nor the 위성 menu keeps a line of small print');
   assert.match(menus,/menu\.rows\.get\('models'\)\?\.setAttribute\('title',satellite\?'끄면 점으로 표시, 이름은 점에 마우스를 올리면 표시':'끄면 점과 아이콘으로 표시'\)/,
     'what the switch does when off, and where a satellite\'s name is, are on hover');
-  assert.match(app,/const settingsTitle=uam\?'화면 및 음향 설정':'화면 설정';/);
+  assert.doesNotMatch(app,/settingsTitle/,'one window, one name: 설정 (view_settings_window.js)');
   assert.doesNotMatch(app,/\$\{profile\.label\} \/ 화면 설정/);
 });

@@ -288,9 +288,9 @@ test('the sound line is a state in a few words, with what it means on hover',asy
  const controls=new EntitySoundControls({document,audio,readSample:()=>null,storage:{getItem:key=>key==='aerodt.sound.enabled.v1'?preferred:null,setItem(){}}});
  const status=elements['sound-status'];
  try{
-   assert.equal(status.textContent,'음소거');assert.equal(status.title,'사운드 버튼으로 켜기');
+   assert.equal(status.textContent,'음소거');assert.equal(status.title,'소리 버튼으로 켜기');
    controls.preferred=true;controls.paint();
-   assert.equal(status.textContent,'사운드 켜짐, 시작 대기');assert.match(status.title,/Enter 또는 Space/);
+   assert.equal(status.textContent,'소리 켜짐, 시작 대기');assert.match(status.title,/Enter 또는 Space/);
    await controls.activate();controls.sample=null;controls.paint();
    assert.equal(status.textContent,'재생 대기');assert.match(status.title,/3D 시점/);
    controls.sample={entity:{...uam,kind:'aircraft'},nearby:[]};controls.paint();

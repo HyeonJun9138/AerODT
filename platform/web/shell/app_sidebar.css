@@ -147,6 +147,7 @@ img.app-sidebar__icon{width:20px;height:20px;margin:-1px;object-fit:contain}
 /* The sound set reads as the settings window's rows (design_system/panels.css): name column 84 px, 36 px rows, 13 px. */
 .adt-sound{display:grid;gap:2px;padding:8px 14px 12px}
 .adt-sound__switch{width:100%;min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:400}
+.adt-sound__switch:hover{background:transparent}
 .adt-sound__row{display:grid;grid-template-columns:84px minmax(0,1fr) 44px;align-items:center;gap:12px;min-height:var(--adt-control-m);margin:0;
   color:var(--adt-color-text-1);font-size:var(--adt-text-body);white-space:nowrap}
 .adt-sound__row input{width:100%;min-width:0;margin:0;accent-color:var(--adt-color-accent)}
@@ -229,7 +230,8 @@ body[data-app-sidebar][data-app-surface="map"]:not([data-focus]){--app-topbar-he
 .app-topbar__rule{flex:none;width:1px;height:16px;margin:0 var(--adt-space-1);background:var(--adt-color-border)}
 .app-topbar .adt-bar-divider{flex:none;width:1px;height:20px;background:var(--adt-color-border)}
 .app-topbar__tool[data-state="planned"],.app-topbar__tool[data-state="locked"]{color:var(--adt-color-text-3)}
-.app-topbar__foot{display:flex;align-items:center;gap:2px}
+:is(.app-topbar__foot,.app-topbar__screen){display:flex;align-items:center;gap:2px}
+.app-topbar__screen:empty{display:none}
 .app-topbar__foot-button{color:var(--adt-color-text-2)}
 .app-topbar__foot-label{display:none}
 .app-topbar__foot-button[hidden]{display:none}
@@ -245,7 +247,7 @@ body[data-app-sidebar][data-app-surface="map"]:not([data-focus]){--app-topbar-he
 @container studio-bar (max-width:1180px){.app-topbar .adt-float-toggle{width:var(--adt-control-s);padding:0}}
 /* The clock in the bar: its words and the 시야 집중 button, no plate of its own. */
 #app-topbar #clock{position:relative;inset:auto;display:flex;align-items:center;gap:var(--adt-space-1);min-height:var(--adt-control-s);
-  margin:0;padding:0 0 0 var(--adt-space-2);border:0;border-radius:var(--adt-radius-control);background:none;box-shadow:none;
+  margin:0;padding:0 var(--adt-space-2);border:0;border-radius:var(--adt-radius-control);background:none;box-shadow:none;
   -webkit-backdrop-filter:none;backdrop-filter:none;transform:none;transition:none;white-space:nowrap}
 #app-topbar #state-time{color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);letter-spacing:0;font-variant-numeric:tabular-nums}
 /* The day already has a running status dot and a progress line. */
@@ -301,10 +303,12 @@ body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:no
 .app-topbar[data-operations] .app-topbar__more-list .app-topbar__tool{justify-content:flex-start;gap:10px;min-height:36px;font-size:var(--adt-text-body)}
 .app-topbar__more-list .app-topbar__tool[aria-pressed=true]::after{content:"";width:6px;height:6px;border-radius:50%;margin-left:auto;background:var(--adt-color-accent)}
 /* A bar that gathered its window buttons into the menu (app_topbar.js fitCompact, a phone): the menu names them; the
-   way back keeps its icon and the clock its 시야 집중 button. */
+   way back keeps its icon. */
 .app-topbar[data-compact] .app-topbar__more-list .app-topbar__tool{width:auto;justify-content:flex-start;gap:10px;min-height:36px;padding:0 12px;font-size:var(--adt-text-body)}
 .app-topbar[data-compact] .app-topbar__more-list .adt-float-toggle__label{display:inline}
 .app-topbar[data-compact] :is(.app-topbar__back span,#state-time,#clock-mode){display:none}
+/* With its words gone nothing is left of the clock but the ring round it (the same below, in a narrow bar of the operations map). */
+.app-topbar[data-compact] #clock:not(:has(button:not([hidden]),[data-active=true])){display:none}
 .app-topbar[data-compact]:not([data-operations]) .app-topbar__more-button :is(span,.adt-icon:last-child){display:none}
 .app-topbar[data-compact]:not([data-operations]) .app-topbar__more-button{padding:0 6px}
 /* Show the workspace name first. Give the tools their icon-only form in
@@ -337,6 +341,7 @@ body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:no
 }
 @container studio-bar (max-width:740px){
   #app-topbar[data-operations] #clock-mode{display:none}
+  #app-topbar[data-operations] #clock:not(:has(button:not([hidden]),[data-active=true])){display:none}
   .app-topbar[data-operations] .app-topbar__end,.app-topbar[data-operations] .app-topbar__tools{gap:2px}
 }
 @container studio-bar (max-width:530px){
@@ -424,7 +429,7 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 }
 
 /* The operations workspace uses the flight room's control layout at every width. */
-.app-topbar__panel[hidden],.app-topbar__control-head[hidden],.app-topbar__quick[hidden]{display:none}
+.app-topbar__panel[hidden],.app-topbar__quick[hidden]{display:none}
 #app-topbar[data-operations]{
   & .app-topbar__end>.adt-bar-divider,
   & .app-topbar__foot:empty,
@@ -439,11 +444,6 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
     min-height:36px;gap:5px;border:1px solid var(--adt-color-border);white-space:nowrap;
     &[aria-expanded=true]{color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
   }
-  & .app-topbar__control-head{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:0 0 4px 4px;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
-    & .adt-btn{width:36px;height:36px}
-  }
   & .app-topbar__panel:not([hidden]){
     position:fixed;inset:auto;z-index:110;display:grid;align-content:start;
     width:min(300px,calc(100vw - 20px));box-sizing:border-box;
@@ -452,45 +452,78 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
     color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);
     box-shadow:var(--adt-shadow-overlay);font:var(--adt-text-body)/1.5 var(--adt-font);
   }
-  & .app-topbar__panel :is(.app-topbar__more-list,.app-topbar__quick,.app-topbar__flight-list):not([hidden]){
-    position:static;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;
-    min-width:0;max-height:none;overflow:visible;margin:0;padding:0;border:0;box-shadow:none;background:none;
-    &>.adt-btn:not([hidden]){
-      grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;
-      gap:6px;width:100%;min-width:0;height:auto;min-height:62px;box-sizing:border-box;padding:6px 3px;
-      border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
-      background:var(--adt-color-surface-raised);box-shadow:none;color:var(--adt-color-text-1);
-      font-size:var(--adt-text-small);text-align:center;white-space:normal;line-height:1.25;
-      &>svg:first-child{width:18px;height:18px;color:var(--adt-color-accent)}
-      &>span{display:inline;max-width:100%;overflow-wrap:anywhere}
-      &::after{content:none}
-      &:is([aria-pressed=true],:active,:focus-visible){background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
-      &:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
-      @media(hover:hover){&:hover{background:var(--adt-color-surface-raised-hover)}}
-    }
-    &>[data-for="mode-analysis"]:not([hidden]){grid-column:span 6;flex-direction:row;min-height:42px}
-    &>[data-for="sound-toggle"]:not([hidden]){grid-column:1/-1;flex-direction:row;min-height:42px}
-  }
+  /* The lists give their tiles to the one grid. */
+  & .app-topbar__panel :is(.app-topbar__more-list,.app-topbar__quick,.app-topbar__flight-list):not([hidden]){display:contents}
 }
+.app-topbar__panel .flight-controls__grid:not([hidden]){display:contents}
+/* The menu 비행 컨트롤 of a flight room and of the map (shell/flight_controls_menu.js): three tiles to a row, the picture
+   above the word; what a tile opens stands in rows under the same head. */
+.flight-controls__head{grid-column:1/-1;display:flex;align-items:center;gap:var(--adt-space-1);min-height:36px;padding:0 0 4px 4px;
+  font-size:var(--adt-text-body)}
+.flight-controls__head[hidden],.flight-controls__head .adt-btn[hidden]{display:none}
+.flight-controls__head strong{flex:1;min-width:0;font-weight:var(--adt-weight-semibold)}
+.flight-controls__head .adt-btn{flex:none;width:36px;height:36px;min-height:36px;padding:0;justify-content:center}
+#app-topbar[data-operations] .flight-controls:not([hidden]) .flight-controls__grid:not([hidden]),.flight-controls.flight-controls__grid:not([hidden]){
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+:is(.flight-controls__grid,#app-topbar[data-operations] .flight-controls__grid>div,.flight-controls__grid>.drs-bar-tools,.flight-controls__grid>.adt-float-toggles)>.adt-btn:not([hidden]){
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;width:100%;min-width:0;height:auto;min-height:62px;box-sizing:border-box;padding:6px 3px;
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-raised);box-shadow:none;color:var(--adt-color-text-1);
+  font-size:var(--adt-text-small);text-align:center;white-space:normal;line-height:1.25;
+  &>svg:first-child{display:block;width:18px;height:18px;color:var(--adt-color-accent)}
+  &>span{display:inline;max-width:100%;overflow-wrap:anywhere}
+  &::after{content:none}
+  &:is([aria-pressed=true],:active,:focus-visible){background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
+  &:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+  @media(hover:hover){&:hover{background:var(--adt-color-surface-raised-hover)}}
+}
+.flight-controls__rows[hidden]{display:none}
+.app-topbar__panel .flight-controls__rows:not([hidden]){display:grid;gap:3px}
+.flight-controls__rows>.adt-btn{width:100%;min-height:var(--adt-control-m);justify-content:flex-start;gap:10px;padding-inline:10px}
+.flight-controls__rows>.adt-btn[hidden]{display:none}
+.flight-controls__rows>.adt-btn>svg{flex:none;color:var(--adt-color-text-2)}
+.flight-controls__rows>.adt-btn:is([aria-pressed=true],[data-on=true]){background:var(--adt-color-accent-soft);color:var(--adt-color-text-1);border-color:transparent}
+.flight-controls__rows>.adt-btn[aria-pressed]::after{content:"";margin-inline-start:auto;width:8px;height:8px;border-radius:50%;
+  border:1px solid var(--adt-color-border-strong)}
+.flight-controls__rows>.adt-btn[aria-pressed=true]::after{background:var(--adt-color-accent);border-color:transparent}
+.flight-controls__key{min-width:20px;margin-inline-start:auto;padding:1px 5px;border:1px solid var(--adt-color-border);border-radius:5px;
+  font:inherit;font-size:var(--adt-text-meta);line-height:16px;text-align:center;color:var(--adt-color-text-2)}
+@media (hover:none) and (pointer:coarse){.adt-btn>.flight-controls__key{display:none}}
+.flight-controls__fact{display:flex;align-items:baseline;justify-content:space-between;gap:var(--adt-space-3);padding:6px 10px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.flight-controls__fact strong{min-width:0;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.flight-controls__label{margin:4px 0 0;padding:10px 10px 4px;border-top:1px solid var(--adt-color-border);
+  color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
+/* 도움말 (shell/flight_help.js): the key, then what it does beside it. */
+.flight-help__rows{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px var(--adt-space-3);
+  padding:var(--adt-space-2) 0;color:var(--adt-color-text-2);font-size:var(--adt-text-body)}
+.flight-help__rows>div{display:contents}
+.flight-help__rows>[hidden]{display:none}
+.flight-help kbd,.drs-studio kbd{display:inline-block;justify-self:start;min-width:1.6em;box-sizing:border-box;padding:1px 6px;
+  border:1px solid var(--adt-color-border-strong);border-bottom-width:2px;border-radius:var(--adt-radius-tag);
+  background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);
+  font:var(--adt-weight-semibold) var(--adt-text-meta)/1.5 var(--adt-font);text-align:center;white-space:nowrap}
 /* One flight on the map (app_topbar.js setFlight): the bar reads as a flight room's. Beside the title stand the
-   aircraft and the viewpoint; the menu holds that flight's controls, the weather and the sound, and the windows of
-   the whole day's operations, the long settings and the layer list are left out until the flight is closed. */
+   aircraft and the viewpoint; the menu holds the tiles of every flight, and the windows of the whole day's operations
+   are left out until the flight is closed. */
 .app-topbar__flight{display:flex;align-items:center;gap:var(--adt-space-1);flex:0 1 auto;min-width:0;margin-left:var(--adt-space-2)}
 .app-topbar__flight[hidden],.app-topbar__flight-list[hidden]{display:none}
 .app-topbar__flight .adt-btn{min-height:32px;gap:6px;white-space:nowrap}
 .app-topbar__flight .app-topbar__flight-name{font-weight:var(--adt-weight-semibold);color:var(--adt-color-accent)}
 .app-topbar__flight .adt-btn[aria-expanded=true]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
 .app-topbar__flight .adt-btn[aria-expanded=true] .adt-icon:last-child{transform:rotate(180deg)}
-.app-topbar__flight-tag{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 var(--adt-space-2);
-  min-width:0;color:var(--adt-color-text-2);font-size:var(--adt-text-body);white-space:nowrap}
-/* A long aircraft name ends in an ellipsis on a narrow screen instead of lying over the buttons beside it. */
-.app-topbar__flight-tag .app-topbar__flight-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.app-topbar__flight-tag .adt-icon{flex:none;color:var(--adt-color-text-3)}
+/* What flies and where, the same words in the same grey in both bars (.drs-location is the flight room's). */
+:is(.app-topbar__flight-tag,.drs-location){display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:240px;padding:0 var(--adt-space-1);
+  color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);white-space:nowrap}
+/* A long name ends in an ellipsis on a narrow screen instead of lying over the buttons beside it. */
+:is(.app-topbar__flight-tag,.drs-location) span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+:is(.app-topbar__flight-tag,.drs-location) .adt-icon{flex:none;width:16px;height:16px;color:var(--adt-color-text-3)}
 .app-topbar__flight-menu{position:fixed;inset:auto;z-index:110;display:grid;gap:2px;box-sizing:border-box;
-  min-width:180px;margin:0;padding:6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+  width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - var(--app-topbar-height,52px) - 16px);overflow-y:auto;overscroll-behavior:contain;
+  align-content:start;margin:0;padding:var(--adt-space-2);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
   color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
 .app-topbar__flight-menu[hidden]{display:none}
-.app-topbar__flight-menu .adt-btn{justify-content:flex-start;gap:10px;min-height:36px;width:100%;font-size:var(--adt-text-body)}
+.app-topbar__flight-menu>.adt-btn{justify-content:flex-start;gap:10px;min-height:36px;width:100%;font-size:var(--adt-text-body)}
 .app-topbar__flight-menu .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
 /* The views of a flight, in the menu of the flight room and of the map (visualization/flight_views.js viewChoices). */
 .flight-views{display:grid;gap:2px}
@@ -505,16 +538,36 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 .flight-ways>span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
 .flight-ways>.adt-seg{display:flex}
 .flight-ways>.adt-seg>button{flex:1;white-space:nowrap}
-.app-topbar__flight-key{min-width:20px;padding:1px 5px;border:1px solid var(--adt-color-border);border-radius:5px;
-  font:inherit;font-size:var(--adt-text-meta);line-height:16px;text-align:center;color:var(--adt-color-text-2)}
+/* What can be set in the view in sight (viewAdjust): the name, then a track, a list or a value between its two buttons. */
+.flight-adjust{display:grid;gap:6px;margin-top:6px;padding:8px 4px 2px;border-top:1px solid var(--adt-color-border);font-size:var(--adt-text-small)}
+.flight-adjust[hidden],.flight-adjust__row[hidden]{display:none}
+.flight-adjust__row{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:var(--adt-space-2)}
+.flight-adjust__row>span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);word-break:keep-all}
+.flight-adjust .adt-seg{display:flex}
+.flight-adjust .adt-seg>button{flex:1 1 auto;min-width:0;padding-inline:6px;white-space:nowrap}
+.flight-adjust .adt-seg>button[hidden]{display:none}
+.flight-adjust .adt-select{width:100%;min-height:var(--adt-control-m)}
+.flight-adjust__steps{display:grid;grid-template-columns:var(--adt-control-m) minmax(5ch,1fr) var(--adt-control-m) auto;align-items:center;gap:4px}
+.flight-adjust__steps .adt-btn{min-height:var(--adt-control-m);min-width:var(--adt-control-m);padding-inline:8px;justify-content:center}
+.flight-adjust__steps output{text-align:center;font-size:var(--adt-text-body);font-variant-numeric:tabular-nums;color:var(--adt-color-text-1)}
+.flight-adjust__row>.adt-btn{justify-self:start;min-height:var(--adt-control-m)}
+.flight-adjust .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
+/* The button of the menu in the bar of a flight room and of the map. */
+.flight-view-button.adt-btn{border:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised);min-height:32px;gap:6px;white-space:nowrap}
+.flight-view-button.adt-btn[aria-expanded=true]{border-color:var(--adt-color-border-strong)}
+@media (hover:none) and (pointer:coarse){
+  .flight-view-button.adt-btn{min-height:44px}
+  /* No keyboard, no numbers of its keys. */
+  .flight-views>[aria-keyshortcuts]::before{display:none}
+}
 .app-topbar__flight-film{color:var(--adt-color-status-danger);font-variant-numeric:tabular-nums}
 .app-topbar__flight-film[hidden]{display:none}
 /* Where the bar is full, the sign that a flight is filmed hangs under it. */
 @media(max-width:900px){
-  #app-topbar .app-topbar__flight .app-topbar__flight-film:not([hidden]){position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
+  .drs-bar:has(.app-topbar__flight-film:not([hidden])){position:relative;z-index:21}
+  :is(#app-topbar .app-topbar__flight,.drs-bar) .app-topbar__flight-film:not([hidden]){position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
     min-height:36px;padding:0 12px;border:1px solid var(--adt-color-border);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
 }
-@media (hover:none) and (pointer:coarse){.app-topbar__flight-key{display:none}}
 @media(max-width:1240px){
   #app-topbar[data-fleet] .app-topbar__flight-tag{display:none}
 }
@@ -529,25 +582,20 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 @media(max-width:500px){
   #app-topbar[data-fleet] .app-topbar__flight .adt-btn span{display:none}
 }
-.app-topbar__flight-menu:has(.cockpit-dock-group:not([hidden])){
-  width:min(290px,calc(100vw - 20px));max-height:calc(100dvh - var(--app-topbar-height,52px) - 16px);overflow-y:auto}
-.app-topbar__flight-menu .cockpit-dock-group:not([hidden]){border-top:1px solid var(--adt-color-border);padding-top:6px}
-.app-topbar__flight-menu .cockpit-dock-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-.app-topbar__flight-menu .cockpit-dock-actions button:only-child{grid-column:1/-1}
-.app-topbar__flight-menu .cockpit-dock-actions button{min-height:34px;font-size:var(--adt-text-small);color:var(--adt-color-text-1);
-  background:var(--adt-color-surface-raised);border-radius:var(--adt-radius-control)}
-.app-topbar__flight-menu .cockpit-dock-actions button[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
 #app-topbar[data-flight]{
   /* These give way to the flight whatever layout the operations bar set for them. */
   & .app-topbar__tools>.app-topbar__tool,
-  & .app-topbar__panel .app-topbar__more-list,
-  & .app-topbar__quick>:is([data-for="settings"],[data-for="layer-uam"]){display:none!important}
-  /* What is left of the scene's own controls, the weather and the sound, stand side by side under the flight's. */
-  &[data-operations] .app-topbar__panel :is(.app-topbar__quick,.app-topbar__flight-list):not([hidden])>.adt-btn:not([hidden]){grid-column:span 3;flex-direction:row;min-height:42px}
-  & .app-topbar__flight-list>.adt-btn[aria-pressed=false] svg:first-child{color:var(--adt-color-text-3)}
+  & .app-topbar__panel .app-topbar__more-list{display:none!important}
 }
 @media (max-width:1180px){
-  .app-topbar[data-flight] .app-topbar__flight-tag span{display:none}
+  .app-topbar[data-flight] .app-topbar__flight-tag[data-tag=route]{display:none}
+}
+/* On a phone the short name stands for the aircraft and the view for its menu, as in the bar of a flight room. */
+@media (max-width:640px){
+  .app-topbar[data-flight] .app-topbar__flight{margin-left:0}
+  .app-topbar[data-flight] .app-topbar__flight-tag .adt-icon,
+  .app-topbar[data-flight] .flight-view-button>:is(span,.adt-icon:last-child){display:none}
+  .app-topbar[data-flight] .flight-view-button{gap:4px;padding-inline:7px}
 }
 /* The original logo button is the last control below Home. */
 #camera>.app-sidebar__credit:not([hidden]){
@@ -574,3 +622,96 @@ body:has(#camera>.app-sidebar__credit) #app-credits{
 }
 @keyframes app-drawer-in{from{transform:translateX(-24px);opacity:.6}to{transform:none;opacity:1}}
 
+/* The card of wind and weather (platform/web/shell/weather_card.js): at the top right of the picture of a flight, at its
+   top left on a phone; the flight room places its own (.drs-conditions) beside its docks. */
+.weather-card {
+  box-sizing: border-box;
+  border: 1px solid var(--adt-color-border);
+  border-radius: var(--adt-radius-panel);
+  background: var(--adt-color-surface-float);
+  box-shadow: var(--adt-shadow-overlay);
+  color: var(--adt-color-text-1);
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: center;
+  gap: 3px 10px;
+  padding: 9px 13px 9px 10px;
+  font: inherit;
+  font-size: var(--adt-text-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.weather-card:hover, .weather-card:focus-visible { border-color: var(--adt-color-accent); background: var(--adt-color-surface-overlay-solid); }
+.drs-wind-dial {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  position: relative;
+  border: 1px solid var(--adt-color-border-strong);
+  border-radius: 50%;
+  color: var(--adt-color-accent);
+}
+.drs-wind-dial > span:first-child {
+  top: -6px;
+  color: var(--adt-color-text-2);
+  font-size: var(--adt-text-small);
+  font-weight: 700;
+}
+.drs-wind-arrow svg { display: block; stroke-width: 2.5; }
+.drs-air-line, .drs-sky-line { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.drs-air-line strong:nth-child(2) { color: var(--adt-color-accent); }
+.drs-wind-source { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
+.drs-draft:empty, .drs-wind-source:empty { display: none; }
+/* In gusts the readings change several times a second. Each keeps the room of its longest form (data-room, laid out
+   unseen under it) and stands at the end of it, the wind's name at the start: the panel stays one size and the
+   numbers stay in place. */
+.drs-air-line[data-shifting="true"] > [data-room]:not(:empty) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  white-space: pre;
+}
+.drs-air-line[data-shifting="true"] > :is(strong + strong, .drs-draft) { justify-items: end; }
+.drs-air-line[data-shifting="true"] > [data-room]::after {
+  content: attr(data-room);
+  grid-column: 1 / -1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.drs-sky-line, .drs-draft { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
+.drs-sky-line span + span { border-left: 1px solid var(--adt-color-border); padding-left: 9px; }
+#flight-weather-card{position:fixed;z-index:4;top:calc(var(--app-topbar-height,52px) + var(--adt-space-3));right:var(--adt-space-3)}
+/* On a phone on its side the map's own tools stand in that corner, from top to bottom. */
+@media(min-width:641px) and (max-height:500px){#flight-weather-card{right:66px}}
+@media(max-width:640px){#flight-weather-card{top:calc(var(--app-topbar-height,52px) + 8px);right:auto;left:8px;padding:7px 9px;gap:2px 7px;max-width:calc(100vw - 16px)}}
+
+/* Over the picture while its camera changes for one that stands elsewhere (platform/web/shell/view_change.js). */
+.view-veil{position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--adt-flight-ground);opacity:0}
+
+/* The strip of a flight: height, speed and battery at the foot of the picture, on the map over the console and in the
+   flight rooms (platform/web/flight_readouts.js). */
+.flight-strip{display:grid;grid-auto-flow:column;box-sizing:border-box;max-width:100%;padding:var(--adt-space-2) var(--adt-space-1);
+  font-variant-numeric:tabular-nums;line-height:1.25;color:var(--adt-color-text-1)}
+.flight-strip[hidden]{display:none}
+.flight-strip__tile{min-width:84px;padding:0 var(--adt-space-3);white-space:nowrap}
+.flight-strip__tile+.flight-strip__tile{border-left:1px solid var(--adt-color-border)}
+.flight-strip__tile>span{display:block;font-size:var(--adt-text-meta);line-height:1.4;color:var(--adt-color-text-2)}
+.flight-strip__tile>div{display:flex;align-items:baseline;gap:3px}
+.flight-strip__tile strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);letter-spacing:-.01em}
+.flight-strip__tile small{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.flight-strip__tile>small{display:block;min-height:1.4em}
+.flight-strip__tile[data-level=low] strong{color:var(--adt-color-status-caution)}
+.flight-strip__tile[data-level=critical] strong{color:var(--adt-color-status-danger)}
+.flight-console>.flight-strip{pointer-events:auto;border:1px solid var(--glass-border);border-radius:12px;background:var(--adt-color-surface-float);
+  box-shadow:var(--adt-shadow-overlay)}
+/* In the seat the instruments say it, and a pressed aircraft has its summary open. */
+:is(.cockpit-active,body:has(.aircraft-dashboard[data-open=true])) .flight-console>.flight-strip{display:none}
+@media (max-width:640px),(max-height:500px) and (pointer:coarse){
+  .flight-strip{padding:6px 2px}
+  .flight-strip__tile{min-width:72px;padding:0 var(--adt-space-2)}
+  .flight-strip__tile strong{font-size:var(--adt-text-strong)}
+}

@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {memoryClass,handheld,HANDHELD,MEMORY_CLASSES} from '../../../visualization/web/memory_class.js';
+import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {EntityScene} from '../../../visualization/web/entity_scene.js';
 import {fittedCockpit} from '../../../platform/web/flight_instruments.js';
 import {HANDHELD_FRAME,layerBudgets,performanceProfile} from '../../../visualization/web/performance_profile.js';
@@ -46,8 +47,10 @@ test('the handheld budget is smaller than the desktop number it replaces, every 
   assert.ok(HANDHELD.terrainTiles<=128&&HANDHELD.terrainError>2);
   assert.ok(HANDHELD.models<=16&&HANDHELD.shadowMap<=1024&&HANDHELD.starFace<=512&&HANDHELD.retainedPrograms===0);
   assert.equal(HANDHELD.keptStudios,1);
-  assert.ok(HANDHELD.droneGroundTiles[0]<=256&&HANDHELD.droneGroundTiles[1]<HANDHELD.droneGroundTiles[0]);
-  assert.ok(HANDHELD.droneBuildingsMiB[0]<=128&&HANDHELD.droneBuildingsMiB[1]<HANDHELD.droneBuildingsMiB[0]);
+  // The two scenes of a flight room.
+  const {ground,city}=detailFor('auto',null,{hand:true,scenes:2});
+  assert.ok(ground.tiles<=256&&ground.tilesBeside<ground.tiles);
+  assert.ok(city.memoryMB<=128&&city.memoryBesideMB<city.memoryMB);
   assert.ok(HANDHELD.paintedPixels<=2048&&HANDHELD.earthPixels<=4096);
 });
 
@@ -59,7 +62,7 @@ test('the map hands its layers the operator\'s choices on a desktop and capped o
   assert.equal(desktop.frame,null,'a desktop frame is not paced or thinned');
   assert.deepEqual(desktop.buildings,{fetches:6,builds:1,retainedCells:96});
   // A desktop page stops drawing a vertiport's building faces where they are a pixel or two (DESKTOP_FRAME, 2026-12-17).
-  assert.deepEqual(desktop.vertiports,{detailDistance:8000,lifeDistance:Infinity,structureDistance:12000});
+  assert.deepEqual(desktop.vertiports,{detailDistance:8000,lifeDistance:3000,structureDistance:12000});
   assert.deepEqual(desktop.terrain,{cache:1536,error:1.5});
   assert.deepEqual(layerBudgets(chosen,null),desktop);
   // A handheld page: no more than it can keep, whatever was chosen.
@@ -91,13 +94,13 @@ test('the map\'s buildings: one small budget on a handheld page, photo or plain,
     assert.equal(buildingOverflowBytes(textured,HANDHELD),HANDHELD.buildingOverflowMB*MIB);
   }
   assert.equal(buildingRange('auto',0,null),8000);assert.equal(buildingRange('metro',0,null),40000);
-  assert.equal(buildingRange('auto',0,HANDHELD),8000*HANDHELD.mapBuildingRangeShare);
-  assert.equal(buildingRange('metro',5000,HANDHELD),40000*HANDHELD.mapBuildingRangeShare);
+  assert.equal(buildingRange('auto',0,HANDHELD),8000*HANDHELD.buildingRangeShare);
+  assert.equal(buildingRange('metro',5000,HANDHELD),40000*HANDHELD.buildingRangeShare);
   // Here, a desktop: the defaults are the desktop's.
   assert.equal(buildingCacheBytes('balanced',true),768*MIB);assert.equal(buildingRange('auto',0),8000);
   const source=read('visualization/web/building_streaming.js');
   assert.match(source,/const HAND=handheld\(\)\?HANDHELD:null;/);
-  assert.match(source,/const preset=profileFor\(this\.quality\)\.error,error=HAND\?Math\.max\(preset,HAND\.mapBuildingError\?\?HAND\.buildingError\):preset;/);
+  assert.match(source,/return \(hand\?HAND_DETAIL:DETAIL\)\[lean&&choice==='auto'\?'slow':choice\]\.city;/,'how coarsely is one table, a phone has its own rows');
   assert.match(source,/const overflow=buildingOverflowBytes\(true\)\+this\.visibleBudget-cacheBytes;/);
 });
 
@@ -144,9 +147,8 @@ test('the star sky is the same stars on smaller faces, and an Earth picture wide
 
 test('the other scenes ask the same class: flight room, clipping texture, aprons, shadows, the model stage',()=>{
   const scene=read('solutions/aam/flight_simulation/ui/drone_scene.js');
-  assert.match(scene,/const HAND = handheld\(\) \? HANDHELD : null;/);
-  assert.match(scene,/const compact = Boolean\(HAND\) \|\| \(this\.displays\[0\]\.profile\.touch && this\.quality !== 'high'\);/);
-  assert.match(scene,/const tiles = HAND\?\.droneGroundTiles \?\? TOUCH_GROUND_TILES, buildings = HAND\?\.droneBuildingsMiB \?\? TOUCH_BUILDINGS_MIB;/);
+  assert.match(scene,/const HAND = handheld\(\);/);
+  assert.match(scene,/get detailRow\(\) \{ return detailFor\(this\.quality, this\.displays\?\.\[0\], \{hand: HAND, /,'and what it keeps comes from the one table');
   assert.match(read('visualization/web/apron_upload.js'),/export const APRON_PIXELS=handheld\(\)\?HANDHELD\.paintedPixels:4096;/);
   assert.match(read('visualization/web/apron_upload.js'),/worker\.postMessage\(\{layout:record\.layout,name:record\.name,maxPixels:APRON_PIXELS\}\);/);
   assert.match(read('visualization/web/apron_worker.js'),/maxPixels:Number\.isInteger\(data\.maxPixels\)&&data\.maxPixels>0\?Math\.min\(data\.maxPixels,4096\):4096/);
@@ -251,8 +253,8 @@ test('a far pick on a handheld page is covered by a still until the new place ha
   assert.ok(HANDHELD_FRAME.pickHoldMs[0]>=500&&HANDHELD_FRAME.pickHoldMs[1]<=5000&&HANDHELD_FRAME.annotationHz<=15);
   assert.match(globe,/if\(this\.handheld&&operationsAircraft&&far&&!map&&this\.holdPicture\(item\)\)/);
   // An aircraft's still waits for its model (needsModel defaults on; only a satellite drawn as a dot skips it).
-  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null\}=\{\}\)/);
-  assert.match(globe,/return performance\.now\(\)-since>=least&&this\.groundStands\(\)&&this\.destinationSettled\(\)&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
+  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false\}=\{\}\)/);
+  assert.match(globe,/const stands=this\.groundStands\(\)&&this\.destinationSettled\(\)\|\|late;\n\s+return age>=least&&stands&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
   assert.match(globe,/if\(reasons\.every\(reason=>now>=reason\.until\|\|reason\.met\(\)\)\)this\.releasePicture\(\);/);
   assert.match(globe,/if\(this\.heldPicture&&this\.heldPicture\.report!==false&&state\?\.phase==='ready'\)return;/,'nothing else calls the place ready while its still is up');
   assert.match(globe,/destroy\(\) \{this\.releasePicture\(true\);/);

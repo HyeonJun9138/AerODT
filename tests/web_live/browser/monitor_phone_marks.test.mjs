@@ -125,5 +125,5 @@ test('a watched aircraft whose only model is its full rig keeps it, and a mark t
   assert.match(scene, /if\(item\.glyphFade===undefined\)item\.billboard\.color=marked\?colour:this\.C\.Color\.WHITE;/);
   // The held picture of a far pick carries the names with it and lets them go with it.
   assert.match(globe, /names=\[this\.entityScene\.layers\?\.uam\?\.labels,this\.flightLayer\?\.names\]\.map\(plates=>plates\?\.still\?\.\(\)\)\.filter\(Boolean\);/);
-  assert.match(globe, /const parts=\[held\.still,\.\.\.held\.names\?\?\[\]\];\s*if\(immediate\)\{for\(const part of parts\)part\.remove\(\);return;\}/);
+  assert.match(globe, /dissolve\(\[held\.still,\.\.\.held\.names\?\?\[\]\],held\.fadeMs\?\?240,immediate\);/);
 });

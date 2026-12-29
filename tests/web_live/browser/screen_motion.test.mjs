@@ -205,17 +205,10 @@ test('the settings row is three choices, and says why nothing moves when it is l
   playing.destroy();
 });
 
-test('the page mounts the row once, where the settings panel keeps a place for it',()=>{
-  const {window,document}=page();
-  const section=new FakeElement('section');section.setAttribute('id','motion-settings');
-  Object.assign(document,{createElement:fakeDocument.createElement,getElementById:id=>id==='motion-settings'?section:null});
+test('the choice is in force before the application starts, once for the page',()=>{
+  const {document}=page();
   const motion=installScreenMotion(document,{storage:store({[MOTION_KEY]:'full'})});
   assert.equal(motion.value,'full');
-  assert.equal(section.querySelectorAll('div.motion-setting').length,1);
-  assert.equal(installScreenMotion(document),motion);
-  assert.equal(section.querySelectorAll('div.motion-setting').length,1,'a second call adds nothing');
+  assert.equal(installScreenMotion(document),motion,'a second call is the same choice');
   motion.destroy();
-  const bare=page();
-  Object.assign(bare.document,{getElementById:()=>null});
-  installScreenMotion(bare.document,{storage:store()}).destroy();
 });

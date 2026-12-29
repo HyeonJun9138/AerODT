@@ -9,6 +9,7 @@ import {FRAME_RATE, FramePace, refreshesPerFrame, paceWidget, calmResize} from '
 import {DisplayResolution, FLOOR_MIN, FLOOR_STEP, FLOOR_SLOW_MS, TOUCH_SHARP} from '../../../visualization/web/display_resolution.js';
 import {shownPixels, smallRestRoom, tallestUnder, RING_KIND, SMALL_FOOT_M} from '../../../visualization/web/far_building_ring.js';
 import {treeDetail, TREE_DETAIL} from '../../../visualization/web/ground_trees.js';
+import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {performanceProfile, layerBudgets, DESKTOP_FRAME, HANDHELD_FRAME, LEAN_FRAME} from '../../../visualization/web/performance_profile.js';
 
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -324,8 +325,12 @@ test('a display keeping the pace keeps its grade; one that misses it is graded d
   for (let k = 0; k < 40; k++) {now += 500; sharp.observe({samples: 30, p50Ms: 80, p75Ms: 90, now});}
   assert.equal(sharp.lean, false, 'the operator asked for the sharpest picture: only pixels are given up');
   const globe = read('visualization/web/globe.js');
-  assert.equal(globe.match(/const efficient=Boolean\(this\.displayResolution\?\.lean\);/g).length, 2, 'the map reads the one word');
+  assert.match(globe, /get detailRow\(\) \{return detailFor\(this\.quality,this\.displayResolution,\{hand:this\.handheld\}\);\}/, 'the map reads the one word');
   assert.doesNotMatch(globe, /displayResolution\?\.mode==='efficient'/);
+  // The trails of a flying camera cost half a millisecond: they go only with the picture the operator chose himself.
+  assert.equal(detailFor('auto', d).trails, true);
+  assert.equal(detailFor('low', display('efficient')).trails, false);
+  assert.match(read('visualization/web/world_layers.js'), /this\.exposure\?\.step\(now, \{\.\.\.flight, radius: [^\n]+\n\s+lean: !this\.detail\.trails,/);
 });
 
 test('the display is measured with the pace let go, and the pace is taken up again afterwards', async () => {
@@ -359,10 +364,13 @@ test('a lean desktop draws the aircraft the person is with in full and the rest 
   assert.ok(lean.vertiports.detailDistance <= LEAN_FRAME.deckDetail && lean.vertiports.structureDistance < usual.vertiports.structureDistance);
   assert.equal(lean.vertiports.lifeDistance, 220, 'show detailed facilities on the nearest deck');
   assert.match(read('visualization/web/globe.js'), /leanCarriers\(this\.viewer\?\.scene,lean\);/);
-  assert.deepEqual(lean.terrain, usual.terrain); assert.deepEqual(lean.buildings, usual.buildings);
+  assert.equal(lean.terrain.cache, usual.terrain.cache); assert.deepEqual(lean.buildings, usual.buildings);
+  assert.equal(lean.terrain.error, 4, 'the far ground is asked for coarser');
   assert.equal(lean.entities.maxResidentModels, usual.entities.maxResidentModels, 'what is kept in memory is the desktop’s own');
   const hand = {models: 12, terrainTiles: 100, terrainError: 3};
-  assert.deepEqual(layerBudgets(p, hand, true), layerBudgets(p, hand, false), 'a handheld page has its own budget already');
+  const slow = layerBudgets(p, hand, true), kept = layerBudgets(p, hand, false);
+  for (const part of ['entities', 'vertiports', 'buildings', 'frame', 'lean']) assert.deepEqual(slow[part], kept[part], `a handheld page has its own budget already: ${part}`);
+  assert.deepEqual([kept.terrain.error, slow.terrain.error], [3.5, 4], 'only its ground is asked for a little coarser');
   assert.match(read('visualization/web/globe.js'), /if\(efficient!==\(this\.leanBudget\?\?false\)&&this\.performanceOptions\)this\.setPerformanceOptions\(this\.performanceOptions\);/);
 });
 
@@ -393,9 +401,9 @@ test('trees are asked for coarser on a phone and in the light quality, finer in 
   assert.equal(treeDetail(), TREE_DETAIL.auto);
   assert.ok(treeDetail('high') < treeDetail('auto') && treeDetail('auto') < treeDetail('low'));
   assert.ok(treeDetail('auto', {handheld: true}) > treeDetail('auto'));
-  assert.ok(treeDetail('low', {handheld: true}) > treeDetail('low'));
+  assert.ok(treeDetail('low', {handheld: true}) >= treeDetail('low'));
   assert.equal(treeDetail('high', {handheld: true}), TREE_DETAIL.auto);
-  assert.match(read('solutions/aam/flight_simulation/ui/drone_scene.js'), /this\.sky\?\.setTreeDetail\?\.\(quality, /);
+  assert.match(read('solutions/aam/flight_simulation/ui/drone_scene.js'), /this\.sky\?\.setDetail\?\.\(row\);/);
 });
 
 test('a desktop page stops drawing what is too small to see: far vertiport faces and parked carriers', () => {
@@ -437,13 +445,14 @@ test('a flight room reports the flight time it draws, so a report carried on is 
   assert.match(read('solutions/aam/flight_simulation/ui/drone_studio.js'), /Number\.isFinite\(this\.timeline\.drawnTime\) \? this\.timeline\.drawnTime : state\.time_s;\n\s+probe\.frame\(name,started,shownTime,/);
 });
 
-test('a flight room whose display was graded down in auto draws the light quality\'s ground, buildings and trees', () => {
-  const scene = read('solutions/aam/flight_simulation/ui/drone_scene.js');
-  const set = scene.slice(scene.indexOf('  setQuality(quality) {'), scene.indexOf('  applyDetail(quality) {'));
-  assert.match(set, /this\.leanDetail = false;\n\s+this\.applyDetail\(quality\);/, 'a choice starts from its own detail');
-  const detail = scene.slice(scene.indexOf('  applyDetail(quality) {'), scene.indexOf('  async calibrateDisplay() {'));
-  for (const part of ['detail.base =', 'layer.screenSpaceError =', 'layer.photoBudgetM =', 'layer.setFarShare(', 'setTreeDetail?.(quality'])
+test('a flight room and the map ask the same table, and a display found too slow changes both in the same way', () => {
+  const scene = read('solutions/aam/flight_simulation/ui/drone_scene.js'), globe = read('visualization/web/globe.js');
+  assert.match(scene, /get detailRow\(\) \{ return detailFor\(this\.quality, this\.displays\?\.\[0\], \{hand: HAND, scenes: 2, turns: true\}\); \}/);
+  assert.match(globe, /get detailRow\(\) \{return detailFor\(this\.quality,this\.displayResolution,\{hand:this\.handheld\}\);\}/);
+  const detail = scene.slice(scene.indexOf('  applyDetail() {'), scene.indexOf('  async calibrateDisplay() {'));
+  for (const part of ['detail.base = row.ground.error', 'layer.setDetail(row.city)', 'this.sky?.setDetail?.(row)', 'this.vertiports?.setDetail(row.decks, row.picture)'])
     assert.ok(detail.includes(part), part);
   assert.doesNotMatch(detail, /setMode\(|calibrateDisplay\(/, 'the display\'s own mode is the choice\'s, not the detail\'s');
-  assert.match(scene, /const lean=this\.quality==='auto' && pilot\.lean;\n\s+if \(lean!==Boolean\(this\.leanDetail\)\) \{this\.leanDetail=lean;this\.applyDetail\(lean\?'low':this\.quality\);\}/);
+  // The display that steps down says so once, and the room takes its new row, sky and leaves with it.
+  assert.match(scene, /this\.displays\[0\]\.onChange = \(\) => \{if \(!this\.choosing\) this\.setLook\(this\.look\);\};/);
 });

@@ -44,6 +44,13 @@ test('corner obstruction hides label even when its center is clear',()=>{
 test('model skin and geometry behind aircraft do not hide name',()=>{
  const {scene,item,check}=fixture();for(const z of [99.5,120]){scene.pickPosition=()=>({x:0,y:0,z});check.update(z*200);assert.equal(item.label.show,true);}
 });
+test('the small picture of an aircraft far off, which stands in front of its place, does not hide its own name',()=>{
+ const {scene,item,check}=fixture();item.lod='billboard';item.billboard={show:true,ahead:60};
+ scene.pickPosition=()=>({x:0,y:0,z:45});check.update(0);assert.equal(item.label.show,true);
+ scene.pickPosition=()=>({x:0,y:0,z:30});check.update(160);check.update(320);assert.equal(item.label.show,false,'a building in front of both still does');
+ // An engine billboard has no place in the depth.
+ const plain=fixture();plain.item.billboard={show:true};plain.scene.pickPosition=()=>({x:0,y:0,z:45});plain.check.update(0);assert.equal(plain.item.label.show,false);
+});
 test('2D and unavailable depth restore prior occlusion',()=>{
  for(const fallback of ['2d','depth']){const {scene,item,check}=fixture();check.update(0);assert.equal(item.label.show,false);if(fallback==='2d')scene.mode=2;else scene.pickPositionSupported=false;check.update(160);assert.equal(item.label.show,true);}
 });

@@ -1,10 +1,14 @@
 import {CAMPUS_GROUND_COLOR, mountDroneCampus, runwayPoint} from '/visualization/drone_campus.js';
 import {mountDroneField, northEast} from '/visualization/drone_field.js';
-import {compileShadersInParallel, prelinkEnvironment, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
+import {compileShadersInParallel, prelinkEnvironment, prepareShadowTarget, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
+import {compactShaderKeys, retainShaderPrograms} from '/visualization/shader_retention.js';
+import {retainGlobeTiles} from '/visualization/globe_tile_retention.js';
+import {linkSkyBeside} from '/visualization/sky_program.js';
+import {airIsWhole, holdUntil} from '/visualization/held_picture.js';
 import {keepEnvironmentMapWorkInItsScene} from '/visualization/environment_map_queue.js';
 import {FrameCadence} from '/visualization/frame_cadence.js';
 import {releaseWidgetContext} from '/visualization/webgl_release.js';
-import {CockpitCamera, easeMiddle, fixedPilotView, PilotHead, shiftLens} from '/visualization/cockpit_camera.js';
+import {CockpitCamera, easeMiddle, fixedPilotView, PilotHead, shiftLens, SEAT} from '/visualization/cockpit_camera.js';
 import {cabinLightFunction, CabinLight} from '/visualization/cockpit_displays.js';
 import {panelSurfaces, screenCorners, screenTransform} from '/visualization/cockpit_projection.js';
 import {EmbeddedCockpit} from '../../integrated_operations/ui/cockpit/embedded_cockpit.js';
@@ -13,7 +17,9 @@ import {onboardAttitude} from './drone_controls.js';
 import {DroneGround} from '/visualization/drone_sky.js';
 import {GroundDetail, flatWaterLevel} from '/visualization/ground_detail.js';
 import {DroneTrail} from '/visualization/drone_trail.js';
-import {CHASE_GROUND_CLEARANCE_M, ChaseOrbit, GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, PILOT_FOV_DEG, clampGroundFov, cornerReach, easedFov} from '/visualization/drone_view_angle.js';
+import {CAMERA_FOV_DEG, ChaseOrbit, GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, clampGroundFov, cornerReach, easedFov} from '/visualization/drone_view_angle.js';
+import {outsideFit} from '/visualization/chase_follow.js';
+import {Glass, overEased, overHeight} from '/visualization/watch_view.js';
 import {AircraftShadow, SHADOW_MASK, castOnGround, contactGain, ellipseMask, maskFromGlb, prepareFlightShadow, shadowLight, softness} from '/visualization/drone_shadow.js';
 import {Windsock} from '/visualization/drone_windsock.js';
 import {RotorWash, sceneAir} from '/visualization/rotor_wash.js';
@@ -24,12 +30,15 @@ import {steadyCredits} from '/visualization/steady_credits.js';
 import {SurroundPreload} from '/visualization/surround_preload.js';
 import {budgetTileProcessing} from '/visualization/tile_processing_budget.js';
 import {installOutlineStarts} from '/visualization/clip_tileset.js';
+import {installClippingMemos} from '/visualization/clipping_memo.js';
 import {installNearRegions} from '/visualization/clip_regions_near.js';
 import {installGridPick} from '/visualization/terrain_grid_pick.js';
 import {MapRequestGate} from '/visualization/map_request_gate.js';
-import {configureTileLoadSlice, warmTerrainQueue, TERRAIN_SCREEN_SPACE_ERROR} from '/visualization/terrain_layer.js';
-import {handheld, HANDHELD} from '/visualization/memory_class.js';
+import {configureTileLoadSlice, warmTerrainQueue} from '/visualization/terrain_layer.js';
+import {detailFor, settleGrade} from '/visualization/detail_grades.js';
+import {HANDHELD, handheld} from '/visualization/memory_class.js';
 import {DisplayResolution} from '/visualization/display_resolution.js';
+import {ViewPace} from '/visualization/view_pace.js';
 import {calmResize} from '/visualization/frame_pace.js';
 import {TerrainDetail} from '/visualization/terrain_detail.js';
 import {DroneBuildings} from './drone_buildings.js';
@@ -43,6 +52,7 @@ import {linkOffsets} from '/visualization/rotor_linkage.js';
 import {GearPose} from '/visualization/gear_pose.js';
 import {DECK_CONTACT_CLEARANCE_M} from '/visualization/vertiport_layer.js';
 import {SiteVertiports, deckDisc} from './site_vertiports.js';
+import {PATH_WIDTH, STAGE_COLORS, flightStages} from '/visualization/flight_stages.js';
 import {GateScene, gateCamera} from './vdt_gate_scene.js';
 import {lookThroughGlass, seatGlassShader, seatGlassUniforms, withSeatGlass} from './seat_glass.js';
 
@@ -70,11 +80,10 @@ function sweepOptics(C, optics) {
     wide: {uniform: WIDE_EXPOSURE_UNIFORM, channels: WIDE_ROTOR_CHANNELS}};
 }
 
+// With the city round a room its view ends where the air does, as on the operations map, and not at the first ridge.
+const CITY_FAR_M = 400000.;
 // Secondary camera pictures per second at normal speed, budget permitting.
 const MONITOR_FPS = 25;
-// A touch flight can spend the map's entire 1080p allowance on a small
-// canvas. Low draws at most one sample per CSS pixel, capped on tablets.
-const LIGHT_PREVIEW = Object.freeze({pixelRatio: 1, pixels: 1280 * 720});
 // How long the loading screen waits for what is not in yet before the studio is shown anyway. It
 // used to wait 2 s, and only for the ground of the first picture: the studio opened with the
 // buildings and everything round the pilot still to come (measured 2026-11-22: 12.8 s more of
@@ -84,6 +93,8 @@ const ENTRY_WAIT_MS = 30000;
 // Buildings that land are finished this much a frame behind the loading screen, where nobody is
 // watching the frames (in flight: tile_processing_budget.js's 3 ms).
 const LOADING_TILE_BUDGET_MS = 14;
+// How long the city of a view just chosen waits for the ground it stands on.
+const GROUND_FIRST_MS = 4000;
 const WHOLE_WAIT_MS = 8000;  // the longest wait for all parts of an aircraft: then it is shown as far as it can draw
 const FIELD_HEIGHT_TOLERANCE_M = .4;
 const TERRAIN_SHADOW_LIFT_M = .065, FLAT_SHADOW_LIFT_M = .029;
@@ -103,27 +114,15 @@ const SURFACE_BLEND_MS = 600, SURFACE_CORNERS_KEPT = 4000;
 // Near the flight's own ground the aircraft is put onto the surface under it (aircraftLiftAt): over a band this
 // deep (half the difference, within these), and past a deck's edge over this many metres.
 const LANDING_BAND_M = [3, 20], LANDING_EDGE_M = 12;
-// Ground tiles each view keeps beyond the ones it is drawing. The pilot stands still and turns, and
-// with 128 kept every turn fetched the same ground again. The whole circle is looked round once at
-// the narrowest angle the pilot may choose (the finest ground and buildings any angle asks for), so
-// a turn or a change of angle afterwards finds everything already there: about 900 tiles and
-// 550 MiB of photo buildings at 60 degrees, against 530 and 190 at the usual 90 (measured
-// 2026-11-22 with caches too big to matter). The onboard camera moves and is not looked round for
-// beforehand, but it must keep what it has shown: as the main picture, a turn on the spot and a
-// circle of the field hold about 650 tiles and 430 MiB, and with 320 and 144 kept the second turn
-// fetched as much as the first (ground arriving in 280 of 384 frames, buildings in 168).
-const PILOT_GROUND_TILES = 1600, CAMERA_GROUND_TILES = 1000;
-// Photo buildings kept in memory (MiB), with every coarser level above what is drawn
-// (drone_buildings.js `everyLevel`). The pilot's whole circle in a 1600 x 900 window is 318 MiB at
-// 90 degrees and 763 at 60; it grows with the square of the picture's height.
-const PILOT_BUILDINGS_MIB = 1280, CAMERA_BUILDINGS_MIB = 640;
-// Two independent views share a phone's memory. Keep a full sweep at the
-// pilot's field angle and a smaller working set behind the onboard monitor.
-const TOUCH_GROUND_TILES = [768, 448], TOUCH_BUILDINGS_MIB = [352, 160];
-// A phone or tablet browser closes a page that keeps even that: two current iPhones reloaded in ordinary use
-// (2026-12-16, visualization/memory_class.js). A handheld page keeps what its two views draw and little more, at
-// any quality of picture, and does not look round beforehand at angles it is not showing.
-const HAND = handheld() ? HANDHELD : null;
+// How finely this page draws, and what it keeps of ground and buildings, is the row of the one table the operations map
+// draws by (detail_grades.js; `detailRow` below). Two rigs have no display that is graded and no choice of quality: a camera
+// whose pictures are measured, and the flat exercise ground. Errors in pixels of their ground and their buildings.
+const MEASURED = Object.freeze({ground: 1.5, buildings: 5}), PLAIN = Object.freeze({ground: 4, buildings: 12});
+// A phone or tablet does not look round beforehand at angles it is not showing: its browser closes a page that keeps
+// too much (2026-12-16, visualization/memory_class.js).
+const HAND = handheld();
+// The pose of a view that only goes with the aircraft (adaptDisplay): nothing in it moves.
+const FOLLOWING = Object.freeze([0, 0, 0, 0, 0, 0, 0, 0, 0]);
 // The look round stops when the pilot's view holds this share of what it may keep, of buildings or
 // of ground. Loading on past that only pushes out what is already in: in a 2560 x 1440 window the
 // circle at 60 degrees did not fit, the cache sat at its limit, and the loading screen stayed up the
@@ -178,7 +177,7 @@ export function fieldProgress({aircraft, ground, deck, features, feed, picture, 
 
 export class DroneScene {
   constructor(C, {map, feed, credits, feedCredits, site, reducedMotion, onBuildings, onCabin,
-    vdt = false, annotations = true, fullResolutionFeed = false, language = 'ko', framePace = null}) {
+    vdt = false, annotations = true, fullResolutionFeed = false, language = 'ko', framePace = null, placeNames = false}) {
     this.C = C;
     this.framePace = framePace;
     this.annotations = annotations;
@@ -203,6 +202,9 @@ export class DroneScene {
     this.deckLift = site.deck?.height_m ?? 0;
     this.decks = site.deck ? [[site.deck.vertiport, null], [site.deck.destination, null]]
       .map(([id]) => ({id, top: null, ...deckDisc(site, id)})).filter(deck => Number.isFinite(deck.radius)) : null;
+    // What an aircraft and every shadow meet: those, and the decks of the other vertiports as they come to stand. Those say
+    // nothing about the level the flight is drawn on (`decks` does).
+    this.landings = this.decks ? [...this.decks] : null;
     this.surfaceCache = new Map();
     this.frameHeight = this.groundHeight + this.deckLift;
     this.fieldOrigin = C.Cartographic.fromDegrees(site.origin.longitude, site.origin.latitude);
@@ -227,7 +229,7 @@ export class DroneScene {
     keepEnvironmentMapWorkInItsScene(C);
     // The same three savings as on the map: a tile looks only at the cut-outs near it, their picture is drawn
     // from each region's own outlines, and the height of the ground is read from the triangles under a place.
-    installNearRegions(C); installOutlineStarts(C); installGridPick(C);
+    installClippingMemos(C); installNearRegions(C); installOutlineStarts(C); installGridPick(C);
     // Buildings that arrive are finished a few milliseconds' worth a frame, not all in the frame they
     // land in (tile_processing_budget.js): the look round and a moving camera bring them in batches.
     budgetTileProcessing(C);
@@ -240,15 +242,23 @@ export class DroneScene {
     }
     if (this.city) {
       this.displays = [this.map, this.feed].map(viewer => new DisplayResolution(viewer));
+      this.viewPace = new ViewPace(this.map, this.displays[0], {handheld: HAND});
       // The flight room draws its two views itself and asked each for its size on every frame (a page layout each).
       for (const viewer of [this.map, this.feed]) calmResize(viewer);
       const compiler=compileShadersInParallel(C);
       this.lightingLinks = [this.map, this.feed].map(({scene}) => {
         prepareTranslucency(C,scene);
+        // As on the operations map (globe.js): a program once made stays, the next one of the sky is linked beside the frame,
+        // and ground whose program is not linked yet goes on showing what stood there.
+        prepareShadowTarget(C,scene);
+        compactShaderKeys(C,scene);
+        retainShaderPrograms(scene,HAND?{limit:HANDHELD.retainedPrograms}:undefined);
+        linkSkyBeside(C,scene);
+        const tiles=retainGlobeTiles(scene,compiler);
         const stop=scene.postRender.addEventListener(()=>compiler?.sweep(scene.context?._gl));
         const release=prelinkEnvironment(C,scene);
         if(scene===this.map.scene)this.probeLoading=release?.pending;
-        return ()=>{stop();release?.();};
+        return ()=>{stop();release?.();tiles?.release();};
       });
       this.lightingLinks.push(this.map.scene.primitives.primitiveAdded.addEventListener(primitive=>{
         if (this.drone && primitive.id===this.drone && primitive instanceof C.Model) this.stageAircraft(primitive);
@@ -261,22 +271,25 @@ export class DroneScene {
       mountDroneCampus(C, this.map, site, this.toWorld, {labels: annotations}),
       mountDroneCampus(C, this.feed, site, this.toWorld, {labels: false}),
     ];
+    const {city} = this.detailRow;
     this.buildings = [this.map, this.feed].map((viewer, i) =>
       new DroneBuildings(C, viewer, this.campuses[i], site, status => onBuildings(i, status),
-        // A handheld page: its small budget from the start, the one level a picture wants, a little coarser.
-        HAND ? {city: this.city, cacheMiB: HAND.droneBuildingsMiB[i], everyLevel: false, screenSpaceError: HAND.buildingError}
-          : {city: this.city, cacheMiB: i ? CAMERA_BUILDINGS_MIB : PILOT_BUILDINGS_MIB, everyLevel: i === 0,
-            screenSpaceError: i && fullResolutionFeed ? 5 : 12}));
+        // A handheld page keeps the one level a picture wants.
+        {city: this.city, cacheMiB: i ? city.memoryBesideMB : city.memoryMB, everyLevel: i === 0 && !HAND,
+          screenSpaceError: (i && fullResolutionFeed ? MEASURED : PLAIN).buildings}));
     // The buildings are raised to the ground once it is known which ground that is (drone_buildings.js).
     for (const layer of this.buildings) layer.ground = () => this.environment;
-    // Where the aircraft leaves the field the buildings are kept round it as well (drone_buildings.js followAircraft).
-    for (const layer of this.buildings) {
+    // The city goes with the eye, and with the aircraft where a view follows it from outside (drone_buildings.js).
+    this.buildings.forEach((layer, i) => {
       layer.focus = () => this.dronePosition;
-      layer.followView = this.flyingField;
-    }
+      layer.place = this.flyingField;
+      layer.outside = () => !i && (this.view === 'chase' || this.view === 'top');
+      layer.standing = () => !i && this.view === 'ground';
+    });
     // The pilot stands still: what is round them is loaded before they turn to it (surround_preload.js).
-    // Grain on the ground near each camera, where the aerial photograph is a smear (ground_detail.js).
-    this.detail = [this.map, this.feed].map(viewer => new GroundDetail(C, viewer, () => this.frame,
+    // Grain on the ground near each camera, where the aerial photograph is a smear (ground_detail.js). A room with the
+    // city round it has the ground and the water of the operations map instead (world_layers.js).
+    this.detail = this.city ? [] : [this.map, this.feed].map(viewer => new GroundDetail(C, viewer, () => this.frame,
       {level: () => this.terrain ? this.groundHeight : null, still: reducedMotion}));
     this.waterTries = 0;
     this.waterAt = 0;
@@ -311,30 +324,34 @@ export class DroneScene {
         {north_m, east_m, ground: () => this.groundDrop(viewer, north_m, east_m)});
     }) : [];
     this.sight = null;
-    if (this.displays) this.displays[0].onChange = () => this.fitTileCaches();
-    this.sky = new DroneGround(C, [this.map, this.feed], {city: this.city, still: reducedMotion});
+    this.sky = new DroneGround(C, [this.map, this.feed], {city: this.city, still: reducedMotion, field: site.field ?? {}, handheld: HAND, page: index => this.worldPage(index)});
     this.setLook(this.sky.look);
-    this.airflow = new FlightAirflow(C, this.map.scene, Boolean(HAND));
+    // The display was measured anew, or is found too slow for what it draws: its sky and its layers follow, as on the map.
+    if (this.displays) this.displays[0].onChange = () => {if (!this.choosing) this.setLook(this.look);};
+    if (this.city) this.sky.atmospheres.forEach((air, index) => {air.beforeWhole = () => this.dissolveAir(index);});
+    this.airflow = new FlightAirflow(C, this.map.scene, HAND);
     // Follow the final chase or sensor camera, not the previous aircraft
     // report. Also runs when the sky changes while the aircraft is parked.
     if (this.city) this.sky.atmospheres.forEach((air, index) => {
       this.lightingLinks.push(air.scene.preUpdate.addEventListener(() => {
-        air.streets.update(performance.now(), false, this.sky.water?.[index]);
+        this.sky.worlds[index].update(performance.now(), this.worldView(index));
         air.apronLighting?.update(this.vertiports?.layers[index]?.lights, air.scene.camera.positionWC,
           air.active ? air.parameters?.tones.daylight ?? 1 : 1);
-        this.buildings[index].setCityLight(air.parameters, air.streets.level);
+        if (!index) this.lightAircraft(air);
       }));
     });
     this.view = 'ground';
     this.pilotViewParked = false;
     // The pilot's view is the wide one; it is the first picture, so there is nothing to ease from.
     this.groundFov = GROUND_FOV_DEG;
-    this.pilotFov = PILOT_FOV_DEG;
+    this.pilotFov = SEAT.fov;
     if (vdt) {
       this.pilotMatrix = new C.Matrix4();
       this.pilotRotation = new C.Matrix3();
     }
     this.fovDeg = this.groundFov;
+    // An air taxi is watched through the glass of the map's 육안; a small drone at its true size, in the angle chosen.
+    this.glass = this.vdt ? new Glass({touch: handheld()}) : null;
     this.fovAt = null;
     this.map.camera.frustum.fov = C.Math.toRadians(this.fovDeg);
     this.renderedAt = null;
@@ -344,14 +361,18 @@ export class DroneScene {
     this.mapGate = new MapRequestGate(C.RequestScheduler);
     this.previewDrawMs = 0;
     this.closed = false;
-    this.environment = this.sky.open(site.origin, {terrain: this.terrain, photo: site.ground_photo, place: site.id}).then(height => {
+    // A vertiport stands on the photograph the operations map has there. A field says itself which one its ground was made on.
+    this.environment = this.sky.open(site.origin, {terrain: this.terrain, photo: site.ground_photo ?? (site.deck ? 'vworld' : 'world'), place: site.id}).then(height => {
       if (this.terrain && Number.isFinite(height) && !this.closed) this.anchor(height);
-      if (this.city && !this.closed) void this.sky.surveyWater(this.frame, this.detail);
     });
-    // The decks the flight uses and the names of the others (site_vertiports.js), stood on the ground once it is in.
-    this.vertiports = site.vertiports?.length ? new SiteVertiports(C, [this.map, this.feed], site,
-      {document: map.ownerDocument, language, ready: this.environment, onDeck: (id, top) => this.deckPlaced(id, top)}) : null;
-    this.vertiportsAt = 0;
+    if (placeNames) void this.sky.worlds[0].names?.setEnabled(true);
+    // The decks the flight uses and every other vertiport of the region (site_vertiports.js), stood on the ground once it
+    // is in. Round a drone's place in the city they are part of the city.
+    const scenery = !site.vertiports?.length && this.flyingField;
+    this.vertiports = site.vertiports?.length || scenery ? new SiteVertiports(C, [this.map, this.feed], site, {language, scenery,
+      buildings: this.buildings, ready: this.environment, onDeck: (id, top, record) => this.deckPlaced(id, top, record)}) : null;
+    this.vertiports?.setDetail(this.detailRow.decks, this.detailRow.picture);
+    this.marks = {};
   }
 
   // Stand the field's local frame on the ground the map draws at the origin.
@@ -370,18 +391,31 @@ export class DroneScene {
   }
 
   // A deck the flight uses was drawn with its top at `top` (metres above the ellipsoid). The origin's deck is what
-  // the frame stands on; the destination's is where a landing there comes to rest.
-  deckPlaced(id, slab) {
+  // the frame stands on; the destination's is where a landing there comes to rest. Every other deck (`record`) is only
+  // something to fly over and to throw a shadow on.
+  deckPlaced(id, slab, record) {
     // Match the operations view's contact plane. The painted near and far
     // caps are 28 and 30 mm above the structural slab. Only the rendered
     // datum changes here. The solver's altitude and gear load are untouched.
     const top = slab + DECK_CONTACT_CLEARANCE_M;
     const deck = this.decks?.find(item => item.id === id);
+    if (!deck && this.decks && !this.closed) this.otherDeckPlaced(id, top, record);
     if (!deck || this.closed || Math.abs((deck.top ?? Infinity) - top) < .02) return;
     deck.top = top;
     this.surfaceCache.clear();
     if (id === this.site.deck.vertiport) {this.deckTop = top; this.anchor(this.groundHeight);}
     else if (this.scenario) this.setScenario(this.scenario, this.scenarioIndex);
+  }
+
+  otherDeckPlaced(id, top, record) {
+    const C = this.C, {frame, platform} = record?.layout ?? {};
+    if (!frame || !platform) return;
+    const at = C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(this.frame, new C.Matrix4()),
+      C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, top), new C.Cartesian3());
+    const [east = 0, north = 0] = platform.outline_center_m ?? [0, 0];
+    const radius = platform.outline_radius_m ?? Math.hypot(...(platform.size_m ?? [60, 60])) / 2;
+    const disc = {id, top, north: at.y + north, east: at.x + east, radius}, index = this.landings.findIndex(item => item.id === id);
+    if (index < 0) this.landings.push(disc); else this.landings[index] = disc;
   }
 
   // The height (metres above the ellipsoid) of what is under a place of the frame: a deck's top over a deck, the
@@ -400,7 +434,7 @@ export class DroneScene {
       plane += share * corner.plane;
     }
     if (planeHeight) planeHeight.value = plane;
-    for (const deck of this.decks) {
+    for (const deck of this.landings ?? this.decks) {
       const top = deck.top ?? (deck.id === this.site.deck.vertiport ? this.frameHeight : null);
       if (top === null) continue;
       const beyond = Math.hypot(north - deck.north, east - deck.east) - deck.radius;
@@ -469,9 +503,22 @@ export class DroneScene {
     const {north_m: north, east_m: east} = state, datum = this.liftAt(north, east);
     const gap = datum - this.surfaceOffset(north, east, LANDING_EDGE_M);
     if (!(Math.abs(gap) > .01) || !Number.isFinite(state.altitude_m)) return datum;
-    const band = Math.min(LANDING_BAND_M[1], Math.max(LANDING_BAND_M[0], Math.abs(gap) / 2));
+    let band = Math.min(LANDING_BAND_M[1], Math.max(LANDING_BAND_M[0], Math.abs(gap) / 2));
+    // Another vertiport's deck may stand higher than the level of this flight. Over it the aircraft is carried clear of it
+    // from high enough above that it never sinks through, and climbs wherever the flight climbs.
+    if (gap < 0 && this.overOtherDeck(north, east)) band = Math.max(band, -1.5 * gap);
     const x = Math.min(1, Math.max(0, state.altitude_m / band));
     return datum - gap * (1 - x * x * (3 - 2 * x));
+  }
+
+  // Whether a place lies on the deck of a vertiport that is not the flight's own, or on the run-in to its edge.
+  overOtherDeck(north, east) {
+    const {landings, decks} = this;
+    for (let index = decks?.length ?? 0; index < (landings?.length ?? 0); index++) {
+      const deck = landings[index];
+      if (Math.hypot(north - deck.north, east - deck.east) < deck.radius + LANDING_EDGE_M) return true;
+    }
+    return false;
   }
 
   // How far the ground the map draws stands above the frame's flat plane at a place of a field: surfaceHeight's
@@ -531,7 +578,7 @@ export class DroneScene {
   // (ground_detail.js flatWaterLevel). Looked for a few times once the field is shown, while the
   // ground further off is still arriving; a field with no water near simply never finds one.
   findWater(time) {
-    if (!this.terrain || this.sky?.water || this.waterTries >= WATER_TRIES || time < this.waterAt) return;
+    if (!this.terrain || this.city || this.waterTries >= WATER_TRIES || time < this.waterAt) return;
     this.waterAt = time + WATER_EVERY_MS;
     this.waterTries++;
     const C = this.C, globe = this.map.scene.globe, heights = [];
@@ -555,14 +602,14 @@ export class DroneScene {
     if (this.closed) return;
     // A telephoto detail loads in the current direction. Keep the 360° sweep at field-view detail.
     this.surroundFov = clampGroundFov(this.groundFov);
-    const further = ROOMY && !this.compactTiles
+    const further = ROOMY
       ? [...SURROUND_ANGLES_DEG].sort((a, b) => Math.abs(a - this.surroundFov) - Math.abs(b - this.surroundFov)) : [];
     this.surround.restart(this.surroundFov, further);
   }
 
   // The pilot's view holds nearly all it may keep, of the buildings or of the ground.
   surroundFull() {
-    if (this.compactTiles && this.surround.ready) return true;
+    if (HAND && this.surround.ready) return true;
     const tileset = this.buildings[0].tileset, globe = this.map.scene.globe;
     const held = globe._surface?._tileReplacementQueue?.count;
     return Boolean(tileset && tileset.totalMemoryUsageInBytes > SURROUND_FULL * tileset.cacheBytes) ||
@@ -675,98 +722,79 @@ export class DroneScene {
     if (Object.hasOwn(camera, 'canPreloadFlight')) delete camera.canPreloadFlight;
   }
 
-  // The primary pointer can change as a tablet is docked. Resizing or
-  // regrading by itself must never flush the scene or start another sweep.
-  fitTileCaches() {
-    const compact = Boolean(HAND) || (this.displays[0].profile.touch && this.quality !== 'high');
-    if (this.compactTiles === compact) return;
-    this.compactTiles = compact;
-    const tiles = HAND?.droneGroundTiles ?? TOUCH_GROUND_TILES, buildings = HAND?.droneBuildingsMiB ?? TOUCH_BUILDINGS_MIB;
-    this.groundDetails.forEach(({globe}, i) => {
-      globe.tileCacheSize = compact ? tiles[i] : (i ? CAMERA_GROUND_TILES : PILOT_GROUND_TILES);
-      this.buildings[i].setCacheMiB(compact ? buildings[i] : (i ? CAMERA_BUILDINGS_MIB : PILOT_BUILDINGS_MIB));
-    });
-  }
+  // The row of the one table (detail_grades.js) this page is drawn by: the 화질 choice, and what its display was found to
+  // keep up with. The operations map asks the same question (globe.js detailRow).
+  get detailRow() { return detailFor(this.quality, this.displays?.[0], {hand: HAND, scenes: 2, turns: true}); }
 
   setQuality(quality) {
     if (!this.displays || quality === this.quality) return;
     this.quality = quality;
-    const mode = quality === 'high' ? 'sharp' : quality === 'low' ? 'efficient' : 'auto';
-    const light = quality === 'low' && (HAND || this.displays[0]?.profile?.touch);
+    // The displays tell of their new mode; the look being set takes it all in once.
+    this.choosing = true;
     for (const display of this.displays) {
       display.tier = 'balanced';
-      display.setMode(mode, light ? LIGHT_PREVIEW : undefined);
+      display.setMode(this.detailRow.picture.mode);
+      display.recall?.();
     }
-    this.leanDetail = false;
-    this.applyDetail(quality);
-    if (this.prepared && quality === 'auto') this.calibrateDisplay();
+    this.choosing = false;
+    if (this.prepared && this.detailRow.picture.mode === 'auto') this.calibrateDisplay();
   }
 
-  // What the ground, the buildings and the trees are asked for at a quality. Apart from the choice itself: a
-  // display graded down in 자동 is given the light quality's detail (adaptDisplay) while the choice stays 자동.
-  applyDetail(quality) {
-    const terrain = quality === 'low' ? 4 : quality === 'medium' ? 3 : TERRAIN_SCREEN_SPACE_ERROR;
-    // Changing the preset used to undo the phone's initial tile budget.
-    const mobile = quality !== 'high' && (HAND || this.displays[0]?.profile?.touch);
-    const light = mobile && quality === 'low';
-    for (const {globe, detail} of this.groundDetails) {
-      detail.base = light ? 5 : mobile ? Math.max(terrain, HANDHELD.terrainError) : terrain;
+  // What the ground, the city, the trees and the decks are asked for. The same row again changes nothing.
+  applyDetail() {
+    const row = this.detailRow;
+    if (!this.displays || row === this.detailed) return;
+    const before = this.detailed;
+    this.detailed = row;
+    if (before?.ground.error !== row.ground.error) for (const {globe, detail} of this.groundDetails) {
+      detail.base = row.ground.error;
       globe.maximumScreenSpaceError = detail.reset();
     }
-    for (const layer of this.buildings) {
-      layer.screenSpaceError = quality === 'low' ? 14 : quality === 'high' ? 7 : 10;
-      if (mobile) layer.screenSpaceError = Math.max(layer.screenSpaceError, light ? 22 : HANDHELD.buildingError);
-      if (layer.tileset) layer.tileset.maximumScreenSpaceError = layer.screenSpaceError;
-      // Keep the skyline out to the weather limit. Spend the first transfer
-      // on facade atlases that can still be read at this display size.
-      layer.photoBudgetM = quality === 'high' ? Infinity : mobile || quality === 'low' ? 850 : 1100;
-      // Free flight keeps an outer ring even at the lowest quality.
-      layer.setFarShare(quality === 'low' ? 0 : quality === 'medium' ? .45 : mobile ? HANDHELD.buildingRangeShare : 1);
-    }
-    // The place's trees follow the same quality: coarser on a phone or tablet and in the light quality.
-    this.sky?.setTreeDetail?.(quality, Boolean(HAND) || Boolean(this.displays[0]?.profile?.touch));
+    for (const layer of this.buildings) layer.setDetail(row.city);
+    this.viewPace?.configure({minimumScale: row.picture.moving});
+    this.sky?.setDetail?.(row);
+    this.vertiports?.setDetail(row.decks, row.picture);
   }
 
   async calibrateDisplay() {
     const [pilot, camera] = this.displays;
-    // The room's own pace is let go while the display is measured (the studio gives it: `framePace`).
-    pilot.pace = this.framePace ?? null;
-    await pilot.calibrate();
-    if (this.closed || this.quality !== 'auto') return;
-    camera.tier = pilot.tier;
+    // What a view of this page has found already is kept: no flight looks for it anew (display_resolution.js).
+    if (!pilot.recall?.()) {
+      // The room's own pace is let go while the display is measured (the studio gives it: `framePace`).
+      pilot.pace = this.framePace ?? null;
+      await pilot.calibrate();
+      if (this.closed || this.quality !== 'auto') return;
+    }
+    this.gradeCamera(pilot, camera);
+  }
+
+  // Both city views share the grade of the main one, which is found on every device and in every quality as on the map
+  // (view_pace.js). For a view that goes with the aircraft only the hand on it is a move, not the flight.
+  adaptDisplay(time, recording) {
+    const [pilot, camera] = this.displays ?? [];
+    if (!pilot?.profile || this.preparing || pilot.result?.status==='sampling') return;
+    const {view, chaseOrbit: orbit} = this, city = this.buildings[0]?.tileset?.statistics, turning = Boolean(this.transition);
+    this.viewPace.frame(time, {cpuMs: this.cpuMs, paceMs: this.framePace?.interval, seat: view === 'pilot' || view === 'fpv',
+      pose: view === 'chase' && orbit ? [orbit.azimuth, orbit.elevation, orbit.range, orbit.pivotUp, orbit.pivotSide, 0, 0, 0, 0]
+        : view === 'top' ? FOLLOWING : null,
+      arrivals: [this.groundDetails[0]?.pending, city?.numberOfPendingRequests, city?.numberOfTilesProcessing, city?.numberOfTilesTotal],
+      changingSeat: turning, scripted: recording || turning});
+    this.gradeCamera(pilot, camera);
+  }
+
+  gradeCamera(pilot, camera) {
+    if (camera.tier===pilot.tier && camera.oneSample===pilot.oneSample && camera.floor.scale===pilot.floor.scale) return;
+    camera.tier=pilot.tier;camera.oneSample=pilot.oneSample;camera.floor.scale=pilot.floor.scale;
     camera.refresh();
   }
 
-  // Both city views share the pilot's display grade. Reuse the monitor's
-  // frame sample so camera turns and busy decks count after initial loading.
-  adaptDisplay(time, recording) {
-    const pilot=this.displays?.[0], sample=this.monitor.measurement;
-    // Every device and quality (it was touch pages in auto only): in auto the grade follows the live frames, and
-    // any view that stays under twenty frames a second gives up pixels until it holds them (display_resolution.js
-    // "the floor"). A weak desktop was never regraded here and kept the grade of its first empty frames.
-    if (!pilot?.profile || this.preparing || pilot.result?.status==='sampling') return;
-    if (recording || !sample) {
-      if (this.displaySample) pilot.observe();
-      this.displaySample=null;
-      return;
-    }
-    if (this.displaySample===sample) return;
-    this.displaySample=sample;
-    const tier=pilot.observe({...sample,now:time});
-    // A display graded down in 자동 gives up detail with its pixels (display_resolution.js `lean`): the ground, the
-    // buildings and the trees of the light quality. A grade only comes down, so this happens once a flight.
-    const lean=this.quality==='auto' && pilot.lean;
-    if (lean!==Boolean(this.leanDetail)) {this.leanDetail=lean;this.applyDetail(lean?'low':this.quality);}
-    const camera=this.displays[1];
-    if (camera.tier!==tier || camera.floor.scale!==pilot.floor.scale) {
-      camera.tier=tier;camera.floor.scale=pilot.floor.scale;
-      camera.refresh();
-    }
-  }
-
-  setLook(look, tier = 'high') {
+  // What 자동 leaves open goes by the display's own grade, here as on the map. A rig without a graded display has the
+  // finest sky.
+  setLook(look) {
+    this.look = look;
     this.setQuality(look.quality ?? 'auto');
-    const parameters = this.sky.setLook(look, tier);
+    this.applyDetail();
+    const parameters = this.sky.setLook(look, this.displays ? settleGrade('auto', this.displays[0]) : 'high', {efficient: this.detailRow.lean});
     this.lightModels(parameters);
     for (const detail of this.detail) detail.setLight(parameters);
     // And the aircraft's shadow is cast by it (drone_shadow.js).
@@ -991,7 +1019,7 @@ export class DroneScene {
   }
 
   createViewer(host, credits, capture) {
-    const C = this.C;
+    const C = this.C, {ground, picture} = this.detailRow;
     const viewer = new C.Viewer(host, {
       animation: false, timeline: false, homeButton: false, fullscreenButton: false,
       baseLayerPicker: false, geocoder: false, sceneModePicker: false, navigationHelpButton: false,
@@ -1000,6 +1028,7 @@ export class DroneScene {
       // City scenes have already resolved MSAA and FXAA before copying the
       // fullscreen quad. Avoid multisampling that final copy on desktop too.
       contextOptions: {webgl: {alpha: false, preserveDrawingBuffer: capture, antialias: !this.city}},
+      orderIndependentTranslucency: picture.oit,
     });
     const {scene, camera} = viewer;
     // Only the ground observer reads the previous frame's picking depth.
@@ -1007,36 +1036,40 @@ export class DroneScene {
     if (this.city) scene.useDepthPicking = !capture && this.view === 'ground';
     // The map and onboard views share providers and so their credits: one plate each, steady from frame to frame.
     steadyCredits(scene.frameState.creditDisplay);
+    // With the city round it, the ground that has not come yet is coloured by the light (world_layers.js).
     scene.globe.baseColor = C.Color.fromCssColorString(CAMPUS_GROUND_COLOR);
     scene.globe.depthTestAgainstTerrain = true;
-    scene.globe.maximumScreenSpaceError = capture && this.fullResolutionFeed ? 1.5 : 4;
+    scene.globe.maximumScreenSpaceError = this.city ? ground.error : (capture && this.fullResolutionFeed ? MEASURED : PLAIN).ground;
     if (this.city) {
       // Smooth subpixel gear and carbon struts in both cameras.
       // Navigation overlays and the cockpit instruments stay at DOM resolution.
-      if(scene.postProcessStages?.fxaa)scene.postProcessStages.fxaa.enabled=true;
+      if(scene.postProcessStages?.fxaa)scene.postProcessStages.fxaa.enabled=picture.fxaa;
       configureTileLoadSlice(scene.globe);
-      const detail = new TerrainDetail({base:4, maximum:6, backlog:24, drained:10, lowerAfterMs:900});
-      this.groundDetails.push({globe:scene.globe, detail});
-      let pending = 0;
-      scene.globe.tileLoadProgressEvent.addEventListener(count => {pending=count;});
+      // The queue it eases at is the map's (terrain_detail.js). A view that goes with an aircraft never rests, so its
+      // detail comes back sooner.
+      const detail = new TerrainDetail({base:ground.error, lowerAfterMs:900});
+      const own = {globe:scene.globe, detail, pending:0};
+      this.groundDetails.push(own);
+      scene.globe.tileLoadProgressEvent.addEventListener(count => {own.pending=count;});
       scene.preUpdate.addEventListener(() => {
         if (!Number.isFinite(this.renderedAt)) return;
         // A busy CPU alone cannot make the ground blurry. Ease the demand only
         // when this camera also has a sustained queue of visible ground to load.
-        const queue=this.quality==='auto' && this.terrainPressure ? pending : Math.min(pending,detail.backlog);
+        const queue=this.quality==='auto' && this.terrainPressure ? own.pending : Math.min(own.pending,detail.backlog);
         const error=detail.observe(queue,0,this.renderedAt);
         if (scene.globe.maximumScreenSpaceError!==error) scene.globe.maximumScreenSpaceError=error;
       });
     }
     scene.globe.enableLighting = false;
-    scene.globe.tileCacheSize = HAND ? HAND.droneGroundTiles[capture ? 1 : 0] : capture ? CAMERA_GROUND_TILES : PILOT_GROUND_TILES;
-    scene.fog.enabled = false;
+    scene.globe.tileCacheSize = capture ? ground.tilesBeside : ground.tiles;
+    // Never seen in a room: with the city round it, it only decides what is worth loading in the haze (world_layers.js).
+    scene.fog.enabled = this.city;
     scene.screenSpaceCameraController.enableInputs = false;
     scene.backgroundColor = C.Color.fromCssColorString('#82abc5');
     if (scene.skyBox) scene.skyBox.show = false;
     viewer.clock.currentTime = C.JulianDate.fromIso8601('2026-09-22T05:30:00Z');
     camera.frustum.near = .025;
-    camera.frustum.far = 55000.;
+    camera.frustum.far = this.city ? CITY_FAR_M : 55000.;
     // In VDT the same camera canvas becomes the full flight display. At 1.5x
     // it shaded 2.25 pixels per visible pixel even in the full-screen view.
     // Photo and video choose their own capture dimensions when requested.
@@ -1102,13 +1135,14 @@ export class DroneScene {
   // ENTRY_WAIT_MS only relaxes streaming detail, never the pad or airframe.
   async prepare({signal, feed, onProgress = () => {}, onPad = () => {}}) {
     this.preparing = true;
+    this.vertiports?.cover(true);
     const budget = this.C.Cesium3DTile?.prototype?.aerodtTileBudget;
     let restoreTerrain;
     try {
       await this.environment;
       this.warmingField = this.terrain;
       const singleField = this.flyingField && !feed && this.C.VERSION === '1.143.0';
-      if (singleField && ROOMY && !this.displays[0].profile.touch && !globalThis.aerodtSoftware) {
+      if (singleField && ROOMY && !globalThis.aerodtSoftware) {
         restoreTerrain = warmTerrainQueue(this.map.scene.globe);
       }
       budget?.allow?.(LOADING_TILE_BUDGET_MS);
@@ -1129,7 +1163,7 @@ export class DroneScene {
             }
           }
           const groundDrawn = viewers.every(viewer => this.fieldSurfaceReady(viewer));
-          const finalView = !this.warmingField && viewers.every(viewer => !viewer.scene.aerodtAtmosphere?.pendingProgram);
+          const finalView = !this.warmingField && viewers.every(viewer => !viewer.scene.aerodtAtmosphere?.bare);
           if (groundDrawn && this.warmingField) {
             // A coarse tile can put the pad tens of metres below its surveyed
             // height. Do not ease the aircraft up from that provisional floor
@@ -1167,16 +1201,19 @@ export class DroneScene {
       budget?.allow?.();
       this.warmingField = false;
       this.preparing = false;
+      this.vertiports?.cover(false);
       this.sky?.finishOpening?.();
     }
     this.prepared = !signal?.aborted && !this.closed;
+    if (this.prepared) this.sky?.worlds?.[0]?.names?.setSuspended(false);
     if (this.prepared && this.displays && this.quality === 'auto') this.calibrateDisplay();
   }
 
   selectModel(model) {
     const C = this.C;
     if (!this.chaseOrbit || this.model.id !== model.id) {
-      this.chaseOrbit = new ChaseOrbit(model, {vdt: this.vdt, onStand: true, style: this.chaseStyle});
+      this.chaseOrbit = new ChaseOrbit(model, {onStand: true, style: this.chaseStyle});
+      this.overAt = null;
       // Trees stand close to this pad where the camera of a large aircraft would be: it is looked at from the other side.
       if (this.site?.id === 'gwanghwamun_square' && model.span_m > 6) {
         this.chaseOrbit.azimuth = this.chaseOrbit.targetAzimuth = -this.chaseOrbit.azimuth;
@@ -1433,6 +1470,7 @@ export class DroneScene {
     const seoul = scenario.id === 'seoul_route' || scenario.procedure === 'seoul_route';
     this.scenario = scenario;
     this.arrivalPoint=null;
+    this.vertiports?.setFlight({route: seoul});
     this.scenarioIndex = null;
     if (changed) {
       this.arrivalDatum = null;
@@ -1457,10 +1495,16 @@ export class DroneScene {
         }
         const ring = Array.from({length:49}, (_, i) => this.toWorld(
           pad.north_m + radius * Math.cos(i * Math.PI / 24), pad.east_m + radius * Math.sin(i * Math.PI / 24), .12));
-        this.markers.push(this.map.entities.add({polyline:{positions:ring, width:2.5, material:cyan}}));
+        this.markers.push(this.map.entities.add({polyline:{positions:ring, width:2.5, material:C.Color.fromCssColorString(STAGE_COLORS.landing)}}));
       }
-      this.markers.push(this.map.entities.add({polyline: {
-        positions: path.map(([north, east, altitude]) => this.toWorld(north, east, Math.max(.25, altitude))),
+      // Between two vertiports the way is drawn as the map draws a flight's, in the colours of its stages.
+      const world = ([north, east, altitude]) => this.toWorld(north, east, Math.max(.25, altitude));
+      if (seoul) for (const {stage, points} of flightStages(path)) this.markers.push(this.map.entities.add({polyline: {
+        positions: points.map(world), width: PATH_WIDTH, material: C.Color.fromCssColorString(STAGE_COLORS[stage]).withAlpha(.9),
+        arcType: C.ArcType.NONE,
+      }}));
+      else this.markers.push(this.map.entities.add({polyline: {
+        positions: path.map(world),
         width: 1.5, material: new C.PolylineDashMaterialProperty({color: cyan.withAlpha(.62), dashLength: 16}),
       }}));
     }
@@ -1504,7 +1548,8 @@ export class DroneScene {
 
   setView(view, time) {
     if (this.view === view) return;
-    if (this.flyingField) for (const layer of this.buildings) layer.releaseFlightView();
+    if (this.city) for (const layer of this.buildings) layer.releaseFlightView();
+    this.viewAt = time;
     const seatChange = view === 'pilot' || this.view === 'pilot';
     if (this.renderedAt !== null && view !== 'fpv' && this.view !== 'fpv' && !seatChange && !this.reducedMotion) {
       const C = this.C, camera = this.map.camera;
@@ -1540,10 +1585,21 @@ export class DroneScene {
     this.pilotViewParked = parkedAtPilot;
   }
 
-  useTexturedBuildings(enabled) {
-    if (enabled && (this.vdt || this.decks)) this.vertiports?.clearBuildings(this.buildings);
-    for (const layer of this.buildings) layer.setEnabled(enabled);
-    this.lookRound();
+  // The city of every page (platform/web/view_settings.js `buildings`): whether it stands, and how strongly it is drawn.
+  setBuildings({shown = true, opacity = 1} = {}) {
+    const other = shown !== this.buildingsShown;
+    this.buildingsShown = shown;
+    for (const layer of this.buildings) layer.setAppearance({shown, opacity});
+    if (other) this.lookRound();
+  }
+
+  // What the page marks in the picture (platform/web/map_marks.js) and how large it writes names.
+  setMarks(marks, scale = 1) {
+    this.marks = marks;
+    this.vertiports?.setMarks(marks, scale);
+    void this.sky?.worlds?.[0]?.names?.setEnabled(marks.places !== false);
+    if (this.peers) this.peers.names = marks.labels;
+    for (const viewer of [this.map, this.feed]) viewer.scene.requestRender();
   }
 
   beginGate(walks,carriers) {
@@ -1609,27 +1665,30 @@ export class DroneScene {
     this.fovAt = time;
     this.fovDeg = easedFov(this.fovDeg, this.view, seconds, this.reducedMotion, this.groundFov,
       this.pilotHead?.fov || this.pilotFov, this.vdt);
+    if (this.view !== 'ground') this.glass?.forget();
+    else if (this.glass && this.pose) {
+      const {pilot} = this.site, {pose} = this;
+      const distance = Math.hypot(pose.north_m - pilot.north_m, pose.east_m - pilot.east_m, pose.altitude_m - (pilot.height_m ?? 1.6));
+      this.fovDeg = this.C.Math.toDegrees(this.glass.step(this.model.span_m, distance, this.C.Math.toRadians(CAMERA_FOV_DEG), this.reducedMotion ? 10 : seconds));
+    }
     const lens=this.map.camera.frustum;
     lens.fov = this.C.Math.toRadians(this.fovDeg);
     // In the seat the screens stand beside an open window, not under it (drone_studio.js measures the free part).
     const middle = this.view === 'pilot' ? this.seatMiddle ?? 0 : 0;
     this.seatShift = easeMiddle(this.seatShift, middle, this.reducedMotion ? 0 : seconds);
     shiftLens(this.C, lens, this.seatShift);
-    if(!Number.isFinite(lens.near) || (!this.vdt && !this.chaseWindow && !this.chasePitch))return;
-    // Pitch the observer toward the clear part of the scene. Cesium's split
-    // frusta can discard yOffset even if screen-space projection honours it.
-    const band=this.view==='chase' && this.chaseWindow;
-    const blend=this.reducedMotion || !seconds ? 1 : -Math.expm1(-seconds/.075);
-    const centre=band ? (band.top+band.bottom)/band.height-1 : 0;
-    // Leave room for the wings as well as the flight controls on tall windows.
-    const extra=band ? Math.min(1.95,Math.max(1,.54/lens.aspectRatio,
-      .33*band.height*Math.max(1,lens.aspectRatio)/(band.bottom-band.top))) : 1;
-    this.chaseShift=(this.chaseShift??0)*(1-blend)+centre*blend;
-    this.chaseScale=(this.chaseScale??1)*(1-blend)+extra*blend;
-    if(this.view!=='chase'){this.chasePitch=0;this.chaseShift=0;this.chaseScale=1;return;}
-    lens.fov=2*Math.atan(Math.tan(lens.fov/2)*this.chaseScale);
-    this.chasePitch=Math.atan(-this.chaseShift*Math.tan(lens.fovy/2));
   }
+
+  // 상공: so many lengths of the aircraft above it, as on the map (watch_view.js); the wheel, two fingers and the buttons
+  // set it. A runway is seen whole from above.
+  overview(factor) {
+    const {runway} = this.site, size = this.model.span_m;
+    this.overAt ??= {asked: overHeight(size), shown: overHeight(size), time: null};
+    if (runway) return;
+    if (factor > 0) this.overAt.asked = overHeight(size, this.overAt.asked * factor);
+    else this.overAt.asked = overHeight(size);
+  }
+
 
   monitorCamera(state, time) {
     const {site, map, C} = this;
@@ -1656,7 +1715,11 @@ export class DroneScene {
     if (this.view === 'top') {
       const runway = site.runway;
       const [centerN, centerE] = runway && state.grounded ? runwayPoint(site, runway.length_m / 2) : [n, e];
-      const cameraHeight = height + (runway ? runway.length_m * 1.85 : 126);
+      if (!this.overAt) this.overview();
+      const over = this.overAt;
+      over.shown = this.reducedMotion || over.time === null ? over.asked : overEased(over.shown, over.asked, Math.min(.1, Math.max(0, time - over.time) / 1000));
+      over.time = time;
+      const cameraHeight = height + (runway ? runway.length_m * 1.85 : over.shown);
       const destination = this.toWorld(centerN, centerE, cameraHeight);
       const north = C.Cartesian3.normalize(C.Cartesian3.subtract(
         this.toWorld(centerN + 1, centerE, cameraHeight), destination, new C.Cartesian3()), new C.Cartesian3());
@@ -1670,18 +1733,18 @@ export class DroneScene {
       const lift = this.aircraftLift ?? 0;
       // Held to the heading, the aircraft sits low in the clear band of the picture, and the heading the camera turns
       // with goes through the spring arm at the frame's time (drone_view_angle.js).
-      const band = this.chaseWindow;
+      const cover = this.chaseCover;
       const ground = this.gatePreview && gateCamera(this.chaseOrbit, this.gatePreview, state);
-      this.chaseOrbit.frame?.(ground ? 0 : map.camera.frustum?.fovy, band ? (band.bottom - band.top) / band.height : 1);
+      this.chaseOrbit.fit?.(outsideFit(cover?.width, cover?.height, this.displays?.[0]?.profile?.touch));
+      this.chaseOrbit.frame?.(ground ? 0 : map.camera.frustum?.fovy, cover?.height, cover);
       const eye = this.chaseEye = this.chaseOrbit.eye(state, time);
       if (ground) this.gateScene?.frameCarrier(eye,state,time);
       const drop = this.groundDrop(map, eye.north_m, eye.east_m);
       if (Number.isFinite(drop)) this.chaseOrbit.groundHeight = this.liftAt(eye.north_m, eye.east_m) - lift - drop;
-      eye.up_m = Math.max(eye.up_m, this.chaseOrbit.groundHeight + CHASE_GROUND_CLEARANCE_M);
+      eye.up_m = Math.max(eye.up_m, this.chaseOrbit.groundHeight + this.chaseOrbit.view.floor);
       const pivot = eye.pivot;
       this.lookAt(map.camera, this.flatWorld(eye.north_m, eye.east_m, eye.up_m + lift),
         pivot ? this.flatWorld(pivot.north_m, pivot.east_m, pivot.up_m + lift) : this.dronePosition, time);
-      if(Math.abs(this.chasePitch)>1e-6)map.camera.lookDown(this.chasePitch);
       return;
     }
     const pilot = site.pilot;
@@ -1734,7 +1797,7 @@ export class DroneScene {
     this.showShadow(1);
     const air = sceneAir(state, this.wind, time);
     this.windsocks[1]?.update(air.seconds, air.wind);
-    this.detail[1].setWind(air.wind);
+    this.detail[1]?.setWind(air.wind);
     this.buildings[1].update(time);
     return this.C.Transforms.headingPitchRollToFixedFrame(origin, angles);
   }
@@ -1757,10 +1820,8 @@ export class DroneScene {
   // submitting the seats and instrument panel for a small exterior view.
   fitCabinDetail(recording) {
     if (!this.hasCabin) return;
-    const display=this.displays?.[0];
     let trim=false;
-    if (display?.profile?.touch && this.view!=='pilot' && !recording && !this.preparing &&
-        (this.quality==='low' || (this.quality==='auto' && display.tier!=='fast'))) {
+    if (this.detailRow.aircraft.watchedPixels>0 && this.view!=='pilot' && !recording && !this.preparing) {
       const {camera,canvas}=this.map;
       const range=this.C.Cartesian3.distance(camera.positionWC,this.dronePosition);
       const pixelsPerMetre=.5*canvas.clientHeight/(Math.tan(camera.frustum.fovy/2)*range);
@@ -1778,9 +1839,19 @@ export class DroneScene {
     this.trimmedCabin=trim?model:null;
   }
 
-  layoutPins() {
-    const {C,map,dronePosition,vertiports}=this;
-    if(!vertiports?.pins?.length)return;
+  // How far the eye is from the nearest vertiport (m), for the sound of the place.
+  deckDistance() {return this.vertiports?.nearest(this.map.camera.positionWC)?.distance ?? null;}
+
+  // The names of the vertiports and of the corridors for the picture about to be drawn: near by they keep clear of the
+  // aircraft, of the pad it lands on and of the instruments.
+  drawNames(time) {
+    if (!this.vertiports) return;
+    this.vertiports.drawNames(time, {position: this.dronePosition, taken: () => this.takenByFlight(),
+      range: this.C.Cartesian3.distance(this.map.camera.positionWC, this.dronePosition)});
+  }
+
+  takenByFlight() {
+    const {C,map,dronePosition}=this;
     const boxes=[],camera=map.camera,scene=map.scene;
     const focal=.5*scene.canvas.clientHeight/Math.tan((camera.frustum.fovy??camera.frustum.fov)/2);
     const project=C.SceneTransforms.worldToWindowCoordinates;
@@ -1805,8 +1876,72 @@ export class DroneScene {
       const p=project(scene,this.arrivalPoint,out);
       if(p)boxes.push({left:p.x-16,top:p.y-16,right:p.x+16,bottom:p.y+16});
     }
-    this.projectedTargets=boxes;
-    vertiports.layoutPins(this.overlayBounds?boxes.concat(this.overlayBounds):boxes);
+    return this.overlayBounds?boxes.concat(this.overlayBounds):boxes;
+  }
+
+  // The aircraft's own lamps on the ground and in the rain, the drops off its body and the spray and dust under its
+  // rotors, as beside the aircraft of the operations map (airframe_lighting.js).
+  lightAircraft(air) {
+    const model = this.view === 'fpv' || !air.active ? null : this.droneModel(), now = performance.now(), rig = this.rig ??= {};
+    rig.model = model;
+    rig.gear = this.gear;
+    rig.gearSpec = this.gearSpec;
+    rig.rotors = this.propellers;
+    const focus = air.lampFocus = model ? rig : null, p = air.parameters, wx = p?.precipitation;
+    if (this.gear?.model === model) this.gear?.lamps?.animate?.(now);
+    air.airframeLamps?.update(focus, this.map.camera, air.active ? p?.tones.daylight ?? 1 : 1, now, wx);
+    air.precipitation?.follow?.(wx?.rain || wx?.snow ? focus : null, this.vertiports?.layers[0]?.pilotDetail?.ready, air.airframeLamps);
+  }
+
+  // The first time on a computer a room opens with a plain air; the whole one takes over in one dissolve, as on the
+  // operations map (globe.js). Not over a picture that is flown by or turned: there it would stand still for a moment.
+  dissolveAir(index) {
+    const viewer = [this.map, this.feed][index], state = this.pose, orbit = this.chaseOrbit;
+    const turned = this.view === 'chase' && orbit && Math.abs((orbit.targetAzimuth ?? 0) - (orbit.azimuth ?? 0)) > .01;
+    if (this.closed || this.preparing || this.transition || turned || (index === 1) !== (this.view === 'fpv') || this.view === 'pilot' ||
+      state && !state.grounded && !state.paused) return;
+    this.heldAir?.(true);
+    this.heldAir = holdUntil(viewer, airIsWhole(() => this.sky.atmospheres[index]), {maxWidth: HAND ? 1024 : 4096});
+  }
+
+  // What only the room knows of one of its two scenes (world_layers.js PAGE).
+  worldPage(index) {
+    return {city: () => this.buildings[index], buildings: () => this.buildings[index].enabled, ports: () => this.vertiports?.layers[index] ?? null,
+      stands: () => groundIn([this.map, this.feed][index].scene.globe), busy: () => Boolean(this.preparing || this.transition || this.terrainPressure)};
+  }
+
+  // What the world round the field needs for the picture one camera is about to draw (world_layers.js). It is built up
+  // where a picture is looked at at full size: in the small monitor a tree is a few pixels.
+  worldView(index) {
+    const shown = index ? this.view === 'fpv' : this.view !== 'fpv', state = this.pose, seat = this.view === 'pilot';
+    const flown = shown && state && !this.preparing && !this.transition && (index === 1 || seat || this.view === 'chase');
+    const flight = this.worldFlight ??= {};
+    flight.flying = Boolean(flown && !state.paused && !state.grounded);
+    flight.seconds = state?.time_s ?? 0;
+    // Followed from outside, or looked down on: never lost in a cloud, and what is near it is not smeared.
+    const outside = index === 0 && (this.view === 'chase' || this.view === 'top');
+    flight.centre = outside ? this.dronePosition : null;
+    flight.span = this.model?.span_m;
+    // A view turned or drawn near by hand has no trails.
+    const orbit = seat || index ? null : this.chaseOrbit, off = (aim, at) => Math.abs((aim ?? 0) - (at ?? 0));
+    flight.hand = Boolean(orbit) && (off(orbit.targetAzimuth, orbit.azimuth) > .2 || off(orbit.targetElevation, orbit.elevation) > .2 ||
+      off(orbit.targetRange, orbit.range) > .02 * orbit.range);
+    const input = this.worldInput ??= {};
+    input.shown = shown;
+    input.seconds = this.sky.elapsed;
+    input.rings = this.buildings[index].deckFootprints;
+    input.centre = flight.centre;
+    input.flown = index === 1 || this.view !== 'ground';
+    const camera = [this.map, this.feed][index].camera, photo = input.photo ??= {}, haze = input.haze ??= {};
+    photo.camera = shown ? camera : null;
+    photo.moving = flight.flying || Boolean(this.transition);
+    haze.following = Boolean(flight.centre);
+    haze.range = flight.centre ? this.C.Cartesian3.distance(camera.positionWC, flight.centre) : 0;
+    input.laid = this.sky.worlds[index]?.started || groundIn(this.sky.atmospheres[index].scene.globe);
+    input.flight = flown ? flight : null;
+    input.recording = Boolean(this.recordingNow);
+    input.streaming = Boolean(this.terrainPressure);
+    return input;
   }
 
   // Keep the measurement camera, ground operator, overhead view and
@@ -1816,8 +1951,9 @@ export class DroneScene {
     if (this.preparing || this.transition || this.fullResolutionFeed || recording ||
         (!cockpit && this.view !== 'chase')) return this.airflow.reset();
     this.airflow.present(state, this.sky.parameters, time, {
-      source: this.model, seconds: state.time_s, cockpit, wind, lean: underPressure || this.leanDetail,
+      source: this.model, seconds: state.time_s, cockpit, wind, lean: underPressure || this.detailRow.lean,
       range: cockpit ? 0 : this.C.Cartesian3.distance(this.map.camera.positionWC, this.dronePosition),
+      rig: this.sky.atmospheres[0].lampFocus, decks: this.vertiports?.layers[0]?.pilotDetail?.ready,
     });
   }
 
@@ -1826,12 +1962,11 @@ export class DroneScene {
     // On a place whose ground is not level, everything drawn of the pose stands on the real surface.
     if (this.rides) state = this.shownOn(state);
     const {C, map, feed, model} = this;
-    // The vertiports' own beat, four times a second: their lamps and any deck still to be measured.
-    if (this.vertiports && time - this.vertiportsAt >= 250) {this.vertiportsAt = time; this.vertiports.tick(time / 1000);}
     const speed = !this.preparing && !state.paused ? (state.playback_requested ?? 1) : 1;
-    if(this.city && !this.preparing)for(const air of this.sky.atmospheres)air.observeFrame(time,30);
     const underPressure = this.city && !this.preparing && this.monitor.underPressure(time);
     this.terrainPressure = underPressure && !recording;
+    this.recordingNow = recording;
+    this.adaptDisplay(time, recording);
     const allowSurround = speed<4 && !underPressure;
     const cityView = this.buildings[this.view === 'fpv' ? 1 : 0];
     this.mapGate.prepareCity(this.city && allowSurround && cityView.enabled &&
@@ -1844,11 +1979,16 @@ export class DroneScene {
     if (!allowSurround && this.surround.current) this.surround.suspend();
     const started = trackSurround ? performance.now() : 0;
     // Switch off preloading of every parent tile as a view leaves the field.
-    const travelling = this.vdt || (this.flyingField && state.distance_m > this.site.range_m);
+    const travelling = this.vdt || (this.city && state.distance_m > this.site.range_m);
     this.buildings[0].travel(travelling && this.view !== 'ground');
     // The onboard camera is the picture itself in its own view and the small monitor beside any other.
     this.buildings[1].asMonitor(!this.fullResolutionFeed && this.view !== 'fpv');
-    for (const layer of this.buildings) layer.update(time, recording, this.terrainPressure);
+    // In a view that has just been chosen the ground comes first, then what stands on it.
+    this.buildings.forEach((layer, i) => {
+      if (layer.tileset) layer.tileset.aerodtGroundFirst = i === (this.view === 'fpv' ? 1 : 0) && !this.preparing &&
+        time - this.viewAt < GROUND_FIRST_MS && !groundIn(layer.viewer.scene.globe);
+      layer.update(time, recording, this.terrainPressure, this.monitor.measurement?.p50Ms);
+    });
     const dt = this.renderedAt === null ? 0 : (time - this.renderedAt) / 1000;
     this.renderedAt = time;
     // The depth and camera still belong to the preceding ground picture.
@@ -1894,14 +2034,16 @@ export class DroneScene {
     const spinRate = speed > 1 && Number.isFinite(deliveredRate) ? Math.min(deliveredRate, speed) : speed;
     this.propellers.advance(state.rotors_rpm, dt, state.paused, spinRate, state);
     const air = sceneAir(state, this.wind, time);
-    if (this.city) air.seconds = this.sky.advance(state, air.wind, time);
+    if (this.city) {
+      air.seconds = this.sky.advance(state, air.wind, time);
+    }
     for (const sock of this.windsocks) sock.update(air.seconds, air.wind);
     for (const detail of this.detail) detail.setWind(air.wind);
     this.wash?.update(state, this.flatWorld, this.aircraftLift,
       this.vdt && !this.reducedMotion && !this.preparing && this.view !== 'fpv' && this.view !== 'pilot');
     // The naked eye sees the drone, not the line it has flown.
     this.trail.update(this.dronePosition, state,
-      this.annotations && this.view !== 'ground' && this.view !== 'pilot' && this.view !== 'fpv');
+      this.annotations && this.marks.paths !== false && this.view !== 'ground' && this.view !== 'pilot' && this.view !== 'fpv');
     // From the field's own ground being drawn, behind the loading screen too: the river is water
     // when the studio is shown, not a moment after.
     if (!this.warmingField) this.findWater(time);
@@ -1916,11 +2058,12 @@ export class DroneScene {
       this.flightAir(state, time, air.wind, recording, underPressure);
       // The other pilots, in this screen's own light and look (peer_aircraft.js).
       if (!this.warmingField) this.peers?.render(time, state.time_s);
+      this.ownName?.follow();
       if(this.vdt)this.fitCabinDetail(recording);
-      if(this.vdt && !this.preparing)this.layoutPins();
       this.vertiports?.drawFacilities(0, time);
-      if (this.flyingField) this.warmFlightView(0, state, warmCity && this.view !== 'ground', time);
-      this.detail[0].update(air.seconds);
+      if (!this.warmingField) this.drawNames(time);
+      if (this.city) this.warmFlightView(0, state, warmCity && this.view !== 'ground', time);
+      this.detail[0]?.update(air.seconds);
       map.resize();
       map.render();
       if (trackSurround) {
@@ -1938,16 +2081,16 @@ export class DroneScene {
     const monitorDue = this.monitor.due(time, preview && this.feedAt !== null ? {
       elapsedMs: performance.now() - time, drawMs: this.previewDrawMs, sinceMs: time - this.feedAt, underPressure,
     } : null);
-    this.adaptDisplay(time, recording);
     if ((feedVisible || this.view === 'fpv') && (this.feedAt === null || this.view === 'fpv' || monitorDue)) {
       this.feedAt = time;
       const started = preview ? performance.now() : 0;
       if (this.warmingField) this.fieldCamera(feed.camera);
       else this.feedCamera(state);
       this.showShadow(1);
+      this.vertiports?.followCamera(this.dronePosition, time);
       this.vertiports?.drawFacilities(1, time);
-      if (this.flyingField) this.warmFlightView(1, state, warmCity && this.view === 'fpv', time);
-      this.detail[1].update(air.seconds);
+      if (this.city) this.warmFlightView(1, state, warmCity && this.view === 'fpv', time);
+      this.detail[1]?.update(air.seconds);
       feed.resize();
       feed.render();
       if (this.vdt || this.cockpit) {
@@ -1967,6 +2110,7 @@ export class DroneScene {
       this.previewDrawMs = 0;
       this.readyFeed(state, time);
     }
+    this.cpuMs = performance.now() - time;
   }
 
   // The onboard camera has a scene of its own, with its own ground and buildings, and those come only while it is drawn.
@@ -1988,7 +2132,7 @@ export class DroneScene {
     if (this.readyLooks >= 10 || time - this.readyFrom > 60000) this.feedReady = true;
     this.feedCamera(state);
     this.showShadow(1);
-    this.detail[1].update(sceneAir(state, this.wind, time).seconds);
+    this.detail[1]?.update(sceneAir(state, this.wind, time).seconds);
     feed.resize();
     feed.render();
   }
@@ -2065,7 +2209,7 @@ export class DroneScene {
     this.feedCamera(state);
     this.showShadow(1);
     this.vertiports?.drawFacilities(1, performance.now());
-    this.detail[1].update(sceneAir(state, this.wind, this.renderedAt ?? 0).seconds);
+    this.detail[1]?.update(sceneAir(state, this.wind, this.renderedAt ?? 0).seconds);
     this.feed.forceResize();
     this.feed.render();
     return this.feed.canvas;
@@ -2108,9 +2252,11 @@ export class DroneScene {
     if (this.closed) return;
     this.closed = true;
     this.surround.stop();
+    this.heldAir?.(true);
     this.shadowRequest?.abort();
     clearTimeout(this.wholeTimer);
     for (const stop of this.lightingLinks ?? []) stop?.();
+    this.viewPace?.destroy();
     for (const display of this.displays ?? []) display.destroy();
     this.mapGate.release();
     this.cockpitRequest?.abort();
@@ -2123,7 +2269,8 @@ export class DroneScene {
     for (const sock of this.windsocks) sock.destroy();
     this.wash?.destroy();
     this.peers?.destroy();
-    this.peers = null;
+    this.ownName?.destroy();
+    this.peers = this.ownName = null;
     this.trail.destroy();
     this.airflow.destroy();
     this.vertiports?.destroy();

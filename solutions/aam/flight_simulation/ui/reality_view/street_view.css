@@ -65,7 +65,19 @@ body[data-embedded] .street-credit { display:none; }
 
 .street-locator { position:absolute; left:12px; bottom:33px; width:150px; height:auto; border:2px solid #fff; border-radius:7px; box-shadow:0 2px 8px #21363224; }
 .street-credit { right:8px; }.street-credit a { color:inherit; }
-.street-notice { position:absolute; top:48%; left:50%; transform:translate(-50%,-50%); background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1); border:1px solid var(--stroke); padding:10px 16px; border-radius:7px; }
+/* What the view waits for: a few words behind a softly breathing dot at its upper edge, as in the bar of the map
+   (destination_loading.css), and nothing in the middle of the picture. */
+.street-notice { position:absolute; top:14px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; width:max-content; max-width:calc(100% - 28px);
+  box-sizing:border-box; min-height:28px; margin:0; padding:3px 12px; background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1);
+  border:1px solid var(--stroke); border-radius:var(--adt-radius-pill,999px); font-size:var(--adt-text-small,12px); line-height:1.5; }
+.street-notice[hidden],.street-notice:empty { display:none; }
+.street-notice::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:var(--adt-color-accent); }
+.street-notice[data-error]::before { background:var(--adt-color-status-caution,#b85c00); }
+.street-panel:has(:is(.street-alert,.street-gps):not([hidden])) .street-notice { top:52px; }
+@media(prefers-reduced-motion:no-preference){
+  .street-notice:not([data-error])::before { animation:street-wait 1.9s ease-in-out infinite alternate; }
+}
+@keyframes street-wait { from { opacity:1; } to { opacity:.3; } }
 .street-dock { min-width:0; max-height:clamp(410px,calc(100dvh - 192px),900px); overflow-y:auto; border-left:1px solid var(--stroke); padding:18px; }
 .street-dock section+section { margin-top:22px; }
 .street-dock header { justify-content:space-between; margin-bottom:10px; }
@@ -272,7 +284,6 @@ body[data-comparison=true] .street-zoom button:hover,body[data-comparison=true] 
 body[data-comparison=true] .street-inspect { padding:var(--adt-space-3); max-height:calc(100dvh - 16px); }
 body[data-comparison=true] .street-inspect [data-close] { border:0; border-radius:var(--adt-radius-control); }
 body[data-comparison=true] :is(.street-notice,.street-credit,.street-ground-readout) { background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1); font-size:var(--adt-text-meta); }
-body[data-comparison=true] .street-notice { border-radius:var(--adt-radius-control); font-size:var(--adt-text-body); }
 body[data-comparison=true] .street-panel :focus-visible { outline:2px solid var(--adt-color-focus); outline-offset:-2px; }
 @media (max-width:480px) {
   body[data-comparison=true] .street-heading .adt-btn { width:var(--adt-control-m); padding:0; }

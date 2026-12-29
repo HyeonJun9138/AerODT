@@ -10,9 +10,14 @@ import {tendCityRequests} from './city_requests.js';
 import {KeptCity,pictureBytes,unloadInTurns} from './kept_city.js';
 import {beginBuildingArrivals} from './building_arrival.js';
 import {cityEye,FACADE_LIGHTS} from './night_facades.js';
+import {BLOCK_FACES_GLSL} from './block_faces_shader.js';
+import {PIXEL_DEPTH,promiseTileDepth} from './depth_ahead.js';
+import {FACE_SPAN_M,BLANK,ROOF_TONE,WALL_TONE} from './far_block_faces.js';
 import {TOWER_CUT} from './skyline_shader.js';
+import {TINT_GLSL} from './photo_tints.js';
 import {geoidHeight} from './local_terrain_provider.js';
 import {handheld,HANDHELD} from './memory_class.js';
+import {DETAIL,HAND_DETAIL} from './detail_grades.js';
 // Settled once for the visit. A handheld page (a phone or tablet browser, which closes a page that keeps a
 // desktop's city) keeps a small budget of building tiles, asks for them coarser and draws them less far.
 const HAND=handheld()?HANDHELD:null;
@@ -25,31 +30,39 @@ export function littleMemory(view=globalThis){
 }
 const LITTLE_MEMORY=littleMemory();
 const MIB=1024*1024;
-export const BUILDING_PROFILES={compact:{error:16,cache:96,cells:32},balanced:{error:10,cache:192,cells:48},wide:{error:8,cache:256,cells:64}};
+// The building detail a look names (scene_look.js QUALITY_GRADES), and its row of detail_grades.js: there stand the
+const ROW_OF=Object.freeze({compact:'low',balanced:'auto',wide:'high'});
+// numbers, and what is drawn on a display that has to save (`lean`).
+const cityRow=(quality,hand=HAND,lean=false)=>{
+  const choice=ROW_OF[quality]??'auto';return (hand?HAND_DETAIL:DETAIL)[lean&&choice==='auto'?'slow':choice].city;};
+export const BUILDING_PROFILES=Object.fromEntries(Object.keys(ROW_OF).map(name=>{
+  const {error,plainMB:cache,cells}=cityRow(name,null);return [name,{error,cache,cells}];}));
 export const BUILDING_DISTANCES={near:8000,city:20000,metro:40000};
-export const BUILDING_NEAR_HEIGHT=100000,BUILDING_FAR_HEIGHT=120000;
+// From this height on a house is smaller than a pixel and a city of them is confetti: it gives way to the land as it is
+// seen from afar (overview_land.js), whose light and dark holds its blocks.
+export const BUILDING_FADE_HEIGHTS=[8600,10400];
+export const BUILDING_NEAR_HEIGHT=10600,BUILDING_FAR_HEIGHT=11200,BUILDING_LOAD_HEIGHT=120000;
 export const BUILDING_COLOURS=[[150,'#b7c0c9'],[80,'#a5b1bd'],[30,'#929fac'],[0,'#81909f']];
 export const DEFAULT_OPACITY=.9;
 // The fewest pixels the tallest thing in a far building tile may cover and still be drawn (far_building_ring.js
 // "too small to show"): a 30 m block is dropped beyond about 9 km on a 900-pixel-high view, a tile of 200 m towers
 // beyond about 60 km, which is past every range the buildings are drawn to.
-export const SMALL_PIXELS=2.5;
+export const SMALL_PIXELS=DETAIL.auto.city.smallPixels;
 export function profileFor(name){return BUILDING_PROFILES[name]??BUILDING_PROFILES.balanced;}
 // Photo tiles get four times the plain budget (balanced: 768 MB): the wider,
 // sharper preset keeps ~520 MB resident around a cockpit, and a full cache
 // makes Cesium coarsen the whole view by itself.
 export function buildingCacheBytes(quality,textured=false,hand=HAND){
-  const bytes=profileFor(quality).cache*(textured?4:1)*MIB;
-  return hand?Math.min(bytes,hand.buildingMB*MIB):bytes;
+  const city=cityRow(quality,hand);return (textured?city.memoryMB:city.plainMB)*MIB;
 }
 // How far past the cache a view may load while it settles.
 export function buildingOverflowBytes(textured=false,hand=HAND){
-  return hand?hand.buildingOverflowMB*MIB:(textured?128:64)*MIB;
+  const city=cityRow('balanced',hand);return (textured?city.overflowMB:city.plainOverflowMB)*MIB;
 }
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 export function buildingRange(distance='auto',height=0,hand=HAND){
   const range=BUILDING_DISTANCES[distance]??clamp(8000+Math.max(0,Number.isFinite(height)?height:0)*1.6,8000,40000);
-  return hand?range*(hand.mapBuildingRangeShare??hand.buildingRangeShare):range;
+  return range*cityRow('balanced',hand).reach;
 }
 // Beyond the photo circle the relay has a stand-in for every coarsest mesh tile (one
 // draw of plain prisms, tens of kilobytes: communication/external/vworld_far.py), so
@@ -61,13 +74,25 @@ export function buildingRange(distance='auto',height=0,hand=HAND){
 // 2026-11-19: a low riverside view, 4.7 km circle, 11.5 ms without the ring, 12.2 ms
 // with it out to 8 km and 18.1 ms out to the haze at 20 km), so near the ground,
 // where the circle is small and frames are short, the ring is kept in proportion.
-export const FAR_RANGE_CEILING=30000,FAR_RANGE_SHARE=3;
-export function farBuildingRange(range,{visibility,height=0,limit=FAR_RANGE_CEILING}={}){
+//
+// On a phone and on a machine that has to save (display_resolution.js calls it lean) the ring ends sooner. The districts behind it wear
+// the same faces and are one draw all together: over Mokdong the last four kilometres of the ring were 111 of its 190
+// draws and 520,000 of its 950,000 triangles, for a strip of the picture thirty pixels high.
+export const {farMost:FAR_RANGE_CEILING,farShare:FAR_RANGE_SHARE}=DETAIL.auto.city,LEAN_RANGE_SHARE=DETAIL.slow.city.farShare;
+export function farBuildingRange(range,{visibility,height=0,limit=FAR_RANGE_CEILING,share=FAR_RANGE_SHARE,least=0}={}){
   const haze=Number.isFinite(visibility)&&visibility>0?groundHazeReach(visibility,height,.9):Infinity;
-  return Math.max(range,Math.min(range*FAR_RANGE_SHARE,haze,FAR_RANGE_CEILING,Number.isFinite(limit)?limit:FAR_RANGE_CEILING));
+  return Math.max(range,Math.min(Math.max(range*share,least),haze,FAR_RANGE_CEILING,Number.isFinite(limit)?limit:FAR_RANGE_CEILING));
+}
+// The city of one eye: photo houses in a circle, plain blocks behind it as far as the air lets them be seen. `range`
+// is the circle's usual size (camera_environment.js: by height, or by the distance to the aircraft that is followed),
+// `city` the row of detail_grades.js. The operations map and every kind of flight ask here (BuildingTileFocus).
+// `place`: one of the drone places, which have limits of their own.
+export function cityReach(range,city,{share=city.farShare,place=false,...seen}={}){
+  return {circle:Math.min(range,Math.max(city.circleLeast,range*city.circleShare),place?city.place.circle:Infinity),
+    far:farBuildingRange(range,{...seen,share,least:place?Math.max(city.farLeast,city.place.far):city.farLeast})};
 }
 export function buildingAltitudeFade(height){
-  const t=clamp((height-70000)/50000,0,1);return 1-t*t*(3-2*t);
+  const [from,to]=BUILDING_FADE_HEIGHTS,t=clamp((height-from)/(to-from),0,1);return 1-t*t*(3-2*t);
 }
 // A bounded ground focus, NOT the centre of computeViewRectangle (which can
 // extend hundreds of kilometres toward the horizon). The centre/lower-screen
@@ -89,7 +114,7 @@ export function buildingGroundFocus({longitude,latitude,height=0,pitch=-Math.PI/
     cameraLongitude:longitude,cameraLatitude:latitude,range,height,offset:Math.hypot(east,north)};
 }
 export function buildingTileOptions(C,{textured=false}={}){return {
-  show:false,maximumScreenSpaceError:10,cacheBytes:buildingCacheBytes('balanced',textured),maximumCacheOverflowBytes:buildingOverflowBytes(textured),
+  show:false,maximumScreenSpaceError:DETAIL.auto.city.error,cacheBytes:buildingCacheBytes('balanced',textured),maximumCacheOverflowBytes:buildingOverflowBytes(textured),
   preloadWhenHidden:false,preloadFlightDestinations:false,cullRequestsWhileMoving:false,
   // Textured V-World has expensive intermediate city meshes. Skip levels and
   // load the level a view wants directly: tiles already loaded still cover
@@ -132,12 +157,73 @@ float buildingThreshold() {
 // program serves both looks and nothing is rebuilt when the look changes.
 // Field scenes only need u_buildingDirect. City views also bind the eye
 // and lighting for their own camera, including the aircraft feed.
+const toneOf=({gain,lift})=>`vec3(${gain.join(',')}),vec3(${lift.join(',')})`;
+// The provider's pictures of roofs carry the green veil of the aerial photograph, those of walls are a little blue in
+// the shade (far_block_faces.js). Taken out in display values, for which the square root stands in here. Then a touch
+// of contrast round the middle: the pictures are small and soft.
+const PHOTO_BUILDING_TONE=`
+vec3 toned(vec3 c, vec3 gain, vec3 lift) {
+    vec3 v = max(sqrt(max(c, vec3(0.0))) * gain + lift, vec3(0.0));
+    return v * v;
+}
+vec3 photoBuildingTone(vec3 c, float level) {
+    c = mix(toned(c, ${toneOf(WALL_TONE)}), toned(c, ${toneOf(ROOF_TONE)}), level);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return c * mix(0.86, 1.10, smoothstep(0.02, 0.30, l)) / (1.0 + 0.10 * smoothstep(0.45, 1.0, l));
+}`;
+// A fifth of all wall and a quarter of all roof of the provider's meshes had no photograph and is filled with one flat
+// grey. It gets plain plaster with the windows the lamps of the night are placed in (night_facades.js), a roof its stains.
+// `px` is the width of a pixel there. No derivatives in here: it stands in a branch.
+const BLANK_WALL=`
+vec3 blankSurface(vec3 positionEC, vec3 normalEC) {
+    vec3 delta = czm_inverseViewRotation * positionEC, normal = czm_inverseViewRotation * normalEC;
+    vec3 up = normalize(czm_viewerPositionWC * vec3(1.0, 1.0, 1.0067395));
+    float far = length(positionEC), px = far * 2.0 / (czm_projection[1][1] * czm_viewport.w), rise = dot(normal, up);
+    vec2 site = u_cityEye.xy + vec2(dot(delta, streetE), dot(delta, streetN));
+    if (rise > 0.55) {
+        vec2 blot = site / 6.1, cell = floor(blot), f = fract(blot);
+        f = f * f * (3.0 - 2.0 * f);
+        float stain = mix(mix(paneNoise(cell).x, paneNoise(cell + vec2(1.0, 0.0)).x, f.x),
+            mix(paneNoise(cell + vec2(0.0, 1.0)).x, paneNoise(cell + 1.0).x, f.x), f.y);
+        return vec3(0.275, 0.285, 0.275) * (1.0 + 0.34 * (stain - 0.5) * (1.0 - smoothstep(1.5, 5.0, px)));
+    }
+    float dz = dot(delta, up), z = u_cityEye.z + dz + max(0.0, dot(delta, delta) - dz * dz) / 12742000.0;
+    vec2 side = vec2(dot(normal, streetE), dot(normal, streetN));
+    vec2 axis = abs(side.x) > abs(side.y) ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    if (min(abs(side.x), abs(side.y)) > 0.4142 * max(abs(side.x), abs(side.y))) axis = vec2(1.0, -sign(side.x * side.y)) * 0.70710678;
+    vec2 at = vec2(dot(site, axis) / 3.36, z / 3.52), f = fract(at);
+    vec2 w = clamp(vec2(px / max(0.12, abs(dot(positionEC, normalEC)) / far) / 3.36, px / 3.52) * 0.5, vec2(0.004), vec2(0.5));
+    float pane = paneBand(f.x, 0.20, 0.80, w.x) * paneBand(f.y, 0.30, 0.83, w.y);
+    pane = mix(pane, 0.318, smoothstep(0.30, 0.50, max(w.x, w.y)));
+    float slab = paneBand(f.y, 0.0, 0.06, w.y) * (1.0 - smoothstep(0.08, 0.3, w.y));
+    vec3 room = paneNoise(floor(at) + 31.0);
+    vec3 glass = mix(vec3(0.17, 0.165, 0.15), vec3(0.034, 0.045, 0.058), smoothstep(0.05, 0.3, room.x));
+    return mix(vec3(0.43, 0.42, 0.392) * (1.0 - 0.12 * slab), glass, pane);
+}`;
 const photoShade=city=>`
-${city?FACADE_LIGHTS:''}
-vec3 buildingPhotoShade(vec3 colour, vec3 positionEC, vec3 positionWC) {
+${city?`#ifdef HAS_COLOR_0
+#define CITY_TOLD
+#endif
+`+TINT_GLSL+FACADE_LIGHTS+PHOTO_BUILDING_TONE+BLANK_WALL:''}
+${city?'vec3 citySurfaceShade(vec3 colour, float known, vec4 panes, vec3 positionEC, vec3 positionWC)':
+  'vec3 buildingPhotoShade(vec3 colour, vec3 positionEC, vec3 positionWC)'} {
     vec3 normalEC = normalize(cross(dFdx(positionEC), dFdy(positionEC)));
+    ${city?`
+#ifndef CITY_TOLD
+    vec3 grain = fwidth(colour);
+#endif`:''}
     if (czm_atmosphereDynamicLighting == 1.0) {
         const vec3 luminance = vec3(0.2126, 0.7152, 0.0722);
+        ${city?`
+#ifndef CITY_TOLD
+        if (u_citySky > 0.0) {
+            // The grey is the same to a step or two of eight bits and has no grain. A photograph never has both.
+            vec3 off = abs(colour - vec3(${BLANK.join(', ')}));
+            float blank = 1.0 - smoothstep(0.007, 0.015, max(off.r, max(off.g, off.b)) + 0.8 * max(grain.r, max(grain.g, grain.b)));
+            colour = photoBuildingTone(colour * cityTint * cityTint, smoothstep(0.45, 0.8, abs(dot(normalEC, czm_viewRotation * normalize(positionWC)))));
+            if (blank > 0.0) colour = mix(colour, blankSurface(positionEC, normalEC), blank);
+        }
+#endif`:''}
         float day = clamp(dot(czm_lightColorHdr, luminance) * 0.5, 0.0, 1.0);
         float facing = max(dot(normalEC, czm_lightDirectionEC), 0.0);
         // The photos already contain deep shade. Soft sky fill keeps their
@@ -150,8 +236,8 @@ vec3 buildingPhotoShade(vec3 colour, vec3 positionEC, vec3 positionWC) {
         vec3 light = mix(fill, tint, 0.35 + 0.52 * facing);
         vec3 base = clamp(mix(vec3(grey), colour, 1.04), 0.0, 1.0) * wall * light * mix(0.42, 1.0, smoothstep(0.1, 0.75, day));
         ${city?`if (u_citySky > 0.0 && u_cityNight < 1.0)
-            base = dayFacade(colour,base,positionEC,normalEC,direct,tint);
-        if (u_cityNight > 0.0) return nightFacade(colour,base,positionEC,normalEC);`:''}
+            base = dayFacade(colour,base,known,positionEC,normalEC,direct,tint);
+        if (u_cityNight > 0.0) return nightFacade(colour,base,known,panes,positionEC,normalEC);`:''}
         return base;
     }
     vec3 up = normalize(positionWC);
@@ -161,9 +247,68 @@ vec3 buildingPhotoShade(vec3 colour, vec3 positionEC, vec3 positionWC) {
     float light = 0.66 + 0.34 * max(dot(normalEC, sunEC), 0.0);
     float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
     return clamp(mix(vec3(luma), colour, 1.15), 0.0, 1.0) * light;
-}`;
+}
+${city?`vec3 buildingPhotoShade(vec3 colour, vec3 positionEC, vec3 positionWC) {
+    return citySurfaceShade(colour, -1.0, vec4(0.0), positionEC, positionWC);
+}`:''}`;
 export const PHOTO_SHADE_GLSL=photoShade(false);
 export const CITY_PHOTO_SHADE=photoShade(true);
+// A far stand-in that was told its measures (far_block_faces.js) gets floors and windows, one that was not keeps its
+// plain walls. Both and the photo meshes share one text: the engine makes a program of each by what the tile carries.
+const TOLD_SURFACE=`
+vec3 toldSurface(vec4 told, vec2 along, vec2 extent, vec3 positionEC, vec3 positionWC) {
+    vec2 at = along * ${FACE_SPAN_M.toFixed(2)}, code = floor(extent * 65535.0 + 0.5);
+    vec2 size = floor(code / 16.0), chance = code - size * 16.0;
+    float kind = floor(told.a * 255.0 + 0.5), face = floor(kind / 16.0);
+    vec2 across = dFdx(at), down = dFdy(at), px = sqrt(across * across + down * down);
+    size *= 0.1;
+    if (face > 7.5 && abs(face - 11.0) > 0.5) at -= ${(FACE_SPAN_M/2).toFixed(3)};
+    vec3 seed = vec3(chance, kind - face * 16.0);
+    vec4 wall = blockSurface(told.rgb, face, seed, at, size, px), panes = vec4(0.0);
+    if (u_cityNight > 0.0) {
+        panes.xy = blockPanes(face, seed, at, size);
+        panes.zw = abs(dFdx(panes.xy)) + abs(dFdy(panes.xy));
+    }
+    return citySurfaceShade(wall.rgb, wall.a, panes, positionEC, positionWC);
+}`;
+export const CITY_SURFACE=`
+#if defined(HAS_COLOR_0) && defined(HAS_TEXCOORD_0)
+    // Four numbers of sixteen bits, as far_block_faces.js packs them: red and green, blue and kind, the two extents.
+    vec4 words = floor(fsInput.attributes.color_0 * 65535.0 + 0.5);
+    vec2 high = floor(words.xy / 256.0), low = words.xy - high * 256.0;
+    material.alpha = 1.0;
+    material.diffuse = toldSurface(vec4(high.x, low.x, high.y, low.y) / 255.0, fsInput.attributes.texCoord_0, words.zw / 65535.0,
+        fsInput.attributes.positionEC, fsInput.attributes.positionWC);
+#else
+#ifdef HAS_BASE_COLOR_FACTOR
+    // What this district's pictures need, for a material of its own in every other way (photo_tints.js).
+    if (material.alpha > 1.5) { cityTint = unpackTint(material.alpha); material.alpha = 1.0; }
+#endif
+#if defined(HAS_BASE_COLOR_TEXTURE) && defined(HAS_TEXCOORD_0)
+    // The pictures were taken from the air: a floor is a few texels high. From near the sampler smears them over many
+    // pixels, so lift what stands out against its surroundings, by brightness only. Nothing where a texel is a pixel or less.
+    vec2 photoAt = fsInput.attributes.texCoord_0, photoSize = vec2(textureSize(u_baseColorTexture, 0));
+    vec2 photoX = dFdx(photoAt) * photoSize, photoY = dFdy(photoAt) * photoSize;
+    float photoScale = max(dot(photoX, photoX), dot(photoY, photoY));
+    if (photoScale < 1.0) {
+        const vec3 photoLuma = vec3(0.2126, 0.7152, 0.0722);
+        float around = dot(czm_srgbToLinear(textureLod(u_baseColorTexture, photoAt, 2.0).rgb), photoLuma);
+        float detail = (dot(material.diffuse, photoLuma) - around) / (around + 0.02);
+        material.diffuse *= 1.0 + clamp(detail * 0.55, -0.38, 0.32) * smoothstep(1.0, 0.35, photoScale);
+    }
+#endif
+    material.diffuse = buildingPhotoShade(material.diffuse, fsInput.attributes.positionEC, fsInput.attributes.positionWC);
+#endif`;
+
+// All that a program needs which draws houses beside those of a tileset's own shader (city_infill.js): the words of that
+// shader and the numbers the city is drawn with, whichever camera they are bound to at the moment.
+export const toldCity=shader=>{
+  const numbers={u_buildingDirect:'float',u_citySky:'float',u_cityNight:'float',u_cityWeather:'vec3',u_cityEye:'vec3'};
+  return {glsl:'#define CITY_TOLD\n'+Object.entries(numbers).map(([name,type])=>`uniform ${type} ${name};\n`).join('')+
+      COVERAGE_GLSL+CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE,
+    uniforms:Object.fromEntries(Object.keys(numbers).map(name=>[name,()=>shader().uniforms[name].value]))};
+};
+export const CITY_SURFACE_GLSL=CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE;
 
 // Camera-relative window coordinates must follow each rendered frame,
 // independently of the slower building selection and of other viewers.
@@ -197,7 +342,8 @@ export function cameraBuildingView(C,viewer,{distance='auto',height=viewer.camer
   const volume=camera.frustum.computeCullingVolume(camera.positionWC,camera.directionWC,camera.upWC);
   const range=Math.min(buildingRange(distance,height),environment?.range??Infinity),canvas=viewer.canvas??viewer.scene?.canvas;
   let sample=null;
-  if(canvas?.clientWidth>0&&canvas?.clientHeight>0&&camera.getPickRay&&C.Cartesian2){
+  // An eye that stands in one place and turns has its city round it, not ahead of it (`focusFraction` 0).
+  if(environment?.focusFraction!==0&&canvas?.clientWidth>0&&canvas?.clientHeight>0&&camera.getPickRay&&C.Cartesian2){
     for(const y of [.5,.7,.9]){
       const pixel=new C.Cartesian2(canvas.clientWidth*.5,canvas.clientHeight*y),ray=camera.getPickRay(pixel);
       const hit=(ray&&viewer.scene.globe.pick(ray,viewer.scene))??camera.pickEllipsoid?.(pixel,C.Ellipsoid.WGS84);
@@ -256,8 +402,10 @@ export class BuildingViewCache{
 export const RANGE_RELIEF_FLOOR=.4,RANGE_RELIEF_AFTER_MS=2500,EXTRA_ERROR_CEILING=14,RECOVERY_STEP=1.04,RECOVERY_ENDS_MS=5000,
   RECOVERY_SETTLES_MS=1000;
 export class BuildingTileFocus{
-  constructor(C,tileset,{textured=false}={}){
-    Object.assign(this,{C,tileset,textured});this.quality='balanced';this.opacity=DEFAULT_OPACITY;this.distance='auto';
+  // `fit`: how far each house comes down to stand on a ground of AeroDT's own (ground_fit.js); `keepMB`: a flight room
+  // keeps all of this, in view or not, because its views stand and turn (drone_buildings.js).
+  constructor(C,tileset,{textured=false,fit=null,keepMB=0}={}){
+    Object.assign(this,{C,tileset,textured,fit,keepMB});this.quality='balanced';this.place=false;this.opacity=DEFAULT_OPACITY;this.distance='auto';
     // The hybrid mask exists only while a coordinator has it switched on:
     // its 132 uniforms were set on every draw of every tile (13% of the main
     // thread in a cockpit turn at 3440x1271), whatever the provider.
@@ -276,17 +424,17 @@ export class BuildingTileFocus{
     // one program, and no rebuild as the octagon follows the camera.
     this.planes.aerodtAlwaysClip=true;
     tileset.clippingPlanes=this.planes;
-    // Far away, photo tiles holding towers refine more and low-rise ones less.
-    if(textured)tileset.aerodtDetailShape=VWORLD_BALANCED_DETAIL;
-    if(textured)tileset.aerodtSmallPixels=HAND?.buildingSmallPixels??SMALL_PIXELS;
+    this.setDetail(cityRow(this.quality));
     this.createShader();
-    // In hybrid mode a mask already crossfades the underlying footprint.
-    this.endArrivals=beginBuildingArrivals(C,tileset,()=>!this.hybridValues);
+    // In hybrid mode a mask already crossfades the underlying footprint. A small picture beside another dissolves nothing.
+    this.endArrivals=beginBuildingArrivals(C,tileset,()=>!this.hybridValues&&!Number.isFinite(this.rangeOverride));
   }
   createShader(){
     const C=this.C,solid=this.opacity>=1||(this.textured&&this.opacity>=.9),hybrid=Boolean(this.hybridValues);
     if(this.shader&&this.solid===solid)return;
     const previous=this.shader;this.solid=solid;
+    // Only a hybrid city is shown right up to the planes: the fade below ends before them (clipping_memo.js).
+    this.planes.aerodtCullOnly=!hybrid;this.planes.aerodtProgram=solid?promiseTileDepth:null;
     // Photos are left to Cesium's own atmosphere, the same the ground gets.
     // The extra haze starts at a fifth of the building range: at cockpit
     // height (range 2.2 km) facades 1.5-3 km away were 20-58% pale grey-blue
@@ -295,14 +443,17 @@ export class BuildingTileFocus{
     // Photos also fade out over a narrower edge (90-99% of the range, not
     // 72-98%): unhazed, a dithered tower 3 km out read as a ghost.
     this.shader=new C.CustomShader({translucencyMode:solid?C.CustomShaderTranslucencyMode?.INHERIT:C.CustomShaderTranslucencyMode?.TRANSLUCENT,
-      uniforms:{u_buildingOpacity:{type:C.UniformType.FLOAT,value:this.opacity},u_buildingRange:{type:C.UniformType.FLOAT,value:8000},
+      uniforms:{u_buildingOpacity:{type:C.UniformType.FLOAT,value:this.wallOpacity},u_buildingRange:{type:C.UniformType.FLOAT,value:8000},
         ...(this.textured?{u_buildingDirect:{type:C.UniformType.FLOAT,value:this.lastOptions?.direct??1},
           ...this.facade.uniforms(C),u_citySwap:{type:C.UniformType.VEC3,value:this.citySwap}}:{}),
         u_buildingFocus:{type:C.UniformType.VEC3,value:new C.Cartesian3()},u_buildingEyeGround:{type:C.UniformType.VEC3,value:new C.Cartesian3()},
         u_buildingHazeDistance:{type:C.UniformType.FLOAT,value:8000},u_buildingHazeStrength:{type:C.UniformType.FLOAT,value:.58},u_buildingAltitudeFade:{type:C.UniformType.FLOAT,value:1},
-        ...(hybrid?hybridShaderUniforms(C,this.hybridValues):{})},
-      fragmentShaderText:`${COVERAGE_GLSL}\n${hybrid?HYBRID_MASK_GLSL:''}\n${this.textured?TOWER_CUT+CITY_PHOTO_SHADE:''}
+        ...(hybrid?hybridShaderUniforms(C,this.hybridValues):{}),...this.fit?.uniforms},
+      ...(this.fit?.vertexShaderText?{vertexShaderText:this.fit.vertexShaderText}:{}),
+      fragmentShaderText:`${this.fit?.fragmentText??''}${COVERAGE_GLSL}\n${hybrid?HYBRID_MASK_GLSL:''}\n${this.textured?TOWER_CUT+CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE:''}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+#ifdef DEPTH_AHEAD${PIXEL_DEPTH}#endif
+    ${this.fit?.hide??''}
     ${this.textured?'':'material.diffuse = vec3(0.32, 0.40, 0.48);'}
     // Ground-space distance: climbing the camera no longer makes every
     // building transparent. The soft circular edge lies inside the clip box.
@@ -312,12 +463,14 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     float haze = smoothstep(u_buildingHazeDistance * 0.2, u_buildingHazeDistance, distanceToGround);`}
     ${hybrid?`bool hybrid = u_hybridControl.x > 0.5;
     if (hybrid && hybridPhotoCoverage(fsInput.attributes.positionWC) < buildingThreshold()) discard;`:'bool hybrid = false;'}
-    float coverage = u_buildingOpacity * u_buildingAltitudeFade * (hybrid ? 1.0 : (1.0 - smoothstep(u_buildingRange * ${this.textured?'0.9':'0.72'}, u_buildingRange * ${this.textured?'0.99':'0.98'}, distanceToFocus)));
+    float coverage = u_buildingOpacity * u_buildingAltitudeFade * (hybrid ? 1.0 : (1.0 - smoothstep(u_buildingRange * ${this.textured?'0.95':'0.72'}, u_buildingRange * ${this.textured?'0.97':'0.98'}, distanceToFocus)));
     ${solid?'if (coverage < buildingThreshold()) discard;':'material.alpha *= coverage;'}
-    ${this.textured?'material.diffuse = buildingPhotoShade(material.diffuse, fsInput.attributes.positionEC, fsInput.attributes.positionWC);':''}
+    ${this.textured?CITY_SURFACE:''}
     ${this.textured?'':'material.diffuse = mix(material.diffuse, vec3(0.50, 0.58, 0.63), haze * u_buildingHazeStrength);'}
 }`});this.tileset.customShader=this.shader;previous?.destroy();
   }
+  // What the walls are drawn with: a solid city has no holes in it, whatever the slider's value above .9.
+  get wallOpacity(){return this.solid?1:this.textured?Math.min(1,this.opacity+.08):this.opacity;}
   // Called just before the draw. The 200 ms tile-selection cadence is too
   // slow to register lit windows to their walls during a turn.
   setCityLight(camera,strength,enabled=false,look=null){
@@ -325,6 +478,8 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     this.facade.update(this.shader,camera,strength,enabled,look);
   }
   get cityNight(){return this.facade.cityNight;}
+  // The same walls and light for buildings another layer draws (city_infill.js).
+  get surface(){return this.textured?this.surface_??=toldCity(()=>this.shader):null;}
   setSkyline(namsan,lotte){
     if(!this.textured||(this.citySwap.x===namsan&&this.citySwap.y===lotte))return;
     this.citySwap.x=namsan;this.citySwap.y=lotte;
@@ -336,27 +491,48 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     // only when a coordinator attaches/detaches, never on camera movement.
     this.solid=undefined;this.createShader();
   }
-  setAppearance({quality=this.quality,opacity=this.opacity,distance=this.distance}={}){
-    const previousQuality=this.quality,previousDistance=this.distance;
-    this.quality=BUILDING_PROFILES[quality]?quality:'balanced';
-    if(this.textured)this.tileset.aerodtDetailShape=this.quality==='wide'?VWORLD_DETAIL_SHAPE:VWORLD_BALANCED_DETAIL;
-    this.distance=distance;
-    this.opacity=Number.isFinite(opacity)?Math.max(.35,Math.min(1,opacity)):DEFAULT_OPACITY;
-    this.createShader();
+  // The `city` part of the row this page is drawn by (detail_grades.js); a change of it only changes what is wanted next.
+  setDetail(city){
+    if(!city||city===this.detail)return;
+    this.detail=city;
+    const {tileset}=this;
+    if(!this.textured)return;
+    // Far away, photo tiles holding towers refine more and low-rise ones less.
+    tileset.aerodtDetailShape=city.shape==='wide'?VWORLD_DETAIL_SHAPE:VWORLD_BALANCED_DETAIL;
+    tileset.aerodtSmallPixels=city.smallPixels;
+    tileset.foveatedScreenSpaceError=city.foveated;
+    if(this.visibleBudget!==undefined)this.holdDetail();
+  }
+  holdDetail(){
     // Cesium evicts only unused tiles at cacheBytes. A BC flight often draws
     // 60–100 MiB yet used to retain 768 MiB of passed city blocks. Reserve the
     // same full budget for visible tiles and refinement, including wide views.
-    this.visibleBudget=buildingCacheBytes(this.quality,this.textured);
+    const {memoryMB,plainMB}=this.detail;
+    if(this.keepMB){
+      this.visibleBudget=this.keepMB*MIB;this.kept=null;
+      this.tileset.cacheBytes=this.visibleBudget;this.tileset.maximumCacheOverflowBytes=Math.max(24*MIB,Math.round(this.visibleBudget/4));
+      return;
+    }
+    this.visibleBudget=(this.textured?memoryMB:plainMB)*MIB;
     const compressed=this.textured&&this.tileset.aerodtTextureCodec==='bc';
-    const cacheBytes=compressed?buildingCacheBytes(this.quality):this.visibleBudget;
+    const cacheBytes=compressed?plainMB*MIB:this.visibleBudget;
     // Around one place more of it stays (kept_city.js). A saved setting that comes again does not drop that.
     if(!compressed||HAND||LITTLE_MEMORY)this.kept=null;
     else if(this.kept?.least!==cacheBytes)this.kept=new KeptCity(cacheBytes,this.visibleBudget);
     this.holdCity(this.kept?.bytes??cacheBytes);
+  }
+  setAppearance({quality=this.quality,opacity=this.opacity,distance=this.distance}={}){
+    const previousQuality=this.quality,previousDistance=this.distance;
+    this.quality=BUILDING_PROFILES[quality]?quality:'balanced';
+    this.distance=distance;
+    this.opacity=Number.isFinite(opacity)?Math.max(.35,Math.min(1,opacity)):DEFAULT_OPACITY;
+    this.createShader();
+    if(previousQuality!==this.quality){this.lastOptions.detail=undefined;this.setDetail(cityRow(this.quality,HAND,this.lastOptions.efficient));}
+    this.holdDetail();
     // An explicit quality change gets one fresh LOD decision. Repeated saved
     // settings/status updates do not reset Cesium's adaptive memory floor.
-    if(previousQuality!==this.quality||previousDistance!==this.distance){this.extraError=0;this.residentError=0;this.recovering=false;this.lodAnchor=null;this.tileset.maximumScreenSpaceError=this.baseError(this.lastOptions.efficient);}
-    this.shader.setUniform('u_buildingOpacity',this.solid?1:this.textured?Math.min(1,this.opacity+.08):this.opacity);
+    if(previousQuality!==this.quality||previousDistance!==this.distance){this.extraError=0;this.residentError=0;this.recovering=false;this.lodAnchor=null;this.tileset.maximumScreenSpaceError=this.baseError();}
+    this.shader.setUniform('u_buildingOpacity',this.wallOpacity);
     if(this.lastCamera)this.update(this.lastCamera,this.lastOptions);
   }
   // What stays loaded outside the picture. What the picture may use beyond it makes up the rest of the same total.
@@ -372,19 +548,21 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   // than a WebP one (see vworld_texture.py), so the same look needed one level
   // less refinement (x2). The preset of 2026-09-23 keeps distant facades
   // sharper: x1.6 (balanced 20 -> 16).
-  baseError(efficient=false){
-    const preset=profileFor(this.quality).error,error=HAND?Math.max(preset,HAND.mapBuildingError??HAND.buildingError):preset;
-    const target=efficient?Math.max(error,20):error;
-    return this.textured&&this.tileset.aerodtTextureCodec==='bc'?target*1.6:target;
+  baseError(){
+    const {error,compressed}=this.detail;
+    return this.textured&&this.tileset.aerodtTextureCodec==='bc'?error*compressed:error;
   }
-  update(camera,{height=camera.positionCartographic?.height??0,frameMs=0,now=performance.now(),view=null,moving=false,targetFps=60,rangeOverride=this.rangeOverride,direct=1,efficient=false}={}){
+  // `detail`: the `city` part of the row the page is drawn by now (detail_grades.js detailFor); without it, that of this
+  // layer's own quality, on a display that has to save if `efficient`.
+  update(camera,{height=camera.positionCartographic?.height??0,frameMs=0,now=performance.now(),view=null,moving=false,targetFps=60,rangeOverride=this.rangeOverride,direct=1,efficient=false,detail}={}){
     const C=this.C,p=camera.positionCartographic;if(!p)return;
+    this.setDetail(detail??cityRow(this.quality,HAND,efficient));const city=this.detail;
     targetFps=Number.isFinite(targetFps)?Math.max(30,Math.min(60,targetFps)):60;
     if(this.targetFps!==targetFps){this.targetFps=targetFps;this.slowSince=null;this.fastSince=null;this.displayMs=null;}
     this.lastCamera=camera;
     const saved=this.lastOptions;
     if(this.textured&&saved.direct!==direct)this.shader.setUniform('u_buildingDirect',direct);
-    saved.direct=direct;saved.efficient=efficient;
+    saved.direct=direct;saved.efficient=efficient;saved.detail=detail;
     saved.height=height;saved.frameMs=frameMs;saved.now=now;saved.view=view;saved.moving=moving;saved.targetFps=targetFps;
     const outerRange=Math.min(buildingRange(this.distance,height),view?.range??Infinity),range=Number.isFinite(rangeOverride)?Math.min(outerRange,clamp(rangeOverride,500,4000)):outerRange*this.rangeRelief;
     // Hybrid photos are clipped around the circle they are shown in.
@@ -418,16 +596,19 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     // detail at the same camera. The BC city already has a distance ramp
     // and a far ring. Keep those stable under either ground adjustment.
     if(this.textured&&this.tileset.aerodtTextureCodec==='bc'){
-      const dynamic=!far||this.quality==='compact';
+      const dynamic=!far||city.horizon;
       if(this.tileset.dynamicScreenSpaceError!==dynamic)this.tileset.dynamicScreenSpaceError=dynamic;
     }
-    const shown=far?Math.max(range,farBuildingRange(outerRange,{visibility:view?.visibility,height,limit:BUILDING_DISTANCES[this.distance]})*this.rangeRelief):range;
+    // The rim draws in or moves out over two seconds, never at once.
+    const share=city.farShare,step=clamp((now-(this.sharedAt??now))/2000,0,1);
+    this.farShare=this.farShare===undefined?share:clamp(share,this.farShare-step,this.farShare+step);this.sharedAt=now;
+    const {place}=this,reach=cityReach(range,city,{place}),shown=far?Math.max(range,cityReach(outerRange,city,{place,visibility:view?.visibility,height,limit:BUILDING_DISTANCES[this.distance],share:this.farShare}).far*this.rangeRelief):range;
     if(far){
       // Keep the same skyline and clip planes. Only move the boundary
       // between photo meshes and the city's cheaper stand-ins.
       const circle=this.photoCircle??={center:new C.Cartesian3(),range:0};
       C.Cartesian3.clone(origin,circle.center);
-      circle.range=efficient?Math.min(range,Math.max(900,range*.65)):range;
+      circle.range=reach.circle;
       circle.drawRange=shown;
       this.tileset.aerodtPhotoCircle=circle;
     }
@@ -459,7 +640,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     const compressed=this.textured&&(this.tileset.aerodtTextureCodec==='bc'||this.tileset.aerodtTextureCodec==='astc');
     const loading=compressed&&this.tileset.tilesLoaded===false&&!(this.tileset.totalMemoryUsageInBytes>(this.visibleBudget??this.tileset.cacheBytes));
     if(this.kept)this.holdCity(this.kept.step({now,range:outerRange,used:pictureBytes(this.tileset),loading:this.tileset.tilesLoaded===false,
-      tight:efficient||Number.isFinite(rangeOverride),focus,eye:{longitude:C.Math.toDegrees(p.longitude),latitude:C.Math.toDegrees(p.latitude)}}));
+      tight:!city.keeps||Number.isFinite(rangeOverride),focus,eye:{longitude:C.Math.toDegrees(p.longitude),latitude:C.Math.toDegrees(p.latitude)}}));
     if(compressed&&!loading&&frameMs>0&&frameMs<250)this.displayMs=Math.min(this.displayMs??Infinity,frameMs);
     const cadence=Math.min(targetFps,compressed&&this.displayMs>=28&&this.displayMs<=34?1000/this.displayMs:Infinity);
     const slowFrame=Math.max(35,1000/cadence*1.5),fastFrame=Math.max(23,1000/cadence*1.1);
@@ -468,7 +649,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     else{this.fastSince=null;this.slowSince=null;}
     // Photo LOD already depends on distance. Switching the permitted error
     // for a turn can load a missing coarser atlas for a resident fine tile.
-    const error=this.baseError(efficient)+this.extraError+Math.min(12,Math.floor(height/6000)*2)+(moving&&!this.textured?6:0);
+    const error=this.baseError()+this.extraError+Math.min(12,Math.floor(height/6000)*2)+(moving&&!this.textured?6:0);
     // The Cesium setter RESETS memoryAdjustedScreenSpaceError even when the
     // value is identical. Setting it every pass defeats the memory budget and
     // endlessly evicts/re-downloads textures. Let its internal floor survive.

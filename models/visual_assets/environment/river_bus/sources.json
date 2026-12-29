@@ -1,0 +1,12 @@
+{
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "lettering": "Noto Sans KR, SIL Open Font License 1.1 (outlines of four letters)",
+  "files": {
+    "river_bus.bin": {
+      "bytes": 90353,
+      "sha256": "32cbddca7b67f36c1d6f3b451cd8ad2e29fe0a9550db2528225ba1ce74d9e30b"
+    }
+  }
+}

@@ -149,7 +149,7 @@ export function weatherSymbol(point) {
   if([71,73,75,77,85,86].includes(c))return ['snow','눈'];
   if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(c))return ['rain','비'];
   if([45,48].includes(c))return ['fog','안개'];
-  if(c===0)return ['sun','맑음'];if(c===1||c===2)return ['partly','구름 조금'];if(c===3)return ['cloud','흐림'];
-  if(Number.isFinite(point?.cloud_cover_percent))return point.cloud_cover_percent<15?['sun','맑음 추정']:point.cloud_cover_percent<70?['partly','구름 추정']:['cloud','흐림 추정'];
+  if(c===0)return ['sun','맑음'];if(c===1)return ['partly','구름 조금'];if(c===2)return ['broken','구름 많음'];if(c===3)return ['cloud','흐림'];
+  if(Number.isFinite(point?.cloud_cover_percent))return point.cloud_cover_percent<15?['sun','맑음 추정']:point.cloud_cover_percent<55?['partly','구름 조금 추정']:point.cloud_cover_percent<88?['broken','구름 많음 추정']:['cloud','흐림 추정'];
   return ['unknown','정보 없음'];
 }

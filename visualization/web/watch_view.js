@@ -12,18 +12,42 @@ import {airframeCameraPose} from './airframe_camera.js';
 
 export const WATCH_VIEWS = Object.freeze(['fpv', 'ground', 'top']);
 export const WATCH = Object.freeze({
-  over: 9, low_m: 40, high_m: 4000,      // the overhead height: so many lengths of the aircraft, and its limits
+  over: 9, low_m: 40, high_m: 4000,      // the overhead height: so many lengths of the aircraft, and its limits (overLimits)
   eye_m: 1.7, inside_m: 3,               // a standing eye, this far in from the deck's edge
-  share: .06, near_deg: 4.5, far_s: .6,  // the glass keeps the aircraft this share of the picture's height
+  share: .06, near_deg: 4.5, far_s: .3,  // the glass keeps the aircraft this share of the picture's height
+  near_touch_deg: 20, wide_deg: 100,     // a phone's nearest (a narrow lens loads finer ground), and the widest by hand
   wheel: .0012, ease_s: .12, ahead_m: 100,
 });
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value)), RAD = Math.PI / 180;
 
+// The height of the eye above an aircraft `size` metres long: at the first look, and within its limits. The nearest goes by
+// the size too, so that a small drone is no dot. `eased`: one picture's step from the height shown to the one asked for.
+export const overLimits = size => ({low: Math.min(WATCH.low_m, 4 * Math.max(.2, size)), high: WATCH.high_m});
+export const overHeight = (size, asked = size * WATCH.over) => clamp(asked, overLimits(size).low, WATCH.high_m);
+export const overEased = (shown, asked, seconds) => asked + (shown - asked) * Math.exp(-seconds / WATCH.ease_s);
 // The angle (radians) of the glass for an aircraft `size` metres long, `distance` metres away: never wider than the
-// map's own lens, never narrower than a glass a person holds.
-export function glassAngle(size, distance, widest) {
+// scene's own lens, never narrower than a glass a person holds.
+export function glassAngle(size, distance, widest, nearest = WATCH.near_deg) {
   const seen = 2 * Math.atan2(Math.max(1, size) / 2, Math.max(1, distance));
-  return clamp(seen / WATCH.share, Math.min(widest, WATCH.near_deg * Math.PI / 180), widest);
+  return clamp(seen / WATCH.share, Math.min(widest, nearest * RAD), widest);
+}
+// The glass of the standing eye (육안) of an air taxi, on the map and in the flight room: it closes in as the aircraft
+// flies away, and the wheel, two fingers and the buttons make it closer or wider than that. `shown`: radians.
+export class Glass {
+  constructor({touch = false} = {}) {this.nearest = touch ? WATCH.near_touch_deg : WATCH.near_deg; this.forget();}
+  forget() {this.hand = 1; this.shown = NaN;}
+  turn(factor) {if (factor > 0) this.hand *= factor;}
+  reset() {this.hand = 1;}
+  step(size, distance, lens, seconds) {
+    const own = glassAngle(size, distance, lens, this.nearest);
+    const asked = clamp(own * this.hand, this.nearest * RAD, WATCH.wide_deg * RAD);
+    this.hand = asked / own;
+    this.shown = Number.isFinite(this.shown) ? asked + (this.shown - asked) * Math.exp(-seconds / WATCH.far_s) : asked;
+    return this.shown;
+  }
+  // For the row 화각 of the menu (flight_views.js viewChoices); a step is 5 % of the angle, 0 the glass as it comes.
+  get row() {return Number.isFinite(this.shown) ? {value: this.shown / RAD, min: this.nearest, max: WATCH.wide_deg} : null;}
+  steps(n) {if (n) this.turn(1.15 ** n); else this.reset();}
 }
 
 // Where a person stands on a deck: at the middle of one of its edges, a few metres in, clear of the pads and stands,
@@ -47,7 +71,8 @@ export function deckStand(layout, near = [0, 0]) {
 }
 
 export class WatchView {
-  constructor(globe) {this.globe = globe; this.view = null; this.kept = null; this.height = NaN; this.stand = null; this.at = null;}
+  constructor(globe) {this.globe = globe; this.view = null; this.kept = null; this.size = 12; this.height = NaN; this.stand = null; this.at = null;
+    this.glass = new Glass({touch: Boolean(globe.handheld)});}
   // The aircraft in the middle: the one flight of the map, or the selected one of many.
   target(now) {
     const g = this.globe, layer = g.flightLayer;
@@ -72,7 +97,7 @@ export class WatchView {
   }
   show(view) {
     if (!WATCH_VIEWS.includes(view)) return this.end();
-    if (view !== this.view) {this.stand = null; this.at = null; this.glass = NaN;}
+    if (view !== this.view) {this.stand = null; this.at = null; this.glass.forget();}
     if (view === 'top' && this.view !== 'top') {this.height = NaN; this.shown = NaN;}
     // On its way to a single flight: this view takes over from where that move ends.
     if (this.globe.exteriorPullback?.ride) this.globe.exteriorPullback.ride.duration = 0;
@@ -87,9 +112,18 @@ export class WatchView {
     this.globe.viewer?.scene?.requestRender?.();
     return true;
   }
-  // The wheel, the buttons beside the map and the slider: how high the eye above is.
-  zoom(factor) {if (this.view === 'top' && factor > 0) this.setHeight((this.height || WATCH.low_m) * factor);}
-  setHeight(height) {if (this.view === 'top' && Number.isFinite(height)) this.height = clamp(height, WATCH.low_m, WATCH.high_m);}
+  // The wheel, the buttons beside the map and the slider: how high the eye above is, or how wide the glass.
+  zoom(factor) {
+    if (this.view === 'top' && factor > 0) this.setHeight((this.height || WATCH.low_m) * factor);
+    else if (this.view === 'ground') this.glass.turn(factor);
+    this.globe.viewer.scene.requestRender?.();
+  }
+  setHeight(height) {if (this.view === 'top' && Number.isFinite(height)) this.height = overHeight(this.size, height);}
+  // The Home key: the height of the first look again, and the glass as it comes.
+  home() {
+    if (this.view === 'ground') this.glass.reset();
+    if (this.view === 'top' && this.size > 0) {this.height = overHeight(this.size); this.globe.viewer.scene.requestRender?.();}
+  }
   // The chase camera gets the pose it was left with.
   restore() {
     const kept = this.kept;
@@ -135,8 +169,9 @@ export class WatchView {
       controller.enableInputs = false;
     };
     if (this.view === 'top') {
-      if (!(this.height > 0)) {this.height = clamp(target.size * WATCH.over, WATCH.low_m, WATCH.high_m); this.shown = this.height;}
-      this.shown = this.height + (this.shown - this.height) * Math.exp(-seconds / WATCH.ease_s);
+      this.size = target.size;
+      if (!(this.height > 0)) this.shown = this.height = overHeight(target.size);
+      this.shown = overEased(this.shown, this.height, seconds);
       keep();
       camera.lookAt(target.centre, new C.Cartesian3(0, 0, this.shown));
       return true;
@@ -155,10 +190,9 @@ export class WatchView {
     if (!eye) return false;
     const frame = C.Transforms.eastNorthUpToFixedFrame(target.centre);
     const offset = C.Matrix4.multiplyByPoint(C.Matrix4.inverseTransformation(frame, new C.Matrix4()), eye, new C.Cartesian3());
-    const wanted = glassAngle(target.size, C.Cartesian3.magnitude(offset), widest);
-    this.glass = Number.isFinite(this.glass) ? wanted + (this.glass - wanted) * Math.exp(-seconds / WATCH.far_s) : wanted;
+    const angle = this.glass.step(target.size, C.Cartesian3.magnitude(offset), widest, seconds);
     keep();
-    camera.frustum.fov = this.glass;
+    camera.frustum.fov = angle;
     camera.lookAtTransform(frame, offset);
     return true;
   }

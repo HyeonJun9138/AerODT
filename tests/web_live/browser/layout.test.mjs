@@ -164,27 +164,23 @@ test('panels anchored to the left clear the rail', () => {
   assert.match(inspection, /#selection\[aria-label\]\{[^}]*translateX\(calc\(-100% - var\(--left-offset\)/);
 });
 
-test('the rail, chips and settings share the one translucent surface', () => {
-  for (const selector of ['#rail', '#layers', '#settings-panel']) {
+test('the rail and the chips share the one translucent surface', () => {
+  for (const selector of ['#rail', '#layers']) {
     assert.match(html, new RegExp(`id="${selector.slice(1)}"[^>]*class="[^"]*glass`), `${selector} uses the shared glass class`);
   }
   assert.match(rule('.glass'), /background:var\(--panel-glass\)/);
   assert.doesNotMatch(rule('#rail'), /background:#|background:rgb/, 'no separate surface colour for the rail');
 });
 
-test('settings opens a panel that holds the display toggles instead of a second copy', () => {
-  const panel = element('settings-panel');
-  assert.ok(panel);
-  assert.match(panel, /hidden/);
-  assert.match(app, /\$\('settings'\)\.onclick/);
-  assert.match(app, /settings-panel/);
+test('설정 opens the one settings window, and the map\'s switches stand once in the markup for the menu 시각화 to borrow', () => {
+  assert.match(element('settings-panel'), /hidden/, 'only a place to keep them, never a panel');
+  assert.match(app, /\$\('settings'\)\.onclick=\(\)=>openViewSettings\(/);
+  assert.match(app, /offerViewSettings\(document,\{/);
   // The existing toggle elements are moved, so their wiring and state stay single-sourced.
   assert.match(html, /id="display-settings"\s*>\s*<section id="map-visibility"/);
   assert.match(app, /baseLayers:\$\('map-visibility'\)/);
-  for (const id of ['sunlight', 'buildings', 'terrain', 'place-names']) {
-    assert.match(html, new RegExp(`id="${id}"`), `${id} still exists once in the markup`);
-    assert.equal(html.split(`id="${id}"`).length - 1, 1, `${id} is not duplicated`);
-  }
+  for (const id of ['sunlight', 'terrain', 'place-names', 'airspace'])
+    assert.equal(html.split(`id="${id}"`).length - 1, 1, `${id} stands once`);
 });
 
 test('choosing a view that is not built yet says so instead of switching silently', () => {

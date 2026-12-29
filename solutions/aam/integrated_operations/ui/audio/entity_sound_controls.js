@@ -40,25 +40,13 @@ export function selectedSoundSample(globe){
 // Where the listener is, for the sound of the place (visualization/ambience_mix.js): how high
 // above the ground, how far from the nearest deck, what sky is drawn, how much water is about.
 // Asked with the ranking, four times a second; a handful of vertiports is no work.
-const deckScratch={x:0,y:0,z:0};
 export function placeFacts(globe){
   const camera=globe?.viewer?.camera,p=camera?.positionCartographic,origin=camera?.positionWC;
   if(!p||!origin||!Number.isFinite(p.height))return null;
   let ground=0;
   try{ground=globe.viewer.scene?.globe?.getHeight?.(p)??0;}catch{ground=0;}
   const heightM=p.height-(Number.isFinite(ground)?ground:0);
-  let deckDistanceM=null;
-  const layer=globe.vertiportLayer,fromDegrees=globe.C?.Cartesian3?.fromDegrees;
-  if(layer?.records&&fromDegrees&&heightM<3000){
-    for(const [id,record] of layer.records){
-      const frame=record?.layout?.frame;
-      if(!Number.isFinite(frame?.longitude)||!Number.isFinite(frame?.latitude))continue;
-      const top=layer.deckTop?.(id)??frame.altitude_m;
-      const at=fromDegrees(frame.longitude,frame.latitude,Number.isFinite(top)?top:0,undefined,deckScratch);
-      const distance=Math.hypot(at.x-origin.x,at.y-origin.y,at.z-origin.z);
-      if(Number.isFinite(distance)&&(deckDistanceM===null||distance<deckDistanceM))deckDistanceM=distance;
-    }
-  }
+  const deckDistanceM=heightM<3000?globe.nearestVertiport?.(origin)?.distance??null:null;
   const seen=globe.water?.last,water=seen?.samples>0?Math.min(1,Math.max(0,seen.water/seen.samples)):0;
   return {heightM,deckDistanceM,time:globe.soundLook?.time,weather:globe.soundLook?.weather,water,windMps:globe.soundWindMps};
 }
@@ -226,7 +214,7 @@ export class EntitySoundControls {
       if(!this.preferred){audio.disable();this.error='';this.sync();return;}
       await this.activate();this.sync();
     };
-    this.slider.value=String(Math.round(audio.volume*100));
+    if(this.slider)this.slider.value=String(Math.round(audio.volume*100));
     // Settings windows forward a synthetic input to the source slider. Capture the operator's trusted edit
     // on the visible slider and unlock after that same event has forwarded the positive volume.
     this.mirroredVolume=event=>{
@@ -234,7 +222,7 @@ export class EntitySoundControls {
           Number(event.target.value)>0&&this.preferred&&!audio.enabled)queueMicrotask(this.activate);
     };
     document.addEventListener('input',this.mirroredVolume,true);
-    this.slider.oninput=event=>{
+    if(this.slider)this.slider.oninput=event=>{
       if(this.settings){this.settings.set({master:Number(this.slider.value)/100});return;}
       const wasSilent=audio.volume===0;
       audio.setVolume(Number(this.slider.value)/100);
@@ -284,32 +272,32 @@ export class EntitySoundControls {
     this.paint();
   }
   paint(){
-    const label=this.preferred?'전체 사운드 끄기':'전체 사운드 켜기';
-    const title=this.preferred?'전체 사운드 켜짐 — 클릭하여 끄기':'전체 사운드 꺼짐 — 클릭하여 켜기';
+    const label=this.preferred?'소리 끄기':'소리 켜기';
     if(this.button.getAttribute?.('aria-pressed')!==String(this.preferred))this.button.setAttribute('aria-pressed',String(this.preferred));
     if(this.button.getAttribute?.('aria-label')!==label)this.button.setAttribute('aria-label',label);
-    if(this.button.title!==title)this.button.title=title;
+    if(this.button.title!==label)this.button.title=label;
     if(this.settings){
       const set=this.settings.value,show=(slider,output,value)=>{
         const percent=String(Math.round(value*100));
         if(this.document.activeElement!==slider&&slider.value!==percent)slider.value=percent;
         if(output&&output.textContent!==percent+'%')output.textContent=percent+'%';
       };
-      show(this.slider,this.output,set.master);
+      if(this.slider)show(this.slider,this.output,set.master);
       for(const {slider,output,key} of this.setRows)show(slider,output,set[key]);
-    }else this.output.textContent=`${Math.round(this.audio.volume*100)}%`;
+    }else if(this.output)this.output.textContent=`${Math.round(this.audio.volume*100)}%`;
     const sample=this.sample,nearby=sample?.nearby?.length??0;
     // The state in a few words; what it means and what to do is said on hover.
     const [state,detail]=this.error?[this.error,'화면을 클릭하면 다시 시도']:
-      !this.preferred?['음소거','사운드 버튼으로 켜기']:
-      !this.audio.enabled?['사운드 켜짐, 시작 대기','클릭하거나 Enter 또는 Space 키를 누르면 시작']:
+      !this.preferred?['음소거','소리 버튼으로 켜기']:
+      !this.audio.enabled?['소리 켜짐, 시작 대기','클릭하거나 Enter 또는 Space 키를 누르면 시작']:
       this.document.hidden?['백그라운드 음소거','']:
       !sample?['재생 대기','3D 시점에서 환경과 기체 소리 재생']:
       !sample.entity?[`환경음, 주변 기체 ${nearby}대`,'거리와 방향 반영']:
       sample.entity.kind==='satellite'?['위성 연출음','실제 우주 소리 아님']:
-      sample.entity.kind==='uam'?(Number.isFinite(sample.entity.rotor_radps)?[`RPM 연동, 주변 기체 ${nearby}대`,'환경음, 합성 음향']:
+      sample.entity.kind==='uam'?(Number.isFinite(sample.entity.rotor_radps)?[`RPM 연동, 주변 기체 ${nearby}대`,'환경음, 합성음']:
         sample.entity.source==='physical_uam'?['RPM 관측 없음, 모터음 대기','']:['대표 합성음, RPM 미측정','비행 단계 기반 대표 합성음']):
       ['항공기 대표 합성음','실제 엔진 상태와 다를 수 있음'];
+    if(!this.status)return;
     if(this.status.textContent!==state)this.status.textContent=state;
     if(this.status.title!==detail)this.status.title=detail;
   }
@@ -339,7 +327,7 @@ export class EntitySoundControls {
     this.document.removeEventListener('pointerup',this.release,true);this.document.removeEventListener('pointercancel',this.cancelPress,true);
     this.document.removeEventListener('keydown',this.unlock,true);
     this.document.removeEventListener('click',this.clickSound,true);this.document.removeEventListener('aerodt:sound-duck',this.duck);
-    this.document.removeEventListener('visibilitychange',this.visibility);this.button.onclick=null;this.slider.oninput=null;
+    this.document.removeEventListener('visibilitychange',this.visibility);this.button.onclick=null;if(this.slider)this.slider.oninput=null;
     this.document.removeEventListener('input',this.mirroredVolume,true);this.stopWatching?.();
     for(const slider of this.mixSliders)slider.oninput=null;
     await this.audio.destroy();

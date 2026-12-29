@@ -9,6 +9,8 @@ import {cockpitWeather} from './cockpit_weather.js';
 import {CockpitFascia} from './cockpit_fascia.js';
 import {fittedCockpit} from '../../../../../platform/web/flight_instruments.js';
 import {CockpitPanel} from './cockpit_panel.js';
+const {SEAT,hasOverhead}=await import(import.meta.url.startsWith('file:')?'../../../../../visualization/web/cockpit_camera.js':'/visualization/cockpit_camera.js');
+const {panelSurfaces}=await import(import.meta.url.startsWith('file:')?'../../../../../visualization/web/cockpit_projection.js':'/visualization/cockpit_projection.js');
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {lookThroughGlass,seatGlassShader,seatGlassUniforms,withSeatGlass} from '../../../flight_simulation/ui/seat_glass.js';
 const assignChanged=(object,key,value)=>{if(object[key]!==value)object[key]=value;};
@@ -67,9 +69,8 @@ export class CockpitView {
   };
   this.hardware.requestLightFrame=()=>globe.viewer.scene.requestRender?.();
   this.panel.navAutopilot?.append(this.console.autopilotButton,this.console.holdAltitudeButton,this.console.holdPositionButton);
-  this.panel.dockBody.append(this.console.controlsRoot);
   this.panel.root.classList.add('cockpit-projected');
-  if(this.embedded)this.panel.root.classList.add('cockpit-embedded');else document.body.append(this.panel.root,this.panel.toolbar);
+  if(this.embedded)this.panel.root.classList.add('cockpit-embedded');else document.body.append(this.panel.root);
   for(const screen of Object.values(this.panel.screens))Object.assign(screen.style,{position:'absolute',width:`${SCREEN_WIDTH}px`,height:`${SCREEN_HEIGHT}px`,left:'0',top:'0',transformOrigin:'0 0',pointerEvents:'auto'});
   this.seatCurtain=document.createElement('div');this.seatCurtain.className='cockpit-seat-curtain';
   this.seatCurtain.setAttribute('aria-hidden','true');globe.viewer.container?.append(this.seatCurtain);
@@ -258,6 +259,15 @@ export class CockpitView {
   const frame=this.readManual?.();
   return this.manualControls()&&frame?.sample&&frame?.plan?frame:null;
  }
+ // What the menu 시점 can set in the seat (/visualization/flight_views.js viewChoices); the flight room says the same of its own.
+ adjustments(){
+  if(!this.active)return null;
+  const {camera,profile,panel}=this,head=camera.headHeight,at=camera.preset??camera.viewpoint,pilot=camera.viewpoint==='pilot';
+  return {looks:['pilot',...(hasOverhead(profile)?['overhead']:[]),'cabin',...(profile?.viewpoints?.length?['seat']:[])],at:at.startsWith?.('seat_')?'seat':at,
+   panels:pilot?panelSurfaces(profile).map(screen=>screen.id):[],units:pilot?panel.units:null,
+   people:!pilot&&profile?.occupant_nodes?.length?panel.occupantsShown===true:undefined,
+   eye:pilot?{value:head.heightCm,min:-head.limitCm,max:head.limitCm}:null,lens:{value:camera.fov,min:SEAT.min,max:SEAT.max}};
+ }
  get active(){return this.camera.active;}
  get entityId(){return this.camera.entityId;}
  look(dx,dy){this.camera.look(dx,dy);}
@@ -382,7 +392,7 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   this.matrix=l.model.modelMatrix;this.scale=l.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:this.singlePlan,windows:this.seatWindows(now)})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:this.singlePlan})){this.exit();return;}
   this.wearSeatShell(true);
   this.updateHardware();
   const s=l.sample,p=s.position;
@@ -418,16 +428,6 @@ export class CockpitView {
  // The displays' turning parts (horizon, bank, heading rose) at this frame's pose, on the frames
  // their full repaint is held (CockpitPanel.paintMotion).
  paintMotion(id,pose){if(this.motionDue)this.panel.paintMotion?.(id,pose);}
- // The window 수동 조종 where it covers the picture, measured seven times a second.
- seatWindows(now){
-  if(now<this.windowsAt+150)return this.windows;
-  this.windowsAt=now;this.windows=[];
-  if(this.panel.dockExpanded){
-   const {left,right,bottom}=this.panel.dockBody.getBoundingClientRect(),at=this.globe.viewer.canvas.getBoundingClientRect();
-   this.windows.push({left:left-at.left,right:right-at.left,bottom:bottom-at.top});
-  }
-  return this.windows;
- }
  update(now){
   // Asked on every frame so the cadence knows the display's pace.
   this.motionDue=this.motionCadence?this.motionCadence.due(now):true;
@@ -453,7 +453,7 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   g.entityScene.refreshPosition(item,now);this.matrix=g.entityScene.matrix(item);this.scale=item.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:g.entityScene.samples.epoch,windows:this.seatWindows(now)})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:g.entityScene.samples.epoch})){this.exit();return;}
   this.wearSeatShell(true);
   const manual=this.manualFrame();
   if(manual){

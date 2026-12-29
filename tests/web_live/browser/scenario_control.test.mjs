@@ -12,6 +12,7 @@ const web = new URL('../../../platform/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
 const css = darkCss(readFileSync(new URL('scenario_control.css', web), 'utf8'));
 const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
+const viewCapture = readFileSync(new URL('../../../visualization/web/view_capture.js', import.meta.url), 'utf8');
 
 const STATUS = {
   schema_version: 1, state: 'ready', loaded: true, control_open: true, scenario_id: 'x-1',
@@ -644,7 +645,7 @@ test('the HUD accepts epoch zero and redraws for changed seconds and modes only'
   assert.equal(nodes['state-time'].textContent,'2026-12-13 06:33:38 KST');
   assert.equal(nodes['state-time'].dateTime,'2026-12-12T21:33:37.801Z');
   time=null;flight={};paint();
-  assert.equal(nodes['state-time'].dataset.source,'live');assert.equal(nodes.clock.dataset.mode,'scenario');
+  assert.equal(nodes['state-time'].dataset.source,'live');assert.equal(nodes.clock.dataset.mode,'flight');
   // A single replay has no wall-clock epoch. Use its own elapsed time even
   // when an unrelated scheduled day is still running in the background.
   flight={dataset:{elapsed:'78',elapsedLabel:'1:18'}};time=57000;paint();
@@ -823,13 +824,11 @@ test('the page wires the console to the map, and the styles exist', () => {
   assert.match(app, /setModelSpans\(answer\?\.schedule\?\.model_spans\)/);
   // The map takes the picture off its own canvas in the frame it draws.
   assert.match(globe, /captureImage\(name='aerodt\.png'\)/);
-  assert.match(globe, /scene\.initializeFrame\(\);scene\.render\(\);/);
-  assert.match(globe, /const RECORDING_FPS=30;/);
-  assert.match(globe, /captureStream\?\.\(RECORDING_FPS\)/);
+  assert.match(globe, /this\.capture\.still\(scene\.canvas,\(\)=>\{scene\.initializeFrame\(\);scene\.render\(\);\}\)/);
   // Both leave with the mark on them, so a picture that goes anywhere says
   // where it came from, and a recording is worth the pixels it is made of.
-  assert.match(globe, /const framed=this\.brandedFrame\(scene\.canvas\);/);
-  assert.match(globe, /videoBitsPerSecond:recordingBitrate\(source\.width,source\.height,RECORDING_FPS\)/);
+  assert.match(viewCapture, /drawBranded\(this\.context, source/);
+  assert.match(viewCapture, /videoBitsPerSecond: recordingBitrate\(source\.width, source\.height, FILM_FPS\)/);
   assert.match(globe, /enabled:!this\.transitioning&&!this\.recorder/,
     'and a recording is drawn at full resolution rather than the moving-camera budget');
   // A recording is taken straight off the scene's canvas and carries no mark.
@@ -837,9 +836,9 @@ test('the page wires the console to the map, and the styles exist', () => {
   // canvas does not preserve its drawing buffer, so any copy later than the
   // render that filled it gets a cleared one: the map comes out black under the
   // mark. A still is drawn and read in one block, so that one keeps its mark.
-  assert.match(globe, /const stream=source\.captureStream\?\.\(RECORDING_FPS\)/);
-  assert.doesNotMatch(globe, /postRender\.addEventListener\(\(\)=>this\.brandedFrame/);
-  assert.doesNotMatch(globe, /paintRecording/);
+  assert.match(globe, /this\.capture\.startFilm\(this\.viewer\.scene\.canvas/);
+  assert.match(viewCapture, /source\.captureStream\?\.\(FILM_FPS\)/);
+  assert.doesNotMatch(viewCapture, /postRender/);
   assert.match(css, /\.scenario-console\{/);
   assert.match(css, /\.sc-figure\[data-id=holding\]>strong\{/);
 });
@@ -943,17 +942,17 @@ test('the clock says which mode this screen is in, in a word and not only in col
   assert.match(app, /tag\.hidden=mode==='live'/);
   // A seat wins the ring over a replayed day: both change what the screen is,
   // but a seat changes what it answers as. The operations time still uses KST.
-  assert.match(app, /const mode=CLOCK_MODES\[role\] \? role : replaying \? 'scenario' : 'live'/);
+  // One flight says its state in its console and wears no ring.
+  assert.match(app, /const mode=CLOCK_MODES\[role\] \? role : flight \? 'flight' : replayed!=null \? 'scenario' : 'live'/);
   // A single flight being scrubbed is a simulation on screen just as a day is,
   // and its console exists only while it is showing.
   assert.match(app, /const flight=document\.getElementById\('flight-console'\)/);
-  assert.match(app, /const replaying=replayed!=null \|\| Boolean\(flight\)/);
   // The live clock stays in UTC. A scheduled day follows the local plan.
   assert.match(app, /replayed!=null\?[^\n]+:formatUtcClock\(time\)/);
   assert.match(app, /const role=\$\('role-badge'\)\?\.dataset\.role \|\| ''/);
   // A light travelling round the edge, and a colour, so the difference is
   // visible from across the room without reading anything.
-  assert.match(styles, /#clock\[data-mode\]:not\(\[data-mode=live\]\)::before\{[^}]*conic-gradient/);
+  assert.match(styles, /#clock\[data-mode\]:not\(\[data-mode=live\],\[data-mode=flight\]\)::before\{[^}]*conic-gradient/);
   // Written out rather than the zero-stop shorthand: that masked nothing, and
   // the ring came out as a teal panel over the clock instead of a line round it.
   assert.match(styles, /mask:linear-gradient\(#000,#000\) content-box/);
@@ -967,7 +966,7 @@ test('the clock says which mode this screen is in, in a word and not only in col
   assert.match(styles, /conic-gradient\(from var\(--clock-orbit\)/);
   // Turning is how the ring says it, so it still turns for somebody who asked
   // for less motion - at less than half the speed.
-  assert.match(styles, /prefers-reduced-motion:reduce\)\{#clock\[data-mode\]:not\(\[data-mode=live\]\)::before\{animation-duration:4s\}/);
+  assert.match(styles, /prefers-reduced-motion:reduce\)\{#clock\[data-mode\]:not\(\[data-mode=live\],\[data-mode=flight\]\)::before\{animation-duration:4s\}/);
 });
 
 test('each mode rings the clock in the colour it is already known by', () => {

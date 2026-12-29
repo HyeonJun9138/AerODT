@@ -27,15 +27,19 @@
 .pf-field { display: grid; align-content: start; gap: 6px; min-width: 0; flex: 1 1 132px; }
 .pf-field > span { color: var(--adt-color-text-2); font-size: var(--adt-text-body); }
 .pf-field .adt-select { width: 100%; min-width: 0; }
+.pf-field .pf-weather { display: block; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; color: var(--adt-color-text-1); cursor: pointer; }
 .pf-field[data-field="mode"] { flex: 0 0 auto; }
 .pf-modes button { min-height: 30px; padding-inline: var(--adt-space-4); font-size: var(--adt-text-body); }
 .pf-modes button:disabled { opacity: .5; cursor: default; }
 .pf-way { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--adt-space-2); align-items: end; flex: 3 1 380px; min-width: 0; }
 .pf-swap { width: 40px; }
-.pf-field[data-field="wind"] { flex: 1.4 1 160px; }
-.pf-pair { display: flex; gap: var(--adt-space-2); }
-.pf-pair .adt-select { flex: 1 1 0; }
-.pf-pair .adt-select[hidden] { display: none; }
+/* The wind is the row of every page that flies (platform/web/wind_setting.js), named as the fields here are: its name
+   over it, how strong and where from beside each other as far as they fit. */
+.pf-field[data-field="wind"] { flex: 1 1 100%; }
+.pf-field .wind-setting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--adt-space-2); padding: 0; }
+.pf-field .wind-setting > .scene-row-label { flex: 1 0 100%; color: var(--adt-color-text-2); }
+.pf-field .wind-setting > .adt-seg { flex: 0 1 440px; }
+.pf-field .wind-setting > .wind-setting__line { flex: 1 1 280px; }
 
 .pf-forecast { display: grid; grid-template-rows: auto minmax(150px, 1fr) auto auto minmax(128px, .62fr); gap: var(--adt-space-3); min-height: 480px; }
 .pf-forecast > .pf-head { margin-bottom: 0; }

@@ -3,12 +3,15 @@
 // the 착지 button's set-down is heard when the wheels meet the floor, not when the button is pressed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {miniDocument} from './shell_dom.mjs';
 import {acousticProfile, rotorVoice} from '../../../visualization/web/drone_sound_model.js';
 import {FLIGHT_HOVER_SHARE, HOVER_SHARE, STAGE_GAIN, StageSound, stageAircraft, stageFrame} from '../../../solutions/cinema/studio/ui/stage_sound.js';
 import {SoundSettings, soundSettingsOf} from '../../../platform/web/shell/sound/sound_settings.js';
-import {ModelGalleryStudio} from '../../../solutions/cinema/studio/ui/model_gallery_studio.js';
+// The page reads the renderer's own weather table by the path the server gives it.
+registerHooks({resolve:(id,ctx,next)=>next(id.startsWith('/visualization/')?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx)});
+const {ModelGalleryStudio}=await import('../../../solutions/cinema/studio/ui/model_gallery_studio.js');
 
 const KP2A = {id: 'kp2a', group: 'uam', extent_m: 13.2}, KP2A_FACTS = {rotors: 4, size: [13.2, 10, 5.3], motion: {gear: 'wheels', wheels: true, rpm: 1120}};
 const QUAD = {id: 'drone_camera', group: 'drone', extent_m: .71}, QUAD_FACTS = {rotors: 4, size: [.71, .63, .14], motion: {gear: null, wheels: false, rpm: null}};

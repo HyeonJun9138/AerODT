@@ -1,3 +1,5 @@
+import {COVER_GLSL} from './film_cover.js';
+
 // Night windows on the photographic geometry. Evaluate in local city metres,
 // independent of the turntable, print tile or camera. Horizontal surfaces
 // retain their own aerial colour.
@@ -23,26 +25,40 @@ const facadeLight=`
   diffuseColor.rgb+=strength*(office*mix(.055,lit,fade)+neonFactor*accent*(.055+lit*.27+fade*(band+strip)*1.4));
 `;
 
-export function cityLighting(group,tint,weather,inverse){
-  const night=weather==='night'||weather==='neon',neon=weather==='neon';
+// Rain runs off the fronts and darkens them; snow lies on the roofs.
+const roofCover=`
+  if(lie.x+lie.y>0.){
+    float film,cover,up=smoothstep(.55,.9,abs(normalize(cross(dFdx(cityMetres),dFdy(cityMetres))).y));
+    diffuseColor.rgb=lieOn(diffuseColor.rgb,cityMetres.xz,up,1.,film,cover);
+  }
+`;
+
+// The air of a clear night takes nothing from a lamp that its size does not say already. A lamp is seen farther than a wall.
+const CLEAR_NIGHT=.000093;
+// The far towers by night, under an open sky.
+const SKYLINE='#0d1732';
+// `mood` is what the weather and the hour of the film were worked out to (film_weather.js).
+export function cityLighting(group,tint,{night,neon,closed,lie,haze},inverse){
   group?.traverse(mesh=>{
     const material=mesh.material;
+    if(material?.userData?.air)material.userData.air.value=Math.max(0,haze-CLEAR_NIGHT)*.75;
     if(!material?.map&&!material?.userData?.skyline)return;
-    if(material.map)material.color.copy(tint);
-    if(!night&&!material.userData.cityLights)return;
+    if(material.map)material.color.copy(tint);else material.color.set(closed&&!neon?'#1d1b18':SKYLINE);
+    if(!night&&!(lie?.[0]+lie?.[1]>0)&&!material.userData.cityLights)return;
     if(!material.userData.cityLights){
-      const mode=material.userData.cityLights={value:0};
+      const mode=material.userData.cityLights={value:0},laid=material.userData.cityLie={value:[0,0,0,0]};
       material.onBeforeCompile=shader=>{
         shader.uniforms.cityFrame={value:inverse};
-        shader.uniforms.neonFactor=mode;
+        shader.uniforms.neonFactor=mode;shader.uniforms.lie=laid;shader.uniforms.lieLight={value:material.color};
         shader.vertexShader='uniform mat4 cityFrame; varying vec3 cityMetres;\n'+shader.vertexShader.replace(
           '#include <project_vertex>','#include <project_vertex>\ncityMetres=(cityFrame*modelMatrix*vec4(transformed,1.)).xyz;');
-        shader.fragmentShader='uniform float neonFactor; varying vec3 cityMetres;\n'+shader.fragmentShader.replace(
-          '#include <color_fragment>','#include <color_fragment>\nif(neonFactor>=0.){'+facadeLight+'}');
+        shader.fragmentShader='uniform float neonFactor; varying vec3 cityMetres;\n'+COVER_GLSL+shader.fragmentShader.replace(
+          '#include <color_fragment>','#include <color_fragment>\n'+roofCover+'\nif(neonFactor>=0.){'+facadeLight+'}');
       };
       material.needsUpdate=true;
     }
     material.userData.cityLights.value=neon?1:night?0:-1;
+    material.userData.cityLie.value=lie??[0,0,0,0];
   });
 }
 
@@ -71,11 +87,13 @@ export function roadLights(T,map,field,exclusion){
   geometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));
   const mat=new T.PointsMaterial({size:1,vertexColors:true,transparent:true,depthWrite:false,
     blending:T.AdditiveBlending,fog:false});
+  mat.userData.air={value:0};
   mat.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader.replace('#include <logdepthbuf_vertex>',`
+    shader.uniforms.air=mat.userData.air;
+    shader.vertexShader='uniform float air;\n'+shader.vertexShader.replace('#include <logdepthbuf_vertex>',`
       float span=scale/max(1.,-mvPosition.z);
       gl_PointSize=clamp(9.*span,1.7,18.);
-      vColor*=1.-smoothstep(2300.,6500.,-mvPosition.z);
+      vColor*=(1.-smoothstep(2300.,6500.,-mvPosition.z))*exp(-air*air*mvPosition.z*mvPosition.z);
       #include <logdepthbuf_vertex>`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 uv=gl_PointCoord*2.-1.;
@@ -106,7 +124,7 @@ function towers(T,site,field,asset,{siteFrame,skylineMesh}){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(local,3));
   geometry.setIndex(new T.BufferAttribute(indices,1));
-  const material=new T.MeshBasicMaterial({color:'#0d1732',side:T.DoubleSide});
+  const material=new T.MeshBasicMaterial({color:SKYLINE,side:T.DoubleSide});
   material.userData.skyline=true;
   return new T.Mesh(geometry,material);
 }

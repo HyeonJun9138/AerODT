@@ -171,14 +171,15 @@ czm_material czm_getMaterial(czm_materialInput i){
   float film=smoothstep(.24,.76,concrete*.72+finish*.28+.04+.18*slab*groove);
   if(deckWeather.y>0.){
    float wet=deckWeather.y*local;
-   float edge=pow(1.-clamp(dot(up,view),0.,1.),3.);
+   float edge=pow(1.-clamp(dot(up,view),0.,1.),3.),heavy=smoothstep(.65,.97,deckWeather.y);
+   film+=heavy*(.30+.35*(1.-film));
    vec2 uv=q*3.45,cell=floor(uv);
    float r=deckSeed(cell);
    vec2 p=fract(uv)-.2-.6*vec2(r,fract(r*37.76));
    float phase=fract(deckWeather.w*(1.45+.87*r)+r*81.);
    float swell=abs(length(p)-(.018+.154*phase));
    float ripple=(1.-smoothstep(.002,.011+span*2.2,swell))
-     *(1.-phase)*(1.-smoothstep(.004,.023,span))*step(.46,r);
+     *(1.-phase)*(1.-smoothstep(.004,.023,span))*step(.46-.42*heavy,r);
    vec3 mirror=reflect(-view,up);
    vec3 sky=aerodtSky(mirror,up,sun);
    c*=1.-wet*(.16+.21*film)*(1.-.45*paint);
@@ -190,8 +191,12 @@ czm_material czm_getMaterial(czm_materialInput i){
   }
   if(deckWeather.z>0.){
    float cover=smoothstep(.12,.88,concrete*.52+finish*.42+fleck+.13);
-   float layer=local*deckWeather.z*(.29+.63*cover)*(1.-.58*paint);
-   vec3 snow=vec3(.79,.85,.89)*(.92+.11*finish+fleck*.31);
+   // As much of it, and as white, as the city's snow (weather_surface_shader.js) that takes over further off.
+   // The dark lanes are swept.
+   float lane=1.-smoothstep(.25,.37,dot(base,vec3(.21,.72,.07)));
+   float lying=smoothstep(.02,.62,deckWeather.z),deep=smoothstep(.72,.97,deckWeather.z);
+   float layer=local*smoothstep(0.,.6,lying*1.6-1.+cover)*(.76+.22*cover+.16*deep*(1.-cover))*(1.-.18*paint)*(1.-lane*(.86-.34*cover)*(1.-.55*deep));
+   vec3 snow=vec3(.855,.893,.925)*(.92+.08*finish+fleck*.31);
    c=mix(c,max(c,snow),layer);
   }
  }

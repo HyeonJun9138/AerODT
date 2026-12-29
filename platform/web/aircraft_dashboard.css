@@ -41,10 +41,10 @@
 .adb-gauge{display:none;height:4px;border-radius:2px;background:var(--lt-bg-0c1a2266,#0c1a2266);overflow:hidden;margin-top:1px}
 .adb-tile[data-gauge=true] .adb-gauge{display:block}
 .adb-gauge-fill{display:block;height:100%;width:0;border-radius:2px;background:var(--lt-bg-93d8e8ff,#93d8e8);transition:width .3s ease}
-.adb-tile[data-level=caution] .adb-gauge-fill{background:var(--lt-bg-f2c766ff,#f2c766)}
-.adb-tile[data-level=caution] .adb-value{color:var(--lt-text-ffe1a1ff,#ffe1a1)}
-.adb-tile[data-level=low] .adb-gauge-fill{background:var(--lt-bg-ff8b85ff,#ff8b85)}
-.adb-tile[data-level=low] .adb-value{color:var(--lt-text-ffb1aeff,#ffb1ae)}
+.adb-tile[data-level=low] .adb-gauge-fill{background:var(--lt-bg-f2c766ff,#f2c766)}
+.adb-tile[data-level=low] .adb-value{color:var(--lt-text-ffe1a1ff,#ffe1a1)}
+.adb-tile[data-level=critical] .adb-gauge-fill{background:var(--lt-bg-ff8b85ff,#ff8b85)}
+.adb-tile[data-level=critical] .adb-value{color:var(--lt-text-ffb1aeff,#ffb1ae)}
 .adb-sub{font-size:10px;color:var(--lt-text-9fb8c6ff,#9fb8c6);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .adb-route{grid-area:route;display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;padding-left:16px;border-left:1px solid var(--lt-edge-9cbcca24,#9cbcca24)}
 .adb-route[hidden]{display:none}
@@ -270,8 +270,8 @@ body[data-workspace-mode=operations]:not([data-focus]) .aircraft-dashboard .adb-
 .aircraft-dashboard .adb-route-meta{flex-wrap:wrap;gap:3px 9px}
 .aircraft-dashboard .adb-tile{padding-inline:8px;border-color:var(--adt-color-border)}
 .aircraft-dashboard :is(.adb-label,.adb-mode,.adb-sub,.adb-unit,.adb-route-meta){font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.aircraft-dashboard .adb-tile[data-level=caution] .adb-value{color:var(--adt-color-status-caution)}
-.aircraft-dashboard .adb-tile[data-level=low] .adb-value{color:var(--adt-color-status-danger)}
+.aircraft-dashboard .adb-tile[data-level=low] .adb-value{color:var(--adt-color-status-caution)}
+.aircraft-dashboard .adb-tile[data-level=critical] .adb-value{color:var(--adt-color-status-danger)}
 body[data-scenario]:not(.cockpit-active) .aircraft-dashboard:not([data-manual=true]) .adb-controls .cockpit-toolbar{display:none}
 .aircraft-dashboard[data-instruments=false] :is(.adb-sub,.adb-tile[data-key=rotor],.adb-tile[data-key=tilt],.adb-quality:is([data-quality=nominal],[data-quality=valid])){display:none}
 .aircraft-dashboard[data-instruments=false] .adb-tile{flex:1 1 0;min-width:0;gap:3px}

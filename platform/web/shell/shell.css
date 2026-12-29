@@ -110,9 +110,9 @@
 .studio-shell__loading .adt-loader__label{font-size:var(--adt-text-page);word-break:keep-all;text-wrap:balance}
 .studio-shell__loading .adt-loader__status{font-size:var(--adt-text-strong);color:var(--adt-color-text-2)}
 .studio-shell__loading .adt-loader__bar{width:min(100%,var(--track));height:5px}
-#operations-loading[open]{gap:var(--adt-space-3);font-family:var(--adt-font);text-align:center;grid-template-columns:minmax(0,1fr)}
+#operations-loading:is([open],[data-leaving]){gap:var(--adt-space-3);font-family:var(--adt-font);text-align:center;grid-template-columns:minmax(0,1fr)}
 .operations-loading-heading{display:flex;gap:var(--adt-space-3);align-items:center;justify-content:center;min-width:0}
-#operations-loading[open] .operations-loading-mark{width:72px;height:auto;margin:-6px -23px;flex:none}
+#operations-loading:is([open],[data-leaving]) .operations-loading-mark{width:72px;height:auto;margin:-6px -23px;flex:none}
 #operations-loading-title{margin:0;font-size:clamp(20px,2.5vw,var(--adt-text-display));line-height:var(--adt-leading-tight);
   font-weight:var(--adt-weight-bold);letter-spacing:-.025em;text-wrap:balance;word-break:keep-all}
 #operations-loading-detail{font-size:var(--adt-text-title);color:var(--adt-color-text-2);word-break:keep-all;text-wrap:balance}
@@ -120,10 +120,10 @@
   display:flex;align-items:center;gap:var(--adt-space-4);justify-content:center;
   margin-top:var(--adt-space-4);font-size:var(--adt-text-strong);color:var(--adt-color-text-2)
 }
-#operations-loading[open] .operations-loading-status p{font-weight:var(--adt-weight-medium)}
+#operations-loading:is([open],[data-leaving]) .operations-loading-status p{font-weight:var(--adt-weight-medium)}
 #operations-loading-percent{color:var(--adt-color-accent);font-variant-numeric:tabular-nums}
-#operations-loading[open] .operations-loading-bar{width:var(--track);height:5px}
-#operations-loading[open] .operations-loading-bar[aria-valuenow]::after{
+#operations-loading:is([open],[data-leaving]) .operations-loading-bar{width:var(--track);height:5px}
+#operations-loading:is([open],[data-leaving]) .operations-loading-bar[aria-valuenow]::after{
   width:var(--loading-progress);animation:none;margin:0;transform:none;
   background:linear-gradient(90deg,var(--adt-color-accent),var(--adt-color-status-ok))
 }
@@ -159,23 +159,23 @@
 #operations-loading-stages>span[data-ready=true]::before{content:"✓";color:var(--adt-color-status-ok);border-color:currentColor;
   font-weight:var(--adt-weight-semibold);font-size:10px;line-height:1}
 @media(max-width:465px){
-  #operations-loading[open][data-workspace]{padding-inline:var(--adt-space-3);--track:min(91vw,380px)}
+  #operations-loading:is([open],[data-leaving])[data-workspace]{padding-inline:var(--adt-space-3);--track:min(91vw,380px)}
   #operations-loading-stages>span{flex-direction:column;gap:var(--adt-space-1);white-space:normal}
 }
 @media(prefers-reduced-motion:no-preference){
   #operations-loading .operations-loading-bar[aria-valuenow]::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
-  #operations-loading[open][data-workspace="operations"]:not([data-failed]) #operations-loading-aircraft:empty{
+  #operations-loading:is([open],[data-leaving])[data-workspace="operations"]:not([data-failed]) #operations-loading-aircraft:empty{
     background-image:url("./branding/rotors/kp2a.webp")
   }
   /* The portrait may switch from its still to the loop during entry.
      Animate the frame once so that the aircraft does not jump twice. */
-  #operations-loading[open] .workspace-approach{
+  #operations-loading:is([open],[data-leaving]) .workspace-approach{
     animation:approach-model var(--adt-motion-entry) var(--adt-ease) both
   }
   @keyframes approach-model{from{transform:translateY(8px) scale(.95)}}
 }
 @media(max-height:500px){
-  #operations-loading[open][data-workspace]{gap:var(--adt-space-2);padding:var(--adt-space-3);align-content:safe center}
+  #operations-loading:is([open],[data-leaving])[data-workspace]{gap:var(--adt-space-2);padding:var(--adt-space-3);align-content:safe center}
   #operations-loading-detail{font-size:var(--adt-text-strong)}
   .workspace-approach{--ring:min(22vh,96px);margin:var(--adt-space-1) 0 var(--adt-space-2)}
   #operations-loading .operations-loading-actions,.operations-loading-status{margin-top:var(--adt-space-1)}

@@ -134,11 +134,13 @@ test('the corridor fill is the plain one wherever the engine cannot run the fadi
   assert.match(appearance.vertexShaderSource,/in float edge;[\s\S]*v_edge=edge;/,'and says how far across itself each vertex is');
   assert.match(appearance.fragmentShaderSource,/1\.0\/gl_FragCoord\.w/);assert.match(appearance.fragmentShaderSource,/v_color/);
   assert.match(appearance.fragmentShaderSource,/fwidth\(v_edge\)/,'the edge line is measured in pixels, so it is as fine far away as near');
-  assert.deepEqual(appearance.material.uniforms,{reach:14000,begin:.5});
+  assert.deepEqual(appearance.material.uniforms,{reach:14000,begin:.5,dress:1});
   assert.equal(made[0].options.translucent,true);
   // A reach is written when it has moved enough to see.
   assert.equal(setCorridorReach(appearance,14050,.5),false);assert.equal(appearance.material.uniforms.reach,14000);
-  assert.equal(setCorridorReach(appearance,16000,.52),true);assert.deepEqual(appearance.material.uniforms,{reach:16000,begin:.52});
+  assert.equal(setCorridorReach(appearance,16000,.52),true);assert.deepEqual(appearance.material.uniforms,{reach:16000,begin:.52,dress:1});
+  // Where the network turns into light (route_light.js) the corridors go as far as that has come.
+  assert.equal(setCorridorReach(appearance,16000,.52,.4),true);assert.equal(appearance.material.uniforms.dress,.4);
   assert.equal(setCorridorReach(corridorAppearance(bare),16000,.5),false,'a plain fill has nowhere to put one');
   assert.equal(setCorridorReach(appearance,NaN,.5),false);
   full.Material=class{constructor(){throw new Error('shader source refused');}};

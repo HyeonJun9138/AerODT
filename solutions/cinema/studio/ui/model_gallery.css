@@ -124,6 +124,8 @@
 .adt-float[data-panel="look"] .mg-pick .adt-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .adt-float[data-panel="look"] .mg-pick .adt-seg button{min-width:0}
 .mg-pick .adt-select{width:100%}
+/* What the weather window is set to, on a button of a select's shape that opens it. */
+.mg-pick .mg-weather{display:block;text-align:left;font-family:inherit;color:var(--adt-color-text-1);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mg-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px var(--adt-space-3)}
 .mg-switches .adt-switch{justify-content:space-between;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 .mg-rule{height:1px;margin:0;border:0;background:var(--adt-color-border)}
@@ -200,6 +202,8 @@ html[lang="en"] .mg-root .mg-shoot .mg-pick:has(.adt-seg){grid-template-columns:
   .mg-status{top:var(--mg-tools-bottom,calc(var(--adt-control-m) + 20px));max-width:calc(100% - 24px)}
   .mg-help{top:var(--mg-tools-bottom,calc(var(--adt-control-m) + 20px))}
   .mg-motion--ranges{grid-template-columns:minmax(0,1fr)}
+  /* One sheet at a time: the panels wait under the weather window, and the scene it changes is seen. */
+  .mg-root:has(>.scene-weather[open]) .adt-docks{visibility:hidden}
 }
 /* A phone on its side: the line of what is happening keeps clear of the scene's tools on both sides of the middle. */
 @media (max-height:500px) and (pointer:coarse) and (min-width:640.02px){

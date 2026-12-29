@@ -1,3 +1,4 @@
+import {DETAIL} from './detail_grades.js';
 // Presentation only. One extent drives haze, building clipping and cell requests.
 // The saved distance is an upper bound; a close inspection needs a smaller city.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -10,14 +11,15 @@ export const BUILDING_REACH=1.6;
 // aircraft sees further, and height_aware_detail.js keeps the distant ring
 // cheap by refining its low-rise tiles less. 4.2 km at 330 m, 5.2 km at 500 m.
 export const ALTITUDE_REACH=3.6;
-export function cameraEnvironment({height=0,range=0,following=false,fog=1,maximum=40000}={}) {
+// `behind`: the least circle behind an aircraft (detail_grades.js).
+export function cameraEnvironment({height=0,range=0,following=false,fog=1,maximum=40000,behind=DETAIL.auto.city.behind}={}) {
   height=Math.max(0,Number.isFinite(height)?height:0);
   range=Math.max(0,Number.isFinite(range)?range:0);
   fog=clamp(Number.isFinite(fog)?fog:1,0,1.5);
   const close=following?1-clamp((range-1200)/4800,0,1):0;
   const local=clamp((1400+height*ALTITUDE_REACH)*BUILDING_REACH,1400*BUILDING_REACH,maximum);
   // A close airborne subject needs a local view, even high above the ground.
-  const inspection=clamp((650+range*1.6+Math.min(height,range*1.5)*.45)*BUILDING_REACH,900*BUILDING_REACH,maximum);
+  const inspection=clamp((650+range*1.6+Math.min(height,range*1.5)*.45)*BUILDING_REACH,Math.min(behind,maximum),maximum);
   const radius=fog>0?Math.min(maximum,local+(Math.min(local,inspection)-local)*close):maximum;
   return {range:radius,focusFraction:.35,following:close>.1,
     density:.0006*fog*(1+close*2.4),visualDensity:.15+close*.4,

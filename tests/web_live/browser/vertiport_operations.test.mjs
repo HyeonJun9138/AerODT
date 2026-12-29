@@ -59,8 +59,11 @@ test('nearest weather reports distance, unknown/stale data and UTC observation c
   const payload={received_time:now/1000,points:[{latitude:35,longitude:128,observed_time:'2026-09-10T08:30'},{latitude:37.5,longitude:127,observed_time:'2026-09-10T08:30',weather_code:61}]};
   const weather=nearestWeather(record,payload,now);assert.equal(weather.distance_km,0);assert.equal(weather.stale,false);assert.equal(weather.observed_ms,now);
   assert.equal(nearestWeather(record,payload,now+61*MINUTE).stale,true);assert.equal(nearestWeather(record,{},now),null);
-  for(const [code,symbol] of [[0,'sun'],[2,'partly'],[3,'cloud'],[45,'fog'],[61,'rain'],[71,'snow'],[95,'storm']])assert.equal(weatherSymbol({weather_code:code})[0],symbol);
+  for(const [code,symbol] of [[0,'sun'],[1,'partly'],[2,'broken'],[3,'cloud'],[45,'fog'],[61,'rain'],[71,'snow'],[95,'storm']])assert.equal(weatherSymbol({weather_code:code})[0],symbol);
   assert.equal(weatherSymbol(null)[0],'unknown');assert.match(weatherSymbol({cloud_cover_percent:50})[1],/추정/);
+  // Without a code, by the cover: the bounds of the weathers a scene can be drawn with.
+  for(const [cover,symbol] of [[0,'sun'],[14,'sun'],[15,'partly'],[54,'partly'],[55,'broken'],[87,'broken'],[88,'cloud'],[100,'cloud']])
+    assert.equal(weatherSymbol({cloud_cover_percent:cover})[0],symbol,cover+'%');
 });
 async function harness(api={}){
   const document={...fakeDocument,body:new FakeElement('body')};

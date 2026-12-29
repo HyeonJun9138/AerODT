@@ -51,6 +51,8 @@ export function paceMapUploads(tileset, moving, now, recentMs, frameInfo) {
   tileset.aerodtBusyTurn = now < (tileset.aerodtTurnUntil ?? 0);
 }
 
+const anySide = value => value > 0;
+
 export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_MS, clock = () => performance.now()} = {}) {
   const proto = C?.Cesium3DTile?.prototype;
   if (!proto || typeof proto.process !== 'function') return null;
@@ -86,9 +88,14 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
     }
     frame.pending.delete(this);
     const started = clock();
+    // The engine stretches a photograph whose sides are no powers of two on a canvas before it takes it: some 45 ms at
+    // once for a large one, and up to four times its size on the card. Only WebGL 1 needs that.
+    const sides = context.webgl2 ? C.Math : null, asked = sides?.isPowerOfTwo;
+    if (asked) sides.isPowerOfTwo = anySide;
     try {
       return original.call(this, tileset, frameState);
     } finally {
+      if (asked) sides.isPowerOfTwo = asked;
       frame.spent += Math.max(0, clock() - started);
       frame.calls++;
       stats.processed++;

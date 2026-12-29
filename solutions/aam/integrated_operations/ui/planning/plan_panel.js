@@ -6,14 +6,15 @@ import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {planReview} from './plan_review.js';
 import {clock, readRun, replayable, resolvePlan, sampleRun, totalSeconds} from '../../../../../platform/web/flight_plan.js';
 import {FlightControlBar} from '../../../../../platform/web/flight_control_bar.js';
-export {MODE_LABEL, BATTERY_LOW_PCT, BATTERY_CAUTION_PCT, batteryLevel} from '../../../../../platform/web/flight_control_bar.js';
+import {FLIGHT_SPEEDS} from '../../../../../platform/web/flight_readouts.js';
+export {MODE_LABEL} from '../../../../../platform/web/flight_control_bar.js';
 
 // The player advances on animation frames rather than on a timer: a flight
 // stepped ten times a second reads as a stutter however smooth the path is,
 // and at ×30 each step would be a jump of half a kilometre. A frame callback
 // moves it every frame the map draws instead.
-export const SPEEDS = [1, 2, 4, 10, 30];
-export const DEFAULT_SPEED = 4;
+export const SPEEDS = FLIGHT_SPEEDS;
+export const DEFAULT_SPEED = 1;
 // The one place of the server's flight calculation: how often it is asked for again, how long an answer has to last
 // until it is said to be computing, and when the waiting ends.
 const PLACE = Object.freeze({again_ms: 600, said_ms: 1500, limit_ms: 180000});
@@ -37,14 +38,14 @@ export function firstFlyablePair(options) {
 export class PlanPanel {
   constructor({api, notify = () => {}, document = globalThis.document, onPlan = () => {},
     onSample = () => {}, onFocus = () => {}, onFollow = () => {}, onFocusMode = () => {}, onCockpit = () => {}, onManual = null, onManualStop = () => {}, onDismiss = null, twinBusy = () => null, controlHost = document.body,
-    groundHeights = async () => null, deckTop = () => null, demandPanel = null, onReplayReady = null,
+    groundHeights = async () => null, groundAt = () => null, deckTop = () => null, demandPanel = null, onReplayReady = null,
     onPickFlightRoute = null, onFlightEndpoints = null,
     departure = () => ({}), waitForScene = null, requireTerrain = false,
     setTimer = globalThis.requestAnimationFrame?.bind(globalThis),
     clearTimer = globalThis.cancelAnimationFrame?.bind(globalThis),
     later = (run, ms) => globalThis.setTimeout(run, ms),
     now = () => (globalThis.performance?.now?.() ?? Date.now())}) {
-    Object.assign(this, {api, notify, later, document, onPlan, onSample, onFocus, onFollow, onFocusMode, onCockpit, onManual, onManualStop, onDismiss, twinBusy, groundHeights, deckTop,
+    Object.assign(this, {api, notify, later, document, onPlan, onSample, onFocus, onFollow, onFocusMode, onCockpit, onManual, onManualStop, onDismiss, twinBusy, groundHeights, groundAt, deckTop,
       demandPanel, onReplayReady, onPickFlightRoute, onFlightEndpoints, departure, waitForScene,requireTerrain,setTimer, clearTimer, now});
     // Whether the camera rides with the aircraft, like tracking a live one.
     this.following = false;
@@ -64,6 +65,7 @@ export class PlanPanel {
       // Focus mode is a view, not a camera command: it asks to follow first, so
       // that what is left on the empty screen is the aircraft and not the map.
       focusMode: () => {this.setFollowing(true); this.onFocusMode();},
+      groundAt: position => this.groundAt(position),
     }});
     this.options = null; this.plan = null; this.body = null; this.ready = Promise.resolve(); this.purpose = null;
     // What the simulation engine produced and the Data Layer kept: the states

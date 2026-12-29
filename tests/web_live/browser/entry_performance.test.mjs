@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
-import {ENTRY} from '../../../visualization/web/entry_flight.js';
-import {CameraRenderBudget} from '../../../visualization/web/render_budget.js';
+import {VertiportWorld} from '../../../visualization/web/vertiport_world.js';
 
 test('home and independent studios defer the hidden map, but the first map is prepared under cover',()=>{
  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
  assert.ok(app.includes('const deferGlobe=!requiresSharedGlobe(startRoute)')&&app.includes('const startRoute=parseRoute(location.hash);'));
- const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const entryLocks='));
+ const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const mapRest=new MapRest('));
  assert.ok(boot.includes('if(!deferGlobe)await ensureSharedMap()'));
  assert.ok(boot.includes('if(deferGlobe&&operationsMap.active)return'));
  const activate=app.slice(app.indexOf('const activateDomain=async'),app.indexOf('let entered=false'));
@@ -17,141 +16,37 @@ test('home and independent studios defer the hidden map, but the first map is pr
  assert.match(app,/await activateDomain\(domain\)[\s\S]*?await globe\.waitForInitialView\(\{[^}]*includeFleet:true/);
 });
 
-test('covered preparation does not restore layers before the visible flight',async()=>{
- const original=ENTRY.fly;let calls=0,release;const gate=new Promise(r=>release=r),states=[];
- const layer={visible:true,setVisible(value){this.visible=value;}};
- const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},routeLayer:layer,
-  waitForInitialView:async()=>{},
-  startArrivalFade(){},onEntry:active=>states.push(active),
-  viewer:{camera:{},scene:{screenSpaceCameraController:{enableInputs:true},requestRender(){}}}};
- try{
-  ENTRY.fly=async()=>{calls++;assert.equal(g.entryActive,true);assert.equal(layer.visible,false);return 'complete';};
-  const flight=LiveGlobe.prototype.entry.call(g,{prepare:true,beforeReveal:()=>gate});
-  await Promise.resolve();await Promise.resolve();assert.equal(calls,1);assert.equal(layer.visible,false);
-  assert.deepEqual(states,[true]);release();await flight;
-  assert.equal(calls,2);assert.equal(layer.visible,true);assert.deepEqual(states,[true,false]);
- }finally{ENTRY.fly=original;}
+globalThis.requestAnimationFrame??=callback=>setTimeout(()=>callback(performance.now()),0);
+// A map opened from the home page: what it asks of the globe, in which order.
+function opening(over={}){
+ const asked=[];
+ const g=Object.assign(Object.create(LiveGlobe.prototype),{onWarning(){asked.push('warned');},
+  reset(immediate){asked.push(`reset ${immediate}`);},waitForInitialView:async options=>{asked.push(`waited ${options.timeoutMs}`);},
+  is2D:()=>false,groundDrawn:()=>true,opening:{stage(){asked.push('staged');},play(){asked.push('played');}}},over);
+ return {g,asked};
+}
+test('the map from the home page is whole and staged before the page over it goes, and plays only then',async()=>{
+ let release;const gate=new Promise(r=>release=r),{g,asked}=opening();
+ const entered=LiveGlobe.prototype.entry.call(g,{beforeReveal:()=>{asked.push('ready');return gate;}});
+ for(let k=0;k<50&&!asked.includes('ready');k++)await new Promise(r=>setTimeout(r,10));
+ assert.deepEqual(asked,['reset true','waited 12000','reset true','staged','waited 2500','ready']);
+ release();await entered;assert.equal(asked.at(-1),'played');
+ const calm=opening();await LiveGlobe.prototype.entry.call(calm.g,{reducedMotion:true});
+ assert.ok(!calm.asked.includes('staged'),'reduced motion: the finished picture only');
 });
-
-test('covered Seoul tiles settle at full detail before the visible flight is released',async()=>{
- const original=ENTRY.fly;let finishTiles,flights=0,revealed=false;
- const tiles=new Promise(resolve=>{finishTiles=resolve;});
- const scene={globe:{maximumScreenSpaceError:8},screenSpaceCameraController:{enableInputs:true},requestRender(){}};
- const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},
-  viewer:{camera:{},scene},detail:{reset:()=>2},startArrivalFade(){},
-  waitForInitialView:async options=>{
-   assert.equal(options.timeoutMs,12000);
-   assert.equal(scene.globe.maximumScreenSpaceError,2);
-   assert.equal(g.entryLandingReady,true);
-   await tiles;
-  }};
- try{
-  ENTRY.fly=async()=>{flights++;return 'complete';};
-  const flight=LiveGlobe.prototype.entry.call(g,{prepare:true,beforeReveal:()=>{revealed=true;}});
-  await Promise.resolve();await Promise.resolve();
-  assert.equal(flights,1);assert.equal(revealed,false);
-  finishTiles();await flight;
-  assert.equal(flights,2);assert.equal(revealed,true);
-  assert.equal(scene.globe.maximumScreenSpaceError,2);
-  assert.equal(g.entryLandingReady,false);
- }finally{ENTRY.fly=original;}
+test('slow tiles let the map open with a word about it, but a rendering failure stops it',async()=>{
+ const late=Object.assign(new Error('초기 지도 준비 시간 초과'),{name:'TimeoutError'});
+ const slow=opening({waitForInitialView:()=>Promise.reject(late)});
+ await LiveGlobe.prototype.entry.call(slow.g);assert.ok(slow.asked.includes('warned')&&slow.asked.includes('played'));
+ const limits=[],bare=opening({groundDrawn:()=>false,waitForInitialView:({timeoutMs})=>{limits.push(timeoutMs);return Promise.reject(late);}});
+ await LiveGlobe.prototype.entry.call(bare.g);assert.deepEqual(limits,[12000,2500,8000],'missing ground is waited for longer than detail');
+ const broken=opening({waitForInitialView:()=>Promise.reject(new Error('지구 렌더링에 실패했습니다.'))});
+ await assert.rejects(LiveGlobe.prototype.entry.call(broken.g),/렌더링/);assert.ok(!broken.asked.includes('played'));
 });
-
-test('slow landing tiles allow a warned entry, but a rendering failure stops it',async()=>{
- const original=ENTRY.fly;
- try{
-  for(const timeout of [true,false]){
-   let flights=0,warnings=0;
-   const scene={globe:{maximumScreenSpaceError:8},screenSpaceCameraController:{enableInputs:true},requestRender(){}};
-   const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{}},
-    viewer:{camera:{},scene},startArrivalFade(){},onWarning(){warnings++;},
-    waitForInitialView:()=>Promise.reject(timeout?Object.assign(new Error('초기 지도 준비 시간 초과'),{name:'TimeoutError'}):new Error('지구 렌더링에 실패했습니다.'))};
-   ENTRY.fly=async()=>{flights++;return 'complete';};
-   const flight=LiveGlobe.prototype.entry.call(g,{prepare:true});
-   if(timeout)await flight;else await assert.rejects(flight,/렌더링/);
-   assert.equal(flights,timeout?2:1);
-   assert.equal(warnings,timeout?1:0);
-   assert.equal(scene.screenSpaceCameraController.enableInputs,true);
-  }
- }finally{ENTRY.fly=original;}
-});
-
-test('entry holds the full pixel buffer while bounding intermediate terrain refinement',()=>{
- const camera={positionWC:{x:1,y:2,z:3},directionWC:{x:0,y:0,z:-1},upWC:{x:0,y:1,z:0}};
- const budget=new CameraRenderBudget();budget.configure();
- const globe={entryActive:true,timing:{record(){},recentMs:40},renderBudget:budget,
-  detail:{value:2},viewer:{camera,scene:{globe:{maximumScreenSpaceError:2}},resolutionScale:1}};
- LiveGlobe.prototype.frame.call(globe);
- assert.equal(budget.moving,false);assert.equal(globe.viewer.resolutionScale,1);
- assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,8);
- globe.detail.value=12;LiveGlobe.prototype.frame.call(globe);
- assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,12);
- globe.entryLandingReady=true;LiveGlobe.prototype.frame.call(globe);
- assert.equal(globe.viewer.scene.globe.maximumScreenSpaceError,2);
-});
-
-test('slow scripted entry frames cannot leave the first city view at a reduced buffer',()=>{
- const camera={positionWC:{x:1,y:2,z:3},directionWC:{x:0,y:0,z:-1},upWC:{x:0,y:1,z:0}};
- const budget=new CameraRenderBudget();budget.configure();
- const globe={entryActive:true,timing:{record(){},recentMs:80},renderBudget:budget,
-  detail:{value:2},viewer:{camera,scene:{globe:{maximumScreenSpaceError:2}},resolutionScale:1}};
- for(let i=0;i<120;i++){
-  camera.positionWC.x+=1000;
-  LiveGlobe.prototype.frame.call(globe);
-  assert.equal(globe.viewer.resolutionScale,1);
- }
- globe.entryActive=false;
- budget.update(camera,{now:10000,frameMs:80});
- assert.equal(budget.scale,1,'the first resting frame has the native buffer');
-});
-
-test('entry frames do not start live LOD/model loads, building work, or camera clamps',()=>{
- {
-  let measured=false;
-  const globe={entryActive:true,timing:{record(){measured=true;}},viewer:{},
-   entityScene:{updatePositions(){throw new Error('Live render work during entry');}}};
-  LiveGlobe.prototype.frame.call(globe);assert.equal(measured,true);
- }
-});
-test('entry completion and teardown restore input and visibility without changing layer choices',async()=>{
- const original=ENTRY.fly;
- try{
-  for(const failed of [false,true]){
-   let finish;const labelSuppression=[];
-   ENTRY.fly=()=>new Promise((resolve,reject)=>{finish=()=>failed?reject(new Error('render failed')):resolve('complete');});
-   const collection=show=>({show,isDestroyed:()=>false});
-   const layer={visible:false,points:collection(false),labels:collection(false),models:collection(false),billboards:collection(true)};
-   // The order of the hand-over is the whole point: what the arrival held back
-   // becomes visible, the fade is run over it so it stands at nothing, and only
-   // then is a frame asked for. A frame in between is drawn at full strength,
-   // which is the flash that used to be seen before the network faded in.
-   const order=[];
-   const infrastructure=visible=>({visible,setVisible(v){this.visible=v;order.push('visibility restored');}});
-   const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{aircraft:layer}},
-    placeLabels:{setSuspended(value){labelSuppression.push(value);}},
-    routeLayer:infrastructure(true),vertiportLayer:infrastructure(false),
-    startArrivalFade(){order.push('faded to nothing');},
-    viewer:{camera:{},scene:{globe:{maximumScreenSpaceError:3},screenSpaceCameraController:{enableInputs:true},requestRender(){order.push('rendered');}}}};
-   const pending=LiveGlobe.prototype.entry.call(g);
-   assert.equal(g.routeLayer.visible,false);assert.equal(g.viewer.scene.screenSpaceCameraController.enableInputs,false);
-   assert.equal(layer.visible,false);assert.equal(g.entryActive,true);
-   assert.equal(layer.billboards.show,false,'glyphs are also suppressed during the camera arrival');
-   assert.deepEqual(labelSuppression,[true]);
-   // Only the hand-over is being ordered; hiding on the way in is already
-   // asserted above by what the layers and collections hold.
-   order.length=0;
-   g.viewer.scene.globe.maximumScreenSpaceError=8;
-   finish();if(failed)await assert.rejects(pending,/render failed/);else await pending;
-   assert.equal(g.viewer.scene.globe.maximumScreenSpaceError,3);
-   assert.equal(g.routeLayer.visible,true);assert.equal(g.vertiportLayer.visible,false);
-   assert.equal(layer.points.show,false);assert.equal(layer.visible,false);
-   assert.equal(layer.billboards.show,true,'original collection choices are restored');
-   assert.equal(g.viewer.scene.screenSpaceCameraController.enableInputs,true);
-   assert.equal(g.entryActive,false);
-   assert.deepEqual(labelSuppression,[true,false]);
-   assert.deepEqual(order,['visibility restored','visibility restored','faded to nothing','rendered']);
-  }
- }finally{ENTRY.fly=original;}
+test('the camera coming to rest is no hand: the drawing buffer keeps its size and no trial is judged by it',()=>{
+ const source=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8'),frame=source.slice(source.indexOf('\n  frame() {'));
+ assert.match(frame,/enabled:!this\.transitioning&&!this\.recorder&&!this\.entryActive&&!this\.opening\?\.settling\}\)/);
+ assert.match(frame,/scripted:Boolean\(this\.travelling\|\|this\.entryActive\|\|this\.opening\?\.settling\|\|/);
 });
 
 test('fade hook is registered before Cesium installs its entity visualizer tick',()=>{
@@ -161,9 +56,10 @@ test('fade hook is registered before Cesium installs its entity visualizer tick'
  assert.match(source,/this\.removeAnnotationTick\?\.\(\);this\.annotationClock\?\.destroy\(\)/);
 });
 
+const portsWith=routes=>Object.assign(Object.create(VertiportWorld.prototype),{routes,scene:{},scaleRoutes(){}});
 test('initial network waits for port heights and superseded networks never draw',async()=>{
  let ready;const calls=[];
- const g={portsReady:new Promise(r=>ready=r),routeLayer:{async show(network){calls.push(network);}},
+ const g={portsReady:new Promise(r=>ready=r),vertiports:portsWith({async show(network){calls.push(network);}}),
   viewer:{scene:{requestRender(){}},isDestroyed:()=>false},updateGroundScale(){}};
  const first=LiveGlobe.prototype.showRoutes.call(g,'old');
  const second=LiveGlobe.prototype.showRoutes.call(g,'new');
@@ -187,28 +83,9 @@ test('the app no longer blocks startup on intro models or exposes an intro-model
  assert.match(assetsBranch,/report\('assets'/);assert.match(assetsBranch,/warning\(/);
 });
 
-test('entry restores shared UAM/drone/bird collections exactly once on success and failure',async()=>{
- const original=ENTRY.fly;
- try{
-  for(const fail of [false,true]){
-   ENTRY.fly=()=>fail?Promise.reject(new Error('entry interrupted')):Promise.resolve();
-   let restores=0;
-   const collection=show=>({get show(){return show;},set show(v){show=v;if(v)restores++;},isDestroyed:()=>false});
-   const layer={visible:true,points:collection(true),billboards:collection(true),labels:collection(true),models:collection(true)};
-   const g={motion:{cancel(){}},stopTracking(){},entityScene:{layers:{uam:layer,drone:layer,bird:layer}},
-    startArrivalFade(){},viewer:{camera:{},scene:{screenSpaceCameraController:{enableInputs:true},requestRender(){}}}};
-   const pending=LiveGlobe.prototype.entry.call(g);
-   for(const key of ['points','billboards','labels','models'])assert.equal(layer[key].show,false);
-   if(fail)await assert.rejects(pending,/entry interrupted/);else await pending;
-   for(const key of ['points','billboards','labels','models'])assert.equal(layer[key].show,true,`${key} must be visible without a manual UAM toggle`);
-   assert.equal(restores,4);
-  }
- }finally{ENTRY.fly=original;}
-});
-
 test('a route survey is discarded if the terrain provider changes before decks settle',async()=>{
- const used=[],network={nodes:[]},g={portsReady:Promise.resolve(),routeLayer:{
-  measureHeights:async()=>[18],show:async(n,s,opts)=>used.push(opts?.heights)},
+ const used=[],network={nodes:[]},routes={measureHeights:async()=>[18],show:async(n,s,opts)=>used.push(opts?.heights)};
+ const g={portsReady:Promise.resolve(),routeLayer:routes,vertiports:portsWith(routes),
   viewer:{terrainProvider:{},scene:{requestRender(){}},isDestroyed:()=>false},updateGroundScale(){}};
  const prepared=LiveGlobe.prototype.prepareRouteHeights.call(g,network);
  await LiveGlobe.prototype.showRoutes.call(g,network,null,prepared);

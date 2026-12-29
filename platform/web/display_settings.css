@@ -20,12 +20,25 @@
 .scene-choices button{flex:1 1 0;min-width:0;min-height:28px;padding:0 4px;border:0;border-radius:calc(var(--adt-radius-control,8px) - 2px);background:transparent;
   color:var(--adt-color-text-2);font:inherit;font-size:calc(11px * var(--display-text-scale,1));white-space:nowrap;word-break:keep-all;cursor:pointer;
   transition:background var(--adt-motion-hover,.14s ease),color var(--adt-motion-hover,.14s ease)}
-.scene-choices button:hover:not(:disabled){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.scene-choices button:hover:where(:not(:disabled)){background:transparent;box-shadow:inset 0 0 0 1px var(--adt-color-border-strong);color:var(--adt-color-text-1)}
 .scene-choices button[aria-checked=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1);font-weight:600;box-shadow:inset 0 0 0 1px var(--adt-color-accent)}
 .scene-choices button:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
 .scene-row[data-idle=true]{opacity:.45}
 .scene-row[data-idle=true] button{cursor:default}
 .scene-note{margin:6px 0 0}
+/* A number of the weather (강수량, 구름 높이): its name, a slider, the value the picture is drawn with. */
+.scene-row--number input[type=range]{flex:1 1 auto;box-sizing:border-box;width:100%;min-width:0;height:20px;margin:0;accent-color:var(--adt-color-accent);cursor:pointer}
+.scene-row--number input[type=range]:disabled{cursor:default}
+.scene-row--number input[type=range]:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:var(--adt-radius-tag)}
+.scene-number{flex:0 0 68px;min-width:0;text-align:right;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* The row of a number the chosen weather does not have folds away, and what stands under it glides up. */
+.scene-fold{display:grid;grid-template-rows:1fr}
+.scene-fold>div{min-height:0;overflow:hidden;margin-inline:-4px;padding-inline:4px}
+.scene-fold[data-off=true]{grid-template-rows:0fr;visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  .scene-fold{transition:grid-template-rows .2s var(--adt-ease,ease),visibility 0s}
+  .scene-fold[data-off=true]{transition:grid-template-rows .2s var(--adt-ease,ease),visibility 0s .2s}
+}
 /* Everything a person rarely touches, behind one fold. */
 .settings-advanced{margin-top:10px;border-top:1px solid var(--adt-color-border)}
 .settings-advanced>summary{display:flex;align-items:baseline;gap:8px;padding:10px 0 6px;cursor:pointer;list-style:none;font-size:calc(11px * var(--display-text-scale,1));font-weight:600;color:var(--adt-color-text-1)}
@@ -39,13 +52,10 @@
 /* The sky preview and the UAM launch conditions share one strip. The
    settings dock can be narrower than a tablet, even on a wide desktop. */
 .scene-look{container:scene-look / inline-size}
-:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--adt-space-1)}
-:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{display:grid;grid-template-columns:1fr 1.8fr 1fr 1fr 1.26fr .82fr .82fr}
-:is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] button{padding:0 2px;min-height:var(--adt-control-m)}
-:is(#settings-panel,#main-workspace,.ww-content) .scene-look .scene-choices button{min-height:var(--adt-control-m)}
 .scene-look .flight-weather:not([hidden]){padding:var(--adt-space-1) 0;margin:var(--adt-space-1) 0;border-block:1px solid var(--adt-color-border);
  color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
 .scene-look .flight-weather .wx-apply{width:100%;min-height:var(--adt-control-m);justify-content:space-between}
+.scene-weather[data-rows="look"] .flight-weather{display:none}
 .flight-weather details>summary{min-height:var(--adt-control-m);display:flex;gap:var(--adt-space-2);align-items:center;cursor:pointer;list-style:none}
 .flight-weather details>summary::-webkit-details-marker{display:none}
 .flight-weather details>summary::after{content:"";width:6px;height:6px;flex:none;border-right:1.5px solid;border-bottom:1.5px solid;
@@ -58,32 +68,16 @@
 .flight-weather .wx-number{display:flex;align-items:center;min-height:var(--adt-control-m);gap:var(--adt-space-1);padding:0 var(--adt-space-2);
  color:var(--adt-color-text-2);background:var(--adt-color-field);border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control)}
 .flight-weather .wx-number:focus-within{outline:2px solid var(--adt-color-focus);outline-offset:1px}
-:is(#settings-panel,#main-workspace,.ww-content,.scene-weather) .flight-weather .wx-number input{width:100%;height:var(--adt-control-m);flex:1;min-width:0;
+.scene-weather .flight-weather .wx-number input{width:100%;height:var(--adt-control-m);flex:1;min-width:0;
  background:transparent;border:0;padding:0;border-radius:0;box-shadow:none;outline:0;color:var(--adt-color-text-1);font:inherit;font-size:var(--adt-text-body)}
 .flight-weather .wx-number>span{flex:none;white-space:nowrap}
+.flight-weather .wx-number:has(input:disabled){opacity:.55}
 .flight-weather .wx-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);padding:var(--adt-space-2) 0;
  color:var(--adt-color-text-2);font-size:var(--adt-text-small);word-break:keep-all}
 .flight-weather .wx-reset{flex:none;min-height:var(--adt-control-m);background:transparent;border:0;border-radius:var(--adt-radius-control);padding:0 var(--adt-space-2);
  color:var(--adt-color-accent);cursor:pointer;font:inherit}
 .flight-weather .wx-reset:hover{background:var(--adt-color-accent-soft)}
 .flight-weather .wx-error{color:var(--adt-color-status-caution);font-size:var(--adt-text-small)}
-@container scene-look (max-width:320px){
- :is(#settings-panel,#main-workspace,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
- .scene-look [data-scene-row="weather"] button[data-choice="fog"]{grid-column:span 2}
-}
-
-/* The English labels fit on two even rows in the narrow operations dock. */
-html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look [data-scene-row="weather"] .scene-choices{
- grid-template-columns:repeat(4,minmax(0,1fr))}
-html:lang(en) .scene-look [data-scene-row="weather"] button[data-choice="fog"]{grid-column:span 2}
-/* The name column is the window's own where it has one (the settings window, a window that lends the look). */
-html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row]{grid-template-columns:var(--settings-name,72px) minmax(0,1fr);column-gap:var(--adt-space-3)}
-html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look [data-scene-row="time"] .scene-choices{display:grid;grid-template-columns:1.19fr 1fr 1.38fr .78fr .78fr}
-html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row] .scene-choices button{
- min-height:var(--adt-control-m);padding:2px 3px;white-space:normal;word-break:normal;text-overflow:clip}
-@container scene-look (max-width:356px){
- html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scene-row[data-scene-row]{grid-template-columns:minmax(0,1fr)}
-}
 
 /* Weather has one position and one set of choices in both flight views.
    No dark scrim: the pilot can judge the change against the actual scene. */
@@ -100,7 +94,9 @@ html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scen
 .scene-weather:focus{outline:none}
 /* The departure weather's line under it divides it from what follows in the settings window; here nothing follows. */
 .scene-weather .flight-weather:not([hidden]){border-bottom:0;margin-bottom:0}
-.scene-weather>header{display:flex;align-items:center;gap:8px;min-height:46px;border-bottom:1px solid var(--adt-color-border)}
+/* Its name and its close button stay in reach however far the rows are turned. */
+.scene-weather>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;min-height:46px;margin-inline:-16px;padding-inline:16px;
+  border-bottom:1px solid var(--adt-color-border);background:var(--adt-color-surface-overlay-solid)}
 .scene-weather>header>svg{color:var(--adt-color-accent)}
 .scene-weather h2{font:inherit;font-weight:var(--adt-weight-semibold);font-size:var(--adt-text-title);margin:0;flex:1}
 /* The rows of a window that lends part of the look (날씨와 시간 here; a flight room's 그래픽, drone_studio.css) are the
@@ -108,41 +104,122 @@ html:lang(en) :is(#main-workspace,#settings-panel,.ww-content) .scene-look .scen
    line; names and choices in one size; the chosen one raised on a sunken track, as every choice of a few is drawn.
    2026-12-17, the owner: "글씨 크기가 안 맞아", "얼라인 맞춰줘". Here they were smaller, stacked under their names, the
    weather on two lines, and the chosen one outlined in blue beside a wind strength drawn the other way. */
-:is(.scene-weather,.drs-graphics,.mx-tools__scene){--settings-name:84px}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-look{display:flex;flex-direction:column;margin:6px 0 0;gap:0}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row{display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
+:is(.scene-weather,.mx-tools__scene){--settings-name:84px}
+:is(.scene-weather,.mx-tools__scene) .scene-look{display:flex;flex-direction:column;margin:6px 0 0;gap:0}
+:is(.scene-weather,.mx-tools__scene) .scene-row{display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
   min-height:var(--adt-control-m);padding:2px 0;font-size:var(--adt-text-body)}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row-label{flex:none;font-weight:400;color:var(--adt-color-text-1);white-space:normal;word-break:keep-all}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices{display:flex;flex-wrap:nowrap;gap:2px;padding:2px;border:1px solid var(--adt-color-border);
+:is(.scene-weather,.mx-tools__scene) .scene-row-label{flex:none;font-weight:400;color:var(--adt-color-text-1);white-space:normal;word-break:keep-all}
+:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices{display:flex;flex-wrap:nowrap;gap:2px;padding:2px;border:1px solid var(--adt-color-border);
   border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding:0 6px;border-radius:var(--adt-radius-tag);
+:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding:0 6px;border-radius:var(--adt-radius-tag);
   font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:1.15;color:var(--adt-color-text-2);overflow:hidden;text-overflow:ellipsis}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button:hover:not(:disabled){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button[aria-checked=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);
+:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button:hover:where(:not(:disabled)){background:transparent;box-shadow:inset 0 0 0 1px var(--adt-color-border-strong);color:var(--adt-color-text-1)}
+:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button[aria-checked=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);
   font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
-/* The weather's seven choices are as wide as their words and share what is left. */
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 1 auto;padding:0 4px}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-conditions:not([hidden]){padding:0 0 6px;font-size:var(--adt-text-small)}
-:is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-edges{min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-/* On a phone the controls keep their one starting line: only the weather's seven words wrap onto a second line in
-   their own column. Narrower than five words fit beside a name, every row gives its choices a line of their own. */
-/* English words are longer: each choice as wide as its word, and the weather on as many lines as it needs. */
-html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px}
-html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{flex-wrap:wrap}
-html:lang(en) :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 0 auto;min-width:max-content;padding-inline:8px}
-@container scene-look (max-width:340px){
+/* The weather's eight choices stand on two lines of four. */
+:is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+:is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{padding:0 2px}
+/* A slider row ends in its value, in a cell of one width, so that the sliders under each other are as long. */
+:is(.scene-weather,.mx-tools__scene) .scene-row--number{grid-template-columns:var(--settings-name) minmax(0,1fr) 68px}
+:is(.scene-weather,.mx-tools__scene) .scene-conditions:not([hidden]){padding:4px 0 6px;font-size:var(--adt-text-small)}
+:is(.scene-weather,.mx-tools__scene) .scene-edges{min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
+/* On a phone the controls keep their one starting line. Narrower than five words fit beside a name, every row gives its
+   choices a line of their own. */
+/* English words are longer: each choice as wide as its word, the weather's four columns as wide as their longest. */
+html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
+html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{grid-template-columns:repeat(4,auto)}
+html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{padding-inline:2px}
+@container scene-look (max-width:380px){
+  html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{padding-inline:2px}
+}
+@container scene-look (max-width:360px){
+  /* On an upright phone they no longer fit beside a name at all: under it they do. */
+  html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row:not(.scene-row--number){grid-template-columns:minmax(0,1fr)}
   /* Five words of unequal length (해질녘 beside 밤) no longer fit five equal parts: each is as wide as its word. */
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px}
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{flex-wrap:wrap}
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 0 auto;min-width:max-content;padding-inline:8px}
+  :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 auto;padding-inline:4px}
+  /* The two long names of the weather, 구름 조금 and 구름 많음, stand in the two middle columns: told apart only when whole. */
+  :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.5fr) minmax(0,1fr)}
+  :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="weather"] .scene-choices button{padding-inline:0}
 }
 @container scene-look (max-width:290px){
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row{grid-template-columns:minmax(0,1fr)}
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices{flex-wrap:wrap}
-  :is(.scene-weather,.drs-graphics,.mx-tools__scene) .scene-row .scene-choices button{flex:1 0 auto;min-width:max-content;min-height:calc(var(--adt-control-m) - 6px);padding-inline:6px}
+  :is(.scene-weather,.mx-tools__scene) .scene-row:not(.scene-row--number){grid-template-columns:minmax(0,1fr)}
+  :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices{flex-wrap:wrap}
+  :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{flex:1 0 auto;min-width:max-content;min-height:calc(var(--adt-control-m) - 6px);padding-inline:6px}
 }
+/* 설정: the one settings window (view_settings_window.js), on the map and in every flight room. Its frame, its place and
+   the phone's sheet are the window 날씨와 시간's above, and so are the rows of the look; these are the rest of its rows.
+   One name column for all of them, so that every control starts on the same line whatever its group; what is read and
+   chosen is 13, a line of state 12; every control 36 high; a slider ends in its value, a switch stands at the right end
+   (2026-12-17, the owner: "글씨 크기가 안 맞아, 얼라인 맞춰줘"). */
+.view-settings{padding-bottom:16px}
+.view-settings__group[hidden]{display:none}
+.view-settings__group>h3{margin:16px 0 4px;padding:0;border:0;font:inherit;font-weight:var(--adt-weight-semibold);line-height:1.4;letter-spacing:0;text-transform:none;color:var(--adt-color-text-1)}
+.view-settings__group:not([hidden])~.view-settings__group{border-top:1px solid var(--adt-color-border);margin-top:10px}
+.view-settings__group>h3{margin-top:12px}
+.view-settings__group{scroll-margin-top:47px}
+.view-settings .scene-look{margin-top:0}
+.view-settings .adt-sound{padding:0;gap:0}
+/* The group 소리 begins with its own switch 소리: that line is the title. */
+.view-settings__group[data-settings-group="sound"]>h3{display:none}
+.view-settings .adt-sound__switch{margin-top:6px;font-weight:var(--adt-weight-semibold)}
+.view-settings :is(.setting-row,.view-settings__row){display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
+  min-height:var(--adt-control-m);margin:0;padding:2px 0;font-size:var(--adt-text-body);line-height:1.35;color:var(--adt-color-text-1)}
+.view-settings .setting-row[hidden],.view-settings .view-settings__row[hidden]{display:none}
+.view-settings .setting-row-range{grid-template-columns:var(--settings-name) minmax(0,1fr) 44px}
+.view-settings .setting-row>span{min-width:0;word-break:keep-all}
+.view-settings .setting-row select{box-sizing:border-box;width:100%;max-width:none;height:var(--adt-control-m);padding:0 8px;border:1px solid var(--adt-color-field-border);
+  border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-1);font:inherit;text-overflow:ellipsis;cursor:pointer}
+.view-settings .setting-row select option{background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1)}
+.view-settings .setting-row input[type=range]{box-sizing:border-box;width:100%;min-width:0;height:20px;margin:0;accent-color:var(--adt-color-accent);cursor:pointer}
+.view-settings .setting-row input[type=range]:disabled{opacity:.45;cursor:default}
+.view-settings .setting-row .setting-value{font-size:var(--adt-text-body);min-width:0;text-align:right;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.view-settings :is(select,input,button,summary):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.view-settings .map-background-toggle{padding-inline:0;border-radius:var(--adt-radius-tag)}
+.view-settings .map-background-toggle:hover{background:transparent}
+.view-settings .performance-note{margin:8px 0 0;font-size:var(--adt-text-small);line-height:1.5;color:var(--adt-color-status-caution)}
+.view-settings .performance-note:empty{display:none}
+.view-settings .motion-setting{margin:0;padding:0;border:0}
+/* The fold is named as a group is; there is nothing beside its name. */
+.view-settings .settings-advanced>summary{min-height:var(--adt-control-m);align-items:center;margin:0;padding:4px 0 0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.view-settings .settings-advanced>summary::before{margin:0 2px;transform:rotate(-45deg)}
+.view-settings .settings-advanced[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
+/* The wind (wind_setting.js), the same row in a room, before a planned flight and among the departure's conditions: how
+   strong as every choice of a few, under it where from and both as numbers. In a window of settings it stands on that
+   window's name column. */
+.wind-setting{display:grid;grid-template-columns:var(--settings-name,max-content) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);padding:2px 0;font-size:var(--adt-text-body)}
+.wind-setting[hidden],.wind-setting__line[hidden],.wind-setting__line:not(:has(>:not([hidden],:empty))),.wind-setting__why[hidden]{display:none}
+.wind-setting__why{color:var(--adt-color-text-2)}
+.wind-setting>:not(.scene-row-label){grid-column:2;min-width:0}
+.wind-setting>.adt-seg{display:flex}
+.wind-setting>.adt-seg>button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding-inline:4px;font-size:var(--adt-text-body);white-space:nowrap}
+.wind-setting__line{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0}
+.wind-setting__line>select{flex:1 1 0;min-width:0;height:var(--adt-control-m);font-size:var(--adt-text-body)}
+.wind-setting__line>:is(select,.adt-btn)[hidden]{display:none}
+.wind-setting__number{display:flex;align-items:center;gap:var(--adt-space-1);flex:0 0 auto;box-sizing:border-box;width:80px;height:var(--adt-control-m);padding:0 8px;
+  border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-2)}
+.wind-setting__number>input{flex:1 1 auto;width:0;min-width:0;height:100%;box-sizing:border-box;padding:0;border:0;background:none;color:var(--adt-color-text-1);
+  font:inherit;font-variant-numeric:tabular-nums;text-align:right;appearance:textfield;-moz-appearance:textfield}
+.wind-setting__number--from{width:66px}
+.wind-setting__number>input::-webkit-inner-spin-button,.wind-setting__number>input::-webkit-outer-spin-button{appearance:none;margin:0}
+.wind-setting__number>input:focus{outline:none}
+.wind-setting__number:focus-within{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.wind-setting__number:has(input:disabled){opacity:.55}
+@container scene-look (max-width:290px){.wind-setting{grid-template-columns:minmax(0,1fr)}.wind-setting>:not(.scene-row-label){grid-column:1}}
+.scene-look .wind-setting{border-top:1px solid var(--adt-color-border);margin-top:6px;padding-top:8px}
+.scene-look .flight-weather .wind-setting{border-top:0;margin-top:0;padding-top:2px}
 .scene-weather .scene-wind-note{font-size:var(--adt-text-small);color:var(--adt-color-text-2);border-top:1px solid var(--adt-color-border);padding:10px 0 2px;margin:4px 0 0;word-break:keep-all}
 @media(max-width:740px){
   .scene-weather{inset:10px 8px auto auto;max-height:calc(100dvh - 20px);width:min(418px,calc(100vw - 16px));padding-inline:12px}
+  .scene-weather>header{margin-inline:-12px;padding-inline:12px}
   .scene-trigger.adt-btn{padding-inline:5px}
 }
+/* A phone held upright: a sheet from below, as every window there (design_system/studio.css), clear of the credit line.
+   The scene the choice is judged against stays in sight above it. On its side: along the right edge, the full height. */
+@media(max-width:640px){
+  /* A dialog of its own accord stays 32 px narrower than the page: the sheet stood closer to the left edge than to the right. */
+  .scene-weather{inset:auto 8px calc(8px + var(--app-credit-room,0px));width:auto;max-width:none;max-height:min(66dvh,calc(100dvh - 72px - var(--app-credit-room,0px)))}
+}
+@media(max-height:500px) and (pointer:coarse) and (min-width:640.02px){
+  .scene-weather{inset:8px 8px auto auto;width:min(400px,54vw);max-height:calc(100dvh - 16px)}
+}
+@media(prefers-reduced-motion:no-preference){.scene-weather[open]{animation:adt-float-in var(--adt-motion-panel) var(--adt-ease) both}}

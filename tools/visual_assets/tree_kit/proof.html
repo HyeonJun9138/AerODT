@@ -1,0 +1,145 @@
+<!doctype html><meta charset="utf-8"><title>tree kit</title><style>body{margin:0;background:#888}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Draws plants of the kit the way a page does, for looking at them: near and middle meshes, far pictures.
+const q = new URLSearchParams(location.search), root = q.get('kit') ?? '/kit/';
+const canvas = document.querySelector('#c');
+const gl = canvas.getContext('webgl2', {antialias: true, preserveDrawingBuffer: true, alpha: false});
+const COMMON = `#version 300 es
+precision highp float; precision highp int;
+uniform vec3 u_eye, u_sun, u_sunColor, u_sky, u_ground, u_ref, u_haze; uniform mat4 u_vp; uniform float u_hazeM; uniform vec2 u_curve;
+vec3 lin(vec3 c){return mix(c/12.92, pow((c+.055)/1.055, vec3(2.4)), step(.04045,c));}
+vec3 enc(vec3 c){c=max(c,0.);return mix(c*12.92, 1.055*pow(c,vec3(1./2.4))-.055, step(.0031308,c));}
+`;
+const LIGHT = `
+// c: stored colour, n: direction of the surface in the world, open: 0 dark inside .. 1 free (as groves_shader.js lights them)
+vec3 lit(vec3 c, float leaf, vec3 tint, vec3 n, float open, vec3 toEye){
+  open = min(1., pow(open, u_curve.x) * u_curve.y); vec3 albedo = lin(c); albedo = mix(albedo, albedo / u_ref * tint, leaf); vec3 ray = -toEye;
+  float facing = dot(n, u_sun), direct = mix(max(facing, 0.), clamp(facing * .62 + .38, 0., 1.), .55 * leaf) * mix(.22, 1., open);
+  float behind = max(dot(ray, u_sun), 0.), through = leaf * open * (.10 + .62 * behind * behind * behind) * clamp(.55 - facing * .6, 0., 1.);
+  vec3 sky = mix(u_ground, u_sky, n.z * .5 + .5) * mix(.30, 1., open);
+  return albedo * (u_sunColor * direct + sky) + albedo * vec3(1.05, 1.2, .62) * u_sunColor * through;
+}
+vec3 finish(vec3 c, vec3 world){float h = 1. - exp(-length(world - u_eye) / u_hazeM); return enc(mix(c, u_haze, h));}
+`;
+function program(vs, fs){
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) + s.split('\n').map((l, i) => (i + 1) + ' ' + l).join('\n').slice(0, 3000));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  return {p, u};
+}
+const PLACE = `uniform vec4 u_place; uniform vec4 u_turn;   // where; cos and sin of the turn, size, mirror
+vec3 toWorld(vec3 v){v.x *= u_turn.w; return vec3(v.x * u_turn.x - v.y * u_turn.y, v.x * u_turn.y + v.y * u_turn.x, v.z);}
+`;
+const mesh = program(COMMON + PLACE + `
+layout(location=0) in vec3 a_p; layout(location=1) in vec4 a_n; layout(location=2) in vec2 a_uv; out vec3 v_w, v_n; out vec2 v_uv; out float v_o;
+void main(){vec3 w = toWorld(a_p) * u_turn.z + u_place.xyz; v_w = w; v_n = toWorld(a_n.xyz); v_o = a_n.w; v_uv = a_uv; gl_Position = u_vp * vec4(w, 1.);}`,
+COMMON + LIGHT + `in vec3 v_w, v_n; in vec2 v_uv; in float v_o; uniform sampler2D u_color, u_normal; uniform vec3 u_tint; uniform float u_tinted, u_rim; out vec4 o;
+void main(){
+  vec4 c = texture(u_color, v_uv, -.4), m = texture(u_normal, v_uv, -.4); float a = c.a; if (u_rim > .5 ? a >= .6 || a < .04 : a < .6) discard;
+  vec3 p1 = dFdx(v_w), p2 = dFdy(v_w); vec3 face = normalize(cross(p1, p2)); vec3 toEye = normalize(u_eye - v_w);
+  vec2 d1 = dFdx(v_uv), d2 = dFdy(v_uv); vec3 T = normalize(p1 * d2.y - p2 * d1.y + 1e-9), B = -normalize(p2 * d1.x - p1 * d2.x + 1e-9); float hand = d1.x * d2.y - d1.y * d2.x; T *= sign(hand); B *= sign(hand);
+  if (dot(face, toEye) < 0.) face = -face;
+  vec3 k = m.xyz * 2. - 1.; vec3 own = normalize(T * k.x + B * k.y + face * k.z);
+  float leaf = smoothstep(-.02, .05, c.g - c.r); vec3 soft = normalize(v_n);
+  vec3 n = normalize(mix(soft, own, .45));
+  o = vec4(finish(lit(c.rgb, leaf * u_tinted, u_tint, n, v_o * mix(.55, 1., m.a), toEye), v_w), u_rim > .5 ? a : 1.);
+}`);
+const far = program(COMMON + PLACE + `uniform vec4 u_cell; uniform vec2 u_size; uniform vec3 u_elev; // running row, lines, cells across, azimuths; span, centre
+out vec3 v_w; out vec2 v_q; flat out vec4 v_a, v_b; out vec2 v_mix;
+vec4 cell(float k, float e){float r = u_cell.x + e; return vec4(mod(k, 8.) + 8. * floor(r / u_cell.y), mod(r, u_cell.y), 0., 0.);}
+void main(){
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec3 centre = u_place.xyz + vec3(0., 0., u_size.y * u_turn.z); vec3 d = normalize(u_eye - centre);
+  // the direction of the eye in the plant's own frame
+  vec3 l = vec3(d.x * u_turn.x + d.y * u_turn.y, -d.x * u_turn.y + d.y * u_turn.x, d.z); l.x *= u_turn.w;
+  float bearing = degrees(atan(l.x, l.y)) / 45.; float k = floor(bearing), turn = smoothstep(.15, .85, bearing - k); float up = degrees(asin(clamp(l.z, -1., 1.)));
+  float mid1 = .5 * (u_elev.x + u_elev.y), mid2 = .5 * (u_elev.y + u_elev.z), e0 = up < u_elev.y ? 0. : 1., next = up < u_elev.y ? smoothstep(mid1 - 6., mid1 + 6., up) : smoothstep(mid2 - 7., mid2 + 7., up);
+  v_a = vec4(cell(k, e0).xy, cell(k + 1., e0).xy); v_b = vec4(cell(k, e0 + 1.).xy, cell(k + 1., e0 + 1.).xy); v_mix = vec2(turn, next);
+  vec3 r = normalize(cross(vec3(0., 0., 1.), d)), u = cross(d, r);
+  vec3 w = centre + d * u_place.w + (r * (q.x - .5) * 1. + u * (q.y - .5)) * u_size.x * u_turn.z; v_w = w; v_q = vec2(u_turn.w < 0. ? 1. - q.x : q.x, 1. - q.y); gl_Position = u_vp * vec4(w, 1.);
+}`,
+COMMON + LIGHT + PLACE + `uniform vec4 u_cell; in vec3 v_w; in vec2 v_q; flat in vec4 v_a, v_b; in vec2 v_mix; uniform sampler2D u_color, u_normal; uniform vec3 u_tint; uniform float u_tinted; out vec4 o;
+void main(){
+  vec2 s = vec2(u_cell.z, u_cell.y), qq = clamp(v_q, .004, .996), gx = dFdx(v_q) / s, gy = dFdy(v_q) / s; vec4 w = vec4((1. - v_mix.x) * (1. - v_mix.y), v_mix.x * (1. - v_mix.y), (1. - v_mix.x) * v_mix.y, v_mix.x * v_mix.y);
+  vec2 A = (v_a.xy + qq) / s, B = (v_a.zw + qq) / s, C = (v_b.xy + qq) / s, D = (v_b.zw + qq) / s;
+  vec4 c0 = textureGrad(u_color, A, gx, gy), c1 = textureGrad(u_color, B, gx, gy), c2 = textureGrad(u_color, C, gx, gy), c3 = textureGrad(u_color, D, gx, gy);
+  vec4 z = w * vec4(c0.a, c1.a, c2.a, c3.a); float a = z.x + z.y + z.z + z.w; if (a < .06) discard; z /= a;
+  vec3 c = c0.rgb * z.x + c1.rgb * z.y + c2.rgb * z.z + c3.rgb * z.w;
+  vec4 m = textureGrad(u_normal, A, gx, gy) * z.x + textureGrad(u_normal, B, gx, gy) * z.y + textureGrad(u_normal, C, gx, gy) * z.z + textureGrad(u_normal, D, gx, gy) * z.w;
+  float leaf = smoothstep(-.02, .05, c.g - c.r); vec3 n = normalize(toWorld(m.xyz * 2. - 1.));
+  o = vec4(finish(lit(c, leaf * u_tinted, u_tint, n, m.a, normalize(u_eye - v_w)), v_w), min(a, 1.));
+}`);
+const back = program(`#version 300 es
+out vec2 v; void main(){v = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; gl_Position = vec4(v, .99999, 1.);}`, COMMON + `in vec2 v; uniform mat4 u_inv; uniform vec3 u_low, u_high; out vec4 o;
+float h(vec2 p){return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);}
+float n(vec2 p){vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y);}
+void main(){vec4 p = u_inv * vec4(v, 1., 1.); vec3 d = normalize(p.xyz / p.w - u_eye);
+  vec3 c = mix(u_low, u_high, smoothstep(0., .5, d.z)); gl_FragDepth = .99999;
+  if (d.z < -.001) {vec3 w = u_eye + d * (-u_eye.z / d.z); float f = n(w.xy * .35) * .5 + n(w.xy * 1.7) * .3 + n(w.xy * 9.) * .2; vec3 g = u_ground * (.75 + .5 * f);
+    c = enc(mix(g, u_haze, 1. - exp(-length(w - u_eye) / u_hazeM))); vec4 q = u_vp * vec4(w, 1.); gl_FragDepth = clamp(q.z / q.w * .5 + .5, 0., .99999);}
+  o = vec4(c, 1.);}`);
+async function texture(url){
+  const b = await createImageBitmap(await (await fetch(url)).blob(), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'}), t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t;
+}
+const kit = await (await fetch(root + 'kit.json')).json();
+const pics = {color: await texture(root + kit.color), normal: await texture(root + kit.normal), fc: await texture(root + kit.foliage_color), fn: await texture(root + kit.foliage_normal)};
+const sets = {};
+for (const level of ['near', 'mid']) {
+  const m = kit.meshes[level], data = await (await fetch(root + m.file)).arrayBuffer(), vb = gl.createBuffer(), ib = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(data, 0, m.index_offset), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(data, m.index_offset), gl.STATIC_DRAW); sets[level] = {vb, ib};
+}
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0), norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function invert(m){ const a = [...m], n = 4, I = Array.from({length: 4}, (_, i) => Array.from({length: 8}, (_, j) => j < 4 ? a[j * 4 + i] : +(j - 4 === i)));
+  for (let c = 0; c < n; c++) { let p = c; for (let r = c; r < n; r++) if (Math.abs(I[r][c]) > Math.abs(I[p][c])) p = r; [I[c], I[p]] = [I[p], I[c]]; const d = I[c][c]; for (let j = 0; j < 8; j++) I[c][j] /= d; for (let r = 0; r < n; r++) if (r !== c) { const f = I[r][c]; for (let j = 0; j < 8; j++) I[r][j] -= f * I[c][j]; } }
+  const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o[j * 4 + i] = I[i][j + 4]; return o; }
+const L = c => c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+const TIMES = {noon: {sun: [-.42, -.55, .72], color: [1.24, 1.19, 1.08], sky: [.52, .57, .64], low: [176, 203, 226], high: [62, 112, 184], ground: [92, 98, 58], haze: [.42, .55, .68]},
+  sunset: {sun: [-.86, -.42, .20], color: [1.30, .74, .34], sky: [.30, .33, .42], low: [236, 178, 128], high: [86, 110, 160], ground: [92, 98, 58], haze: [.62, .44, .32]},
+  cloudy: {sun: [-.42, -.55, .72], color: [.20, .20, .19], sky: [.62, .65, .68], low: [196, 202, 208], high: [150, 160, 172], ground: [92, 98, 58], haze: [.55, .58, .62]}};
+// scene: {width, height, eye, target, fov, time, ground, items: [{plant, look, level, at: [x, y], turn, size, mirror, tint}]}
+globalThis.draw = scene => {
+  canvas.width = scene.width; canvas.height = scene.height; gl.viewport(0, 0, canvas.width, canvas.height); const T = TIMES[scene.time ?? 'noon']; T.up = norm(T.sun)[2];
+  const f = 1 / Math.tan((scene.fov ?? 40) * Math.PI / 360), n = .3, z = 6000, F = norm(sub(scene.target, scene.eye)), R = norm(crs(F, [0, 0, 1])), U = crs(R, F);
+  const P = new Float32Array([f * canvas.height / canvas.width, 0, 0, 0, 0, f, 0, 0, 0, 0, -(z + n) / (z - n), -1, 0, 0, -2 * z * n / (z - n), 0]);
+  const V = new Float32Array([R[0], U[0], -F[0], 0, R[1], U[1], -F[1], 0, R[2], U[2], -F[2], 0, -dot(R, scene.eye), -dot(U, scene.eye), dot(F, scene.eye), 1]), vp = mul(P, V);
+  const common = p => { gl.useProgram(p.p); const u = p.u; gl.uniform3fv(u.u_eye, scene.eye); gl.uniformMatrix4fv(u.u_vp, false, vp); gl.uniform3fv(u.u_sun, norm(T.sun)); gl.uniform3fv(u.u_sunColor, T.color); gl.uniform3fv(u.u_sky, T.sky);
+    gl.uniform3fv(u.u_ground, L(scene.ground ?? T.ground).map((v, i) => v * (T.color[i] * T.up + T.sky[i]))); gl.uniform3fv(u.u_ref, L(kit.leaf_ref)); gl.uniform3fv(u.u_haze, T.haze); gl.uniform1f(u.u_hazeM, scene.haze ?? 14000); gl.uniform2f(u.u_curve, scene.power ?? 1, scene.gain ?? 1); };
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clearColor(...(scene.plain ?? [0, 0, 0]), 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(null);
+  if (!scene.plain) { common(back); gl.uniformMatrix4fv(back.u.u_inv, false, invert(vp)); gl.uniform3fv(back.u.u_low, T.low.map(v => v / 255)); gl.uniform3fv(back.u.u_high, T.high.map(v => v / 255)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  const items = scene.items.map(i => ({...i, d: Math.hypot(i.at[0] - scene.eye[0], i.at[1] - scene.eye[1], scene.eye[2] - 5)})).sort((a, b) => b.d - a.d); let triangles = 0;
+  for (const pass of ['mesh', 'rim', 'far']) for (const i of items) {
+    const plant = kit.plants.find(p => p.id === i.plant), look = plant.looks[i.look] ? i.look : 'leaf', isFar = i.level === 'far'; if (isFar !== (pass === 'far')) continue; const rim = pass === 'rim';
+    const p = isFar ? far : mesh, u = p.u, s = i.size ?? 1, a = (i.turn ?? 0) * Math.PI / 180; common(p);
+    gl.uniform4f(u.u_place, i.at[0], i.at[1], i.z ?? 0, isFar ? plant.crown_m * .5 * s : 0); gl.uniform4f(u.u_turn, Math.cos(a), Math.sin(a), s, i.mirror ? -1 : 1); gl.uniform3fv(u.u_tint, L(i.tint ?? [78, 102, 47])); gl.uniform1f(u.u_tinted, plant.looks[look].tinted ? 1 : 0);
+    gl.uniform1i(u.u_color, 0); gl.uniform1i(u.u_normal, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, isFar ? pics.normal : pics.fn); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, isFar ? pics.color : pics.fc);
+    if (isFar) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform4f(u.u_cell, plant.looks[look].row, kit.size[1] / kit.cell_px, kit.size[0] / kit.cell_px, 8); gl.uniform2f(u.u_size, plant.span_m, plant.centre_m); gl.uniform3fv(u.u_elev, kit.elevations); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); triangles += 2; }
+    else { gl.uniform1f(u.u_rim, rim ? 1 : 0); gl.depthMask(!rim); if (rim) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND); const S = sets[i.level], m = plant[i.level][look], o = m.base * 20; gl.bindBuffer(gl.ARRAY_BUFFER, S.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, S.ib);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, o); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 20, o + 12); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.UNSIGNED_SHORT, true, 20, o + 16);
+      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, m.first * 2); gl.disableVertexAttribArray(0); gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.depthMask(true); triangles += rim ? 0 : m.count / 3; }
+  }
+  gl.finish(); return {triangles, error: gl.getError()};
+};
+// Many small views on one sheet, each drawn at its true size on the screen and enlarged without smoothing.
+globalThis.sheet = ({width, height, cells, title}) => {
+  const c = document.createElement('canvas'); c.width = width; c.height = height; const x = c.getContext('2d'); x.fillStyle = '#f4f4f2'; x.fillRect(0, 0, width, height); x.imageSmoothingEnabled = false; x.font = '15px sans-serif'; x.fillStyle = '#222'; if (title) x.fillText(title, 8, 18);
+  for (const q of cells) { if (q.scene) { draw(q.scene); x.drawImage(canvas, q.x, q.y, q.w, q.h); } if (q.label) { x.fillStyle = q.scene ? '#fff' : '#222'; x.fillText(q.label, q.x + 5, q.y + (q.scene ? 16 : 12)); } }
+  return c.toDataURL('image/jpeg', .93);
+};
+// What a plant looks like as a whole: square metres it covers and its mean colour (linear), from pictures on black and on white.
+globalThis.measure = (scene, metres) => {
+  const look = plain => { draw({...scene, plain, haze: 1e9}); const b = new Uint8Array(4 * canvas.width * canvas.height); gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+  const k = look([0, 0, 0]), w = look([1, 1, 1]), lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; let cover = 0; const sum = [0, 0, 0];
+  for (let i = 0; i < k.length; i += 4) { const a = 1 - (w[i + 1] - k[i + 1]) / 255; if (a < .02) continue; cover += a; for (let j = 0; j < 3; j++) sum[j] += lin(Math.min(255, k[i + j] / a)) * a; }
+  return {cover: cover * (metres / canvas.height) ** 2, colour: sum.map(v => v / cover)};
+};
+globalThis.kit = kit; globalThis.ready = true;
+</script>

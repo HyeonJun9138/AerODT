@@ -709,7 +709,7 @@ test('the page joins the panel to the map and the generator endpoint', () => {
   assert.match(app, /beginScrap/);
   assert.match(app, /cancelScrap/);
   assert.match(app, /\/api\/simulation\/plans\/multi/);
-  assert.match(app, /planPanel=createPanel\(PlanPanel,\{api:planApi,demandPanel/);
+  assert.match(app, /planPanel=createPanel\(PlanPanel,\{api:planApi,[^\n]*demandPanel/);
 });
 
 test('the map holds the camera still while a scrap is drawn and gives it back after', () => {

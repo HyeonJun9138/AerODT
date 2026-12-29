@@ -1,26 +1,24 @@
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
+import {MAP_MARKS,MARK_START} from '../../../../../platform/web/map_marks.js';
+import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
 
-export const UAM_DISPLAY_DEFAULTS=Object.freeze({all:true,ports:true,routes:true,labels:true,portLabels:true,routeLabels:true,status:true,aircraft:true,paths:true,passengers:true,lights:true});
-export const UAM_DISPLAY_ITEMS=[['ports','버티포트 시설'],['portLabels','버티포트 이름'],['lights','버티포트 조명'],
-  ['routes','항로와 경유점'],['routeLabels','항로 이름과 경유점 고도'],['aircraft','계획 비행체'],['labels','비행체 이름'],
-  ['status','운항 상태'],['paths','비행 경로와 수직선'],['passengers','탑승, 하차 승객']];
-const STORAGE_KEY='aerodt.uam-display.v1';
-export function readUamDisplay(storage,defaults=UAM_DISPLAY_DEFAULTS,storageKey=STORAGE_KEY) {
+// The satellite and air-traffic lists keep their own choices. What a UAM map marks is the one record of every page that
+// flies there (platform/web/view_settings.js): a mark switched off here is off in a flight room, and the other way round.
+export function readMapDisplay(storage,defaults,storageKey) {
   let saved;try{saved=JSON.parse(storage?.getItem(storageKey) ?? '{}');}catch{}
-  // Preserve the old combined label choice when upgrading saved UAM settings.
-  if(storageKey===STORAGE_KEY && typeof saved?.labels==='boolean'){
-    saved={...saved};
-    for(const key of ['portLabels','routeLabels'])if(typeof saved[key]!=='boolean')saved[key]=saved.labels;
-  }
   return Object.fromEntries(Object.entries(defaults).map(([key,value])=>[key,typeof saved?.[key]==='boolean'?saved[key]:value]));
 }
 
 export class UamDisplayMenu {
   constructor({button,mount,document=globalThis.document,storage,onChange=()=>{},onOpen=()=>{},
-    id='uam',title='UAM',defaults=UAM_DISPLAY_DEFAULTS,items=UAM_DISPLAY_ITEMS,
+    id='uam',title='UAM',defaults=MARK_START,items=MAP_MARKS,
     note=''}) {
-    const storageKey=id==='uam'?STORAGE_KEY:`aerodt.${id}-display.v1`;
-    Object.assign(this,{button,mount,document,storage,onChange,onOpen,defaults,storageKey});this.state=readUamDisplay(storage,defaults,storageKey);
+    const storageKey=`aerodt.${id}-display.v1`;
+    Object.assign(this,{button,mount,document,storage,onChange,onOpen,defaults,storageKey});
+    this.view=id==='uam'?viewSettingsOf(document,storage):null;
+    const marks=()=>Object.fromEntries(Object.keys(defaults).map(key=>[key,this.view.value.marks[key]]));
+    this.state=this.view?marks():readMapDisplay(storage,defaults,storageKey);
+    this.unwatch=this.view?.watch((_value,changed)=>{if(changed.includes('marks')){this.state=marks();this.render();this.onChange({...this.state});}});
     const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
     this.root=el('section',{id:`${id}-display-menu`,class:'uam-display-menu',role:'region','aria-label':`${title} 시각화 설정`,hidden:''});
     this.layers=el('div',{class:'display-layer-list',id:`${id}-display-layers`});
@@ -47,6 +45,7 @@ export class UamDisplayMenu {
   setCount(text){if(this.count.textContent!==text)this.count.textContent=text;}
   set(key,value){
     if(!Object.hasOwn(this.defaults,key))return;
+    if(this.view){this.view.set({marks:{[key]:Boolean(value)}});return;}
     this.state={...this.state,[key]:Boolean(value)};
     try{this.storage?.setItem(this.storageKey,JSON.stringify(this.state));}catch{}
     this.render();this.onChange({...this.state});
@@ -56,5 +55,5 @@ export class UamDisplayMenu {
     this.button.dataset.off=String(!this.state.all);
     for(const [key,row] of this.rows){row.setAttribute('aria-checked',String(this.state[key]));row.disabled=!this.state.all;}
   }
-  destroy(){this.document.removeEventListener('pointerdown',this.outside);this.document.removeEventListener('keydown',this.escape,true);this.button.onclick=null;this.root.remove();}
+  destroy(){this.unwatch?.();this.document.removeEventListener('pointerdown',this.outside);this.document.removeEventListener('keydown',this.escape,true);this.button.onclick=null;this.root.remove();}
 }

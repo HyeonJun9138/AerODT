@@ -16,7 +16,7 @@ registerHooks({
     if (specifier === './drone_scene.js' && context.parentURL?.endsWith('/solutions/aam/flight_simulation/ui/drone_studio.js')) {
       return {url: 'data:text/javascript,' + encodeURIComponent(`export class DroneScene {
         constructor() {this.reducedMotion = true; this.sight = null;}
-        selectModel() {} setScenario() {} setWaypoint() {} setLook() {} setWind() {} setGroundFov() {} useTexturedBuildings() {} clearFlight() {}
+        selectModel() {} setScenario() {} setWaypoint() {} setLook() {} setWind() {} setGroundFov() {} setBuildings() {} setMarks() {} clearFlight() {}
         setView() {} render() {} destroy() {}
       }`), shortCircuit: true};
     }
@@ -172,14 +172,14 @@ test('shell/sound reads each press of the studio as the plan says, and the keys\
   s.selectModel('other');
   assert.deepEqual([...p.models.values()].map(press), ['ui.tick', null]);
   // The segments need no marking: wind, takeoff type, handling and the sky are tabs, silent where already chosen.
-  assert.deepEqual(p.windSpeeds.map(press), ['ui.tab', null, 'ui.tab', 'ui.tab']);
+  assert.deepEqual(p.windEditor.strengths.map(press), [null, 'ui.tab', 'ui.tab', 'ui.tab'], 'an air taxi leaves in still air');
   assert.deepEqual(p.launchButtons.map(press), ['ui.tab', 'ui.tab']);
   assert.deepEqual(p.setup.querySelectorAll('[data-flight-mode]').map(press), [null, 'ui.tab']);
-  assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 4, 'only the selected time, weather, season and quality stay silent');
+  assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 5, 'only the selected style, time, weather, season and quality stay silent');
   assert.ok(p.lookButtons.map(press).every(sound => sound === null || sound === 'ui.tab'));
   // Holding a stick is flying, not a press; the studio's sound switch is a switch.
   assert.deepEqual([...p.pilotButtons.values()].map(press), Array(8).fill(null));
-  assert.equal(press(p.soundToggle), 'switch');
+  assert.equal(press(s.settings.sound.switch), 'switch');
 });
 
 test('Space, P and T are heard where the key and its button meet, and only when the press does something', () => {
@@ -264,20 +264,20 @@ test('the studio\'s sound switch and levels are the page\'s one set (2026-12-09:
   // At the set's defaults the field's engine plays as loud as it was made to.
   assert.deepEqual(Object.values(s.sound.settings).map(value => typeof value === 'number' ? Math.round(value * 100) / 100 : value), [true, .8, 1, .7]);
   s.activate();
-  s.panel.soundToggle.click();
+  s.settings.sound.switch.click();
   assert.equal(set.value.enabled, false, 'switched off here is switched off everywhere');
   assert.equal(s.sound.settings.enabled, false);
-  assert.equal(s.panel.soundToggle.getAttribute('aria-checked'), 'false');
+  assert.equal(s.settings.sound.switch.getAttribute('aria-checked'), 'false');
   assert.equal(kept().enabled, false);
   assert.equal(s.window.localStorage.getItem('aerodt.drone.sound'), null, 'nothing is kept under the studio\'s old key');
   // Changed anywhere else (the sidebar's control, the map's), this studio follows.
   set.set({enabled: true, master: .3});
-  assert.equal(s.panel.soundToggle.getAttribute('aria-checked'), 'true');
+  assert.equal(s.settings.sound.switch.getAttribute('aria-checked'), 'true');
   assert.equal(Math.round(s.sound.settings.master * 100), 40);
-  assert.equal(s.panel.soundLevels.master.readout.textContent, '30%');
+  assert.equal(s.settings.sound.rows.get('master').readout.textContent, '30%');
   // The rows are the set's, under the names they have everywhere; a field with one aircraft has no others to turn down.
-  assert.deepEqual(Object.keys(s.panel.soundLevels), ['master', 'interface', 'aircraft', 'ambient']);
-  const row = s.panel.soundLevels.interface.input;
+  assert.deepEqual([...s.settings.sound.rows.keys()], ['master', 'interface', 'aircraft', 'ambient']);
+  const row = s.settings.sound.rows.get('interface').input;
   row.value = '45'; row.oninput();
   assert.equal(set.value.interface, .45);
   s.deactivate();

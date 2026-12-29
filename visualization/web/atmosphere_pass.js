@@ -1,6 +1,6 @@
 // The air between the eye and the ground, and what is in the sky: one screen pass that
-// fades distance into haze, lays a haze band along the horizon, draws a deck of cumulus
-// and a high veil with the sun behind them, and lets the deck's shadow fall on the ground.
+// fades distance into the horizon's own colour, puts the painted sky (sky_dome.js) behind
+// everything and lets the shadows of its clouds fall on the ground.
 // It also owns the one light the scene is lit by while it is on, so the sun in the sky,
 // the shading on the hills and the bright side of a cloud all agree.
 //
@@ -10,25 +10,44 @@
 // It reads the frame's own depth, so anything that writes none (translucent fills,
 // the soft edge of a label) takes the haze of what is behind it. That is why the map's
 // lines are drawn solid and far names are faded out before the haze reaches them.
-import {EARTH_RADIUS_M,SCENE_QUALITY,lookParameters,terrainFog} from './scene_look.js';
+import {EARTH_RADIUS_M,extinctionFrom,lookParameters,terrainFog} from './scene_look.js';
 import {updateAircraftLight} from './kp2_optics.js';
 import {PrecipitationVolume} from './precipitation_volume.js';
-import {direct3D11,prelinkViewport} from './parallel_shader_compile.js';
+import {AIR_BANKS_GLSL} from './air_banks_shader.js';
+import {DISSOLVE_S,dissolve,fogOf,FOG_IN_BANKS} from './weather_change.js';
+import {prelinkViewport} from './parallel_shader_compile.js';
 import {AirframeLamps,AIRFRAME_LIGHT_GLSL} from './airframe_lighting.js';
-import {HanBanks,BANK_GLSL} from './han_banks.js';
+import {WaterField,WATER_FIELD_GLSL} from './water_field.js';
 import {FlightSky} from './flight_sky.js';
 import {FLIGHT_SKY_GLSL} from './sky_lighting.js';
 import {ApronLighting,APRON_LIGHT_GLSL} from './deck_lights.js';
 import {STREET_GLSL} from './night_street_shader.js';
+import {DetailMap,DETAIL_GLSL} from './detail_map.js';
+import {SkyDome} from './sky_dome.js';
+import {SKY_DOME_GLSL} from './sky_dome_shader.js';
+import {SUN_SHADE_GLSL} from './sun_shade_shader.js';
+import {SunShade} from './sun_shade.js';
+import {LowClouds,heapsTop,lowCloudFade} from './low_clouds.js';
+import {LAMPS_GLSL,OVERVIEW_GLSL} from './overview_air.js';
+import {overviewShare} from './overview_share.js';
+import {openingAt} from './clouds_above.js';
 
 export const ATMOSPHERE_STAGE='aerodt_atmosphere';
-// Above this the camera is leaving the air: the pass fades out and then is not run.
-export const ATMOSPHERE_FADE_HEIGHTS=[40000,160000];
-const HIGH_VEIL_M=9000;
+// Above this the camera is leaving the Earth: the pass fades out and then is not run.
+export const ATMOSPHERE_FADE_HEIGHTS=[300000,900000];
+// How long the whole air of a city may take before a plain one stands in: what the browser has kept is there sooner.
+export const STAND_IN_MS=900;
+// From far above nothing is left of streets, walls and waves, and both programs draw the same picture (overview_air.js):
+// the plain one, at a third of the work. It takes over at the second of these heights and hands back at the first.
+export const PLAIN_ABOVE_M=[7200,8000];
+// How far one sees at the least through what the weather puts into the air, from high above it: a haze, rain and snow, and the
+// air over a fog.
+const VEIL_M=16000,FALL_M=26000,VALLEY_FOG_M=42000;
 // Centre the cloud map over the flight area. Multiplying the whole longitude
 // by cos(latitude) dragged the deck >1 km sideways per km north over Seoul.
 const CLOUD_ORIGIN_LON=127.5*Math.PI/180,CLOUD_ORIGIN_LAT=37.5*Math.PI/180;
 const EAST=[1,0,0],NORTH=[0,1,0];
+const BANK_STEPS=4;            // places along a look where the unevenness of rain, snow and fog is read
 
 export const ATMOSPHERE_SHADER=`
 uniform sampler2D colorTexture;
@@ -37,148 +56,58 @@ in vec2 v_textureCoordinates;
 uniform vec3 u_sunDirection;   // towards the sun, world
 uniform vec3 u_east;           // the ground frame under the camera, world
 uniform vec3 u_north;
-uniform vec4 u_haze;           // extinction at sea level (1/m), scale height (m), strength, share kept for open sky
-uniform vec3 u_hazeHorizon;
+uniform vec4 u_haze;           // extinction at sea level (1/m), scale height (m), strength
+uniform vec3 u_hazeHorizon;    // the colour distance fades into, across the sun and towards it
 uniform vec3 u_hazeSun;
-uniform float u_cloudSteps;
 uniform vec4 u_cloud;          // coverage, base (m), thickness (m), opacity
-uniform vec3 u_cloudLit;
-uniform vec3 u_cloudShade;
+uniform vec4 u_backdrop;       // the colour the scene was drawn over, with no opacity; w: 1 where that is so
 uniform vec3 u_sunColor;
 uniform vec4 u_sun;            // disc, glow, daylight, shadow strength
 uniform vec4 u_view;           // camera place on the cloud sheet (m, m), seconds, fade
 uniform vec4 u_weather;        // cloud drift in m, visual rain, visual snow
+uniform vec3 u_lean;           // metres what falls drifts east and north for every metre down, share of lying fog
 uniform vec3 u_grade;          // contrast, saturation, vignette
 uniform float u_exposure;
 uniform float u_farEdges;
-uniform vec4 u_travel; // shutter displacement in ECEF metres, clear distance round the aircraft
-uniform float u_hillSeason;
 uniform float u_frontMode;
 uniform sampler2D u_frontColor;
 uniform sampler2D u_frontWeight;
+uniform sampler2D u_frontSolid;  // the scene without them
 uniform sampler2D u_groundDepth;
 
 const float EARTH=6371000.0;
 const float CLOUD_SCALE=1720.0;
-const vec2 CLOUD_SHEAR=vec2(.11,.05);
 
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}
-float fbm(vec2 p,int octaves){float n=0.0,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);
-  for(int i=0;i<6;i++){if(i>=octaves)break;n+=a*noise(p);p=m*p+vec2(13.7,9.2);a*=.5;}return n;}
 
 // STREET_SURFACE
+#define BANK_STEPS ${BANK_STEPS}
+${AIR_BANKS_GLSL}
 
 // Haze thins with height. This is how much of it lies between the eye and a point d metres off.
 float opticalDepth(float h0,float h1,float d){
   float H=u_haze.y,e0=exp(-max(h0,0.0)/H),e1=exp(-max(h1,0.0)/H),rise=h1-h0;
   return u_haze.x*d*(abs(rise)<1.0?e0:H*(e0-e1)/rise);
 }
-// ...and along a ray that never lands, out to the top of the air. Level with the horizon
-// the path is long but not endless: the ground curves away under it.
-float opticalDepthSky(float h0,float mu){
-  float H=u_haze.y;
-  return u_haze.x*exp(-max(h0,0.0)/H)*H/(max(mu,0.0)+1.0/sqrt(1.5707963*EARTH/H));
-}
-// Haze is brighter and warmer towards the sun.
-vec3 hazeColor(vec3 ray){
-  float toSun=max(dot(ray,u_sunDirection),0.0);
-  return mix(u_hazeHorizon,u_hazeSun,clamp(pow(toSun,6.0)*.55+pow(toSun,48.0)*.35,0.0,1.0));
-}
-// Only upward rays. Factoring the difference of squares avoids subtracting
-// two rounded Earth-size values when a cloud is only a few hundred metres up.
-float toShell(float r0,float mu,float r1){
-  float b=r0*mu,delta=(r1-r0)*(r1+r0);
-  return delta/(b+sqrt(b*b+delta));
+// Distance takes blue from the light first and gives the horizon's colour for it: far hills turn blue
+// long before they turn pale.
+// Against a low sun it is the glare of the dust that lies before them, thicker and gold.
+vec3 airTaken=vec3(1.);
+vec3 throughAir(vec3 color,vec3 haze,float depth){return haze+(color-haze)*exp(-depth*airTaken);}
+// The dome of light that stands over a city by night: warm and grey low down, lost some twenty degrees up. A
+// closed deck throws it back and carries it all over the sky.
+vec3 cityDome(float mu,float deck){
+  return (vec3(.250,.229,.206)*exp(-abs(mu)*(10.5-(mu>0.?7.1:5.6)*deck))+vec3(.050,.047,.046)*exp(-abs(mu)*2.4))*(1.+.3*deck);
 }
 // A place on the cloud sheet, from a point given in metres from the eye.
 vec2 sheet(vec3 fromEye){return (vec2(dot(fromEye,u_east),dot(fromEye,u_north))+u_view.xy)/CLOUD_SCALE;}
-// All levels travel together. Shear is a small offset, not a difference in
-// speed that tears the layers apart after a few minutes of flight.
-vec2 windAt(float lift){return u_weather.xy/CLOUD_SCALE+CLOUD_SHEAR*lift;}
-// How much cloud there is at a place on the sheet and a height in the deck (0 base, 1 top).
-// A cumulus is widest just above its flat base and closes towards its top.
-float cloudEdge(float lift){
-  return .864-.77*u_cloud.x+.06*(1.0-smoothstep(.0,.23,lift))+.285*lift*lift;
-}
-float cloudDensity(float field,float lift,float large){
-  float edge=cloudEdge(lift);
-  return smoothstep(edge-.049,edge+.082,field+(large-.46)*.28);
-}
-#if CLOUD_STEPS > 0
-// The last three octaves of fbm(p,5) can only add 0..7/32. Keep a little
-// rounding margin and evaluate them only where they can affect smoothstep.
-float boundedLayer(vec2 p,float lift,float large,float detail){
-  mat2 m=mat2(1.6,1.2,-1.2,1.6);
-  float n=.5*noise(p);
-  p=m*p+vec2(13.7,9.2);n+=.25*noise(p);
-  float edge=cloudEdge(lift);
-  float approx=n+detail*.23+(large-.46)*.28;
-  if(approx>edge-.270 && approx<edge+.084){
-    p=m*p+vec2(13.7,9.2);n+=.125*noise(p);
-    p=m*p+vec2(13.7,9.2);n+=.0625*noise(p);
-    p=m*p+vec2(13.7,9.2);n+=.03125*noise(p);
-  }
-  return cloudDensity(n+detail*.23,lift,large);
-}
-#endif
+// How far the wind has carried it.
+vec2 windAt(){return u_weather.xy/CLOUD_SCALE;}
 // Subpixel windows and roof lines flash as the view moves. Keep a one-pixel
 // footprint in the existing air pass. Reject flat surfaces and the outline
 // of a nearby subject, even when the centre pixel belongs to the skyline.
-// Project a short exposure of the moving eye. Skip the protected near
-// volume and reject depth edges so the rotor and cockpit stay in focus.
-vec3 flightExposure(vec3 color,vec3 ec,float d){
-  if(u_travel.w<=0. || d<u_travel.w || d>1050.)return color;
-  vec3 shift=czm_viewRotation*u_travel.xyz;
-  float z=max(-ec.z,1.);
-  vec2 px=.25*czm_viewport.zw*vec2(czm_projection[0][0],czm_projection[1][1])
-           *(shift.xy+ec.xy*shift.z/z)/z;
-  float extent=length(px);
-  if(extent<.42)return color;
-  vec2 delta=px*min(1.,2.3/extent);
-  vec2 uv=delta/czm_viewport.zw;
-  float weight=.23*smoothstep(.42,1.9,extent)*smoothstep(0.,14.,d-u_travel.w)
-               *(1.-smoothstep(740.,1050.,d));
-  vec3 original=color;
-  for(int i=-1;i<=1;i+=2){
-    vec2 at=v_textureCoordinates+float(i)*uv;
-    float depth=textureLod(depthTexture,at,0.).r;
-    vec4 other=czm_windowToEyeCoordinates(gl_FragCoord.xy+float(i)*delta,depth);
-    if(abs(other.z+z*other.w)<.075*z*other.w)
-      color+=weight*(textureLod(colorTexture,at,0.).rgb-original);
-  }
-  return color;
-}
-
-#ifdef CITY_NIGHT
-// Shade existing wooded slopes in the photograph. A green roof or sports
-// field lacks the relief of a hillside. Keep neutral rock, streets and water.
-vec3 woodedSlope(vec3 photo,vec3 up,vec3 world,float height,float d,vec4 survey){
-  if(height<44.||d<100.||d>24000.||survey.x>.01||u_sun.z<.01)return photo;
-  vec3 normal=cross(surfaceAcross,surfaceAlong);
-  normal*=inversesqrt(max(1.e-12,dot(normal,normal)));
-  float slope=dot(normal,up);
-  float leaves=photo.g-max(photo.r*.95,photo.b);
-  float wood=smoothstep(.008,.057,leaves)*smoothstep(.48,.85,slope)
-            *(1.-smoothstep(.982,.9998,slope))*smoothstep(44.,135.,height)
-            *(1.-smoothstep(15500.,24000.,d));
-  if(wood<.004)return photo;
-  // Fixed in the earth frame, with fine variations removed at a distance.
-  vec2 pos=(czm_viewerPositionWC+world).xy;
-  float patchTone=noise(pos*.0085);
-  float grain=d<4400.?(noise(pos*.084)-.5)*(1.-smoothstep(1900.,4400.,d)):0.;
-  vec3 foliage=mix(vec3(.96,1.08,.91),vec3(.83,.98,.84),step(.5,u_hillSeason));
-  if(u_hillSeason>1.5){
-    vec3 autumn=mix(vec3(1.22,.97,.68),vec3(1.69,.8,.51),patchTone);
-    vec3 winter=vec3(1.08,.87,.89);
-    foliage=mix(foliage,mix(autumn,winter,step(2.5,u_hillSeason)),smoothstep(.16,.69,patchTone));
-  }
-  float relief=clamp(dot(normal-up,u_sunDirection),-.48,.48);
-  vec3 lit=photo*foliage*(.985+.36*relief+.10*grain+.065*(patchTone-.5));
-  return mix(photo,lit,wood);
-}
-#endif
 
 vec3 softenDistance(vec3 color,float d){
   float amount=u_farEdges*smoothstep(120.0,520.0,d)*(1.0-smoothstep(6500.0,16000.0,d));
@@ -229,8 +158,25 @@ void main(){
   float fade=u_view.w;
   if(fade<=0.0){out_FragColor=base;return;}
   float raw=texture(depthTexture,v_textureCoordinates).r;
-  vec4 eye=czm_windowToEyeCoordinates(gl_FragCoord.xy,raw);
-  bool solid=raw<0.9999999;
+  vec4 foreground=frontLayer(base.rgb);
+  // The scene is drawn over nothing, so its opacity tells how much of a pixel it fills: the rest is sky. (The compositor
+  // leaves its own answer with no such share, but keeps the solid scene it was given.) Such a rim may have been left with
+  // the depth of the sky: it stands where its neighbour does.
+  float held=1.,twigs=0.;
+  if(u_backdrop.w>0.){
+    if(u_frontMode>0.)base=textureLod(u_frontSolid,v_textureCoordinates,0.);
+    held=base.a>.955?1.:base.a<.012?0.:base.a;
+    // Twigs before the ground have taken their cover off it (groves_shader.js, plantOver): no sky is near these.
+    bool bare=held<1.&&raw<.9999999;
+    if(held>0.&&raw>=0.9999999||bare){
+      vec3 next=vec3(1./vec2(textureSize(depthTexture,0)),0.);
+      vec4 near=vec4(textureLod(depthTexture,v_textureCoordinates+next.xz,0.).r,textureLod(depthTexture,v_textureCoordinates-next.xz,0.).r,
+        textureLod(depthTexture,v_textureCoordinates+next.zy,0.).r,textureLod(depthTexture,v_textureCoordinates-next.zy,0.).r);
+      if(!bare)raw=min(min(near.x,near.y),min(near.z,near.w));
+      else if(max(max(near.x,near.y),max(near.z,near.w))<.9999999){twigs=1.-held;held=1.;}
+    }
+  }
+  float seenAt=raw;
 #ifdef GROUND_DEPTH
   // A map that draws its marks over the hills clears the ground's depth before it draws them,
   // and the frame's depth then holds a plane through the horizon where the ground was. Read
@@ -239,12 +185,10 @@ void main(){
   // ground); the nearer of the two is what is seen. It is read through u_groundDepth, never
   // the engine's own uniform for it: see groundDepthTexture().
   float kept=czm_unpackDepth(texture(u_groundDepth,v_textureCoordinates));
-  if(kept>0.0&&kept<0.9999999){
-    vec4 ground=czm_windowToEyeCoordinates(gl_FragCoord.xy,kept);
-    if(!solid||length(ground.xyz)/ground.w<length(eye.xyz)/eye.w)eye=ground;
-    solid=true;
-  }
+  if(kept>0.0)seenAt=min(seenAt,kept);
 #endif
+  bool solid=seenAt<0.9999999;
+  vec4 eye=czm_windowToEyeCoordinates(gl_FragCoord.xy,seenAt);
 #ifdef CITY_NIGHT
   // Once, here, for every pixel (see night_street_shader.js). Taken where they are used, below
   // four branches, they cost built-in graphics 16.9 ms a picture; from here 4.1 ms, and every
@@ -257,218 +201,202 @@ void main(){
   vec3 ray=normalize(czm_inverseViewRotation*normalize(eye.xyz));
   vec3 up=cross(u_east,u_north);
   float h0=czm_eyeHeight,mu=dot(ray,up);
-  vec4 foreground=frontLayer(base.rgb);
-  vec3 color=clamp((base.rgb-foreground.rgb)/max(.001,1.-foreground.a),0.,1.);
-  vec3 haze=hazeColor(ray);
+  vec3 color=u_backdrop.w>0.?base.rgb:clamp((base.rgb-foreground.rgb)/max(.001,1.-foreground.a),0.,1.);
+  vec3 stars=vec3(0.);
+  if(held<1.){
+    if(held>0.)color=clamp((color-(1.-held)*u_backdrop.rgb)/held,0.,1.);
+    else stars=max(color-u_backdrop.rgb,vec3(0.));
+  }
+  vec3 way=domeWay(ray),haze=airLight(way);
+  bool own=true;
+  airTaken=u_airTint.rgb;
+#ifdef FROM_ABOVE
+  float far=u_overview.x;
+  airTaken=mix(airTaken,vec3(1.5,1.5,1.45),u_lowSun.w*smoothstep(.1,.95,dot(ray,u_sunDirection)));
+#endif
 #ifdef CITY_NIGHT
-  float urbanGlow=u_streetEye.z*(1.-smoothstep(4200.,19000.,h0));
-  // Light scattered above the city is cooler overhead. Toward a
-  // distant street, the lower layer also catches the warmer pavement.
-  haze+=urbanGlow*vec3(.108,.091,.141)*exp(-abs(mu)*2.7);
-  haze+=urbanGlow*vec3(.073,.038,.012)*exp(-abs(mu)*13.);
+  float urbanGlow=u_streetEye.z*(1.-far);
+  float deck=smoothstep(.4,1.,u_cloud.x);
+  haze+=urbanGlow*cityDome(mu,deck);
 #endif
   if(u_weather.z+u_weather.w>0.){
-    // Rain cools and darkens the distant hills. Snow scatters more of
-    // the diffuse light back into view, with a hint of blue in shadow.
-    vec3 rainLight=mix(vec3(.085,.117,.17),vec3(.48,.578,.669),u_sun.z);
-    vec3 snowLight=mix(vec3(.143,.17,.23),vec3(.846,.894,.935),u_sun.z);
-    haze=mix(mix(haze,rainLight,u_weather.z*.79),snowLight,u_weather.w*.87);
     color*=mix(vec3(1.),vec3(.859,.912,.949),u_weather.z*u_sun.z);
   }
-  float deckBase=u_cloud.y,deckTop=u_cloud.y+u_cloud.z;
-  // The deck is something looked up at: it thins away as the camera climbs to it.
-  float under=1.0-smoothstep(deckBase*.55,deckBase*.92,h0);
-  float sunUp=max(dot(u_sunDirection,up),0.0);
   if(solid){
     float d=length(eye.xyz)/eye.w;
-    if(u_travel.w>0.&&foreground.a<.01)color=flightExposure(color,eye.xyz/eye.w,d);
     color=softenDistance(color,d);
     float h1=h0+mu*d+d*d/(2.0*EARTH);
+    vec3 land=color;        // the ground with its water, before the city's own light
 #ifdef CITY_NIGHT
+    if(far<1.){
+    seeShade(seenWorld,cross(surfaceAcross,surfaceAlong),d,raw);
     // Sample ground, channel and shore once for water, wet pavement,
     // snow and street lamps. They all see the closest depth surface.
     vec4 survey=vec4(0.,-1000.,0.,0.); // water, ground height, shallows, level water
-    if(u_streetField.z>0.&&d<22500.)survey=surfaceField(eye.xyz/eye.w,h0,d,color);
-    color=woodedSlope(color,up,seenWorld,h1,d,survey);
-    if(d<1650.)color=roadPavement(color,eye.xyz/eye.w,h0,d,survey);
-    if(u_streetField.z>0.&&u_sun.z>0.&&d<7500.){
-      color=daylightCity(color,eye.xyz/eye.w,h0,d,survey);
+    if((u_streetField.z>0.||u_waterEye.z>0.)&&d<(u_waterEye.z>0.?60000.:22500.))survey=surfaceField(eye.xyz/eye.w,h0,d,color);
+    // A ship says so in the picture's opacity (river_bus_shader.js AFLOAT): its foot is as low as the water beside it.
+    // MIRRORED there marks the water that shows its hull upside down, PLAIN the water the photograph has covered. Twigs leave any opacity: only over water is it a mark.
+    bool afloat=abs(base.a*255.-254.)<.45;
+    if(afloat)survey.x=waterDamp=0.;
+    bool hull=abs(base.a*255.-245.)<.45&&waterHere.x>.2;
+    if(hull||abs(base.a*255.-246.)<.45){
+      survey.x=hull?1.:max(survey.x,smoothstep(.5,3.,waterHere.x));
+      color=mix(color,vec3(.21,.26,.25),survey.x);survey.w=max(survey.w,survey.x);
     }
-    if(u_weather.z+u_weather.w>0.&&d<2900.){
+    vec3 growing=color;     // what is painted on the ground lies behind the twigs before it
+    if(d<1650.)color=mix(color,roadPavement(color,eye.xyz/eye.w,h0,d,survey),offOwnField(eye.xyz/eye.w));
+    if(survey.x<.4&&twigs<=0.)color=rimBeforeWater(color,ray,d);
+    if(survey.x>.003||waterDamp>.01)color=openWater(color,eye.xyz/eye.w,ray,haze,d,survey);
+    if(twigs>0.){
+      // The photograph has the river nearly black and green: twigs before it hold the shade of the water that is there now.
+      growing=mix(growing,max(growing+(1.-twigs)*(color*.5-vec3(.080,.118,.110)),0.),survey.x);
+      twigs*=2.-twigs;    // of what they are drawn over a part is lost with it
+      color=mix(color,growing,twigs);
+    }
+    land=color;
+    if(u_streetField.z>0.&&u_sun.z>0.&&d<7500.){
+      growing=color;
+      color=daylightCity(color,eye.xyz/eye.w,h0,d,survey);
+      color=mix(color,growing,twigs);
+    }
+    // Not where the haze lets less than a hundredth through: it is thinnest at the eye when the eye is high.
+    if(u_weather.z+u_weather.w>0.&&d*u_haze.x*exp(-max(0.,h0)/u_haze.y)<5.){
+      weatherLaid=1.;growing=color;   // the open ground has its snow and its wet from its own program (ground_surface.js)
       color=citySurface(color,eye.xyz/eye.w,h0,d,survey);
+      color=mix(color,growing,twigs);
     }
     if(u_streetEye.z>0.){
-      color*=mix(vec3(1.),vec3(.76,.765,.85),u_streetEye.z);
-      color=streetLighting(color,eye.xyz/eye.w,h0,d,survey);
+      // What no lamp reaches is grey and dark, and never blue: eye and camera are set for the lamps. A lit window stays.
+      float own=dot(color,vec3(.2126,.7152,.0722));
+      color=mix(color,mix(vec3(own),color,.72)*vec3(.70,.69,.68),u_streetEye.z*(1.-smoothstep(.22,.46,own)));
+      if(!afloat)color=streetLighting(color,eye.xyz/eye.w,h0,d,survey);  // a ship and a pier bring their own lamps
       color+=cityHalo()*u_streetEye.z;
       float air=urbanGlow*(1.-exp(-d*.000095))*exp(-abs(mu)*3.1);
       color=mix(color,haze,air*.54);
     }
+    color=cityShade(color,ray,survey.x);
     if(d<2600.){
       if(u_apronEye.w>0.)color=apronLighting(color,ray*d,u_weather.z,u_apronEye,u_apronEast,u_apronNorth,0.);
       if(u_apronEyeB.w>0.)color=apronLighting(color,ray*d,u_weather.z,u_apronEyeB,u_apronEastB,u_apronNorthB,1.);
     }
-#endif
-#ifdef CLOUD_SHADOWS
-    if(under>0.001&&sunUp>0.0&&u_cloud.x>0.001&&u_sun.w>0.001&&h1<deckBase){
-      // What the deck puts between this ground and the sun. Far off, where the pattern
-      // would only shimmer, the ground takes the deck's average instead.
-      // In overcast weather the light is diffuse already.
-      float shade=u_cloud.x*.48;
-      if(d<26000.0&&u_cloud.x<.8){
-        vec2 uv=sheet(ray*d+u_sunDirection*((deckBase+u_cloud.z*.35-h1)/max(sunUp,.12)))+windAt(.35);
-        float localShade=cloudDensity(fbm(uv,3)+.05,.35,fbm(uv*.23+31.7,2));
-        shade=mix(localShade,shade,smoothstep(9000.0,26000.0,d));
-      }
-      color*=1.0-u_sun.w*.49*shade*smoothstep(0.0,.12,sunUp)*fade*under;
     }
 #endif
-    float airOpacity=(1.0-exp(-opticalDepth(h0,h1,d)))*u_haze.z*fade;
-    // Beyond the particle volume the falling water has depth rather
-    // than individual streaks. Keep these bands fixed to the wind field.
-    if(u_weather.z+u_weather.w>0.&&d>140.&&airOpacity<.995){
-      vec2 column=sheet(ray*min(d*.6,1550.))+windAt(.0);
-      float curtain=noise(column*3.8)-.5;
-      float water=max(u_weather.z,u_weather.w)*smoothstep(140.,840.,d);
-      airOpacity+=airOpacity*(1.-airOpacity)*water*curtain*.62;
+#ifdef FROM_ABOVE
+    // What is written or flies before the ground has its own light: no lamp of a street shines on it, and less of the air is
+    // laid on it, or a haze would take the names and the routes from the map. Houses belong to the ground.
+    if(far>0.){
+#ifndef GROUND_DEPTH
+      // The map keeps the ground in the frame's own depth, under its marks: what the ground alone was is in the globe's copy.
+      float kept=czm_unpackDepth(textureLod(u_groundDepth,v_textureCoordinates,0.));
+      if(kept>0.&&kept<1.)
+#endif
+      own=(kept-raw)*czm_log2FarDepthFromNearPlusOne*.693*d*max(.02,-(mu*(EARTH+h0)+d)/(EARTH+h1))<130.;
+      color=mix(color,own?landBelow(land,eye.xyz/eye.w,ray,up,mu,h0,h1,d):land,far);
     }
-    color=mix(color,haze,airOpacity);
-  }else{
-    float open=(1.0-exp(-opticalDepthSky(h0,mu)))*u_haze.z*u_haze.w*fade;
-    float toSun=dot(ray,u_sunDirection),facing=max(toSun,0.0);
+#endif
+#ifdef FROM_ABOVE
+    if(u_over.w>0.)color*=1.-u_over.w*(1.-underClouds(vec2(dot(ray,u_east),dot(ray,u_north))*d,h1,2.*d/(czm_viewport.w*czm_projection[1][1])))*vec3(1.10,1.,.86);
+#endif
+    // What the clouds put between this ground and the sun. The light of the sky stays, and it is blue.
+    if(u_domeLight.z>0.&&h1<u_cloud.y)color*=1.-u_domeLight.z*fade*(1.-cloudLight(ray*d))*vec3(1.10,1.,.86);
+    // The exposure a camera would have for this light: more for what is dark, nothing for what is white already. Set before
+    // the air, which has its own brightness: what is far away still runs into the sky.
+    color*=u_exposure/(1.+(u_exposure-1.)*color);
+    vec3 taken=opticalDepth(h0,h1,d)*airTaken;
+    float most=u_haze.z;
+#ifdef FROM_ABOVE
+    if(far>0.){
+      taken=(taken+far*thinAir(h0,h1,mu,d)*AIR_BLUE)*(own?1.:1.-.7*far);most=mix(most,1.,far);
+      haze=mix(haze*mix(vec3(1.),vec3(1.08,.975,.89),u_overview.w),MOON_HAZE,far*(1.-smoothstep(0.,.3,u_sun.z)));
+    }
+#endif
+    color=haze+(color-haze)*(1.-(1.-exp(-taken))*most*fade);
+  }
+  if(!solid||held<1.){
+    vec3 sky=flightSky(openSky(way),stars,ray,mu,max(dot(ray,u_sunDirection),0.));
 #ifdef CITY_NIGHT
-    vec3 sky=flightSky(color,ray,mu,facing,fade);
-#else
-    float disc=smoothstep(0.99990,0.99997,toSun);
-    float glow=pow(facing,1200.0)*.7+pow(facing,100.0)*.20+pow(facing,9.0)*.09;
-    vec3 sky=color+u_sunColor*(disc*u_sun.x+glow*u_sun.y)*fade*smoothstep(-.02,.03,mu);
+    // Through the gaps of a deck one sees the dark above it, not the light it throws back.
+    sky+=urbanGlow*cityDome(mu,deck*.25)*(1.-.45*deck);
 #endif
-    float cover=0.0,coverHaze=open;vec3 cloud=vec3(0.0);
-    if(u_cloud.x>0.001&&u_cloud.x<.8&&mu>.08&&h0<8000.0){
-      // A thin high veil, drawn out along the wind.
-      vec3 at=ray*toShell(EARTH+h0,mu,EARTH+${HIGH_VEIL_M}.0);
-      vec2 uv=(vec2(dot(at,u_east),dot(at,u_north))+u_view.xy)/9000.0+u_weather.xy*(1.31/9000.0);
-      float streak=fbm(uv*vec2(.55,2.4)+fbm(uv*.6,2)*1.4,3);
-      float veil=smoothstep(.48,.78,streak)*.13*smoothstep(.08,.3,mu)*fade*(1.0-smoothstep(5000.0,8000.0,h0));
-      sky=mix(sky,mix(u_cloudLit,vec3(1.0),.2*u_sun.z),veil);
-    }
-    if(u_cloud.x>0.001&&under>0.001&&mu>0.028){
-      float r0=EARTH+h0,t0=toShell(r0,mu,EARTH+deckBase),t1=toShell(r0,mu,EARTH+deckTop);
-      // At a grazing angle a ray can travel tens of kilometres within the
-      // deck. Equally spaced samples then repeat each puff in separate stripes.
-      // Compress the pattern towards a bank at 11.8 km, sample overlapping
-      // layers and keep the real path length for extinction and haze.
-      float centre=mix(t0,t1,.35);
-      centre*=inversesqrt(1.0+centre*centre/(11800.0*11800.0));
-      vec2 middle=sheet(ray*centre)+windAt(.35);
-      float large=fbm(middle*.23+31.7,2)+.0625;
-      vec2 sunOnSheet=normalize(vec2(dot(u_sunDirection,u_east),dot(u_sunDirection,u_north))+1e-4);
-      // A grazing ray or small display can span several curls per pixel.
-      // Estimate its footprint on the deck without derivatives inside a
-      // branch. Share the curls along each column to keep one outline.
-      float footprint=2.*centre/max(1.,czm_viewport.w*czm_projection[1][1]*max(mu,.17));
-      float detailWeight=1.-smoothstep(17.,106.,footprint);
-      float detail=.0;
-      if(detailWeight>.001){
-        detail=(fbm(middle*10.5+vec2(16.2,2.3),4)-.46875)*detailWeight;
-        middle+=vec2(.0,detail*.11);
-      }
-      middle.x+=(large-.4375)*.145;
-      detail*=.74;
-      float here=fbm(middle,4),sunward=fbm(middle+sunOnSheet*.21,3)+.03125;
-      float sunSide=clamp(.5+(here-sunward)*3.8,0.0,1.0);
-      // The dense, continuous underside of a rain deck needs no internal
-      // ray march. Its slower variations follow the same wind and sun.
-      if(u_cloud.x>.9){
-        float bounce=.35+.27*sunSide+1.19*(.47-here)-.27*detail;
-        bounce+=.28*u_weather.w-.18*u_weather.z;
-        cloud=mix(u_cloudShade,u_cloudLit,clamp(bounce,.02,.99));
-        cloud*=mix(vec3(1.),vec3(.72,.8,.88),u_weather.z*u_sun.z);
-        cover=.975;
-#if CLOUD_STEPS > 0
-      }else if(u_cloudSteps>1.){
-        // Keep neighbouring samples overlapping at grazing angles.
-        float span=min(t1-t0,mix(360.,740.,smoothstep(.08,.55,mu)));
-        vec2 stepUV=vec2(dot(ray,u_east),dot(ray,u_north))*(span/CLOUD_SCALE)+CLOUD_SHEAR;
-        float seen=1.0;vec3 sum=vec3(0.0);
-        float steps=min(u_cloudSteps,float(CLOUD_STEPS));
-        float opticalStep=4.1*sqrt(clamp((t1-t0)/u_cloud.z,1.0,3.0))/steps;
-        for(int i=0;i<int(steps);i++){
-          float lift=(float(i)+.5)/steps;
-          vec2 point=middle+stepUV*(lift-.35);
-          float density=boundedLayer(point,lift,large,detail);
-          if(density<=0.001)continue;
-          float a=1.0-exp(-density*opticalStep);
-          // A base sits in its own shade; tops and sunward sides catch the light.
-          float light=clamp(.58+.59*lift+.67*sunSide-.70*density*(1.0-lift)-.93*detail,0.0,1.0);
-          sum+=seen*a*mix(u_cloudShade,u_cloudLit,light);seen*=1.0-a;
-          if(seen<.03)break;
-        }
-        cover=1.0-seen;
-        cloud=cover>0.001?sum/cover:vec3(0.0);
-        cloud+=u_sunColor*pow(facing,14.0)*seen*.5*u_sun.z*cover;
+#ifdef FROM_ABOVE
+    if(far>0.)sky+=far*(1.-smoothstep(0.,.3,u_sun.z))*airGlow(h0,mu);
 #endif
-      }else{
-        // Low and the automatic one-sample fallback reuse the centre.
-        float density=cloudDensity(here+.015625+detail*.23,.35,large);
-        float thick=smoothstep(.15,.95,density);
-        cloud=mix(u_cloudShade,u_cloudLit,clamp(.74+.65*sunSide-.58*thick-.91*detail,.0,1.0));
-        cloud+=u_sunColor*pow(facing,14.0)*(1.0-thick)*.35*u_sun.z;
-        cover=density;
-      }
-      cover*=u_cloud.w*under*smoothstep(.028,.13,mu)*fade;
-      coverHaze=(1.0-exp(-opticalDepth(h0,deckBase,t0)))*u_haze.z*fade;
-      // The illuminated underside and the precipitation blend into a
-      // single horizon. Overhead, light still reaches the eye locally.
-      coverHaze*=1.-.58*max(u_weather.z,u_weather.w)*smoothstep(.08,.5,mu);
-    }
+    vec4 seen=domeClouds(way,h0,false);
 #ifdef CITY_NIGHT
-    cloud+=urbanGlow*vec3(.144,.089,.056)*(1.-smoothstep(.10,.92,mu));
-    float above=max(mu,0.);
-    sky+=urbanGlow*vec3(.038,.060,.119)*exp(-above*4.2);
-    sky+=urbanGlow*vec3(.145,.059,.033)*exp(-above*14.);
-#endif
-#ifdef CITY_NIGHT
-    // Near an open edge the side of a cloud catches light. A thick
-    // cloud occludes both stars and discs, even at the highest gain.
-    if(cover>.002){
-      float dayEdge=pow(facing,26.)*u_sun.x;
-      float nightEdge=u_climate.y*pow(max(0.,dot(ray,nightKey())),31.);
-      float fringe=cover*(1.-cover);
-      cloud+=fringe*(dayEdge*u_sunColor*.59+nightEdge*vec3(.29,.41,.58));
-      cover=mix(cover,1.,smoothstep(.72,.91,cover));
+    // By night a heap has no lit rim and no shaded side: a soft patch against the glow, thin at its edges.
+    if(urbanGlow>0.){
+      seen=mix(seen,domeClouds(way,h0,true),.70*urbanGlow);
+      float held=mix(mix(seen.a,seen.a*seen.a*(1.5-.62*seen.a),.9),seen.a,deck);
+      seen.rga*=mix(1.,held/max(seen.a,.004),urbanGlow);
     }
 #endif
-    sky=mix(sky,cloud,cover);
-    float skyAir=mix(open,coverHaze,cover);
-    color=mix(sky,haze,skyAir);
+    sky=mix(sky,iceColor(),seen.b);
+    if(seen.a>.002){
+      vec3 cloud=cloudColor(seen);
+      float shell=mix(u_domeShell.x,u_domeShell.y,u_domeWayB.w/(u_domeWayA.w+u_domeWayB.w));
 #ifdef CITY_NIGHT
+      // The city lights them from below, most where they hang thick over it.
+      cloud=mix(cloud,cloud*.62+vec3(.090,.083,.076)*(1.+1.2*deck)*(1.22-.55*seen.g/seen.a)+cityDome(mu,deck)*(.92-.4*deck),urbanGlow);
+#endif
+      cloud=throughAir(cloud,haze,opticalDepth(h0,shell,domeReach(h0,max(mu,u_domeShell.z),shell))*u_haze.z*u_airTint.w);
+      sky=mix(sky,cloud,seen.a);
+    }
     // Stable sub-LSB dither on the sky only to break 8-bit bands.
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-    color+=vec3(grain-.5)*(1.05/255.)*fade;
-#endif
+    sky+=vec3(grain-.5)*(1.05/255.);
+    if(solid)color=mix(sky,color,mix(1.,held,fade));
+    else{
+      // What has no depth of its own (a wire, a glow) stands before the sky with its opacity, and out of its haze.
+      if(u_backdrop.w>0.&&held>0.){
+        foreground=vec4(foreground.rgb+(1.-foreground.a)*held*color,1.-(1.-foreground.a)*(1.-held));
+      }
+      color=mix(color,sky,fade);
+    }
   }
+#ifdef FROM_ABOVE
+  if(u_over.w>0.)color=behindClouds(color,ray,mu,h0,solid?length(eye.xyz)/eye.w:1.e9,haze,airTaken,u_over.w*fade*(own?1.:.3));
+#endif
+  // Rain, snow and fog lie over the city and the sky in uneven banks.
+  vec4 bank=airBanks(ray,mu,h0,solid?length(eye.xyz)/eye.w:24000.,haze)*fade;
+#ifdef FROM_ABOVE
+  bank*=1.-far;
+#endif
+  color=color*(1.-bank.a)+bank.rgb;
 #ifdef CITY_NIGHT
   if(u_lampEye.w>0.){
     color=applyAirframeLights(color,ray,solid?length(eye.xyz)/eye.w:10000.);
   }
 #endif
   color=foreground.rgb+(1.-foreground.a)*color;
-  // A light grade, held back as the pass fades out: contrast about mid grey, colour, corners.
-  float luma=dot(color,vec3(.2126,.7152,.0722));
-  vec3 graded=(mix(vec3(luma),color,u_grade.y)-.5)*u_grade.x+.5;
-  graded += (u_exposure-1.0)*max(graded,vec3(0.0))*(1.0-smoothstep(0.3,0.86,luma));
+  // The answer of a camera, held back as the pass fades out: true blacks, a steeper middle, highlights that bend before
+  // they clip. The sky keeps the tones it was given and takes only a part of the curve.
+  vec3 graded=max(color-.004,0.0);
+  vec3 over=max(graded-.75,0.)*4.;
+  graded=min(graded,.75)+.25*over*inversesqrt(sqrt(1.+over*over*over*over));
+  float luma=dot(graded,vec3(.2126,.7152,.0722));
+  if(solid){
+    // No roof is as bright and as green at once as its photograph makes it, and the dark of a photograph leans to violet
+    // where the sky that lights it is blue.
+    graded.g-=max(graded.g-max(graded.r,graded.b)-.15,0.)*.62;
+    graded.g+=max(.5*(graded.r+graded.b)-graded.g,0.)*.7*(1.-smoothstep(.12,.42,luma))*u_sun.z;
+    luma=dot(graded,vec3(.2126,.7152,.0722));
+  }
+  // Lawns and painted roofs are the first to look like paint: what is strong already is held back.
+  float strong=(max(max(graded.r,graded.g),graded.b)-min(min(graded.r,graded.g),graded.b))/max(luma,.08);
+  float calm=solid?.24*smoothstep(.4,1.0,strong)+.26*smoothstep(.8,1.7,strong):.16*smoothstep(.45,1.3,strong);
+  graded=max(mix(vec3(luma),graded,u_grade.y*(1.0-calm)),0.0);
+  graded=mix(graded,graded*graded*(3.0-2.0*graded),(u_grade.x-1.0)*(solid?mix(.4,1.0,held):.4));
   vec2 corner=v_textureCoordinates-.5;
   graded*=1.0-u_grade.z*dot(corner,corner);
-  out_FragColor=vec4(clamp(mix(color,graded,fade),0.0,1.0),base.a);
+  out_FragColor=vec4(clamp(mix(color,graded,fade),0.0,1.0),u_backdrop.w>0.?1.:base.a);
 }`;
 
-// CLOUD_STEPS bounds the integration loop. Zero compiles the single sheet
-// without a loop. A map that clears its ground depth also needs GROUND_DEPTH.
-export function atmosphereShader({cloudSteps=3,cloudShadows=true,groundDepth=false,streets=false}={}){
-  const steps=Math.max(0,Math.min(8,Math.round(Number.isFinite(cloudSteps)?cloudSteps:0)));
-  const body=streets?'#define CITY_NIGHT\n'+ATMOSPHERE_SHADER.replace('// STREET_SURFACE',FLIGHT_SKY_GLSL+BANK_GLSL+STREET_GLSL+AIRFRAME_LIGHT_GLSL+APRON_LIGHT_GLSL):ATMOSPHERE_SHADER;
-  return `#define CLOUD_STEPS ${steps}\n${cloudShadows?'#define CLOUD_SHADOWS\n':''}${groundDepth?'#define GROUND_DEPTH\n':''}${body}`;
+// A map that clears its ground depth needs GROUND_DEPTH; one with streets the whole city, or what is seen of it from far
+// above alone.
+export function atmosphereShader({groundDepth=false,streets=false,above=streets}={}){
+  const sky=SKY_DOME_GLSL+FLIGHT_SKY_GLSL;
+  const body=ATMOSPHERE_SHADER.replace('// STREET_SURFACE',(streets?DETAIL_GLSL+sky+SUN_SHADE_GLSL+WATER_FIELD_GLSL+STREET_GLSL+AIRFRAME_LIGHT_GLSL+APRON_LIGHT_GLSL:above?sky+SUN_SHADE_GLSL+LAMPS_GLSL:sky)+(above?OVERVIEW_GLSL:''));
+  return `${groundDepth?'#define GROUND_DEPTH\n':''}${above?'#define FROM_ABOVE\n':''}${streets?'#define CITY_NIGHT\n':''}${body}`;
 }
 // The engine clears the ground's depth after drawing it when the globe is drawn without
 // depthTestAgainstTerrain (marks then show over hills), and keeps a copy of it every frame.
@@ -497,12 +425,12 @@ const LAYER_KEYS=Object.keys(MAP_INK);
 // Read inside the uniform callback: it can be replaced by a resize between
 // preUpdate and post-processing. Never retain, write, or destroy these buffers.
 // Other engine layouts and HDR viewers retain the regular depth-only pass.
-function frontLayers(scene){
+export function frontLayers(scene){
   if(scene.highDynamicRange || !scene._environmentState?.useOIT)return null;
   const layers=scene._view?.oit;
   if(!(layers?._translucentMRTSupport||layers?._translucentMultipassSupport))return null;
-  const a=layers._accumulationTexture,r=layers._revealageTexture;
-  if(!a||!r||a.isDestroyed?.()||r.isDestroyed?.())return null;
+  const parts=[layers._accumulationTexture,layers._revealageTexture,layers._opaqueTexture];
+  if(parts.some(part=>!part||part.isDestroyed?.()))return null;
   return layers;
 }
 
@@ -520,77 +448,58 @@ function prepareAirProgram(C,scene,fragmentShader){
   return prelinkViewport(C,scene,source);
 }
 
-const HILL_SEASONS=Object.freeze({spring:0,summer:1,autumn:2,winter:3});
+// Between two directions, by way of the one above when they stand opposite.
+function turned(a,b,t){
+  const v=[0,1,2].map(i=>a[i]+(b[i]-a[i])*t),n=Math.hypot(...v);
+  return n>.05?v.map(x=>x/n):[0,0,1];
+}
 export class SceneAtmosphere {
-  // `restoreImagery(layer)` puts a ground layer back to the look it has without this.
-  constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null}={}){
+  // `restoreImagery(layer)` puts a ground layer back to the look it has without this. `drops`: how many fall round the lens.
+  constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null,drops=distanceEdges?15360:8192}={}){
     Object.assign(this,{C,scene,now,restoreImagery,distanceEdges,streets});
     this.edgeWeight=1;
     this.active=false;this.parameters=null;this.stage=null;this.stageKey=null;this.saved=null;
     this.weatherAt=now();this.moving=true;this.styledAt=-Infinity;
     this.airframeLamps=streets?new AirframeLamps(C):null;
     this.apronLighting=streets?new ApronLighting(C,scene):null;
-    this.flightSky=streets?new FlightSky(C,scene):null;
-    this.banks=streets?new HanBanks(C,scene):null;
-    this.precipitation=new PrecipitationVolume(C,scene,distanceEdges?15360:8192);
+    this.flightSky=new FlightSky(C,scene);
+    this.dome=new SkyDome(C,scene);
+    this.water=streets?new WaterField(C,scene):null;
+    this.detail=streets?new DetailMap(C,scene):null;
+    this.sunShade=streets?new SunShade(C,scene):null;
+    this.hillsBelow=streets?new SunShade(C,scene,{reach:24000}):null;     // for the view from far above
+    this.precipitation=new PrecipitationVolume(C,scene,drops);
     const c3=()=>new C.Cartesian3(),c4=()=>new C.Cartesian4();
     this.values={sun:new C.Cartesian3(0,0,1),east:new C.Cartesian3(1,0,0),north:new C.Cartesian3(0,1,0),
-      travel:c4(),haze:c4(),hazeHorizon:c3(),hazeSun:c3(),cloud:c4(),cloudLit:c3(),cloudShade:c3(),sunColor:c3(),sunDisc:c4(),view:c4(),weather:c4(),grade:c3()};
-    this.scratch={origin:c3(),frame:new C.Matrix4(),local:c3(),toLight:c3()};
+      lean:c3(),haze:c4(),overview:c4(),hazeHorizon:c3(),hazeSun:c3(),cloud:c4(),sunColor:c3(),sunDisc:c4(),view:c4(),weather:c4(),grade:c3(),backdrop:c4()};
+    this.scratch={origin:c3(),frame:new C.Matrix4(),local:c3(),toLight:c3(),up:c3()};
+    this.lowClouds=new LowClouds(C,scene,{stage:ATMOSPHERE_STAGE,values:this.values,dome:this.dome,fade:()=>this.values.view.w,
+      groundKept:()=>groundDepthCleared(scene.globe),groundDepth:()=>groundDepthTexture(scene.context),front:()=>frontLayers(scene),
+      lowSun:()=>this.sunShade?.values.lowSun});
     this.light=C.DirectionalLight?new C.DirectionalLight({direction:new C.Cartesian3(0,0,-1),intensity:2}):null;
     this.removeTick=scene.preUpdate?.addEventListener?.(()=>this.tick());
     // Others that dress the same sky (the cockpit) ask this before they do.
     scene.aerodtAtmosphere=this;
   }
   // `look` is {style,time,weather,quality}; `tier` settles a quality of 'auto'.
-  apply(look,tier='medium',{efficient=false}={}){
+  // `cut`: nobody sees the map, and the look is there at once.
+  apply(look,tier='medium',{efficient=false,cut=false}={}){
     this.efficient=efficient;
     const parameters=lookParameters(look,tier);
-    const ceiling=parameters.quality.cloudSteps;
-    if(this.parameters?.look.quality!==parameters.look.quality || this.cloudCeiling!==ceiling || !this.active){
-      this.cloudCeiling=this.cloudSamples=ceiling;
-      this.budgetChanged=this.reduceAfter=this.fastUntil=-Infinity;
-      this.overBudget=0;this.headroom=0;
-      this.lastFrame=null;
-    }
     if(parameters.look.style!=='realistic'||!this.light||!this.C.PostProcessStage||!this.scene.postProcessStages){
       this.leave();this.parameters=parameters;return parameters;
     }
     this.parameters=parameters;
+    this.change=this.active&&!cut?dissolve(this.shown,parameters,this.now()):null;
+    this.turn=this.change&&this.sunVector?{at:this.now(),sun:this.sunVector,light:this.lightVector}:null;
     if(!this.active)this.enter();
     this.write(parameters);
-    this.build(parameters.quality);
+    this.dome.look(parameters,parameters.quality.skyPicture);
+    this.build();
     this.styledAt=-Infinity;
     this.tick();
     this.scene.requestRender?.();
     return parameters;
-  }
-  // Adapt the number of cloud samples only. Visibility, shadow strength,
-  // lighting and cockpit data use the original environment in every tier.
-  observeFrame(now,targetFps=60) {
-    if(this.parameters?.look.quality!=='auto'||!this.active||!this.cloudCeiling)return;
-    const previous=this.lastFrame;
-    this.lastFrame=now;
-    const gap=now-previous;
-    if(previous==null || gap<=0 || gap>400 || globalThis.document?.hidden){
-      this.overBudget=0;this.headroom=0;return;
-    }
-    // Some desktops schedule rAF at 30–32 Hz. Keep a real 60 Hz
-    // budget if quick frames were observed before missed refreshes.
-    if(gap<22)this.fastUntil=now+4000;
-    const limited=targetFps>35 && now>=this.fastUntil && gap>=28 && gap<=34;
-    const frame=1000/(limited?30:Math.max(1,targetFps));
-    this.overBudget=gap>frame*1.25?this.overBudget+gap:Math.max(0,this.overBudget-2*gap);
-    this.headroom=gap<=frame*1.06?this.headroom+gap:Math.max(0,this.headroom-4*gap);
-    let next=this.cloudSamples;
-    if(this.overBudget>=2000 && now>=this.reduceAfter)
-      next=next>3?3:1;
-    if(this.headroom>=8000 && now-this.budgetChanged>=30000)
-      next=Math.min(this.cloudCeiling,next<3?3:6);
-    if(next!==this.cloudSamples){
-      this.reduceAfter=now+(next>this.cloudSamples?30000:2000);
-      this.cloudSamples=next;this.overBudget=0;this.headroom=0;this.budgetChanged=now;
-    }
   }
   enter(){
     const scene=this.scene,globe=scene.globe,sky=scene.skyAtmosphere;
@@ -609,9 +518,11 @@ export class SceneAtmosphere {
     this.active=true;
   }
   leave(){
-    this.cancelPreparation();this.dropAhead();
+    this.cancelPreparation();
+    this.change=this.shown=this.turn=null;
+    this.coverSky(false);this.dome.clear();this.lowClouds.clear();
     this.precipitation.destroy();
-    this.flightSky?.clear();this.banks?.clear();this.apronLighting?.clear();
+    this.flightSky?.clear();this.water?.clear();this.detail?.clear();this.sunShade?.clear();this.hillsBelow?.clear();this.apronLighting?.clear();
     updateAircraftLight(this.C,this.scene,null,0);
     if(!this.active)return;
     const scene=this.scene,globe=scene.globe,sky=scene.skyAtmosphere,saved=this.saved??{};
@@ -642,10 +553,11 @@ export class SceneAtmosphere {
   write(p){
     const v=this.values,set3=(target,[x,y,z])=>{target.x=x;target.y=y;target.z=z;};
     v.weather.z=p.precipitation.rain;v.weather.w=p.precipitation.snow;
-    v.haze.x=p.haze.extinction;v.haze.y=p.haze.scaleHeight;v.haze.z=p.haze.strength;v.haze.w=p.haze.skyShare;
-    set3(v.hazeHorizon,p.tones.horizon);set3(v.hazeSun,p.tones.sun);
+    const fall=p.precipitation.snow>p.precipitation.rain?1.8:6.5;
+    v.lean.x=p.precipitation.wind[0]/fall;v.lean.y=p.precipitation.wind[1]/fall;v.lean.z=fogOf(p);
+    v.haze.x=p.haze.extinction*(1-FOG_IN_BANKS*v.lean.z);v.haze.y=p.haze.scaleHeight;v.haze.z=p.haze.strength;
     v.cloud.x=p.cloud.coverage;v.cloud.y=p.cloud.base;v.cloud.z=p.cloud.thickness;v.cloud.w=p.cloud.opacity;
-    set3(v.cloudLit,p.tones.cloudLit);set3(v.cloudShade,p.tones.cloudShade);set3(v.sunColor,p.tones.sunColor);
+    set3(v.sunColor,p.tones.sunColor);
     v.sunDisc.x=p.sunDisc;v.sunDisc.y=p.sunGlow;v.sunDisc.z=p.tones.daylight;v.sunDisc.w=p.cloud.shadow;
     v.grade.x=p.grade.contrast;v.grade.y=p.grade.saturation;v.grade.z=p.grade.vignette;
     if(this.light){
@@ -654,69 +566,102 @@ export class SceneAtmosphere {
       this.light.color=new this.C.Color(r,g,b,1);
     }
   }
-  programOf(quality){
-    const cloudSteps=quality.cloudSteps>0?SCENE_QUALITY.high.cloudSteps:0,ground=groundDepthCleared(this.scene.globe);
-    return {key:`${cloudSteps}|${quality.cloudShadows}|${ground}`,ground,
-      source:()=>atmosphereShader({...quality,cloudSteps,groundDepth:ground,streets:Boolean(this.streets)})};
+  // While the numbers of one look go over into the next (weather_change.js), the sun and the light go over the sky.
+  turnLight(now){
+    const {sun,light}=this.parameters,{turn}=this,t=turn?smooth(0,1,(now-turn.at)/(1000*DISSOLVE_S)):1;
+    this.sunVector=t<1?turned(turn.sun,sun.vector,t):sun.vector;
+    this.lightVector=t<1?turned(turn.light,light.vector,t):light.vector;
+    if(t>=1)this.turn=null;
   }
-  build(quality){
-    // Medium and high differ only in the number of samples along each ray.
-    // Keep one program when switching between them (300+ ms to link on ANGLE).
-    // Medium still executes only three steps. Low has no loop or ground shadows.
-    const {key,ground,source}=this.programOf(quality);
-    if(this.pendingProgram?.key===key)return;
-    this.cancelPreparation();
-    this.stageGround=ground;
-    if(this.stage&&this.stageKey===key)return;
-    const fragmentShader=source();
-    const prep=prepareAirProgram(this.C,this.scene,fragmentShader);
-    if(prep){
-      this.pendingProgram={...prep,fragmentShader,key};
+  // Where the painted sky covers all there is behind the scene, the engine's own (0.6 to 1 ms of built-in graphics)
+  // is not drawn. The scene then stands before the colour of its horizon and with no opacity, which tells the sky's
+  // share of every pixel (main, above).
+  coverSky(on){
+    const {scene,C}=this,v=this.values.backdrop;
+    if(!on){
+      v.w=0;
+      const own=this.engineSky;
+      if(!own)return;
+      this.engineSky=null;
+      if(own.sky)own.sky.show=own.show;
+      if(own.box)own.box.show=own.boxShown;
+      if(own.background)scene.backgroundColor=own.background;
       return;
     }
-    this.install(key,fragmentShader);
+    const own=this.engineSky??={sky:scene.skyAtmosphere,show:scene.skyAtmosphere?.show,background:scene.backgroundColor,color:new C.Color(0,0,0,0)};
+    if(own.sky?.show)own.sky.show=false;
+    const box=scene.skyBox;
+    if(box&&!box.aerodtStars&&box.show){own.box??=box;own.boxShown??=true;box.show=false;}
+    [v.x,v.y,v.z]=this.dome.horizon??[0,0,0];v.w=1;
+    own.color.red=v.x;own.color.green=v.y;own.color.blue=v.z;own.color.alpha=0;
+    if(scene.backgroundColor!==own.color)scene.backgroundColor=own.color;
   }
-  // The automatic quality takes the light sky when the display falls behind: the worst moment to translate a program as long
-  // as this one, for the frame that draws it first waits for the graphics driver. It is linked one level ahead, once the
-  // sky in use stands, and kept until it is drawn.
-  linkAhead(){
-    if(this.pendingProgram)return;
-    if(this.ahead&&this.ahead.key===this.stageKey&&this.stage?.ready===false)return;   // in use, but not drawn yet
-    const {look,quality}=this.parameters;
-    const next=look.quality==='auto'&&quality.cloudSteps===SCENE_QUALITY.medium.cloudSteps&&this.stage&&direct3D11(this.scene.context?._gl)
-      ?this.programOf(SCENE_QUALITY.low):null;
-    if(this.ahead&&this.ahead.key!==next?.key)this.dropAhead();
-    if(next&&!this.ahead)this.ahead={...prepareAirProgram(this.C,this.scene,next.source()),key:next.key};
-    const {ahead}=this;
-    if(!ahead?.warm||ahead.linked)return;
-    try{ahead.linked=ahead.warm();}
-    catch{ahead.release?.();this.ahead={key:ahead.key};}   // nothing shows it yet: left to the change itself
-  }
-  dropAhead(){
-    this.ahead?.release?.();
-    this.ahead=null;
+  build(){
+    const ground=groundDepthCleared(this.scene.globe),key=String(ground);
+    if((this.pendingProgram??this.whole)?.key===key)return;
+    this.cancelPreparation();
+    this.stageGround=ground;
+    const program=(key,options)=>{
+      const fragmentShader=atmosphereShader({groundDepth:ground,...options}),prep=prepareAirProgram(this.C,this.scene,fragmentShader);
+      return prep&&{...prep,fragmentShader,key,since:this.now()};
+    };
+    // A computer that meets the whole air of a city for the first time works on it for half a minute (29 to 45 s
+    // measured 2026-12-30; about a second from the browser's own store). The sky and the haze alone take it half a
+    // second: they stand in, the map opens with them, and the whole takes over once it is there. From far above they
+    // are all there is to draw.
+    if(this.streets)this.plain=program(`plain ${key}`,{above:true});
+    const whole=program(key,{streets:Boolean(this.streets)});
+    // Back to the way the ground was read before the last request was ready: it is on the screen still.
+    if(this.stage&&this.stageKey===key){this.whole=whole;return;}
+    this.pendingProgram=whole;
+    if(!this.pendingProgram)this.install({key,fragmentShader:atmosphereShader({groundDepth:ground,streets:Boolean(this.streets)})});
   }
   cancelPreparation(){
-    this.pendingProgram?.release();
-    this.pendingProgram=null;
+    for(const name of ['pendingProgram','whole','plain']){this[name]?.release();this[name]=null;}
   }
-  install(key,fragmentShader){
-    const stages=this.scene.postProcessStages,v=this.values;
+  // Nothing dresses the scene yet: this is what a map waits for before it is shown. The whole air of the city may
+  // still be on its way behind a plain one.
+  get bare(){return Boolean(this.active&&(this.pendingProgram||this.plain)&&!this.stage);}
+  // Which of the two draws this frame. The first time the whole one is there near the ground, the picture with the plain air
+  // dissolves into it, where the page says how (globe.js, drone_sky.js); higher up nobody can tell them apart.
+  chooseProgram(height){
+    const {plain,pendingProgram:pending}=this,ready=program=>Boolean(program&&(program.ready||=program.warm()));
+    const high=this.high=Boolean(plain)&&height>PLAIN_ABOVE_M[this.high?0:1];
+    if(ready(pending)){
+      // It is taken between two frames: this one is being drawn.
+      if(!high&&this.stage&&this.beforeWhole&&!pending.held){
+        if(pending.held===undefined){
+          pending.held=false;
+          globalThis.setTimeout(()=>{
+            if(this.pendingProgram!==pending)return;
+            this.beforeWhole();pending.held=true;this.scene.requestRender?.();
+          },0);
+        }
+      }else{this.whole=pending;this.pendingProgram=null;}
+    }
+    if(this.pendingProgram||plain&&!plain.ready)this.scene.requestRender?.();
+    const next=high||!this.stage&&this.pendingProgram&&this.now()-pending.since>STAND_IN_MS?plain:this.whole;
+    if(next&&next.key!==this.stageKey&&ready(next))this.install(next);
+  }
+  // Only the plain one is on screen: no street, no wave, no wall is drawn here.
+  get plainShown(){return Boolean(this.stage&&this.plain&&this.stageKey===this.plain.key);}
+  install({key,fragmentShader}){
+    const stages=this.scene.postProcessStages,v=this.values,above=key===this.plain?.key;
+    this.handed=Boolean(this.stage);
     if(this.stage)stages.remove(this.stage);
     this.stage=stages.add(new this.C.PostProcessStage({name:ATMOSPHERE_STAGE,fragmentShader,uniforms:{
-      ...this.streets?.stageUniforms(),...this.airframeLamps?.uniforms,...this.apronLighting?.uniforms,...this.flightSky?.uniforms,...this.banks?.uniforms,
+      ...this.streets?.stageUniforms(),...this.airframeLamps?.uniforms,...this.apronLighting?.uniforms,...this.flightSky.uniforms,...this.dome.uniforms,...(this.streets?this.dome.overUniforms:null),...this.water?.uniforms,...this.detail?.uniforms,...(above?this.hillsBelow:this.sunShade)?.uniforms,
       u_sunDirection:()=>v.sun,u_east:()=>v.east,u_north:()=>v.north,
-      u_haze:()=>v.haze,u_hazeHorizon:()=>v.hazeHorizon,u_hazeSun:()=>v.hazeSun,
-      u_cloudSteps:()=>this.cloudSamples,u_weather:()=>v.weather,
+      ...(this.streets&&{u_overview:()=>v.overview}),u_haze:()=>v.haze,u_hazeHorizon:()=>v.hazeHorizon,u_hazeSun:()=>v.hazeSun,
+      u_weather:()=>v.weather,u_lean:()=>v.lean,u_backdrop:()=>v.backdrop,
       u_frontMode:()=>{const pair=frontLayers(this.scene);return pair?(pair._translucentMRTSupport?1:2):0;},
       u_frontColor:()=>frontLayers(this.scene)?._accumulationTexture??this.scene.context?.defaultTexture,
       u_frontWeight:()=>frontLayers(this.scene)?._revealageTexture??this.scene.context?.defaultTexture,
+      u_frontSolid:()=>frontLayers(this.scene)?._opaqueTexture??this.scene.context?.defaultTexture,
       u_groundDepth:()=>groundDepthTexture(this.scene.context),
-      u_exposure:()=>this.parameters.grade.exposure,
-      u_travel:()=>v.travel,
-      u_hillSeason:()=>HILL_SEASONS[this.hillSeason?.()??this.parameters.look.season]??1,
+      u_exposure:()=>(this.shown??this.parameters).grade.exposure,
       u_farEdges:()=>this.distanceEdges&&this.parameters.look.softEdges!==false?this.edgeWeight:0,
-      u_cloud:()=>v.cloud,u_cloudLit:()=>v.cloudLit,u_cloudShade:()=>v.cloudShade,
+      u_cloud:()=>v.cloud,
       u_sunColor:()=>v.sunColor,u_sun:()=>v.sunDisc,u_view:()=>v.view,u_grade:()=>v.grade}}));
     this.stageKey=key;
   }
@@ -740,17 +685,14 @@ export class SceneAtmosphere {
   tick(){
     if(!this.active||!this.parameters)return;
     // The program reads the ground's own depth only where the ground's depth is cleared: follow a change.
-    if(groundDepthCleared(this.scene.globe)!==this.stageGround)this.build(this.parameters.quality);
-    const pending=this.pendingProgram;
-    if(pending){
-      if(pending.warm()){
-        this.install(pending.key,pending.fragmentShader);
-        this.cancelPreparation();
-      }
-      this.scene.requestRender?.();
-    }
-    this.linkAhead();
-    const C=this.C,scene=this.scene,p=this.parameters,v=this.values,s=this.scratch;
+    if(groundDepthCleared(this.scene.globe)!==this.stageGround)this.build();
+    this.handed=false;
+    if(this.pendingProgram||this.plain)this.chooseProgram(this.scene.camera?.positionCartographic?.height??0);
+    const C=this.C,scene=this.scene,v=this.values,s=this.scratch;
+    // What is on screen: the look itself, or on the way to it from the last one (weather_change.js).
+    const between=this.change?.(this.now()),p=this.shown=between??this.parameters;
+    if(this.change){this.write(p);if(!between)this.change=null;scene.requestRender?.();}
+    this.turnLight(this.now());
     const place=scene.camera?.positionCartographic;
     if(!place||!Number.isFinite(place.longitude)||!Number.isFinite(place.latitude))return;
     const threeD=scene.mode===undefined||scene.mode===C.SceneMode?.SCENE3D;
@@ -770,9 +712,16 @@ export class SceneAtmosphere {
     v.weather.x-=p.precipitation.wind[0]*elapsed;
     v.weather.y-=p.precipitation.wind[1]*elapsed;
     v.view.w=fade;
+    this.seeFrom(threeD?place.height:0);
     this.precipitation.update(p,v,place.height,fade>0);
-    this.flightSky?.apply(p,fade===1&&!!scene.context&&!!C.Buffer);
-    this.banks?.update(now,threeD&&this.streets.realistic&&place.height<8600&&!!C.Texture);
+    if(fade>0&&place.height<12000)this.detail?.load();
+    if(threeD&&place.height<9000)this.sunShade?.update(p,v.east,v.north);
+    if(threeD&&this.plainShown)this.hillsBelow?.above(p,v.east,v.north);
+    // The map's own space comes up from where this pass begins to go: these stars are gone by then.
+    this.flightSky.apply(p,fade===1&&!!scene.context&&!!C.Buffer,threeD?place.height:0,threeD?1-smooth(.6*ATMOSPHERE_FADE_HEIGHTS[0],ATMOSPHERE_FADE_HEIGHTS[0],place.height):1);
+    this.paintSky(now,place,fade);
+    if(this.water)this.water.withheld=this.plainShown;
+    this.water?.update(now,threeD&&this.streets.realistic&&!!C.Texture,p.photo,this.efficient);
     updateAircraftLight(C,scene,p,v.view.z);
     if(scene.light!==this.light)scene.light=this.light;
     const globe=scene.globe;
@@ -811,16 +760,56 @@ export class SceneAtmosphere {
       }
     }
   }
+  // The clouds and the open sky for this frame, and the colours others take from them.
+  paintSky(now,place,fade){
+    const {dome,scene,values:v,shown:p}=this;
+    if(fade>0){
+      const d=scene.camera.directionWC,up=this.scratch.up,dot=a=>d?d.x*a.x+d.y*a.y+d.z*a.z:0;
+      const eye=this.skyPlace(place),moved=this.skyEye?Math.hypot(eye.x-this.skyEye.x,eye.y-this.skyEye.y):0;
+      const speed=moved/Math.max(1,now-(this.skyAt??now))*1000;
+      this.skyEye=eye;this.skyAt=now;
+      dome.update(now,eye,[dot(v.east),dot(v.north),dot(up)],{look:p,age:v.view.z,under:this.underDeck(place.height),budget:p.quality.skyTiles+(speed>20&&speed<400?1:0),
+        over:this.streets?v.overview.x:0,opening:openingAt(place)});
+      if(dome.horizon){
+        [v.hazeHorizon.x,v.hazeHorizon.y,v.hazeHorizon.z]=dome.horizon;
+        [v.hazeSun.x,v.hazeSun.y,v.hazeSun.z]=dome.towardSun;
+      }
+    }
+    // A program that takes over from the other draws from its first frame on.
+    const drawn=this.stage?.ready===true||this.handed;
+    this.coverSky(fade===1&&dome.ready&&drawn);
+    this.lowClouds.update(now,{place,eye:this.skyPlace(place),look:p,fade:drawn?fade:0,horizon:dome.horizon,night:this.streets?.uniforms?.streetEye?.z??0});
+  }
+  // An eye on the field of cloud: metres east and north, carried by the wind, and its height.
+  skyPlace(place){return {x:this.values.view.x+this.values.weather.x,y:this.values.view.y+this.values.weather.y,h:place.height};}
+  // The deck is something looked up at: it thins away as the camera climbs to it. Heaps an aircraft flies among do so where
+  // those about the eye do (low_clouds.js).
+  underDeck(height){
+    const {base,near}=(this.shown??this.parameters).cloud;
+    return near>0?lowCloudFade(height,heapsTop(base)):1-smooth(base*.55,base*.92,height);
+  }
+  // How much of the view from far above an eye at this height has.
+  seeFrom(height){
+    const v=this.values,o=v.overview,p=this.shown??this.parameters,own=extinctionFrom(p,height)*(1-FOG_IN_BANKS*v.lean.z);
+    o.x=overviewShare(height);
+    // From up there a haze lies on the land like a veil and a fog in its valleys (clouds_above.js): the map stays a map. The
+    // dust of a dry day has a lid, and the hills stand out of it.
+    const {rain,snow}=p.precipitation,fall=Math.min(1,8*(rain+snow)),dust=(1-fall)*(1-v.lean.z)*smooth(3.912/40000,3.912/16000,own)*o.x;
+    const least=VEIL_M+(FALL_M-VEIL_M)*fall+(VALLEY_FOG_M-VEIL_M)*v.lean.z,flat=1-.62*dust;
+    v.haze.x=(own+(Math.min(own,3.912/least)-own)*o.x)/flat;v.haze.y=p.haze.scaleHeight*flat;o.w=dust;
+    o.y=(this.streets?.far?.level??0)*(this.streets?.level??0);o.z=this.streets?.far?.near??0;
+  }
   // The ground frame under an eye: where the sun and the light stand for it, and its place on the
   // cloud sheet and on the wet ground's patches.
   locate(place){
-    const C=this.C,p=this.parameters,v=this.values,s=this.scratch;
-    if(s.longitude===place.longitude&&s.latitude===place.latitude&&s.look===p)return;
-    s.longitude=place.longitude;s.latitude=place.latitude;s.look=p;
+    const C=this.C,v=this.values,s=this.scratch;
+    if(s.longitude===place.longitude&&s.latitude===place.latitude&&s.sun===this.sunVector&&s.light===this.lightVector)return;
+    s.longitude=place.longitude;s.latitude=place.latitude;s.sun=this.sunVector;s.light=this.lightVector;
     C.Cartesian3.fromRadians(place.longitude,place.latitude,0,undefined,s.origin);
     C.Transforms.eastNorthUpToFixedFrame(s.origin,undefined,s.frame);
-    this.toWorld(p.sun.vector,v.sun);this.toWorld(EAST,v.east);this.toWorld(NORTH,v.north);
-    this.toWorld(p.light.vector,s.toLight);
+    this.toWorld(this.sunVector,v.sun);this.toWorld(EAST,v.east);this.toWorld(NORTH,v.north);
+    this.toWorld(this.lightVector,s.toLight);
+    C.Cartesian3.normalize(s.origin,s.up);
     // Both flight views use the same origin. No wrapping discontinuity across
     // Seoul, even when one camera and the aircraft are on opposite sides.
     v.view.x=(place.longitude-CLOUD_ORIGIN_LON)*EARTH_RADIUS_M*Math.cos(place.latitude);
@@ -842,7 +831,10 @@ export class SceneAtmosphere {
     C.Cartesian3.negate(this.scratch.toLight,this.light.direction);
     const fade=threeD?atmosphereFade(place.height):0;
     v.view.w=fade;
-    this.precipitation.place(this.parameters,v,place.height,fade>0);
+    this.seeFrom(threeD?place.height:0);
+    if(fade>0&&this.dome.parameters)this.dome.bind(this.skyPlace(place),this.underDeck(place.height),this.shown??this.parameters,this.streets?v.overview.x:0,openingAt(place));
+    this.lowClouds.bind(place,this.skyPlace(place));
+    this.precipitation.place(this.shown??this.parameters,v,place.height,fade>0);
   }
   styleLayer(layer,threeD=this.styled3D){
     if(!this.active||!this.parameters||OWN_LOOK.has(layer.aerodtRole))return;

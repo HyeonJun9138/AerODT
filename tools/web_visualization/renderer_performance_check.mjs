@@ -375,10 +375,10 @@ async function settingsSmoke(page,output){
     inputs.map(input=>({id:input.id,enabled:!input.disabled,value:input.value})));
   const preset=panel.locator('[data-settings-source-id="performance-preset"]');
   await preset.selectOption('fleet');
-  await page.waitForFunction(()=>{
+  await page.waitForFunction(({hybridDistance,maxModels})=>{
     const g=aerodtDiagnostics.globe;
-    return g.performanceOptions.preset==='fleet'&&g.performanceOptions.hybridDistance===1000&&g.entityScene.performance.maxModels===24;
-  });
+    return g.performanceOptions.preset==='fleet'&&g.performanceOptions.hybridDistance===hybridDistance&&g.entityScene.performance.maxModels===maxModels;
+  },PERFORMANCE_PRESETS.fleet);
   observations.fleet=await page.evaluate(()=>({profile:aerodtDiagnostics.globe.performanceOptions,
     entityMaxModels:aerodtDiagnostics.globe.entityScene.performance.maxModels,storage:JSON.parse(localStorage.getItem('aerodt.performance.v1'))}));
   const radius=panel.locator('[data-settings-source-id="performance-hybridDistance"]');

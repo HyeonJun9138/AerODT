@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CockpitCamera, firstLook, fixedPilotView, freeMiddle, PilotHead, shiftLens} from '../../../visualization/web/cockpit_camera.js';
+import {CockpitCamera, firstLook, fixedPilotView, freeMiddle, PilotHead, shiftLens,SEAT,hasOverhead} from '../../../visualization/web/cockpit_camera.js';
 const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});} static clone(p){return new V(p.x,p.y,p.z);}}
 const C={Cartesian3:V,SceneMode:{SCENE3D:3},Matrix4:{IDENTITY:identity,clone:m=>[...m]}};
@@ -68,8 +68,8 @@ test('full turns wrap, looking near vertical stays upright, zoom slows a drag an
    const head = new PilotHead(span), view = fixedPilotView(C,profile);
    head.raise(100); assert.equal(head.heightCm,limit);
    head.raise(-100); assert.equal(head.heightCm,-limit);
-   head.drag((2*Math.PI+.3)/.003,-5000); near(head.yaw,.3); near(head.pitch,85*Math.PI/180);
-   head.drag(0,10000); near(head.pitch,-85*Math.PI/180);
+   head.drag((2*Math.PI+.3)/.003,-5000); near(head.yaw,.3); near(head.pitch,SEAT.up*Math.PI/180);
+   head.drag(0,10000); near(head.pitch,SEAT.down*Math.PI/180);
    let p=view(identity,head); near(p.position.z,3-limit/100);
    near(p.direction.x*p.up.x+p.direction.y*p.up.y+p.direction.z*p.up.z,0);
    head.faceForward(); head.drag(-100,80,.25);
@@ -129,7 +129,7 @@ test('head look and wheel never move eye; FOV clamps, modes and reset are bounde
  f.cockpit.look(1e6,-1e6);tick(f);assert.deepEqual(f.camera.last.destination,eye);
  const d=f.camera.last.orientation.direction,u=f.camera.last.orientation.up;
  near(Math.hypot(d.x,d.y,d.z),1);near(d.x*u.x+d.y*u.y+d.z*u.z,0);
- f.cockpit.zoom(-1e6,0);near(f.camera.frustum.fov,35*Math.PI/180);
+ f.cockpit.zoom(-1e6,0);near(f.camera.frustum.fov,SEAT.min*Math.PI/180);
  f.cockpit.zoom(1e6,2);near(f.camera.frustum.fov,Math.PI/2);
  f.cockpit.resetLook();tick(f);near(f.camera.frustum.fov,78*Math.PI/180);
  near(f.camera.last.orientation.direction.x,Math.cos(22*Math.PI/180));near(f.camera.last.orientation.direction.z,-Math.sin(22*Math.PI/180));
@@ -252,4 +252,15 @@ test('a shifted lens keeps its share of the picture through every near wall and 
  const wall=lens.clone();wall.near=40;near(wall.xOffset,-.25*Math.tan(.6)*40);
  new PerspectiveFrustum().clone(wall);assert.equal(wall.xOffset+0,0,'the next picture drawn with the same clone is straight');
  shiftLens(C,lens,0);assert.equal(lens.xOffset+0,0);assert.equal(lens.clone(wall).xOffset+0,0);
+});
+
+test('the seat of the flight room and of the map is one: the lens, the turn of the head, the overhead switches and a display framed',()=>{
+ const head=new PilotHead(10,-22),f=fixture();enter(f);tick(f);
+ // Through a lens half as wide the head turns half as far for the same hand, on both.
+ head.drag(100,0,.5);f.cockpit.setLens(SEAT.fov/2);f.cockpit.look(100,0);near(head.yaw,f.cockpit.yaw);
+ f.cockpit.setLens(200);near(f.camera.frustum.fov,SEAT.max*Math.PI/180);f.cockpit.setLens(1);near(f.camera.frustum.fov,SEAT.min*Math.PI/180);
+ head.lookAhead();assert.deepEqual([head.yaw,head.entry],[0,true],'정면 is the first look again: instruments and horizon');
+ head.lookOverhead();near(head.pitch,SEAT.overhead.pitch*Math.PI/180);assert.equal(head.fov,SEAT.overhead.fov);
+ const module=version=>({cockpit_module:{version}});
+ assert.deepEqual([hasOverhead(module('kp2a_v3')),hasOverhead(module('joby')),hasOverhead({cockpit_module:{version:'kp2a_v3',transplant:true}}),hasOverhead(null)],[true,false,false,false]);
 });

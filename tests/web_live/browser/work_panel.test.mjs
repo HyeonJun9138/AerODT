@@ -96,7 +96,7 @@ test('the drawer is markup that starts closed next to the rail', () => {
 test('opening the drawer pushes the left-anchored panels instead of covering them', () => {
   assert.match(css, /--left-offset:var\(--rail-width\)/);
   assert.match(css, /\[data-drawer=open\]\{[^}]*--left-offset:calc\(var\(--rail-width\) \+ var\(--drawer-width\)\)/);
-  for (const selector of ['#layers', '#selection', '#settings-panel']) {
+  for (const selector of ['#layers', '#selection']) {
     assert.match(css, new RegExp(`${selector}\\{[^}]*left:calc\\(var\\(--left-offset\\)`), `${selector} follows the offset`);
   }
   assert.match(rule('#clock'), /left:calc\(var\(--left-offset\) \+ \(100vw - var\(--left-offset\)\)\/2\)/,

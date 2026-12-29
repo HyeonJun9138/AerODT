@@ -3,6 +3,22 @@
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 export const cameraNow = () => globalThis.performance?.now?.() ?? Date.now();
 export const cameraEase = t => t * t * (3 - 2 * t);
+// What the hand asks of the view of a followed aircraft, one rule for the map (globe.js) and for the flight room
+// (drone_view_angle.js ChaseOrbit).
+//   The wheel: about 3 % of the distance a notch. A slow frame never batches several notches into one jump: what a
+//   picture may take is bounded, so no zoom is left to catch up with.
+//   A drag: the engine's own turn, 1.77 of a full circle across the picture and of half a circle over its height.
+export const HAND = Object.freeze({wheel: .00028, wheel_most_px: 120, line_px: 16, across_deg: 1.77 * 360, over_deg: 1.77 * 180});
+export function queueWheel(queued, deltaY, deltaMode = 0, page = 800, most = HAND.wheel_most_px) {
+  const pixels = deltaY * (deltaMode === 1 ? HAND.line_px : deltaMode === 2 ? page : 1), kept = queued || 0;
+  if (!Number.isFinite(pixels) || !pixels) return kept;
+  return clamp((Math.sign(kept) === Math.sign(pixels) ? kept : 0) + pixels, -most, most);
+}
+// A distance on its way to another one after `ms` more: what the buttons and the slider ask for.
+export function easeRange(current, target, ms) {
+  const step = clamp(Math.log(target / current) * -Math.expm1(-ms / 230), -ms * .009, ms * .009);
+  return current * Math.exp(step);
+}
 
 export class CameraRangeMotion {
   constructor({ now = cameraNow } = {}) {
@@ -52,7 +68,6 @@ export class CameraRangeMotion {
     if (Math.abs(error) < 1e-5) {
       const target = this.target; this.cancel(); return target;
     }
-    const step = clamp(error * -Math.expm1(-dt / 230), -dt * .009, dt * .009);
-    return current * Math.exp(step);
+    return easeRange(current, this.target, dt);
   }
 }

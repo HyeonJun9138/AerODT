@@ -80,7 +80,7 @@ export class TwinningPreview {
       C.ArcGisMapServerImageryProvider.fromUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer').then(provider=>{
         if(generation!==this.generation)return;
         this.cleanups.push(provider.errorEvent.addEventListener(()=>this.onStatus('imagery_error')));
-        widget.imageryLayers.addImageryProvider(provider);scene.requestRender();
+        this.dressGround(widget.imageryLayers.addImageryProvider(provider));scene.requestRender();
       }).catch(()=>{if(generation===this.generation)this.onStatus('imagery_error');});
       const resize=new ResizeObserver(()=>{widget.resize();scene.requestRender();});resize.observe(this.container);
       this.cleanups.push(()=>resize.disconnect());
@@ -107,6 +107,8 @@ export class TwinningPreview {
       if(generation===this.generation){this.close();this.onStatus('error');}
     }
   }
+  // The photograph is in: a map of the real place has more to lay on it (twinning_monitor_map.js).
+  dressGround() {}
   update(snapshot,mountDegrees=0) {
     this.snapshot=snapshot||{};this.mountDegrees=mountDegrees;
     const old=this.gpsState;

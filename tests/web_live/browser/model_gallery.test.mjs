@@ -11,7 +11,9 @@ import {ALL,FILM_SIZES,GROUP_LABELS,INDEX_URL,STILL_QUALITY,fileName,findVariant
 import {BACKGROUNDS,DEFAULT_SETTINGS,LOOKS,LOOK_IDS,direction,lookForGroup,lookSettings} from '../../../solutions/cinema/studio/ui/stage_looks.js';
 import {SPACE_LOOKS,SpaceSet,spaceViewport,spaceMaps,regionFor} from '../../../solutions/cinema/studio/ui/space_sets.js';
 
-import {ModelGalleryStudio} from '../../../solutions/cinema/studio/ui/model_gallery_studio.js';
+// The page reads the renderer's own weather table by the path the server gives it.
+registerHooks({resolve:(id,ctx,next)=>next(id.startsWith('/visualization/')?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx)});
+const {ModelGalleryStudio}=await import('../../../solutions/cinema/studio/ui/model_gallery_studio.js');
 
 test('Cinema hands the shell a first view that settles with the first model',async()=>{
   const model=Promise.withResolvers(),events=[];
@@ -72,10 +74,10 @@ test('switching space sets cancels pending resources and releases the renderer o
   set.dispose();assert.deepEqual(closed,['stars']);assert.equal(stage.scene.children.length,0);
 });
 import {cinemaCatalog,solutionsOf} from '../../../platform/web/shell/home_domain.js';
-import {flightPose,flightRoute,flightShots} from '../../../solutions/cinema/studio/ui/flight_shots.js';
+const {flightPose,flightRoute,flightShots}=await import('../../../solutions/cinema/studio/ui/flight_shots.js');
 import {tileHeight} from '../../../solutions/cinema/studio/ui/film_terrain.js';
-import {sceneryBudget,sceneryView} from '../../../solutions/cinema/studio/ui/still_scenery.js';
-import {FlightScenery} from '../../../solutions/cinema/studio/ui/flight_scenery.js';
+const {sceneryBudget,sceneryView}=await import('../../../solutions/cinema/studio/ui/still_scenery.js');
+const {FlightScenery}=await import('../../../solutions/cinema/studio/ui/flight_scenery.js');
 import {rotationRate} from '../../../solutions/cinema/studio/ui/rotor_exposure.js';
 import {captureViews} from '../../../solutions/cinema/export/cinema_export.js';
 import {loadThree} from '../../../solutions/cinema/studio/ui/three_runtime.js';

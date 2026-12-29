@@ -7,7 +7,7 @@ import {FakeElement, fakeDocument} from './fake_dom.mjs';
 import {STAGE_COLORS, alongLeg, bearingDeg, clock, distanceM, legAt, legMarks, metres, mixHeading,
   readRun, roundCorners, sampleFlight, sampleRun, speedKph, totalSeconds} from '../../../platform/web/flight_plan.js';
 import {FlightLayer, MODEL_HEADING_OFFSET_DEG, VISIBLE_METRES} from '../../../visualization/web/flight_layer.js';
-import {PlanPanel, SPEEDS, arrivalsFor, batteryLevel, firstFlyablePair} from '../../../solutions/aam/integrated_operations/ui/planning/plan_panel.js';
+import {PlanPanel, SPEEDS, arrivalsFor, firstFlyablePair} from '../../../solutions/aam/integrated_operations/ui/planning/plan_panel.js';
 
 const web = new URL('../../../platform/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
@@ -206,9 +206,6 @@ test('the pieces a sample is built from', () => {
   assert.equal(metres(950), '950 m');
   assert.equal(metres(1590), '1.59 km');
   assert.equal(speedKph(45), '162 km/h');
-  assert.equal(batteryLevel(80), 'ready');
-  assert.equal(batteryLevel(45), 'caution');
-  assert.equal(batteryLevel(20), 'low');
 });
 
 // ---- the map ----------------------------------------------------------
@@ -395,12 +392,13 @@ test('생성 asks for the flight, draws it on the map and opens the monitor at t
   assert.equal(panel.recorded.length, RECORDED.length, 'and the panel plays the stored states');
   // The provenance line names the engine, so a run walked through the plan is
   // never read as one the airframe and its controller actually flew.
-  assert.match(page.querySelector('#plan-source').textContent, /계획 적분 \(동역학 없음\), \d+개 상태 @ 5 Hz/);
-  assert.match(page.querySelector('#plan-source').textContent, /20260910T040506Z-abcd1234/);
+  const facts = new Map(panel.controls.facts());
+  assert.match(facts.get('기록'), /계획 적분 \(동역학 없음\), \d+개 상태 @ 5 Hz/);
+  assert.match(facts.get('기록'), /20260910T040506Z-abcd1234/);
   assert.match(notices.at(-1)[1], /저장 20260910T040506Z-abcd1234/);
   assert.equal(samples.at(-1).time_s, 0);
   assert.match(notices.at(-1)[1], /여의도 출발, 봉천 도착/);
-  assert.equal(page.querySelector('#plan-summary').textContent.includes('탑승 3/4명'), true);
+  assert.equal(facts.get('탑승'), '3/4명');
   assert.equal(page.querySelector('#plan-stage').textContent, 'gate_out');
   // The flight of its conditions; the 40 s of charging after it are counted by themselves.
   assert.equal(page.querySelector('#plan-clock').textContent, '0:00 / 2:40');
@@ -412,7 +410,7 @@ test('생성 asks for the flight, draws it on the map and opens the monitor at t
   assert.equal(page.querySelectorAll('.flight-phase').length, 6, 'the flight is listed stage by stage');
   assert.equal(page.querySelector('#plan-leg-0').getAttribute('data-state'), 'now');
   assert.equal(page.querySelector('#plan-leg-3').getAttribute('data-state'), 'next');
-  assert.match(page.querySelector('#plan-summary').textContent, /비행 2:40, 충전 포함 3:20/);
+  assert.deepEqual([facts.get('비행 시간'), facts.get('충전 포함')], ['2:40', '3:20']);
 });
 
 test('a flight the physics flew says so, and says the taxi was not', async () => {
@@ -424,7 +422,7 @@ test('a flight the physics flew says so, and says the taxi was not', async () =>
   await panel.prepare();
   page.querySelector('#plan-build').click();
   await settle();
-  const source = page.querySelector('#plan-source').textContent;
+  const source = new Map(panel.controls.facts()).get('기록');
   assert.match(source, /동역학 및 제어 비행 \(FastPhysics \+ SimpleFlight\)/);
   assert.match(source, /지상 구간은 계획 적분/, 'the ground is not claimed as flown');
 });
@@ -453,7 +451,7 @@ test('playing advances the flight, the monitor follows it and it stops at the en
   const held = panel.time;
   advance(30);
   assert.equal(panel.time, held, 'a paused flight does not move');
-  assert.equal(page.querySelector('#plan-play').textContent, '재생');
+  assert.equal(page.querySelector('#plan-play').textContent, '재개');
   page.querySelector('#plan-play').click();
   advance(200);
   assert.equal(panel.time, 200, 'it ends where the plan ends');
@@ -499,8 +497,8 @@ test('the scrubber, the leg list and the speed button move the same clock', asyn
   assert.equal(panel.time, 0);
   assert.equal(panel.timer, null);
   // Opening the chooser does not change the playback speed.
-  // 1, 2, 4, 10, 30: the steps an operator asked for, in that order.
-  assert.deepEqual(SPEEDS, [1, 2, 4, 10, 30]);
+  // The steps of every flight, on the map and in the flight room (flight_readouts.js).
+  assert.deepEqual(SPEEDS, [1, 2, 4, 8]);
   const button = page.querySelector('#plan-rate');
   const before = panel.speed;
   button.click();
@@ -513,10 +511,8 @@ test('the scrubber, the leg list and the speed button move the same clock', asyn
   assert.equal(panel.speed, 1);
   assert.equal(page.querySelector('#plan-rate').textContent, '×1');
   // 기체 추적 rides the camera along, and pressing it again hands it back.
-  const follow = page.querySelector('#plan-follow');
-  assert.equal(follow.textContent, '추적 중', 'new execution attaches the camera without an extra click');
-  assert.equal(panel.following, true);
-  assert.equal(follow.textContent, '추적 중');
+  const follow = {click: () => panel.controls.actions.follow()};
+  assert.equal(panel.following, true, 'new execution attaches the camera without an extra click');
   assert.equal(followed.at(-1).time_s, 0, 'the camera is put on the aircraft at once');
   const rode = followed.length;
   panel.setSpeed(1);
@@ -764,7 +760,6 @@ test('the floating controls are outside the editor and keep one clock through fo
   assert.match(h.page.querySelector('#plan-open-controls').getAttribute('title'),/지도 하단에서 재생/);
   assert.equal(h.page.querySelector('#plan-monitor-slot').textContent,'비행 컨트롤 펼치기');
   h.page.querySelector('#plan-open-controls').click();assert.equal(h.panel.controls.collapsed,false);
-  h.page.querySelector('#flight-focus').click();assert.equal(h.focused.at(-1).time_s,h.panel.time);
   const before=h.panel.time;h.page.querySelector('#flight-forward').click();assert.equal(h.panel.time,before+10);
   h.panel.destroy();assert.equal(h.frames(),null);assert.equal(h.dock.children.length,0);
 });
@@ -780,7 +775,7 @@ test('execution auto-follows, manual release persists, the next execution attach
   const h=harness();await h.panel.render(h.body);await h.panel.prepare();
   assert.equal(h.followed.length,0,'saving a plan does not move the camera');
   await h.panel.build();assert.equal(h.panel.following,true);assert.equal(h.followed.at(-1).time_s,0);
-  h.page.querySelector('#plan-follow').click();assert.equal(h.followed.at(-1),null);
+  h.panel.controls.actions.follow();assert.equal(h.followed.at(-1),null);
   const released=h.followed.length;h.panel.play();h.advance(1);h.panel.seek(40);
   h.panel.deactivate();await h.panel.render(h.body);
   assert.equal(h.panel.following,false);assert.equal(h.followed.length,released);

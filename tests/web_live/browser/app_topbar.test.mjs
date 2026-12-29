@@ -10,6 +10,7 @@ import {miniDocument,build,miniEvent,FakeObserver} from './shell_dom.mjs';
 import {AppTopbar,NodeLoans,railPlan,railOpen,railLabel} from '../../../platform/web/shell/app_topbar.js';
 import {AppSidebar,FOLD_SHORTCUT,isFoldKey,rowsSignature} from '../../../platform/web/shell/app_sidebar.js';
 import {workspaceSections} from '../../../platform/web/domains/workspace_tasks.js';
+import {CONTROL_TILES,controlRow} from '../../../platform/web/shell/flight_controls_menu.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=name=>readFileSync(browserResourceFile('/static/'+ name),'utf8');
@@ -36,7 +37,7 @@ function page(){
       tool('mode-environment','운용 환경'),tool('mode-simulation','시뮬레이션 설정'),tool('mode-stakeholders','이해관계자'),
       tool('mode-analysis','운항 분석'),tool('mode-library','라이브러리'),
       ['li.rail-holder',{hidden:true,'aria-hidden':'true'},['button#mode-live.rail-button',{'aria-current':'page'},['span',{},'Live Twinning']]]],
-      ['button#sound-toggle.rail-button',{'data-domain-only':'uam','aria-pressed':'false','aria-label':'기체 사운드 켜기',title:'선택 기체 사운드 켜기'},['svg.icon',{}],['span',{},'사운드']],
+      ['button#sound-toggle.rail-button',{'data-domain-only':'uam','aria-pressed':'false','aria-label':'소리 켜기',title:'소리 켜기'},['svg.icon',{}],['span',{},'사운드']],
       ['button#theme-toggle.rail-button',{'aria-label':'밝은 화면으로'},['svg.icon',{}],['span',{},'화면']],
       ['button#settings.rail-button',{'aria-expanded':'false','aria-label':'설정'},['svg.icon',{}],['span',{},'설정']]],
     '\n',['div#layers.glass',{role:'group'},['button#layer-uam.chip',{'aria-expanded':'false'},['span',{},'시각화']]],
@@ -175,10 +176,23 @@ test('AAM controls share weather, display, settings and sound across flight view
   bar.moreButton.click();quick('ops-weather').click();
   assert.equal(opened,1);assert.equal(bar.morePanel.hidden,true);
   assert.equal(document.activeElement,bar.moreButton);
-  bar.moreButton.click();quick('sound-toggle').click();bar.sync();
-  assert.equal(sounds,1);assert.equal(quick('sound-toggle').getAttribute('aria-pressed'),'true');
-  assert.equal(bar.morePanel.hidden,false,'a sound switch stays in reach');
-  quick('settings').click();assert.equal(settings,1);
+  assert.equal(quick('sound-toggle'),null,'the sound is a group of the window 설정');
+  // The six of every flight in their order, whatever order the page gave them; one without anything in it falls out.
+  let asked=0,known=false;
+  bar.setControls({help:{open:()=>asked++},data:{has:()=>known,rows:()=>[]},capture:{rows:()=>[controlRow(document,{icon:'camera',label:'사진',key:'C',press:()=>{}})]}});
+  const words=()=>[...bar.quick.children].filter(node=>!node.hidden).map(node=>node.textContent);
+  assert.deepEqual(words(),['촬영','시각화','날씨','설정','도움말']);
+  known=true;bar.moreButton.click();assert.deepEqual(words(),CONTROL_TILES.map(tile=>tile.ko));
+  // What a tile opens stands in the place of the tiles, and the arrow leads back to them.
+  const tile=id=>bar.quick.querySelector('[data-control="'+id+'"]');
+  tile('capture').click();
+  assert.deepEqual([bar.grid.hidden,bar.rows.hidden,bar.backControls.hidden,bar.moreHeading.textContent,bar.rows.textContent],[true,false,false,'촬영','사진C']);
+  bar.backControls.click();
+  assert.deepEqual([bar.grid.hidden,bar.rows.hidden,bar.backControls.hidden,bar.moreHeading.textContent],[false,true,true,'비행 컨트롤']);
+  tile('capture').click();bar.closeControls.click();bar.moreButton.click();
+  assert.equal(bar.grid.hidden,false,'opened again it is the menu');
+  tile('help').click();assert.equal(asked,1);assert.equal(bar.morePanel.hidden,true);
+  bar.moreButton.click();quick('settings').click();assert.equal(settings,1);assert.equal(sounds,0);
   $('settings').focus();assert.equal(document.activeElement,bar.moreButton);
   document.fullscreenElement=document.documentElement;body.setAttribute('data-scenario-console','true');bar.sync();
   bar.moreButton.click();assert.ok(quick('ops-weather'));assert.equal(bar.toolGroup.children[0],bar.tools.get('mode-simulation'));
@@ -240,10 +254,11 @@ test('the clock and the chips stand in the bar while it is shown and go back exa
   assert.equal($('clock').parentNode,bar.centre,'the clock in the middle of the bar');
   assert.equal($('layers').parentNode,bar.layersSlot,'the chips after the tools');
   assert.equal(bar.title.textContent,'가상 통합 운용');
-  assert.equal(bar.title.querySelector('img.studio-brand__mark')?.getAttribute('aria-hidden'),'true','with the studio\'s mark');
+  assert.equal(bar.title.querySelector('img'),null,'the name alone, as over every flight');
+  assert.deepEqual([...bar.screenSlot.children],[$('focus-exit')],'시야 집중 at the right end');assert.equal(bar.end.children[bar.end.children.length-1],bar.screenSlot);
   // Shown again (another show of the same map), nothing moves twice.
   bar.show({solution:OPS,item:OPERATIONS});
-  assert.equal(bar.loans.size,2);
+  assert.equal(bar.loans.size,3);
   $('focus-exit').focus();
   bar.hide();
   assert.deepEqual(place($('clock')),clockBefore);assert.deepEqual(place($('layers')),layersBefore);
@@ -277,7 +292,7 @@ test("sound and settings stand at the bar's end as icon buttons; the theme stays
   bar.show({solution:OPS,item:OPERATIONS});
   const feet=[...bar.footGroup.children];
   assert.deepEqual(feet.map(node=>[node.dataset.for,node.getAttribute('aria-label'),node.title,node.getAttribute('aria-pressed')]),
-    [['sound-toggle','기체 사운드 켜기','선택 기체 사운드 켜기','false'],['settings','설정','설정','false']]);
+    [['sound-toggle','소리 켜기','소리 켜기','false'],['settings','설정','설정','false']]);
   assert.ok(feet.every(node=>node.className.includes('adt-icon-btn')&&node.querySelector('svg')));
   assert.equal(feet[0].dataset.settingsSourceId,'sound-toggle','the sound controls know it as their own button and play no click for it');
   let opened=0;$('settings').onclick=()=>{opened++;$('settings').setAttribute('aria-expanded','true');};

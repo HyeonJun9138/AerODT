@@ -50,7 +50,6 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/main_workspace.css?v=20261123-sheet-1">
 <link rel="stylesheet" href="/static/selection_windows.css?v=20260916-actions">
 <link rel="stylesheet" href="/static/aircraft_dashboard.css?v=20260917-mfd-focus-idle">
-<link rel="stylesheet" href="/static/settings_windows.css?v=20260914-multi">
 <!-- Hide a template's own window, never a live window containing a nested template. -->
 <style>.ww-shell:has(> .ww-content > [data-workspace-source="true"]){display:none!important}</style>
 <link rel="stylesheet" href="/static/aircraft_camera_panel.css?v=20260914-camera">
@@ -69,7 +68,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/psu_lab/psu_lab.css?v=20261118-psu-5">
 </head><body data-domain="unselected">
 <button id="domain-badge" class="glass" hidden type="button" title="솔루션 선택 화면으로 돌아가기"></button>
-<main id="globe" aria-label="위성 및 항공기 실시간 지구"></main>
+<main id="globe" tabindex="-1" aria-label="위성 및 항공기 실시간 지구"></main>
 <div id="domain-reveal" data-phase="idle" hidden aria-hidden="true"></div>
 <nav id="rail" class="glass" aria-label="작업 영역">
   <ul class="rail-nav">
@@ -81,9 +80,9 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
     <li><button id="mode-prediction" class="rail-button" aria-expanded="false" aria-label="Prediction"><svg class="icon" data-shell-icon="forecast" aria-hidden="true"></svg><span>Prediction</span></button></li>
     <li><button id="mode-analysis" class="rail-button" title="운항정보 분석" aria-label="운항정보 분석" aria-expanded="false"><svg class="icon" data-shell-icon="chart" aria-hidden="true"></svg><span>운항 분석</span></button></li>
   </ul>
-  <button id="sound-toggle" data-domain-only="uam" class="rail-button" aria-pressed="false" aria-label="기체 사운드 켜기" title="선택 기체 사운드 켜기"><svg class="icon" data-shell-icon="sound" aria-hidden="true"></svg><span>사운드</span></button>
+  <button id="sound-toggle" data-domain-only="uam" class="rail-button" aria-pressed="false" aria-label="소리 켜기" title="소리 켜기"><svg class="icon" data-shell-icon="sound" aria-hidden="true"></svg><span>소리</span></button>
   <button id="theme-toggle" class="rail-button" type="button" aria-pressed="false" aria-label="밝은 화면으로" title="밝은 화면으로"><svg class="icon" data-shell-icon="sun" aria-hidden="true"></svg><span>화면</span></button>
-  <button id="settings" class="rail-button" aria-expanded="false" aria-controls="settings-panel" aria-label="설정"><svg class="icon" data-shell-icon="sliders" aria-hidden="true"></svg><span>설정</span></button>
+  <button id="settings" class="rail-button" aria-expanded="false" aria-haspopup="dialog" aria-controls="view-settings" aria-label="설정"><svg class="icon" data-shell-icon="sliders" aria-hidden="true"></svg><span>설정</span></button>
 </nav>
 <aside id="drawer" class="glass" aria-label="작업 패널" inert aria-hidden="true">
   <div class="drawer-head"><h2 id="drawer-title">Live Twinning</h2><button id="drawer-close" aria-label="패널 닫기" title="닫기 (Esc)">×</button></div>
@@ -95,35 +94,18 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   <button id="layer-uam" data-domain-only="uam" class="chip" aria-label="UAM 시각화 설정" aria-expanded="false" aria-controls="uam-display-menu" title="UAM 시각화 레이어별 표시 설정"><svg class="icon" data-shell-icon="drone" aria-hidden="true"></svg><span>UAM</span></button>
   <button id="selection-restore" class="chip" hidden aria-label="선택한 대상 정보 다시 보기" title="선택한 대상 정보 다시 보기 (추적 유지)"><svg class="icon" data-shell-icon="plane" aria-hidden="true"></svg><span id="selection-restore-name">선택 정보</span></button>
 </div>
-<section id="settings-panel" class="glass" hidden aria-label="설정">
-  <h2 title="이 브라우저에 자동 저장, 다른 PC 화면에는 영향 없음">화면 설정</h2>
+<!-- The rows of the page that a window or a menu borrows: 설정 (view_settings_window.js) and 시각화 (workspace_tools.js). -->
+<div id="settings-panel" hidden>
   <p id="display-storage-note" class="performance-note"></p>
-  <section id="scene-settings" data-domain-only="uam"><h3>환경</h3></section>
-  <section id="quality-settings"><h3>그래픽</h3></section>
-  <section id="motion-settings"><h3>화면 움직임</h3></section>
   <div id="display-settings">
     <section id="map-visibility" class="map-background" data-domain-only="uam"><h3>배경 지도</h3>
       <button id="terrain" class="map-background-toggle" type="button" title="지형 기복(DEM) 표시 — 끄면 평면 지표, 건물도 함께 숨김" aria-label="지형 기복 표시" aria-pressed="true"><span>지형 기복</span><i aria-hidden="true"></i></button>
-      <button id="buildings" class="map-background-toggle" type="button" title="3D 건물 표시" aria-label="3D 건물 표시" aria-pressed="true" data-domain-only="uam"><span>3D 건물</span><i aria-hidden="true"></i></button>
       <button id="place-names" class="map-background-toggle" type="button" title="지역명 표시 켜기 / 끄기" aria-label="지역명 표시" aria-pressed="true"><span>지역 이름</span><i aria-hidden="true"></i></button>
       <button id="airspace" class="map-background-toggle" type="button" title="비행금지, 제한구역의 경계와 빗금 표시 (테두리에서 정보)" aria-label="공역 (비행금지, 제한구역)" aria-pressed="false" data-domain-only="uam"><span>비행금지, 제한 공역</span><i aria-hidden="true"></i></button>
       <button id="sunlight" class="map-background-toggle" type="button" title="실시간 태양 조명 꺼짐 — 지구 전체 은은한 밝기" aria-label="실시간 태양 조명" aria-pressed="false"><span>태양 조명</span><i aria-hidden="true"></i></button>
     </section>
-    <details id="display-advanced" class="settings-advanced" data-domain-only="uam"><summary>세부 설정</summary>
-    <section id="render-settings"><h3>글자</h3></section>
-    <section id="map-sources"><h3>지도 자료</h3></section>
-    </details>
   </div>
-  <section class="sound-settings" data-domain-only="uam" aria-label="기체 사운드 설정">
-    <h3 title="가까운 주변 기체 최대 6대의 거리와 좌우 방향 반영, 조종석에서는 외부음을 낮추고 바람과 환경음 재생, 연구용 합성 효과 (실제 소음 측정값 아님), 위성 소리는 연출">사운드</h3>
-    <label for="sound-volume">전체 <input id="sound-volume" type="range" min="0" max="100" value="60" step="1"><output id="sound-volume-value" for="sound-volume">60%</output></label>
-    <label for="sound-interface">조작음과 알림 <input id="sound-interface" type="range" min="0" max="100" value="70" step="1"><output id="sound-interface-value" for="sound-interface">70%</output></label>
-    <label for="sound-aircraft">기체 <input id="sound-aircraft" type="range" min="0" max="100" value="100" step="1"><output id="sound-aircraft-value" for="sound-aircraft">100%</output></label>
-    <label for="sound-traffic">주변 기체 <input id="sound-traffic" type="range" min="0" max="100" value="65" step="1"><output id="sound-traffic-value" for="sound-traffic">65%</output></label>
-    <label for="sound-environment">환경 <input id="sound-environment" type="range" min="0" max="100" value="60" step="1"><output id="sound-environment-value" for="sound-environment">60%</output></label>
-    <p id="sound-status" role="status">음소거</p>
-  </section>
-</section>
+</div>
 <div id="clock" class="glass"><span id="clock-mode" hidden>SIMULATION</span><time id="state-time" aria-label="현재 UTC 시간">시계 준비 중</time><button id="focus-exit" aria-pressed="false" aria-label="시야 집중 모드" title="시야 집중 모드: 지도와 시계만 남기고 패널 숨김"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.6"/></svg></button></div>
 <div id="role-badge" class="glass" role="status" aria-label="이해관계자 모드" hidden></div>
 <!-- Internal status targets remain for the existing stream callbacks; no guide panel is rendered. -->
@@ -180,27 +162,6 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   <div class="actions"><button id="focus">기체 찾기</button><button id="track" aria-pressed="false">추적</button><button id="cockpit-view" data-domain-only="uam" aria-pressed="false" disabled title="기종별 모델 준비 후 조종석 시야 전환">조종석</button><button id="camera-live" data-domain-only="uam" class="camera-live" hidden title="이 기체 카메라의 실시간 영상 열기">기체 영상</button><button id="radar-live" data-domain-only="uam" class="radar-live" hidden title="이 기체 주변 교통 레이더 열기">주변 교통 레이더</button></div>
 </section>
 <nav id="camera" class="glass" aria-label="카메라 조작">
-  <details id="camera-height" hidden>
-    <summary id="camera-height-toggle" aria-label="시점 조절" title="시점 조절"></summary>
-    <div class="glass" role="group" aria-label="시점 조절">
-      <div id="camera-follow" class="adt-seg" role="group" aria-label="추적 시점" hidden>
-        <button type="button" data-follow="heading" aria-pressed="false">진행 방향 고정</button>
-        <button type="button" data-follow="free" aria-pressed="true">자유 시점</button>
-      </div>
-      <div id="camera-orbit" hidden>
-        <button type="button" data-side="front">앞에서</button>
-        <button type="button" data-side="side">옆에서</button>
-        <button type="button" data-side="rear">뒤에서</button>
-      </div>
-      <div class="camera-elevation">
-      <span id="camera-height-name">시점 각도</span>
-      <button type="button" id="camera-lower" aria-label="시점 낮추기"></button>
-      <output id="camera-height-value" aria-label="현재 시점 높이"></output>
-      <button type="button" id="camera-raise" aria-label="시점 높이기"></button>
-      <button type="button" id="camera-height-reset">기본</button>
-      </div>
-    </div>
-  </details>
   <button id="north" aria-label="북쪽 정렬">N</button><button id="top" aria-label="수직 시점"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><path d="M12 7.5v9M8.5 13l3.5 3.5 3.5-3.5"/></svg></button><button id="scene-mode" aria-label="2D 지도 보기" aria-pressed="false">2D</button><span></span><button id="zoom-in" aria-label="확대"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button><input id="zoom" type="range" min="0" max="100" value="58" aria-label="카메라 거리"><button id="zoom-out" aria-label="축소"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></button><span></span><button id="reset" aria-label="서울 기본 시야"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4.5l8 6.7V20h-5v-5.5H9V20H4z"/></svg></button></nav>
 <div id="attribution" class="glass" aria-label="제작 및 지도 출처"><details class="attribution-details"><summary><img class="attribution-ion" src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Assets/Images/ion-credit.png" alt="Cesium ion" width="138" height="28" loading="lazy" decoding="async"><span>출처</span></summary><div class="attribution-popover"><div id="map-credits" aria-label="지도 엔진 및 데이터 출처"></div><p data-domain-only="uam">시군 경계: <a href="https://sgis.kostat.go.kr" target="_blank" rel="noopener">통계청 SGIS</a> (공공누리 제1유형), <a href="https://github.com/vuski/admdongkor" target="_blank" rel="noopener">vuski/admdongkor</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), 2026-07-01. AeroDT 통합, 단순화.</p><span class="maker" title="Developed by KADA"><picture class="brand-light"><source srcset="/static/branding/aerodt-1520.webp" type="image/webp"><img class="brand-mark" src="/static/branding/aerodt.png" alt="AERODT" width="1520" height="508" decoding="async"></picture><picture class="brand-dark"><source srcset="/static/branding/aerodt-on-dark-1520.webp" type="image/webp"><img class="brand-mark" src="/static/branding/aerodt-on-dark.png" alt="" aria-hidden="true" width="1520" height="508" decoding="async"></picture><span>© <span id="copyright-year">2026</span> KADA</span></span></div></details><div id="preview-credits" hidden aria-hidden="true"></div></div>
 <section id="loading" aria-label="AeroDT 준비" aria-busy="true" data-phase="loading">

@@ -549,19 +549,23 @@ test('far-off water is rough water, not a mirror of the horizon, and a tile\'s s
 
 test('the UAM map has the layer, lights it with its sky, updates it each frame and lets go of it', () => {
   const globe = read('visualization/web/globe.js');
-  assert.match(globe, /import \{TerrainWater\} from '\.\/terrain_water\.js';/);
-  assert.match(globe, /this\.water=new TerrainWater\(C,v,\{still:reducedMotion,busy:\(\)=>Boolean\(this\.approach\|\|this\.renderBudget\?\.moving\|\|this\.cameraGlide\?\.gliding\|\|\s+v\.camera\._currentFlight\|\|this\.pendingTiles>=this\.detail\.drained\)\}\);/);
-  assert.match(globe, /const parameters=this\.sceneAtmosphere\.apply\([^\n]+\n\s+\/\/[^\n]+\n\s+this\.water\?\.setLight\(parameters\);/);
-  assert.match(globe, /setTerrainWater\(enabled\) \{\s*this\.water\?\.setEnabled\(enabled\);\s*this\.cityLights\?\.setLight\(enabled\?this\.sceneAtmosphere\?\.parameters:null\);\s*this\.viewer\.scene\.requestRender\(\);\s*\}/);
+  const world = read('visualization/web/world_layers.js');
+  assert.match(globe, /this\.world=new WorldLayers\(C,v,\{\.\.\.mapWorld\(this,\{still:reducedMotion\}\)/);
+  assert.match(globe, /busy:\(\)=>Boolean\(globe\.approach\|\|globe\.renderBudget\?\.moving\|\|globe\.cameraGlide\?\.gliding\|\|globe\.viewer\.camera\._currentFlight\|\|\s+globe\.pendingTiles>=globe\.detail\?\.drained\)/);
+  assert.match(world, /this\.water = new parts\.water\(C, viewer, \{still, busy: \(\) => this\.page\.busy\(\)\}\)/);
+  assert.match(world, /const parameters = this\.air\.apply\([^\n]+\n[^\n]+\n\s+this\.water\?\.setLight\(parameters\);/);
+  assert.match(globe, /setTerrainWater\(enabled\) \{\s*this\.world\.setWater\(enabled\);\s*this\.viewer\.scene\.requestRender\(\);\s*\}/);
+  assert.match(world, /setWater\(enabled\) \{\s*this\.water\?\.setEnabled\(enabled\);\s*this\.streets\?\.setLight\(enabled && this\.air\?\.active \? this\.air\.parameters : null\);\s*\}/);
   // After the arrival's early return: nothing is sampled while the camera is flown in.
   const frame = globe.slice(globe.indexOf('\n  frame() {'));
-  assert.ok(frame.indexOf('if(this.entryActive){') < frame.indexOf('this.water?.update(now);'));
+  assert.ok(frame.indexOf('if(this.entryActive){') < frame.indexOf('this.world?.update(now,'));
   // Even an orbit or a cockpit slew can change the eye after the aircraft
   // moved. All camera-relative effects must see that final pose, every draw.
-  assert.ok(frame.indexOf('this.glideCamera(now);') < frame.indexOf('this.water?.update(now);'));
-  assert.ok(frame.indexOf('this.water?.update(now);') < frame.indexOf('this.cityLights.update(now,'));
-  assert.ok(frame.indexOf('this.cityLights.update(now,') < frame.indexOf('if(now-this.lastSurface<200)return;'));
-  assert.match(globe, /this\.water\?\.destroy\(\);this\.sceneAtmosphere\?\.destroy\(\);/);
+  assert.ok(frame.indexOf('this.glideCamera(now);') < frame.indexOf('this.world?.update(now,'));
+  assert.ok(frame.indexOf('this.world?.update(now,') < frame.indexOf('if(now-this.lastSurface<200)return;'));
+  assert.ok(world.indexOf('    this.water?.update(now);') < world.indexOf('streets.update(now, flat, this.water);'));
+  assert.match(globe, /this\.world\?\.destroy\(\);/);
+  assert.match(world, /this\.water\?\.setEnabled\(false\);\s+this\.air\?\.destroy\(\);/);
   // The page asks for it in the UAM domain's realistic look only: other domains keep their map.
   const app = read('platform/web/app.js');
   assert.match(app, /globe\.setSceneLook\(drawn,sceneTier\(\)\);\s+\/\/[^\n]+\n\s+globe\.setTerrainWater\(activeDomain==='uam'&&drawn\.style==='realistic'\);/);

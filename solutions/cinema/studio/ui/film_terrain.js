@@ -1,5 +1,7 @@
 // Display-only terrain. Use the dashboard's geographic DEM tiles, in their
 // native NW-to-SE order. The flight plan keeps its original deck/AGL heights.
+import {COVER_GLSL} from './film_cover.js';
+
 const DEG=Math.PI/180;
 const RANGE=38000;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -131,7 +133,7 @@ export function groundGeometry(T,field,handheld){
 }
 
 export function groundSurface(T,field,photos,handheld,base=null,river=null){
-  const uniforms={tint:{value:new T.Color()},haze:{value:new T.Color()},density:{value:0},...river?.uniforms};
+  const uniforms={tint:{value:new T.Color()},haze:{value:new T.Color()},density:{value:0},lie:{value:[0,0,0,0]},lieLight:{value:new T.Color(1,1,1)},...river?.uniforms};
   // Keep the live maps underneath. The capture can be missing a tile at the
   // edge of coverage and should fall through to the best available source.
   const detail=photos.filter(Boolean).map(({canvas,x,y,zoom,side=4})=>{
@@ -161,6 +163,7 @@ export function groundSurface(T,field,photos,handheld,base=null,river=null){
       varying vec2 coords;
       varying vec3 slope,eye,localPoint;
       ${layers.map((_,i)=>'uniform sampler2D photo'+i+'; uniform vec3 region'+i+';').join('\n')}
+      ${COVER_GLSL}
       ${river?.glsl??''}
       vec3 overlay(vec3 base,sampler2D image,vec3 region){
         vec2 st=region.xy+coords*region.z;
@@ -177,6 +180,12 @@ export function groundSurface(T,field,photos,handheld,base=null,river=null){
         float light=clamp(1.+dot(n.xz,vec2(-.64,-.49)),.52,1.36);
         float opticalDepth=metres*density;
         float air=max(1.-exp(-opticalDepth*(opticalDepth+.46)),smoothstep(28000.,36000.,metres));
+        if(lie.x+lie.y>0.){
+          float film,cover;
+          colour=lieOn(colour,localPoint.xz,1.,lieKeeps(colour),film,cover);
+          colour=mix(colour,haze/max(tint,vec3(.05)),film*.22*pow(1.-clamp(-normalize(eye).y,0.,1.),2.));
+          light=mix(light,1.,.35*cover);
+        }
         vec3 surface=colour*light*tint;
         ${river?'surface=riverSurface(surface,localPoint);':''}
         gl_FragColor=vec4(mix(surface,haze,air),1.);
@@ -184,7 +193,8 @@ export function groundSurface(T,field,photos,handheld,base=null,river=null){
   });
   const mesh=new T.Mesh(base?.mesh.geometry??groundGeometry(T,field,handheld),material);
   return {mesh,field,layers,credit:field.credit,source:field.source,hasPhotos:layers.length>0,
-    setLight(tint,haze,density){
+    setLight(tint,haze,density,lie=[0,0,0,0]){
+      uniforms.lie.value=lie;
       uniforms.tint.value.copy(tint);uniforms.haze.value.copy(haze);uniforms.density.value=density;
     },
     dispose(){

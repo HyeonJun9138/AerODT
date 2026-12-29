@@ -24,7 +24,6 @@ STAYS = (
     ("electric_lab/design.py", r"[\w .", "the name of an aircraft may hold one, a user types it"),
     ("aircraft_analysis/ui/studio.js", r"[\p{L}\p{N}_ .", "the same name, asked for on the page"),
     ("models/demand_ratios.hpp", "\\u00B7", "districts of the received demand file, keys that no screen shows"),
-    ("shell/server_notice.js", "'\u00b7\u00b7\u00b7'", "waiting, no words between"),
     ("web/aircraft_dashboard.js", ".split(/ \u00b7 |, /)", "reads the names of older recordings"),
     ("platform/web/app.js", ".split(/ \u00b7 |, /)", "reads the names of older recordings"),
     ("cockpit/cockpit_panel.js", r".split(/\s*[", "reads the phases of older recordings"),

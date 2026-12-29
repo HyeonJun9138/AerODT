@@ -17,6 +17,10 @@ import {corridorAppearance, corridorEdged, corridorFadeBegin, setCorridorReach} 
 import {GEOMETRY_REACH} from './overlay_reach.js';
 import {FatoColumns, columnsReady} from './fato_columns.js';
 import {LinkCasings, casingReady} from './link_casing.js';
+import {RouteLight} from './route_light.js';
+import {roadFlows} from './route_light_paths.js';
+import {RouteTraffic, SeenTraffic} from './route_traffic.js';
+import {GROUND_PHASES} from './gear_pose.js';
 
 export const NODE_PIXELS = 8;
 export const NODE_PIXELS_HOVER = 11;
@@ -77,6 +81,9 @@ export const CORRIDOR_WIDTH_M = 300;
 const ROLE_COLORS = {takeoff: '#6edc96', landing: '#78beff', both: '#c9eef5'};
 const NODE_COLOR = '#e6f7fb';
 const HOVER_COLOR = '#ffffff';
+// What is left of a waypoint seen from high up, where the network is drawn as light (route_light.js): next to nothing on
+// the map, and enough to be taken hold of where the network is worked on.
+const NODE_FAR = .08, NODE_FAR_EDITED = .9;
 const SELECTED_COLOR = '#fff2a8';
 // A waypoint on its way somewhere else: what it is leaving, drawn faint.
 const MOVING_ALPHA = .3;
@@ -197,6 +204,12 @@ export class RouteLayer {
       ? new FatoColumns(C, this.scene, {colors: ROLE_COLORS, radius: FATO_NODE_RADIUS_M, rimRadius: FATO_RIM_RADIUS_M, strength: fadeIn ? 0 : 1}) : null;
     // The casings of the links drawn as lines, where this engine can draw them.
     this.casings = casingReady(C) && this.scene?.primitives ? new LinkCasings(C, this.scene) : null;
+    // The network from high up, where this engine can draw it. `height` is how high the camera stands over the ground,
+    // `overview` how far that light has taken the place of what is drawn here.
+    this.light = RouteLight.fits(C, this.scene) ? new RouteLight(C, this.scene, {height: () => this.height}) : null;
+    // What is left of a line or a waypoint there, by its entity.
+    this.far = new WeakMap();
+    this.height = Infinity; this.overview = 0; this.lightRoads = []; this.traffic = null; this.editing = false;
     this.onRendered = () => {
       if (this.scaleOwed && performance.now() - this.scaleOwed.at >= NODE_SETTLE_MS) {
         this.resizeMarkers(this.scaleOwed.value);
@@ -214,6 +227,7 @@ export class RouteLayer {
         this.restyle({refreshHelpers:false});
         this.scene.requestRender?.();
       } else if (this.fillsPending && this.primitive?.ready) this.restyle({refreshHelpers:false});
+      this.showFills();
     };
     this.scene.postRender?.addEventListener?.(this.onRendered);
   }
@@ -466,7 +480,7 @@ export class RouteLayer {
     this.primitive=null;this.previousPrimitive=retained;
     // A redraw replaces the columns in one step (FatoColumns.show), so they are
     // only taken away here when the network itself is going.
-    if(!preservePrimitive){this.columns?.clear();this.casings?.clear();}
+    if(!preservePrimitive){this.columns?.clear();this.casings?.clear();this.light?.clear();this.lightRoads=[];}
   }
   // `revision` counts every change to what is drawn, so a caller can tell an
   // unchanged network from a redrawn one without comparing entities.
@@ -555,6 +569,7 @@ export class RouteLayer {
     this.quiet = value;
     this.applyLabels();
     this.columns?.setQuiet(value ? QUIET_ALPHA : 1);
+    if (this.light) this.light.hushed = value;
     // A faint line has no use for a solid edge.
     this.casings?.setVisible(this.visible && !value);
     if (this.network) this.restyle();
@@ -641,9 +656,9 @@ export class RouteLayer {
     for (const {link, leg} of legs) {
       if (!(leg?.level > 0)) continue;
       const {id} = leg.place.node, key = `${id} ${leg.pad.node.vertiport}`;
-      if (!corridors.has(key)) corridors.set(key, {id: `trunk:${link.id}`, links: [], from: leg.place, tops: [], places: [id, null], width: widest.get(id) ?? CORRIDOR_WIDTH_M});
+      if (!corridors.has(key)) corridors.set(key, {id: `trunk:${link.id}`, links: [], from: leg.place, tops: [], places: [id, null], width: widest.get(id) ?? CORRIDOR_WIDTH_M, pads: []});
       const trunk = corridors.get(key);
-      trunk.links.push(link.id); trunk.tops.push(leg.top);
+      trunk.links.push(link.id); trunk.tops.push(leg.top); trunk.pads.push(leg.pad); trunk.ways |= leg.outward ? 1 : 2;
     }
     // The pads of a deck lie side by side: their common corridor leads to the middle of them, as far as the farthest.
     for (const trunk of corridors.values()) if (trunk.tops) {
@@ -652,11 +667,16 @@ export class RouteLayer {
       const share = Math.max(...tops.map(top => distanceMetres(place, top))) / (distanceMetres(place, middle) || 1);
       const at = field => place[field] + (middle[field] - place[field]) * share;
       trunk.to = {longitude: at('longitude'), latitude: at('latitude'), height: place.height};
+      const over = field => trunk.pads.reduce((sum, pad) => sum + pad[field], 0) / trunk.pads.length;
+      trunk.deck = {longitude: over('longitude'), latitude: over('latitude'), height: over('base')};
     }
     const instances = [];
     this.edged = corridorEdged(C);
     this.pendingColumns = [];
     const cased = [], roads = [...corridors.values()], cruise = this.segmentColor(CORRIDOR_SEGMENT);
+    this.lightRoads = roads;
+    this.light?.show(roads);
+    this.applyTraffic();
     corridorRibbons(roads).forEach((mesh, index) => {
       if (!mesh) return;
       const {id, links: over} = roads[index];
@@ -695,7 +715,7 @@ export class RouteLayer {
         ...(this.casings ? {aerodtCased: link.id} : {})});
       // A line that arrives by fading in gets its casing when it has arrived.
       cased.push({id: link.id, positions: world, css: casingColor(css), strong: !this.fadeIn});
-      this.lines.set(link.id, {entity: line, css, positions, world});
+      this.lines.set(link.id, {entity: line, css, positions, world}); this.far.set(line, 0);
       // Half way along. A fan's path has the pad in front of its rows, so its own middle is one off from the other end,
       // and with the few rows of a slight climb one row is a long way.
       name(link, fan ? fan.middle : positions[Math.floor(positions.length / 2)], css);
@@ -727,6 +747,7 @@ export class RouteLayer {
     return this.phaseCodes ? `${pad} ${action} ${code}` : `${pad}  ${action}`;
   }
   setPhaseCodes(enabled) {
+    this.setEditing(enabled);
     if (this.phaseCodes === enabled) return;
     this.phaseCodes = enabled;
     for (const [id,mark] of this.markers) {
@@ -802,9 +823,10 @@ export class RouteLayer {
     const C = this.C;
     const scale = this.nodeScale();
     this.together(() => {
-      for (const [id, {entity, css, role}] of this.markers) {
+      for (const [id, {entity, css, role, pad}] of this.markers) {
         const state = this.markerState(id);
         const {selected, hovered, leaving, blocked} = state;
+        this.far.set(entity, selected || hovered || leaving ? 1 : pad ? 0 : this.editing ? NODE_FAR_EDITED : NODE_FAR);
         this.sizeMarker(entity, state, scale);
         const named = this.paintMarker(entity, css, state, scale);
         const segment = role === 'takeoff' ? 'C' : role === 'landing' ? 'G' : null;
@@ -828,6 +850,7 @@ export class RouteLayer {
         this.casings?.style(id, casingColor(hovered ? css : shown), !dashed);
       }
     });
+    this.paintLight();
     if (this.primitive?.ready !== false && this.primitive?.getGeometryInstanceAttributes) {
       this.fillsPending = false;
       if (this.filled?.primitive !== this.primitive) this.filled = {primitive: this.primitive, looks: new Map()};
@@ -865,6 +888,74 @@ export class RouteLayer {
       this.drop = this.add({polyline: {positions: this.world([[place.longitude, place.latitude, place.ground], [place.longitude, place.latitude, place.height]]),
         width: 1.5, material, arcType: C.ArcType?.NONE, distanceDisplayCondition: this.within()}});
     }
+  }
+  // The same colours on the light the network is from high up.
+  paintLight() {
+    const {light} = this;
+    if (!light) return;
+    const rgb = css => {const {red, green, blue} = this.C.Color.fromCssColorString(css); return [red, green, blue];};
+    this.lightRoads.forEach(({links}, index) => {
+      const hovered = this.hovered?.kind === 'link' && links.includes(this.hovered.id), said = links.map(id => this.linkColor(id, null));
+      const css = hovered ? HOVER_COLOR : [CONFLICT_COLOR, TIGHT_COLOR, PROBLEM_COLOR].find(color => said.includes(color));
+      light.paint(index, css ? [...rgb(css), 1] : null);
+    });
+    light.tellWays(...this.editing ? [rgb(this.segmentColor('C')), rgb(this.segmentColor('G'))] : []);
+  }
+  // What is flown: link id -> {forward, back}, the flights an hour round the moment the map shows, along the link and against
+  // it. The light of the network is stronger where more is flown and its waves run as often as the flights do. `null`: nobody
+  // knows, and every link lies calm.
+  setTraffic(traffic) {
+    this.traffic = traffic ?? null;
+    this.applyTraffic();
+  }
+  // The same from the flights of a day ({origin, departure_fato, destination, arrival_fato, takeoff, arrival}) and the moment
+  // of it the map shows, asked at every step of its clock. `null` when that day is put away.
+  showFlights(flights, seconds) {
+    if (!this.light) return;
+    this.flightsShown ??= new RouteTraffic(this);
+    if (flights) this.flightsShown.show(flights, seconds); else this.flightsShown.clear();
+  }
+  // Without a timetable, as while a calculated day is run, the aircraft on the map are counted as they pass: `scene` holds
+  // them (entity_scene.js). Asked all the time, done every two seconds.
+  countFlights(scene, now) {
+    if (!this.light || this.flightsShown?.shown || this.traffic || !this.lightRoads.length || now - (this.countedAt ?? -Infinity) < 2000) return;
+    this.countedAt = now;
+    const flying = [];
+    let seconds = NaN;
+    for (const [id, {entity, position}] of scene?.items ?? []) {
+      if (entity.kind !== 'uam' || entity.source !== 'scenario' || GROUND_PHASES.has(entity.flight_phase) || !position) continue;
+      const at = this.C.Cartographic.fromCartesian(position, this.C.Ellipsoid.WGS84, this.countPlace ??= new this.C.Cartographic());
+      if (!at) continue;
+      flying.push([id, at.longitude * 180 / Math.PI, at.latitude * 180 / Math.PI]); seconds = Math.max(Number.isFinite(seconds) ? seconds : -Infinity, scene.samples.renderTime(id));
+    }
+    if (flying.length || this.seenTraffic) (this.seenTraffic ??= new SeenTraffic(this)).look(flying, flying.length ? seconds : this.seenTraffic?.last, now);
+  }
+  applyTraffic() {
+    if (!this.light || !this.lightRoads.length) return;
+    const from = new Map((this.network?.links ?? []).map(link => [link.id, link.from]));
+    this.light.setFlows(this.traffic ? roadFlows(this.lightRoads, this.traffic, (id, road) => from.get(id) === road.places[0]) : null);
+  }
+  // The network is being worked on: its waypoints stay to be taken hold of from high up, and climbs and approaches their
+  // colours.
+  setEditing(editing) {
+    if (!this.light || this.editing === Boolean(editing)) return;
+    this.editing = Boolean(editing); this.revision = (this.revision ?? 0) + 1;
+    if (this.network) this.restyle({refreshHelpers: false});
+  }
+  // How high the camera stands over the ground (m) and so how much of the network is light. Answers whether that changed.
+  setOverview(heightM, share) {
+    this.height = heightM;
+    const next = this.light?.ready || this.light?.coming ? share : 0;
+    if (next === this.overview) return false;
+    this.overview = next;
+    this.showFills();
+    return true;
+  }
+  // The corridors have nothing to show while all of the network is light. What waits for its geometry stays shown for that.
+  showFills() {
+    if (!this.primitive || this.previousPrimitive || !this.light) return;
+    const show = this.visible && (this.overview < 1 || !this.primitive.ready || this.fillsPending);
+    if (this.primitive.show !== show) this.primitive.show = show;
   }
   // The worst building under each link the check spoke about, named where it
   // stands: a marker on its top and what the path and the building measure.
@@ -1024,7 +1115,7 @@ export class RouteLayer {
     const begin = corridorFadeBegin((reach - GEOMETRY_REACH.base) / (GEOMETRY_REACH.full - GEOMETRY_REACH.base));
     this.corridorReach = {reach, begin};
     let changed = false;
-    for (const primitive of [this.primitive, this.previousPrimitive]) if (setCorridorReach(primitive?.appearance, reach, begin)) changed = true;
+    for (const primitive of [this.primitive, this.previousPrimitive]) if (setCorridorReach(primitive?.appearance, reach, begin, 1 - this.overview)) changed = true;
     return changed;
   }
   // A waypoint's altitude is written under its name only from within `detail` metres:
@@ -1049,13 +1140,15 @@ export class RouteLayer {
     for (const entity of this.owned) entity.show = this.visible;
     if (this.primitive) this.primitive.show = this.visible && !this.previousPrimitive;
     if (this.previousPrimitive) this.previousPrimitive.show = this.visible;
+    if (this.light) this.light.visible = this.visible;
+    this.showFills();
     this.columns?.setVisible(this.visible);
     this.casings?.setVisible(this.visible && !this.quiet);
   }
   destroy() {
     this.version++;
     this.pendingPlacement = null;
-    this.clear(); this.columns?.destroy(); this.casings?.destroy(); this.network = null;
+    this.clear(); this.columns?.destroy(); this.casings?.destroy(); this.light?.destroy(); this.network = null;
     this.scene.preUpdate?.removeEventListener?.(this.onPrepareLabels);
     this.scene.postRender?.removeEventListener?.(this.onRendered);
   }

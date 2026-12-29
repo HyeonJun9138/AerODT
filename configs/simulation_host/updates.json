@@ -866,5 +866,23 @@
       "Flight times and charging in the timetable follow the new routes. On the same trips in Seoul, flights are 23 % shorter on average.",
       "The day in live monitoring is flown anew on the new routes: 2,916 flights in Seoul and Ulsan, now with Incheon."
     ]
+  },
+  {
+    "ko": [
+      "서울과 울산의 땅, 나무, 강, 도로, 산을 실제 모습에 가깝게 새로 표현, 오늘 날짜의 계절 반영",
+      "구름, 비, 눈, 안개를 실제 모습에 가깝게 개선, 궂은 날에는 낮은 구름 사이로 비행",
+      "강수량과 구름 높이 조절, 시뮬레이션과 운용이 같은 날씨 창과 화면 설정 사용",
+      "흐르는 한강, 실제 선착장 여덟 곳을 오가는 한강버스",
+      "운용 지도의 첫 화면을 비스듬한 전경으로, 항로는 빛의 길로, 버티포트 이름 옆에 지금 있는 기체 수",
+      "처음 열 때 기다리는 시간 단축, 컴퓨터와 휴대폰의 화면 끊김 감소"
+    ],
+    "en": [
+      "The land, trees, river, roads and hills of Seoul and Ulsan drawn anew, close to the real ones, in the season of today's date",
+      "Clouds, rain, snow and fog closer to the real ones, with low clouds to fly through in bad weather",
+      "Adjustable rainfall, snowfall and cloud height, with the same weather and display settings in simulation and operations",
+      "A flowing Han River, with Hangang buses sailing between their eight real piers",
+      "Operations map opening on a slanted view, with routes as paths of light and the number of aircraft now at each vertiport",
+      "Shorter wait at the first opening, fewer stops on computers and phones"
+    ]
   }
 ]

@@ -1,0 +1,18 @@
+{
+  "attribution": "© OpenStreetMap contributors, via Geofabrik",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
+  "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
+  "description": "Light a square of land sends up, estimated from mapped roads, yards and aprons. All lighting is simulated.",
+  "regions": {
+    "capital": {
+      "bytes": 2109976,
+      "sha256": "706e4f2f9893dd68fdae12b95884446f37004519d081c2a4d6445e4a70959f84"
+    },
+    "ulsan": {
+      "bytes": 1194232,
+      "sha256": "0dfe1488fd6047f65234a430a3b99f1218d8689e78cf0fc27859b485d7ea5d56"
+    }
+  }
+}

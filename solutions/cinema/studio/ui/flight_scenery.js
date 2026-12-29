@@ -1,21 +1,14 @@
 import {standFor,padFor} from './flight_path.js';
 import {terrainField,groundSurface} from './film_terrain.js';
 import {cityLighting,nightDistrict} from './city_lighting.js';
+import {filmWeather} from './film_weather.js';
 
 // The aircraft stays near the origin for the turntable and the cabin camera.
 // Geography is east (+X), up (+Y), south (+Z), in metres. A moving shot tracks it.
-export const WEATHER={clear:'맑음',cloudy:'흐림',sunset:'일몰',rain:'비',snow:'눈',night:'밤',neon:'네온 야경'};
 export const LANDSCAPES={studio:'실내와 조명',city:'도심 상공',clouds:'구름 위',apron:'버티포트'};
-const palettes={
-  clear:['#2671b1','#d1ebfc','#fffdf8'],
-  cloudy:['#637580','#cdd6d8','#f1f3f2'],
-  sunset:['#413d6e','#ffad68','#ffd9b3'],
-  rain:['#29394b','#7a91a3','#a6b3bc'],
-  snow:['#697b8d','#bbc8d6','#eff6fa'],
-  night:['#040d1b','#223556','#425377'],
-  neon:['#040620','#412f65','#313367'],
-};
 const DEG=Math.PI/180;
+// The streaks or flakes round the camera at the amount a weather comes with.
+const FALLING=11000;
 export const noiseGLSL=`
 float hash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*.1031);
@@ -208,7 +201,8 @@ export class FlightScenery{
     this.tint=new T.Color();
     this.city=null;
     const geometry=new T.BufferGeometry();
-    const dots=new Float32Array(2100*3);
+    // Four times what falls at a weather's own amount; how many of them are drawn follows the amount (show()).
+    const dots=new Float32Array(4*FALLING*3);
     let seed=217;
     for(let i=0;i<dots.length;i++){
       seed=(Math.imul(1664525,seed)+1013904223)>>>0;
@@ -232,47 +226,53 @@ export class FlightScenery{
         .replace('#include <opaque_fragment>',`
           vec2 p=gl_PointCoord*2.-1.;
           p.x+=.12*p.y;
-          p.x*=mix(5.,1.,snowfall);
+          p.x*=mix(8.,1.,snowfall);
           diffuseColor.a*=fade*(1.-smoothstep(.22,1.,length(p)));
           #include <opaque_fragment>`);
     };
     this.root.add(this.fall);
   }
-  show(landscape,weather='clear'){
+  // `weather`: the settings of the stage (time, weather, amount, neon), or what was already worked out of them.
+  show(landscape,weather){
     this.visible=Boolean(landscape&&landscape!=='studio');
     if(this.visible&&!this.root)this.build();
     if(!this.root)return;
     this.root.visible=this.visible;
     this.scene.fog=this.visible?this.fog:null;
     if(!this.visible)return;
-    this.landscape=landscape;this.weather=weather;
-    const [top,mid,cloud]=palettes[weather]??palettes.clear;
+    const mood=this.mood=filmWeather(weather);
+    this.landscape=landscape;
+    const [top,mid,cloud]=mood.palette;
     const u=this.sky.material.uniforms;
     u.zenith.value.set(top);u.horizon.value.set(mid);u.cloud.value.set(cloud);
-    u.cover.value=weather==='clear'||weather==='neon'?.72:weather==='sunset'?.57:.37;
+    u.cover.value=mood.field;
     this.fog.color.set(mid);
-    this.haze={rain:.00031,snow:.00038,cloudy:.000105,sunset:.000077,night:.000093,neon:.00017}[weather]??.000058;
+    this.haze=mood.haze;
     this.fog.density=Math.max(.00019,this.haze);
-    this.fall.visible=weather==='rain'||weather==='snow';
-    this.snow.value=weather==='snow'?1:0;
-    this.fall.material.size=this.snow.value ? .095 : .17;
-    this.fall.material.opacity=this.snow.value ? .73 : .34;
+    // More falls as more, longer and denser streaks, or larger flakes.
+    this.fall.visible=mood.fall>0;
+    this.fall.geometry.setDrawRange(0,Math.round(FALLING*Math.min(4,mood.fall<1?Math.max(.08,mood.fall):3*mood.fall-2)));
+    this.snow.value=mood.snow>0?1:0;
+    this.fall.material.size=(mood.snow>0?.095:.25)*(.78+.22*mood.fall);
+    this.fall.material.opacity=Math.min(.95,(mood.snow>0?.73:.34)*(.7+.3*mood.fall));
+    // By night only what the lamps reach is seen of it.
+    this.fall.material.color.set(mood.night?mood.snow>0?'#b9b2a8':'#9d968c':'#e5f6ff');
     this.world.visible=landscape!=='clouds';
-    const night=weather==='night';
-    this.tint.set(weather==='neon'?'#242350':night?'#203552':weather==='sunset'?'#ffca9f':'#ffffff');
-    this.terrain?.setLight(this.tint,this.fog.color,this.haze);
+    this.tint.set(mood.ground);
+    this.terrain?.setLight(this.tint,this.fog.color,this.haze,mood.lie);
     this.tintBuildings();
   }
   tintBuildings(){
-    cityLighting(this.city,this.tint,this.weather,this.cityFrame);
+    const mood=this.mood??=filmWeather();
+    cityLighting(this.city,this.tint,mood,this.cityFrame);
     if(this.night){
-      this.night.visible=['night','neon'].includes(this.weather);
-      cityLighting(this.night,this.tint,this.weather,this.cityFrame);
+      this.night.visible=mood.night;
+      cityLighting(this.night,this.tint,mood,this.cityFrame);
     }
-    this.port?.setWeather?.(this.weather);
+    this.port?.setWeather?.(mood);
   }
-  async prepare(sites,signal,onProgress=()=>{},weather=this.weather){
-    const dark=['night','neon'].includes(weather);
+  async prepare(sites,signal,onProgress=()=>{},weather=this.mood){
+    const dark=filmWeather(weather).night;
     for(const [index,site] of sites.entries()){
       signal.throwIfAborted();
       const ready=this.photos.get(site);
@@ -332,7 +332,7 @@ export class FlightScenery{
     this.terrain=imagery?.terrain;
     if(this.terrain){
       this.world.add(this.terrain.mesh);
-      this.terrain.setLight(this.tint,this.fog.color,this.haze);
+      this.terrain.setLight(this.tint,this.fog.color,this.haze,this.mood?.lie);
     }
     this.onChange();
   }
@@ -353,7 +353,7 @@ export class FlightScenery{
     const overhead=this.landscape==='city';
     if(!overhead)this.elapsed+=dt;
     const parked=this.landscape==='apron'&&this.stand;
-    const heading=settings.heading??(this.weather==='neon'?225:90);
+    const heading=settings.heading??(this.mood?.neon?225:90);
     let position=parked?{...this.stand,height:0}:{heading,east:0,north:0,height:settings.altitude??400};
     if(parked&&this.move){
       const {path,action,hover}=this.move;

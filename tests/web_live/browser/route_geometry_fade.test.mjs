@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RouteGeometryFade, POINT_REACH} from '../../../visualization/web/route_geometry_fade.js';
-import {ARRIVAL_FADE_MS, LABEL_FADE_MS, labelFadeAlpha, labelDistanceAlpha} from '../../../visualization/web/label_fade.js';
+import {LABEL_FADE_MS, labelFadeAlpha, labelDistanceAlpha} from '../../../visualization/web/label_fade.js';
 import {GroundHeight, reachFor} from '../../../visualization/web/overlay_reach.js';
 const C={SceneMode:{SCENE2D:2},Cartesian3:{distance:(a,b)=>Math.abs(a.x-b.x)},Color:{clone:c=>({...c})}};
 const color=alpha=>({red:1,green:.5,blue:0,alpha});
@@ -83,20 +83,23 @@ test('a second arrival fades the network back in, rather than losing its colour'
   assert.equal(alpha(), 0, 'held at nothing while it is away');
   fade.restart();
   layer.visible = true;
-  fade.update(layer, viewer, 2000, ARRIVAL_FADE_MS);
+  fade.update(layer, viewer, 2000);
   assert.equal(alpha(), 0, 'starts from nothing again');
-  fade.update(layer, viewer, 2000 + ARRIVAL_FADE_MS, ARRIVAL_FADE_MS);
+  fade.update(layer, viewer, 2000 + LABEL_FADE_MS);
   assert.equal(alpha(), 0.85, 'and comes all the way back');
 });
 
-test('the entry restarts the fades and does not replace them', () => {
+test('while the map opens the routes come in first and the captions after them, each from nothing', () => {
   const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  const entry = globe.slice(globe.indexOf('  entry({reducedMotion'));
-  const head = entry.slice(0, entry.indexOf('return ENTRY.fly'));
-  assert.match(head, /this\.infrastructureLabelFade\?\.restart\(\);/);
-  assert.match(head, /this\.routeGeometryFade\?\.restart\(\);/);
-  assert.doesNotMatch(head, /Fade=undefined/, 'replacing one loses the colours it had read');
-  assert.match(head, /this\.arrivalFadeUntil=0;/, 'the previous arrival window does not carry into this one');
+  assert.match(globe.slice(globe.indexOf('  paintInfrastructureFade(now) {'), globe.indexOf('  updateEditorPointer(now) {')), /comes:part=>unveiled\(v\.scene,part\)>0/);
+  const world = readFileSync(new URL('../../../visualization/web/vertiport_world.js', import.meta.url), 'utf8');
+  const paint = world.slice(world.indexOf('export function paintNames('), world.indexOf('export class VertiportWorld'));
+  assert.match(paint, /const there = part => enabled && \(!comes \|\| comes\(part\)\)/);
+  assert.match(paint, /lines\.update\(route, v, now, fadeMs, there\('routes'\), false\)/);
+  assert.match(paint, /names\.update\(route\.owned, v, now, there\('names'\) && route\.visible/);
+  assert.match(paint, /endsWith\?\.\(':marker'\) \? 'ports' : 'names'/);
+  assert.match(paint, /stamp\.opened !== opened/, 'a map at rest notices that the next part has begun');
+  assert.doesNotMatch(paint, /Fade=undefined/, 'replacing one loses the colours it had read');
 });
 
 // ---- kept inputs, unchanged colours and steady meshes -------------------------

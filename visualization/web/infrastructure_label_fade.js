@@ -83,6 +83,9 @@ function captionBox(label, time, point, rank) {
   return {x:point.x, y:point.y, w:width + 12 + padding * 2, h:lines.length * em * 1.15 + 6 + padding};
 }
 
+// How long a name takes to come or go when room is made for it or taken, in a picture whose view never rests.
+const GIVE_WAY_MS = 200;
+
 const overlaps = (a,b) => Math.abs(a.x-b.x)*2 < a.w+b.w && Math.abs(a.y-b.y)*2 < a.h+b.h;
 
 // Segment versus an axis-aligned box. Test the two screen axes and then
@@ -136,11 +139,25 @@ export class InfrastructureLabelFade {
   // `started` counts the fades that began, so a caller can tell an idle pass
   // from one that has a fade to finish.
   constructor(C) {this.C=C;this.states=new WeakMap();this.started=0;this.ignorePreserved=false;this.ground=new GroundHeight(C);
-    this.inputs=new WeakMap();this.travel=new CameraTravel();}
-  beginLayout(viewer, route, ports, editing = false) {
+    this.inputs=new WeakMap();this.travel=new CameraTravel();
+    // The plates that are drawn but only partly there. Each still has a depth of its own, which a cloud drawn after them
+    // has to look past (low_clouds.js).
+    this.faint=[];}
+  // `taken`: what lies over the picture ({left, top, right, bottom}, CSS px), where no name goes: the instruments and the
+  // aircraft of a flight. The view of a flight never rests, so there a name keeps its place for as long as that is free,
+  // comes and goes softly, and that of a vertiport looks for room above its own place too.
+  beginLayout(viewer, route, ports, editing = false, taken = null) {
     const scene = viewer.scene;
     if (!scene?.cartesianToCanvasCoordinates || !scene.canvas?.clientWidth) return;
-    this.layout = {scene, route:route ?? {}, ports:ports ?? {}, editing, entries:[], pins:[], time:viewer.clock?.currentTime};
+    this.layout = {scene, route:route ?? {}, ports:ports ?? {}, editing, entries:[], pins:[], time:viewer.clock?.currentTime, taken};
+  }
+  // How much of a name is there while it gives way or comes back. `moved`: it begins anew at another place.
+  soften(state,shown,moved,now) {
+    const step = (now - (state.sharedAt ?? now)) / GIVE_WAY_MS;
+    const share = Math.max(0, Math.min(1, (moved ? 0 : state.share ?? (shown ? 1 : 0)) + (shown ? step : -step)));
+    state.share = share; state.sharedAt = now;
+    if (share !== (shown ? 1 : 0)) this.started++;
+    return share*share*(3-2*share);
   }
   writeOpacity(label,state,alpha) {
     if (state.alpha === alpha) return;
@@ -150,27 +167,32 @@ export class InfrastructureLabelFade {
   queueCaption(rule,label,state,position,distance,alpha) {
     const layout = this.layout, limit = rule.limit;
     if (Number.isFinite(limit)) alpha *= 1 - Math.max(0, (distance / limit - .8) * 5);
-    if (!(alpha > 0)) return this.writeOpacity(label,state,0);
+    const away = () => {state.share = 0; this.writeOpacity(label,state,0);};
+    if (!(alpha > 0)) return away();
     const point = layout.scene.cartesianToCanvasCoordinates(position);
-    if (!point || !Number.isFinite(point.x + point.y)) return this.writeOpacity(label,state,0);
+    if (!point || !Number.isFinite(point.x + point.y)) return away();
     const {clientWidth,clientHeight} = layout.scene.canvas;
-    if (point.x < -30 || point.x > clientWidth+30 || point.y < -30 || point.y > clientHeight+30)
-      return this.writeOpacity(label,state,0);
+    if (point.x < -30 || point.x > clientWidth+30 || point.y < -30 || point.y > clientHeight+30) return away();
     const box = captionBox(label,layout.time,point,rule.rank);
-    layout.entries.push({...rule,box,label,state,alpha,distance});
+    layout.entries.push({...rule,box,label,state,alpha,distance,position});
     if (rule.port || rule.anchor) layout.pins.push({x:point.x,y:point.y,w:14,h:14});
   }
   finishLayout() {
     if (!this.layout) return;
-    const {scene, route, entries, pins, time, editing} = this.layout;
+    const {scene, route, ports, entries, pins, time, editing, taken, now} = this.layout, soft = Boolean(taken);
     this.layout = null;
+    this.faint = [];
     const C = this.C, width = scene.canvas.clientWidth, height = scene.canvas.clientHeight;
-    const occupied = [], paths = captionPaths(scene,route,entries);
+    // The names of the vertiports stand where they are (vertiport_names.js): everything else makes room for them.
+    const occupied = (ports?.nameBoxes?.() ?? []).map(({x,y,width:w,height:h}) => ({x:x+w/2,y:y+h/2,w:w+4,h:h+4}));
+    const paths = captionPaths(scene,route,entries);
+    const covered = (taken ?? []).map(({left,top,right,bottom}) => ({x:(left+right)/2, y:(top+bottom)/2, w:right-left, h:bottom-top}));
     entries.sort((a,b) => b.rank - a.rank || a.distance - b.distance);
-    for (const {rank,port,box,label,state,alpha} of entries) {
+    for (const {rank,port,box,label,state,alpha,distance,position} of entries) {
       const offset = valueOf(label.pixelOffset,time) ?? {x:0,y:-12};
       const top = C.VerticalOrigin && valueOf(label.verticalOrigin,time) === C.VerticalOrigin.TOP;
       const move = (rank === 4 || (port && rank === 5)) && C.Cartesian2;
+      const lift = soft && !move && rank >= 5 && C.Cartesian2;
       const gap = port ? 10 : 14;
       const right = box.w/2+gap;
       const choices = [];
@@ -178,6 +200,10 @@ export class InfrastructureLabelFade {
         const sides = [[right,box.h/2],[-right,box.h/2]], rows = [[0,-gap],[0,gap+box.h]];
         choices.push(...(port ? sides : rows), ...(port ? rows : sides),
           [right,-gap/2],[-right,-gap/2],[right,box.h+gap/2],[-right,box.h+gap/2]);
+      } else if (lift) {
+        // Its own place is the one its layer gave it, not the one it was moved to here.
+        if (state.put?.dx !== offset.x || state.put.dy !== offset.y) {state.own = {dx:offset.x,dy:offset.y}; state.kept = null;}
+        for (let row = 0; row < 4; row++) choices.push([state.own.dx, state.own.dy-row*(box.h+2)]);
       } else choices.push([offset.x,offset.y]);
       // A camera level with several pads can project the full bundle
       // across both rows. Try the next clear row before accepting overlap.
@@ -188,10 +214,18 @@ export class InfrastructureLabelFade {
           [outside,above],[-outside,above],[outside,below],[-outside,below]);
       }
       let best, cost = Infinity;
-      for (const [dx,dy] of choices) {
-        const rect = {...box,x:box.x+dx,y:box.y+dy+(top ? 1 : -1)*box.h/2};
-        if (rank < 6 && (rect.x < rect.w/2 || rect.x > width-rect.w/2 || rect.y < rect.h/2 || rect.y > height-rect.h/2 ||
-            occupied.some(other=>overlaps(rect,other)) || pins.some(pin=>overlaps(rect,pin)))) continue;
+      const placed = (dx,dy) => ({...box,x:box.x+dx,y:box.y+dy+(top ? 1 : -1)*box.h/2});
+      const blocked = rect => covered.some(other=>overlaps(rect,other)) || (rank < 6 &&
+        (rect.x < rect.w/2 || rect.x > width-rect.w/2 || rect.y < rect.h/2 || rect.y > height-rect.h/2 ||
+          occupied.some(other=>overlaps(rect,other)) || pins.some(pin=>overlaps(rect,pin))));
+      const kept = soft && state.kept;
+      if (kept) {
+        const rect = placed(kept.dx,kept.dy);
+        if (!blocked(rect)) best = {rect,dx:kept.dx,dy:kept.dy};
+      }
+      for (const [dx,dy] of best ? [] : choices) {
+        const rect = placed(dx,dy);
+        if (blocked(rect)) continue;
         let hits = 0;
         // Only pads may have to choose the least crowded side. In the
         // editor link captions stay available even along their own stroke.
@@ -207,10 +241,16 @@ export class InfrastructureLabelFade {
       }
       if (best) {
         occupied.push(best.rect);
-        if (move && (best.dx !== offset.x || best.dy !== offset.y)) label.pixelOffset = new C.Cartesian2(best.dx,best.dy);
+        if (alpha < .97) this.faint.push({position,distance,alpha,dx:best.rect.x-box.x,dy:best.rect.y-box.y,w:box.w,h:box.h});
+        if ((move || lift) && (best.dx !== offset.x || best.dy !== offset.y)) label.pixelOffset = new C.Cartesian2(best.dx,best.dy);
       }
-      this.writeOpacity(label,state,best ? alpha : 0);
+      if (!soft) {this.writeOpacity(label,state,best ? alpha : 0); continue;}
+      const moved = best && kept && (kept.dx !== best.dx || kept.dy !== best.dy);
+      if (best) state.kept = state.put = {dx:best.dx,dy:best.dy};
+      this.writeOpacity(label,state,alpha*this.soften(state,Boolean(best),moved,now ?? 0));
     }
+    // Where names stand now ({x, y, w, h} round their middles): those of the aircraft keep off them (entity_scene.js).
+    this.taken = occupied;
   }
   // Fade everything in again from nothing. Nothing else is remembered here:
   // opacity is written as translucencyByDistance and the label's own colours
@@ -236,8 +276,10 @@ export class InfrastructureLabelFade {
     const height=this.heightOver(viewer);
     const flat=scene.mode===C.SceneMode?.SCENE2D;
     const bounded=this.travel.advance(viewer,flat),generation=this.travel.generation,travelled=this.travel.length;
+    if (this.layout) this.layout.now = now;
     // The camera does not move during a pass: read where it is once, on first need.
     let eye,ordinal=-1;
+    const jewels=includePoints?this.layout?.ports?.jewels?.share??0:0;
     const step=slice?.count>1?slice.count:1,offset=step>1?slice.index:0;
     for(const entity of entities){
       if(step>1&&(++ordinal)%step!==offset)continue;
@@ -286,7 +328,9 @@ export class InfrastructureLabelFade {
         state.shown=shown;
         // The scale only counts against a floor.
         const scaleAlpha=scaleFloor>0?labelFadeAlpha(((valueOf(label.scale,time)??1)-scaleFloor)/.15*LABEL_FADE_MS):1;
-        const alpha=shown ? labelFadeAlpha(now-state.start,state.duration)*distanceAlpha*scaleAlpha : 0;
+        let alpha=shown ? labelFadeAlpha(now-state.start,state.duration)*distanceAlpha*scaleAlpha : 0;
+        // From high up a vertiport is a light, and its round mark gives way by the same share (vertiport_lights.js).
+        if(index===1&&jewels>0&&entity.id?.endsWith?.(':marker')&&!entity.id.includes('__preview__'))alpha*=1-jewels;
         const rule = index === 0 && this.layout && alpha > 0 && position && captionRule(this.layout,entity);
         if (rule) this.queueCaption(rule,label,state,position,distance ?? 0,alpha);
         else this.writeOpacity(label,state,alpha);

@@ -18,6 +18,13 @@
 // used where the finished ground it would hide is at most `maxHiddenLevels`
 // finer than itself; otherwise that one pending tile waits for its own program
 // (Cesium's ordinary path) and the rest of the picture stays as it is.
+//
+// Where a photograph fades in over another one (vworld_imagery.js marks such a
+// layer `aerodtComing`), every tile needs a program with more pictures at one
+// blow, and so does every ancestor: nothing was left to stand in, and half of
+// the ground was sky for as long as the link took. Such a tile stands in for
+// itself. It is drawn without that layer, or with a breath of it where it has
+// just gone, by the program it had until then.
 
 function outsideShadowFrustum(command,eye,far){
   const sphere=command.boundingVolume,c=sphere?.center;
@@ -64,6 +71,18 @@ function terrainShadow(scene,frame,parallel,gl){
   };
 }
 
+// Turns the layers that fade in or out off where they show and on, unseen, where they do not. Returns how to turn them back.
+const FAINT = .004;
+function turnFading(layers) {
+  const were = [];
+  for (let i = 0; i < (layers?.length ?? 0); i++) {
+    const layer = layers.get(i);
+    if (layer?.aerodtComing && layer.show) were.push([layer, layer.alpha]);
+  }
+  for (const [layer, alpha] of were) layer.alpha = alpha > 0 ? 0 : FAINT;
+  return were.length ? {seen: were.some(([, alpha]) => alpha > .5), back: () => {for (const [layer, alpha] of were) layer.alpha = alpha;}} : null;
+}
+
 export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, maxHiddenLevels = 3} = {}) {
   const provider = scene?.globe?._surface?._tileProvider;
   const quadtree = provider?._quadtree;
@@ -79,9 +98,11 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
 
   const originalEnd = provider.endUpdate;
   const originalPick = provider.updateForPick;
-  const counters = {fallbackFrames: 0, substitutedTiles: 0, pendingWithoutFallbackFrames: 0,
+  const counters = {fallbackFrames: 0, plainFrames: 0, substitutedTiles: 0, pendingWithoutFallbackFrames: 0,
     pendingWithoutCandidateFrames: 0, pendingWithUnreadyParentFrames: 0, refusedCoarseFrames: 0, coarsestFallbackGap: 0};
   let lastDecision = null;
+  // Selected tiles of the last frame that wait for their own program, and those of them nothing stands in for.
+  let late = 0, bare = 0;
   let lastDrawn = new Set();
   let drawnFallbacks = null;
   let activeCommands = null;
@@ -94,6 +115,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       return originalEnd.call(this, frameState);
     }
     drawnFallbacks = null;
+    late = bare = 0;
     if (!frameState?.passes?.render || frameState.globeTranslucencyState?.translucent ||
         !Array.isArray(selected) || !Array.isArray(frameState.commandList)) {
       activeCommands = null;
@@ -129,7 +151,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
         // native links too, before giving that ground to a group of siblings.
         for(let p=command.owner?.parent;p;p=p.parent)if(lastDrawn.has(p)){
           stagedPrograms??=new Map();
-          if(!stagedPrograms.has(shader))stagedPrograms.set(shader,parallelCompile.warm(gl,shader,frameState.frameNumber));
+          if(!stagedPrograms.has(shader))stagedPrograms.set(shader,parallelCompile.warm(gl,shader,frameState.frameNumber,0,false,!scene.aerodtCovered));
           return stagedPrograms.get(shader);
         }
       }
@@ -143,17 +165,59 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       if (canDraw(command,true)) readyTiles.add(tile);
       else {blocked.add(tile);readyTiles.delete(tile);}
     }
+    late = bare = selectedSet.size - readyTiles.size;
     if (readyTiles.size === selectedSet.size) {
       activeCommands = null;
       lastDrawn = readyTiles;
       return;
     }
 
+    // Cesium's provider only exposes command creation through endUpdate.
+    // Re-run it for the few tiles in question, with the selected-tile buckets
+    // temporarily out of sight; otherwise every selected child would be
+    // rebuilt a second time. Restore the provider's frame state afterward.
+    const drawsOf = tiles => {
+      const savedBuckets = this._tilesToRenderByTextureCount;
+      const savedLoaded = this._hasLoadedTilesThisFrame;
+      const savedFill = this._hasFillTilesThisFrame;
+      const from = frameState.commandList.length;
+      this._tilesToRenderByTextureCount = [];
+      this._hasLoadedTilesThisFrame = false;
+      this._hasFillTilesThisFrame = false;
+      try {
+        for (const tile of tiles) this.showTileThisFrame(tile, frameState);
+        originalEnd.call(this, frameState);
+      } finally {
+        this._tilesToRenderByTextureCount = savedBuckets;
+        this._hasLoadedTilesThisFrame = savedLoaded;
+        this._hasFillTilesThisFrame = savedFill;
+      }
+      const draws = new Map();
+      for (const command of frameState.commandList.splice(from)) {
+        if (!draws.has(command.owner)) draws.set(command.owner, []);
+        draws.get(command.owner).push(command);
+      }
+      return draws;
+    };
+    // Tiles as they were before the layer that is fading: those of them whose program for that is there.
+    let turned = null;
+    const before = tiles => {
+      const drawable = new Map();
+      turned = tiles.length ? turnFading(this._imageryLayers) : null;
+      if (!turned) return drawable;
+      let draws;
+      try {draws = drawsOf(tiles);} finally {turned.back();}
+      for (const [tile, commands] of draws) if (commands.every(command => canDraw(command))) drawable.set(tile, commands);
+      return drawable;
+    };
+    const plain = before(selected.filter(tile => !readyTiles.has(tile)));
+    // As long as it can hardly be seen nobody misses it. Later a parent that has it comes first.
+    const alone = new Set(turned && !turned.seen ? plain.keys() : []);
     const choices = new Map(), candidates = new Set();
     // Do not create extra terrain commands on the common ready path. Only a
     // pending shader triggers the coarse-parent search and second small pass.
     for (const tile of selected) {
-      if (readyTiles.has(tile)) continue;
+      if (readyTiles.has(tile) || alone.has(tile)) continue;
       let previous, photo, coarse;
       for (let parent = tile.parent; parent; parent = parent.parent) {
         const data = parent.data;
@@ -179,41 +243,21 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       }
       if (available.length) choices.set(tile, available);
     }
-    if (!candidates.size) {
+    if (!candidates.size && !plain.size) {
       counters.pendingWithoutFallbackFrames++;
       counters.pendingWithoutCandidateFrames++;
       activeCommands = null;
       lastDrawn = readyTiles;
       return;
     }
-    // Cesium's provider only exposes command creation through endUpdate.
-    // Re-run it for the few fallback parents, with the selected-tile buckets
-    // temporarily out of sight; otherwise every selected child would be
-    // rebuilt a second time. Restore the provider's frame state afterward.
-    const savedBuckets = this._tilesToRenderByTextureCount;
-    const savedLoaded = this._hasLoadedTilesThisFrame;
-    const savedFill = this._hasFillTilesThisFrame;
-    this._tilesToRenderByTextureCount = [];
-    this._hasLoadedTilesThisFrame = false;
-    this._hasFillTilesThisFrame = false;
-    try {
-      for (const parent of candidates) this.showTileThisFrame(parent, frameState);
-      originalEnd.call(this, frameState);
-    } finally {
-      this._tilesToRenderByTextureCount = savedBuckets;
-      this._hasLoadedTilesThisFrame = savedLoaded;
-      this._hasFillTilesThisFrame = savedFill;
-    }
+    const parentCommands = candidates.size ? drawsOf(candidates) : new Map();
+    // A tile that is new to the picture has never been drawn without that layer, but the ground it comes from has.
+    const older = before([...candidates].filter(parent => !parentCommands.get(parent)?.every(command => canDraw(command))));
+    for (const [parent, commands] of older) parentCommands.set(parent, commands);
     const selectedDraws = frameState.commandList.slice(start,end);
-    const parentDraws = frameState.commandList.slice(end);
-    const parentCommands = new Map();
-    for (const command of parentDraws) {
-      if (!parentCommands.has(command.owner)) parentCommands.set(command.owner, []);
-      parentCommands.get(command.owner).push(command);
-    }
     // The finest finished tile under each candidate: what using it would take out of the picture.
     const finest = new Map();
-    for (const tile of readyTiles) {
+    for (const tile of [...readyTiles, ...alone]) {
       for (let p = tile.parent; p; p = p.parent) {
         if (candidates.has(p) && !(finest.get(p) >= tile.level)) finest.set(p, tile.level);
       }
@@ -232,7 +276,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       }
     }
     if (refused.size) counters.refusedCoarseFrames++;
-    if (selected.some(tile => !readyTiles.has(tile)) && !fallback.size) {
+    if (!fallback.size && selected.some(tile => !readyTiles.has(tile) && !plain.has(tile))) {
       counters.pendingWithoutFallbackFrames++;
       counters.pendingWithUnreadyParentFrames++;
     }
@@ -254,18 +298,23 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
         counters.coarsestFallbackGap = Math.max(counters.coarsestFallbackGap, (finest.get(parent) ?? parent.level) - parent.level);
       }
     }
+    // The rest of the pending tiles stand in for themselves where they can.
+    for (const tile of plain.keys()) if (hidden.has(tile)) plain.delete(tile);
+    if (plain.size) counters.plainFrames++;
     // What this frame decided, for a check from outside (levels only).
     lastDecision = {frame: frameState.frameNumber, fallback: [...fallback].map(tile => tile.level),
-      refused: [...refused].map(tile => tile.level),
-      waiting: selected.filter(tile => !readyTiles.has(tile) && !hidden.has(tile)).map(tile => tile.level)};
+      refused: [...refused].map(tile => tile.level), plain: plain.size + [...fallback].filter(tile => older.has(tile)).length,
+      waiting: selected.filter(tile => !readyTiles.has(tile) && !hidden.has(tile) && !plain.has(tile)).map(tile => tile.level)};
     // Only commands emitted by this endUpdate are touched. The same list is
     // also used by the immediate pick pass, filtered in updateForPick below.
-    const visible = selectedDraws.filter(command => !hidden.has(command.owner))
-      .concat(parentDraws.filter(command => fallback.has(command.owner)));
-    frameState.commandList.splice(start, selectedDraws.length + parentDraws.length, ...visible);
+    const visible = selectedDraws.filter(command => !hidden.has(command.owner) && !plain.has(command.owner));
+    for (const commands of plain.values()) visible.push(...commands);
+    for (const parent of fallback) visible.push(...parentCommands.get(parent));
+    frameState.commandList.splice(start, selectedDraws.length, ...visible);
     activeCommands = new Set(visible);
-    lastDrawn = new Set([...readyTiles].filter(tile => !hidden.has(tile)));
+    lastDrawn = new Set([...readyTiles, ...plain.keys()].filter(tile => !hidden.has(tile)));
     for (const parent of fallback) lastDrawn.add(parent);
+    bare = lastDecision.waiting.length;
   };
 
   provider.updateForPick = function (frameState) {
@@ -279,7 +328,11 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
   const handle = {
     stats: () => ({...counters}),
     lastDecision: () => lastDecision,
+    late: () => late,
+    bare: () => bare,
     isDrawingFallback: tile => drawnFallbacks?.has(tile) ?? false,
+    // Whether the picture before this one still had tiles drawn without the layer that is fading, or not at all.
+    leaning: () => Boolean((lastDecision?.plain || lastDecision?.waiting.length) && (lastDecision.frame ?? 0) >= (scene.frameState?.frameNumber ?? 0) - 2),
     pauseForAuxiliary() {
       auxiliaryDepth++;
       let resumed = false;

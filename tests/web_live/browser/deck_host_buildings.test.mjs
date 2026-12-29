@@ -104,15 +104,19 @@ test('each cell is asked for once, and a cell that fails is named', async () => 
   assert.deepEqual(asked, [`${column},${row}`, `${column},${row}`], 'a cell that answered is not asked again');
 });
 
-test('the globe cuts a streamed city to the buildings its decks stand in', () => {
-  const globeSource = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globeSource, /this\.clipHostBuildings\(layouts, signature\);/, 'after the decks themselves');
-  assert.match(globeSource, /new HostBuildings\(\{overlaps: overlapsFootprint, inside: insideFootprint\}\)/);
-  assert.match(globeSource, /if \(this\.clearedGroundSignature !== signature \|\| this\.viewer\.isDestroyed\?\.\(\)\) return;/,
+test('both pages cut a streamed city to the buildings its decks stand in', () => {
+  const read = path => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8'), source = read('visualization/web/vertiport_world.js');
+  assert.match(source, /this\.cut\(footprintsOf\(layouts\)\);\s*this\.askHosts\(layouts, signature\);/, 'after the decks themselves');
+  assert.match(source, /new HostBuildings\(\{overlaps: overlapsFootprint, inside: insideFootprint\}\)/);
+  assert.match(source, /if \(this\.signature !== signature \|\| this\.closed\) return;/,
     'an answer about decks that have since moved is dropped');
-  assert.match(globeSource, /footprintsOf\(\[site\.layout\], 3 \+ reaches\[index\]\)\[0\]/, 'a deck that displaced a building is cleared that much further out');
-  assert.match(globeSource, /this\.clipTilesets\(\[\.\.\.decks, \.\.\.hosts\]\)/);
-  assert.match(globeSource, /attempt < HOST_RETRIES/);
+  assert.match(source, /footprintsOf\(\[site\.layout\], HOST_OUTSET_M \+ reaches\[index\]\)\[0\]/, 'a deck that displaced a building is cleared that much further out');
+  assert.match(source, /this\.cut\(\[\.\.\.decks, \.\.\.hosts\]\)/);
+  assert.match(source, /attempt < HOST_RETRIES/);
+  for (const page of ['visualization/web/globe.js', 'solutions/aam/flight_simulation/ui/site_vertiports.js']) {
+    assert.match(read(page), /new VertiportWorld\(/, page);
+    assert.doesNotMatch(read(page), /new (HostBuildings|VertiportLayer|RouteLayer)\(/, page + ' holds none of its own');
+  }
 });
 
 test('a far footprint can be ruled out before copying it for local projection',()=>{

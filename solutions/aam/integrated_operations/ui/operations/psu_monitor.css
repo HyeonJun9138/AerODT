@@ -72,8 +72,9 @@
 .psu-map-target{fill:none;stroke:var(--adt-color-status-caution);stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none}
 .psu-map-legs{stroke:var(--adt-color-status-info);stroke-width:1.5;stroke-linecap:round;opacity:.42;fill:none}
 .psu-map-flight,.psu-map-port{cursor:pointer}
-.psu-map-arrow{fill:var(--psu-tone);stroke:var(--adt-color-bg);stroke-width:1}
-.psu-map-flight:is([data-active=true],:hover) .psu-map-arrow{stroke:var(--adt-color-text-1)}
+.psu-map-craft{fill:var(--psu-tone);stroke:var(--adt-color-bg);stroke-width:1}
+.psu-map-wake{fill:var(--psu-tone);opacity:.5}
+.psu-map-flight:is([data-active=true],:hover) .psu-map-craft{stroke:var(--adt-color-text-1)}
 .psu-map-site{stroke:var(--adt-color-text-3);fill:var(--adt-color-surface-overlay-solid);stroke-width:1.5}
 .psu-map-dot{fill:var(--adt-color-text-2)}
 .psu-map-port[data-wait=true] .psu-map-site{stroke:var(--adt-color-accent);stroke-width:3}

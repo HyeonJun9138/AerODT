@@ -3,7 +3,10 @@
 // round it together, and a narrow picture of the aircraft alone leaves the rest out of sight. The
 // chase and overhead views are cameras, and keep the narrower picture they were composed for.
 // Presentation only: nothing here touches the flight.
-import {CHASE, HeadingSpring} from './chase_follow.js';
+import {CHASE, HeadingSpring, SIDE_DEG, lookTilt, outsideView, uncoveredBelow, OUTSIDE} from './chase_follow.js';
+import {AngleGlide} from './camera_glide.js';
+import {HAND, cameraEase, easeRange, queueWheel} from './camera_motion.js';
+import {SEAT, clampLens} from './cockpit_camera.js';
 import {CHASE_WAY_KEY, chaseWay} from './flight_views.js';
 
 // Horizontal angle for the pilot's view (the larger side of the picture, as Cesium reads it).
@@ -18,7 +21,6 @@ export const GROUND_FOV_MAX = 140;
 export const GROUND_FOV_STEP = 5;
 export const VDT_FOV_MIN = 20;
 export const VDT_FOV_MAX = 150;
-export const PILOT_FOV_DEG = 80;
 // How fast the angle follows a change of view, per second (about a fifth of a second to settle).
 const EASE_PER_SECOND = 6;
 
@@ -29,11 +31,10 @@ function clampFov(value, min, max, fallback) {
 }
 export const clampGroundFov = (value, vdt = false) =>
   clampFov(value, vdt ? VDT_FOV_MIN : GROUND_FOV_MIN, vdt ? VDT_FOV_MAX : GROUND_FOV_MAX, GROUND_FOV_DEG);
-export const clampPilotFov = value => clampFov(value, VDT_FOV_MIN, VDT_FOV_MAX, PILOT_FOV_DEG);
 
-export function fovForView(view, ground = GROUND_FOV_DEG, pilot = PILOT_FOV_DEG, vdt = false) {
+export function fovForView(view, ground = GROUND_FOV_DEG, pilot = SEAT.fov, vdt = false) {
   if (view === 'ground') return clampGroundFov(ground, vdt);
-  if (view === 'pilot') return clampPilotFov(pilot);
+  if (view === 'pilot') return clampLens(pilot);
   return CAMERA_FOV_DEG;
 }
 
@@ -49,22 +50,21 @@ export function wheelPixels(deltaY, deltaMode = 0) {
 }
 
 // `rest`: travel kept from the events before (pixels). Returns the whole degrees to add to the angle
-// and the travel still kept. A turn the other way starts afresh.
-export function wheelAngle(rest, deltaY, deltaMode = 0) {
+// and the travel still kept. A turn the other way starts afresh. `each`: degrees a pixel, the seat's being its own
+// (cockpit_camera.js SEAT).
+export function wheelAngle(rest, deltaY, deltaMode = 0, each = GROUND_FOV_STEP / WHEEL_NOTCH_PX) {
   const kept = Number.isFinite(rest) ? rest : 0;
   if (!Number.isFinite(deltaY) || deltaY === 0) return {degrees: 0, rest: kept};
   const pixels = wheelPixels(deltaY, deltaMode);
   const travel = (kept * pixels < 0 ? 0 : kept) + pixels;
-  const degrees = Math.trunc(travel * GROUND_FOV_STEP / WHEEL_NOTCH_PX);
-  return {degrees, rest: travel - degrees * WHEEL_NOTCH_PX / GROUND_FOV_STEP};
+  const degrees = Math.trunc(travel * each);
+  return {degrees, rest: travel - degrees / each};
 }
 
 // The chase camera orbits the model origin. Its angles are relative to the nose and the local
 // horizon, so the pilot can keep watching the same side through a turn without inheriting roll.
 const RAD = Math.PI / 180;
-const ORBIT_DEG_PER_PIXEL = .25;
-const ORBIT_LIMIT_DEG = 85;
-export const CHASE_GROUND_CLEARANCE_M = .18;
+export const ORBIT_LIMIT_DEG = 85;
 // The point the chase camera turns round may be moved off the aircraft: up or down, and to either side
 // (2026-12-03 user request: the view moved up and down, not only turned). The aircraft then sits off the middle of
 // the picture. The shift is kept as a share of the camera's distance, so the aircraft keeps its place in the picture
@@ -73,8 +73,9 @@ export const PIVOT_UP_LIMIT = .3, PIVOT_SIDE_LIMIT = .5, PIVOT_STEP = .05;
 const clampShare = (value, limit) => Math.max(-limit, Math.min(limit, value));
 // Two ways of keeping to the aircraft (2026-12-16 user request, the same two as the map's follow, chase_follow.js):
 // 'heading' turns with it on a spring arm and puts it low in the clear part of the picture; 'free' keeps its own
-// bearing over the ground while the aircraft yaws under it. A drone yaws quicker than an air taxi, so its spring is
-// stiffer: a 90°/s pirouette is followed about 30° late, and a 2 Hz yaw ripple is kept to a fifth of itself.
+// bearing over the ground while the aircraft yaws under it. A small drone yaws quicker than an air taxi, so its spring is
+// stiffer (chase_follow.js OUTSIDE): a 90°/s pirouette is followed about 30° late, and a 2 Hz yaw ripple is kept to a
+// fifth of itself.
 // The choice is the map's too: one name for every flight (flight_views.js). What was chosen here before that is read once.
 const OLD_CHASE_KEY = 'aerodt.drone.chaseStyle';
 export function readChaseWay(storage) {
@@ -92,28 +93,31 @@ export function readChaseWay(storage) {
 export function saveChaseWay(storage, way) {
   try {storage?.setItem(CHASE_WAY_KEY, chaseWay(way));} catch { /* not kept */ }
 }
-export const DRONE_CHASE_OMEGA = 6;
 const wrapDegrees = degrees => degrees - 360 * Math.round(degrees / 360);
 // Looking steeply down or up there is no lower middle of the picture to keep: the shift fades out from 45° to 75°.
 const steepFade = degrees => {const steep = Math.abs(degrees); return steep <= 45 ? 1 : steep >= 75 ? 0 : (1 + Math.cos((steep - 45) / 30 * Math.PI)) / 2;};
 export class ChaseOrbit {
-  constructor(model, {vdt = false, onStand = false, style = 'heading'} = {}) {
+  constructor(model, {onStand = false, style = 'heading'} = {}) {
     this.style = style === 'free' ? 'free' : 'heading';
-    this.spring = new HeadingSpring(DRONE_CHASE_OMEGA);
+    const span = model?.span_m ?? .6;
+    // Distances, the height of the eye over the ground and the spring are the map's, by the aircraft's size.
+    const view = this.view = outsideView(span);
+    this.spring = new HeadingSpring(view.omega);
+    this.glide = new AngleGlide();
     this.heading = NaN;   // the heading the camera turns with, through the spring
     this.base = NaN;      // the free way: the heading its bearing is counted from, held
-    this.framing = 0;     // how far below the middle of the clear picture the aircraft is to sit (radians)
-    this.framed = 0;      // the same, as eased
-    const span = model?.span_m ?? .6;
+    this.below = CHASE.below; this.fovy = 0;   // where the aircraft is to sit in the picture, held to the heading
+    this.framed = 0;      // how far over the aircraft the camera looks for that (radians), as eased
     this.clearance = model?.clearance_m ?? 0;
     this.groundHeight = 0;  // Last terrain height under the eye, relative to the field origin.
-    const aft = 4.9 + span * 1.25, rise = 2.25 + span - this.clearance;
     this.azimuth = this.targetAzimuth = 0;
-    this.elevation = this.targetElevation = Math.atan2(rise, aft) / RAD;
-    // Leave instrument space on both sides at the initial VDT chase zoom.
-    this.range = this.targetRange = Math.max(Math.hypot(aft, rise),vdt?span*2.55:0);
-    this.minRange = Math.max(.7, span * (vdt ? .7 : 1));
-    this.maxRange = this.range * (vdt ? 32 : 16);
+    this.elevation = this.targetElevation = view.elevation;
+    this.range = this.targetRange = this.flightRange = view.range;
+    this.minRange = view.nearest;
+    this.maxRange = view.farthest;
+    this.fitted = 1;        // how much further off the first look is in this picture (fit)
+    this.wheelPixels = 0;
+    this.move = null;       // an easing under way: in behind the aircraft
     // Where the orbit's centre is, from the aircraft: up and to the right of the picture, in shares of the distance.
     this.pivotUp = this.targetPivotUp = 0;
     this.pivotSide = this.targetPivotSide = 0;
@@ -121,10 +125,23 @@ export class ChaseOrbit {
       this.onStand = true;
       this.azimuth = this.targetAzimuth = span > 6 ? 132 : -133;
       this.elevation = this.targetElevation = span > 6 ? 13 : 17;
-      this.range = this.targetRange = Math.max(.96, span * 2.06, this.minRange);
       this.pivotUp = this.targetPivotUp = span > 6 ? .038 : .01;
-      this.flightRange = Math.max(this.range, span * (vdt ? 2.65 : 2.4));
+      // On its stand it is looked at from near by; the first flight takes the view out to the flying distance.
+      this.range = this.targetRange = Math.max(1.2, view.nearest, span * OUTSIDE.first);
     }
+  }
+
+  // The first look stands further off in a low, wide picture on a touch screen, as on the map (chase_follow.js
+  // outsideFit). A distance the hand has set is left alone.
+  fit(times) {
+    if (!(times > 0) || times === this.fitted) return;
+    const ratio = times / this.fitted;
+    this.fitted = times;
+    this.flightRange *= ratio;
+    if (this.manuallyFramed) return;
+    this.range *= ratio;
+    this.targetRange *= ratio;
+    if (this.move) this.move.range *= ratio;
   }
 
   // The view comes back from another one: at once where it stands by now, with the heading of now. What the orbit was
@@ -134,7 +151,9 @@ export class ChaseOrbit {
     if (flying) this.trackFlight();
     if (this.onStand) return;
     this.spring.reset();
+    this.glide.reset();
     this.tracking = false;
+    this.move = null;
     this.azimuth = this.targetAzimuth;
     this.elevation = this.targetElevation;
     this.range = this.targetRange;
@@ -148,23 +167,35 @@ export class ChaseOrbit {
     const next = style === 'free' ? 'free' : 'heading';
     if (next === this.style) return next;
     const live = Number.isFinite(this.heading) ? this.heading : 0;
-    if (next === 'free') this.base = live;
-    else {
+    if (next === 'free') {
+      this.base = live;
+      this.targetAzimuth = this.azimuth;
+      this.tracking = false; this.move = null;
+    } else {
       this.azimuth = wrapDegrees(this.azimuth + (Number.isFinite(this.base) ? this.base : live) - live);
       this.base = NaN;
-      this.tracking = true;
       this.targetAzimuth = 0;
-      this.targetElevation = 15;
+      this.targetElevation = this.view.elevation;
+      this.ease();
     }
     this.style = next;
     return next;
   }
 
-  // Held to the heading, the aircraft sits a third of the way from the middle to the bottom of the clear band of
-  // the picture (`clear`: the share of its height left clear, the band centred by the scene's own pitch).
-  frame(fovy, clear = 1) {
-    const share = Number.isFinite(clear) && clear > 0 ? Math.min(1, clear) : 1;
-    this.framing = fovy > 0 && fovy < Math.PI ? Math.atan(CHASE.below * share * Math.tan(fovy / 2)) : 0;
+  // An easing to the targets, as the map's (chase_follow.js): short, and longer the further round it has to come.
+  ease() {
+    this.tracking = true;
+    this.glide.reset();
+    const {azimuth, elevation, range, pivotUp, pivotSide} = this;
+    this.move = {azimuth, elevation, range, pivotUp, pivotSide, passed: 0,
+      seconds: CHASE.settle_s + CHASE.settle_turn_s * Math.min(180, Math.abs(this.targetAzimuth - azimuth)) / 180};
+  }
+
+  // Held to the heading, the aircraft sits a third of the way from the middle to the bottom of what the bars leave open:
+  // `fovy` the picture's vertical angle (radians), `height` its height and `cover` what covers its top and bottom (CSS px).
+  frame(fovy, height = 0, cover = null) {
+    this.fovy = fovy > 0 && fovy < Math.PI ? fovy : 0;
+    this.below = uncoveredBelow(height, cover?.top, cover?.bottom);
   }
 
   // Inspect the nose and one side on the stand. When control passes to the pilot,
@@ -172,14 +203,15 @@ export class ChaseOrbit {
   trackFlight() {
     if (!this.onStand) return;
     this.onStand = false;
-    this.tracking = true;
     this.targetAzimuth = 0;
-    this.targetElevation = 15;
+    this.targetElevation = this.view.elevation;
     this.targetRange = this.flightRange;
+    this.targetPivotSide = this.targetPivotUp = 0;
+    this.ease();
   }
 
   minimumRise(altitude, range) {
-    return Math.max(-range, Math.min(.99 * range, this.groundHeight + CHASE_GROUND_CLEARANCE_M - altitude - this.clearance));
+    return Math.max(-range, Math.min(.99 * range, this.groundHeight + this.view.floor - altitude - this.clearance));
   }
 
   // The rise is from the orbit's centre, which is above the aircraft by its shift.
@@ -195,9 +227,12 @@ export class ChaseOrbit {
     this.onStand = false;
     if (!this.tracking) return;
     this.tracking = false;
+    this.move = null;
     this.targetAzimuth = this.azimuth;
     this.targetElevation = this.elevation;
     this.targetRange = this.range;
+    this.targetPivotUp = this.pivotUp;
+    this.targetPivotSide = this.pivotSide;
   }
 
   setElevation(degrees, altitude) {
@@ -213,15 +248,61 @@ export class ChaseOrbit {
     this.setElevation(Math.max(this.minimumElevation(altitude), this.targetElevation) + degrees, altitude);
   }
 
-  drag(dx, dy, altitude) {
+  // From the aircraft's front, side or rear quarter (chase_follow.js SIDE_DEG), the shorter way round. It keeps that
+  // bearing then, over the ground or to the heading, as the way of following is.
+  viewFrom(side) {
+    if (!Number.isFinite(SIDE_DEG[side])) return false;
     this.takeControl();
-    this.targetAzimuth += dx * ORBIT_DEG_PER_PIXEL;
-    if (dy) this.raise(dy * ORBIT_DEG_PER_PIXEL, altitude);
+    this.targetAzimuth = this.azimuth + wrapDegrees(SIDE_DEG[side] + this.astern() - this.azimuth);
+    this.ease();
+    return true;
   }
 
+  // The bearing right behind the aircraft now, as this way counts it.
+  astern() {
+    return this.style === 'free' && Number.isFinite(this.base) && Number.isFinite(this.heading) ? this.heading - this.base : 0;
+  }
+
+  // 기본 and the Home key: eased back behind the aircraft, at the height and the distance of the first look.
+  settleBehind() {
+    this.takeControl();
+    this.targetAzimuth = this.azimuth + wrapDegrees(this.astern() - this.azimuth);
+    this.targetElevation = this.view.elevation;
+    this.targetRange = this.flightRange;
+    this.targetPivotSide = this.targetPivotUp = 0;
+    this.ease();
+  }
+
+  // The hand turns the view: as many degrees as the same drag asks of the map (camera_motion.js HAND) in a picture
+  // `width` by `height` CSS pixels, shown with the map's own cushion, a finger's softer than a mouse's.
+  drag(dx, dy, altitude, {width = 1600, height = 900, touch = false} = {}) {
+    this.takeControl();
+    this.glide.touch = Boolean(touch);
+    this.targetAzimuth += dx * HAND.across_deg / Math.max(1, width);
+    if (dy) this.raise(dy * HAND.over_deg / Math.max(1, height), altitude);
+    const goal = this.glide.bound({azimuth: this.azimuth, elevation: this.elevation},
+      {azimuth: this.targetAzimuth, elevation: this.targetElevation});
+    this.targetAzimuth = goal.azimuth;
+    this.targetElevation = goal.elevation;
+  }
+
+  // The buttons, the slider and the keys: eased to that share of the distance.
   zoom(factor) {
     this.takeControl();
     this.targetRange = Math.max(this.minRange, Math.min(this.maxRange, this.targetRange * factor));
+  }
+
+  // The wheel: what one picture may take of it, and no more (camera_motion.js).
+  wheel(deltaY, deltaMode, page) {
+    this.takeControl();
+    this.wheelPixels = queueWheel(this.wheelPixels, deltaY, deltaMode, page);
+  }
+
+  // This picture's share of a zoom that is cushioned already: two fingers (touch_hand.js) or the wheel.
+  close(factor) {
+    if (!(factor > 0) || factor === 1) return;
+    this.takeControl();
+    this.range = this.targetRange = Math.max(this.minRange, Math.min(this.maxRange, this.range * factor));
   }
 
   // The centre moved by shares of the distance: `up` raises it, `side` moves it to the right of the picture.
@@ -250,18 +331,37 @@ export class ChaseOrbit {
 
   // Only the user's offset eases. The orbit centre uses the very same position as the aircraft on this frame.
   advance(seconds, reducedMotion) {
-    // Most of a direct drag should reach the next picture, even at 30 Hz.
-    // Keep the deliberate move from the stand separate from hand movement.
-    const blend = reducedMotion || !(seconds > 0) ? 1 : -Math.expm1(-seconds / (this.tracking ? .32 : .02));
-    this.azimuth += (this.targetAzimuth - this.azimuth) * blend;
-    if (this.tracking && Math.abs(this.targetAzimuth - this.azimuth) < .02) this.tracking = false;
-    this.elevation += (this.targetElevation - this.elevation) * blend;
-    this.range += (this.targetRange - this.range) * blend;
-    this.pivotUp += (this.targetPivotUp - this.pivotUp) * blend;
-    this.pivotSide += (this.targetPivotSide - this.pivotSide) * blend;
+    const still = reducedMotion || !(seconds > 0);
+    if (this.wheelPixels) {
+      this.close(Math.exp(this.wheelPixels * HAND.wheel));
+      this.wheelPixels = 0;
+    }
+    const names = ['azimuth', 'elevation', 'range', 'pivotUp', 'pivotSide'];
+    const target = name => this['target' + name[0].toUpperCase() + name.slice(1)];
+    if (still) {
+      for (const name of names) this[name] = target(name);
+      this.glide.reset();
+      this.tracking = false; this.move = null;
+    } else if (this.move) {
+      const move = this.move;
+      move.passed += Math.min(CHASE.step_s, seconds);
+      const k = cameraEase(Math.min(1, move.passed / move.seconds));
+      for (const name of names) this[name] = move[name] + (target(name) - move[name]) * k;
+      if (k >= 1) {this.move = null; this.tracking = false;}
+    } else {
+      const shown = this.glide.step({azimuth: this.azimuth, elevation: this.elevation},
+        {azimuth: this.targetAzimuth, elevation: this.targetElevation}, seconds);
+      this.azimuth = shown.azimuth;
+      this.elevation = shown.elevation;
+      if (this.range !== this.targetRange) this.range = Math.abs(Math.log(this.targetRange / this.range)) < 1e-4 ? this.targetRange
+        : easeRange(this.range, this.targetRange, Math.min(50, seconds * 1000));
+      const blend = -Math.expm1(-seconds / .05);
+      this.pivotUp += (this.targetPivotUp - this.pivotUp) * blend;
+      this.pivotSide += (this.targetPivotSide - this.pivotSide) * blend;
+    }
     // The aircraft's place low in the picture comes and goes with the way, eased like the look point on the map.
-    const framing = this.style === 'heading' ? this.framing : 0;
-    this.framed = reducedMotion || !(seconds > 0) ? framing : this.framed + (framing - this.framed) * -Math.expm1(-seconds / CHASE.lift_s);
+    const framing = this.style === 'heading' ? lookTilt(0, this.fovy, this.below) : 0;
+    this.framed = still ? framing : this.framed + (framing - this.framed) * -Math.expm1(-seconds / CHASE.lift_s);
     this.reduced = Boolean(reducedMotion);
   }
 

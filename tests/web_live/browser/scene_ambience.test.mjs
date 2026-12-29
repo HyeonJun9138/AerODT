@@ -4,6 +4,7 @@ import {along, heightBands, vertiportShare, skyShare, sceneAmbience, BIRDS_PER_M
 import {AmbiencePlayer} from '../../../visualization/web/ambience_player.js';
 import {SelectedEntityAudio} from '../../../visualization/web/selected_entity_audio.js';
 import {entitySoundProfile} from '../../../visualization/web/entity_sound_profile.js';
+import {nearestDeck} from '../../../visualization/web/vertiport_world.js';
 import {placeFacts, sceneSoundSample} from '../../../solutions/aam/integrated_operations/ui/audio/entity_sound_controls.js';
 
 // The sound of a place (2026-12-09 sound plan, 9 and 10.2): going down the world is heard, going up
@@ -358,6 +359,8 @@ test('the page tells the engine where the listener is: height over the ground, t
     C: {Cartesian3: {fromDegrees: (longitude, latitude, height, _ellipsoid, result) => Object.assign(result, {x: longitude * 300, y: 400, z: height})}},
     vertiportLayer: {records: decks, deckTop: id => id === 'a' ? 0 : 50},
     soundLook: {time: 'sunset', weather: 'haze'}, water: {last: {water: 9, samples: 36}}, items: new Map(), sceneMode: '3d',
+    // As both pages answer it (vertiport_world.js).
+    nearestVertiport(position) {return nearestDeck(this.C, this.vertiportLayer, position);},
   };
   const facts = placeFacts(globe);
   assert.equal(facts.heightM, 150);

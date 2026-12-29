@@ -196,7 +196,7 @@ export class RealityViewStudio {
     this.scene.setView('chase', 0);
     this.scene.chaseOrbit.zoom(.65);
     this.scene.chaseOrbit.setElevation(12);
-    this.scene.useTexturedBuildings(true);
+    this.scene.setBuildings();
     this.rig = new DroneCameraRig(this.win.Cesium, this.scene.feed, this.model.reality_cameras, this.doc.createElement('canvas'));
   }
 

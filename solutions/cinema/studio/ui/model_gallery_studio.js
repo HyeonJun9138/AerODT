@@ -5,13 +5,16 @@ import {showCredits,hideCredits} from '../../../../platform/web/shell/scene_cred
 import {iconNode} from '../../../../platform/web/shell/icons.js';
 import {soundCue} from '../../../../platform/web/shell/sound/cue.js';
 import {currentTheme} from '../../../../platform/web/design_system/theme.js';
+import {lookWords,sceneLookSetting,weatherDialog} from '../../../../platform/web/scene_look_settings.js';
+import {sceneLook,skyConditions} from '/visualization/scene_look.js';
 import {loadThree,loadMuxer} from './three_runtime.js';
 import {withPersonalAircraft} from './gallery_index.js';
 import {StageSound,HOVER_SHARE} from './stage_sound.js';
 import {MOTOR_EFFECTS} from './motor_effect.js';
 import {CAPTURES,DIRECTIONS,captureViews,recordCanvas} from '../../export/cinema_export.js';
-import {flightRoute,flightShots,weatherLook} from './flight_shots.js';
-import {LANDSCAPES,WEATHER} from './flight_scenery.js';
+import {flightRoute,flightShots} from './flight_shots.js';
+import {FILM_CHOICES,filmSettings,weatherLook} from './film_weather.js';
+import {LANDSCAPES} from './flight_scenery.js';
 import {SPACE_LOOKS,SPACE_REGIONS,regionFor} from './space_sets.js';
 import {LOOKS,LOOK_IDS,TONES,BACKGROUNDS,DEFAULT_SETTINGS,POSE_SETTINGS,lookSettings,lookForGroup} from './stage_looks.js';
 import {ALL,FILM_QUALITY,FILM_SIZES,GROUP_LABELS,INDEX_URL,STILL_QUALITY,fileName,findVariant,firstAsset,formatBytes,formatCount,
@@ -66,7 +69,7 @@ export class ModelGalleryStudio{
     this.index=null;this.asset=null;this.variant=null;this.facts=null;this.stage=null;this.active=false;this.frameNodes=[];
     this.query='';this.group=ALL;
     // A look the operator picked is kept; until then each kind of model opens in the look that suits it.
-    this.settings={...DEFAULT_SETTINGS,...(saved.settings??{}),turntable:false,...POSE_SETTINGS};
+    this.settings={...DEFAULT_SETTINGS,...filmSettings(saved.settings??{}),turntable:false,...POSE_SETTINGS};
     this.lookChosen=Boolean(saved.lookChosen);this.wanted=saved.asset??null;this.wantedVariant=saved.variant??null;
     this.save={guides:true,still:'uhd',stillQuality:'standard',film:'fhd',filmQuality:'standard',fps:30,seconds:8,
       journey:'hd',clear:false,detail:true,...(saved.save??{}),view:'current'};
@@ -132,7 +135,8 @@ export class ModelGalleryStudio{
     P.add({id:'save',title:'촬영',icon:'camera',dock:'right',open:true,body:this.buildSave()});
     // What the model can do, along the foot of the scene: only for the airframes whose record names moving parts.
     P.add({id:'motion',title:'동작',icon:'rotor',dock:'bottom',open:true,width:'860px',body:this.buildMotion()}).panel.dataset.compact='';
-    tools.append(h('span',{class:'adt-bar-divider'}),helpButton,this.saveButton);
+    tools.append(h('span',{class:'adt-bar-divider'}),this.weatherButton,helpButton,this.saveButton);
+    this.root.append(this.weather.dialog);
     this.liveBadge=h('button',{class:'adt-btn mg-live',type:'button',hidden:true,onclick:()=>this.stopRecording()},
       this.icon('stop'),this.liveTime=h('span'),h('span',{text:'녹화 종료'}));
     // On narrow screens the main save button is inside the toolbar menu.
@@ -221,6 +225,31 @@ export class ModelGalleryStudio{
       onchange:()=>this.setMotion({wiper:select.value})},auto,
       h('option',{value:'low',text:'저속'}),h('option',{value:'high',text:'고속'}),h('option',{value:'off',text:'끄기'}));
     return {select,auto,node:h('label',{class:'mg-pick',hidden:true},h('span',{text:'와이퍼'}),select)};
+  }
+  // 날씨와 시간: the window of every other screen, for the film. The stage keeps this choice with the rest of its settings.
+  buildWeather(){
+    const h=this.h.bind(this),{document}=this;
+    const control=this.sky=sceneLookSetting({document,choices:FILM_CHOICES,normalize:sceneLook,conditions:skyConditions,
+      settings:false,extension:{note:''},apply:look=>this.chooseWeather(look)});
+    this.weather=weatherDialog({document,control});
+    const open=()=>{if(!this.weather.dialog.open)this.weather.open();};
+    this.weatherButton=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn scene-trigger','aria-label':'날씨와 시간',title:'날씨와 시간',
+      'aria-haspopup':'dialog',hidden:true,onclick:open},this.icon('sun'));
+    // Among the choices of a shot the same window opens from what is chosen now.
+    const now=h('button',{type:'button',class:'adt-select adt-select--s mg-weather','aria-haspopup':'dialog',onclick:open});
+    this.weatherPick={now,node:h('div',{class:'mg-pick'},h('span',{text:'날씨'}),now)};
+  }
+  chooseWeather({time,weather,amount=null}){
+    const {settings}=this;
+    // How much falls leaves the light as it was set; another hour or another weather brings its own.
+    if(time===settings.time&&weather===settings.weather&&!settings.neon){this.apply({amount});this.paintWeather();return;}
+    this.apply({...weatherLook({time,weather,amount}),landscape:settings.landscape==='studio'?'apron':settings.landscape});
+    this.paintLook();this.paintShoot();this.previewPort();
+  }
+  paintWeather(){
+    const {time,weather,amount,neon}=this.settings;
+    this.sky.reflect({time,weather,...(amount===null?{}:{amount})});
+    this.weatherPick.now.textContent=neon?LOOKS.neon.label:lookWords({time,weather,amount},FILM_CHOICES);
   }
   paintWipers(){
     const {weather,landscape,background,wiper}=this.settings;
@@ -443,7 +472,7 @@ export class ModelGalleryStudio{
     this.modes=seg('촬영 방식',MODES,()=>this.mode,id=>{
       this.mode=id;this.fillPorts();
       if(id==='flight'&&this.from.select.value){
-        this.apply({...weatherLook(this.settings.weather),landscape:'apron'});
+        this.apply({...weatherLook(this.settings),landscape:'apron'});
         this.paintLook();
       }
       this.paintShoot();this.previewPort();
@@ -451,7 +480,7 @@ export class ModelGalleryStudio{
     this.modes.node.className='mg-tabs';
     this.scenePick=field('배경',[...Object.entries(LANDSCAPES),...['hangar','hangar_night','neon','tunnel'].map(key=>[key,LOOKS[key].label])],landscape=>{
       if(LOOKS[landscape]&&landscape!=='studio'){this.chooseLook(landscape);return;}
-      const setup=landscape==='studio'?{...lookSettings('studio'),background:'look'}:weatherLook(this.settings.weather==='neon'?'night':this.settings.weather);
+      const setup=landscape==='studio'?{...lookSettings('studio'),background:'look'}:weatherLook({...this.settings,neon:false});
       this.lookChosen=true;
       this.apply({...setup,landscape});this.paintLook();this.paintShoot();this.previewPort();
     });
@@ -472,10 +501,7 @@ export class ModelGalleryStudio{
     this.spaceHint=h('small',{class:'mg-hint'});
     this.spaceTools=h('div',{class:'mg-stack mg-space',hidden:true},this.spaceRegion.node,
       ...this.skyControls.map(slider=>slider.row),this.spaceHint);
-    this.weatherPick=field('날씨',Object.entries(WEATHER),weather=>{
-      this.apply({...weatherLook(weather),landscape:this.settings.landscape==='studio'?'apron':this.settings.landscape});
-      this.paintLook();this.paintShoot();this.previewPort();
-    });
+    this.buildWeather();
     this.altitude=field('고도',[150,400,900,1600].map(m=>[m,m+' m']),value=>this.apply({altitude:Number(value)}));
     this.from=field('출발지',[],()=>{this.fillPorts();this.setPlacement('gate:'+this.departGate.select.value);this.previewPort();});
     this.to=field('도착지',[],()=>{this.fillPorts();this.paintShoot();});
@@ -650,9 +676,9 @@ export class ModelGalleryStudio{
       this.spaceHint.hidden=!this.spaceHint.textContent;
     }
     this.scenePick.node.hidden=flight;
-    this.scenePick.select.value=studio&&set?set:this.settings.landscape==='city'&&this.settings.weather==='neon'?'neon':this.settings.landscape;
+    this.scenePick.select.value=studio&&set?set:this.settings.landscape==='city'&&this.settings.neon?'neon':this.settings.landscape;
     this.from.node.hidden=!flight&&(studio||sky);this.to.node.hidden=!flight;
-    this.weatherPick.node.hidden=studio&&!flight;this.weatherPick.select.value=this.settings.weather;
+    this.weatherPick.node.hidden=this.weatherButton.hidden=studio&&!flight;this.paintWeather();
     this.altitude.node.hidden=flight||this.settings.landscape!=='city';this.altitude.select.value=String(this.settings.altitude);
     const apron=!flight&&this.settings.landscape==='apron',move=this.stage?.scenery?.move;
     this.placement.node.hidden=!apron;
@@ -870,7 +896,7 @@ export class ModelGalleryStudio{
   chooseLook(id){
     this.lookChosen=true;
     const sky=LOOKS[id]?.skySet;
-    this.apply(id==='neon'?{...weatherLook('neon'),landscape:'city',altitude:150}
+    this.apply(id==='neon'?{...weatherLook({time:'night',weather:'clear',neon:true}),landscape:'city',altitude:150}
       :{...lookSettings(id),landscape:'studio',background:'look',
         ...(sky?{horizon:sky.horizon,skyRoll:sky.roll}:{})});
     this.paintLook();this.paintShoot();this.previewPort();
@@ -1026,15 +1052,15 @@ export class ModelGalleryStudio{
     const port=control=>this.ports.find(p=>p.id===control.select.value);
     const from=port(this.from),to=port(this.to);
     const size=FILM_SIZES.find(item=>item.id===this.save.journey)??FILM_SIZES[0];
-    const {weather}=this.settings,asset=this.asset;
+    const {time,weather,amount,neon}=this.settings,sky={time,weather,amount,neon},asset=this.asset;
     this.mapRequest?.abort();
     const blob=await this.runJob('비행 영상 생성 중',async options=>{
       const route=await this.routeFor(from,to,asset);
       options.signal.throwIfAborted();
-      return this.stage.journey({...size,asset,route,weather,fps:24,shots:this.shots,loadMuxer:this.muxer,...options});
+      return this.stage.journey({...size,asset,route,sky,fps:24,shots:this.shots,loadMuxer:this.muxer,...options});
     });
     if(this.root)this.previewPort();
-    if(blob)this.download(blob,fileName(asset,[this.variant.id,from.id,to.id,weather],'zip'));
+    if(blob)this.download(blob,fileName(asset,[this.variant.id,from.id,to.id,...(neon?['neon']:[time,weather])],'zip'));
     return blob;
   }
   toggleRecording(){

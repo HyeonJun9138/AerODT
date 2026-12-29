@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';
 
 test('both replay consoles stay on the map, not in a floating window',()=>{
- // SettingsWindows hides the template it repeats, so repeating the single
+ // A repeated window hides the template it repeats, so repeating the single
  // flight console took the bar off the top of the map and reopened it as a
  // panel to drag around. The multi-flight console has always stayed put; this
  // one reads as the same control and belongs in the same place.
@@ -19,14 +19,13 @@ test('both replay consoles stay on the map, not in a floating window',()=>{
    const colon=part.indexOf(':');
    return colon<0?['','']:[part.slice(0,colon).trim(),part.slice(colon+1).trim()];
   }));
-  return Object.fromEntries(['position','top','bottom','left','right','justify-content']
+  return Object.fromEntries(['position','top','bottom','left','right']
    .map(key=>[key,declared.get(key)]));
  };
  const one=place(flight,'.flight-console'),many=place(scenario,'.scenario-console');
- for(const key of ['position','left','right','justify-content'])assert.equal(one[key],many[key]);
+ for(const key of ['position','left','right'])assert.equal(one[key],many[key]);
  assert.equal(one.position,'fixed');
  assert.equal(one.bottom,'max(12px,env(safe-area-inset-bottom))');
  assert.equal(one.top,undefined);
  assert.equal(many.top,'calc(var(--edge) + var(--top-bar) + 6px)');
- assert.equal(one['justify-content'],'center');
 });

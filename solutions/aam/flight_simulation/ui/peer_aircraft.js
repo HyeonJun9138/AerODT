@@ -6,14 +6,13 @@
 // rotors made the same way (DroneScene.propellersFor), its tilt, its shadow on this screen's ground, a one-line
 // nameplate (entity_nameplates.js) with the pilot's nickname and what they are doing, and their KADA carrier while it
 // is out of its bay. A pose is drawn a little behind the newest report, between two known ones, never guessed ahead.
-import {NameplateCollection} from '/visualization/entity_nameplates.js';
+import {dropPlates, plateLayer, plateOptions, plateRise} from './flight_names.js';
 import {SkidCarrier} from '/visualization/skid_carrier.js';
 import {linkOffsets} from '/visualization/rotor_linkage.js';
 import {AircraftShadow, castOnGround, softness} from '/visualization/drone_shadow.js';
 
 export const DELAY_MS = 200;
 const KEEP_MS = 2000;
-const PLATE_RISE_M = 1.2;
 
 const GROUND_WORDS = {
   gate: '지상 대기', boarding: '탑승 중', boarded: '탑승 완료', taxi_out: '출발 지상이동', departure: '이륙 준비',
@@ -91,8 +90,7 @@ export class PeerAircraft {
     const C = this.C = view.C;
     Object.assign(this, {view, modelFor, document});
     this.peers = new Map();
-    this.plates = new NameplateCollection(C, {scene: view.map.scene, document});
-    view.map.scene.primitives.add(this.plates.billboards);
+    this.plates = plateLayer(view, document);
     this.carriersOut = new Set();
     this.body = new C.Matrix3();
     this.local = C.Matrix4.clone(C.Matrix4.IDENTITY);
@@ -162,8 +160,7 @@ export class PeerAircraft {
         minimumPixelSize: new C.CallbackProperty(() => model.minimum_pixel_size ?? (view.view === 'ground' ? 0 : 11), false),
         maximumScale: Math.max(3.5, model.visual_scale ?? 1), runAnimations: false, shadows: C.ShadowMode.DISABLED},
     });
-    peer.plate = this.plates.add({id: 'peer:' + row.id, text: row.nickname, show: false,
-      pixelOffset: new C.Cartesian2(0, -6), disableDepthTestDistance: Number.POSITIVE_INFINITY});
+    peer.plate = this.plates.add(plateOptions(C, 'peer:' + row.id, row.nickname));
     peer.shadow = new AircraftShadow(C, view.map, {document: this.document});
     view.shadowMaskFor(model).then(mask => {
       if (mask && !peer.gone) {peer.mask = mask; peer.shadow.setMask(mask);}
@@ -219,8 +216,8 @@ export class PeerAircraft {
       const status = peerStatus(pose);
       peer.plate.text = status ? peer.row.nickname + '\n' + status : peer.row.nickname;
       peer.plate.position = view.flatWorld(pose.north_m, pose.east_m,
-        pose.body_m + peer.lift + (peer.model.span_m ?? 8) * .32 + PLATE_RISE_M);
-      peer.plate.show = true;
+        pose.body_m + peer.lift + plateRise(peer.model.span_m));
+      peer.plate.show = this.names !== false;
       this.castShadow(peer, angles);
       this.showCarrier(peer, pose, seconds);
     }
@@ -287,8 +284,7 @@ export class PeerAircraft {
 
   destroy() {
     for (const id of [...this.peers.keys()]) this.remove(id);
-    this.plates.destroy();
-    if (!this.view.map.scene.isDestroyed?.()) this.view.map.scene.primitives.remove(this.plates.billboards);
+    dropPlates(this.view, this.plates);
     this.carriersOut.clear();
   }
 }

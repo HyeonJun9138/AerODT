@@ -4,8 +4,7 @@ import {noiseGLSL} from './flight_scenery.js';
 // photographed surface, the aircraft key and the sun in the sky agree.
 export function exposureLight(stage,view){
   const {scenery,parts:{THREE:T}}=stage;
-  const weather=scenery.weather,evening=weather==='sunset',night=weather==='night'||weather==='neon';
-  const cover={clear:.16,sunset:.26,cloudy:.88,rain:1,snow:.96,night:.15,neon:.32}[weather];
+  const {evening,night,cover}=scenery.mood;
   const sun=stage.sun.clone().applyQuaternion(scenery.world.quaternion.clone().invert());
   const power=night?0:Math.max(0,1-cover)*stage.settings.key;
   const sunColour=stage.keyLight.color.clone();
@@ -16,7 +15,7 @@ export function exposureLight(stage,view){
     tint.set('#eacbbb');
   }
   const sky={sunDirection:{value:sun},sunPower:{value:power},sunColour:{value:sunColour},evening:{value:evening?1:0}};
-  return {sky,haze,tint,weather,cover,sun,power,sunColour,night,evening};
+  return {sky,haze,tint,mood:scenery.mood,cover,sun,power,sunColour,night,evening};
 }
 
 // The same surveyed shoreline and wind/sun model as the operations map.
@@ -33,14 +32,15 @@ export async function riverForExposure(T,site,view,light,signal){
   bankOffset(new T.Vector3(...f.point),offset);
   const map=new T.DataTexture(pixels,width,height,T.RedFormat,T.UnsignedByteType);
   map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
-  const {night,evening,sun,sunColour,power,cover,haze,weather}=light;
-  const wet=weather==='rain'?1:0;
+  const {night,evening,sun,sunColour,power,cover,haze,mood}=light;
+  // The river is as ruffled as at the weather's own rain, more in a downpour.
+  const wet=mood.rain?Math.min(1.5,.4+.6*mood.fall):0;
   const uniforms={
     banks:{value:map},bankCentre:{value:offset},extent:{value:new T.Vector2(width*step,height*step)},
     localEye:{value:view.origin},u_sunDirection:{value:sun},u_sunColor:{value:sunColour},u_hazeHorizon:{value:haze},
     u_sun:{value:new T.Vector3(power,0,night?0:evening?.57:1)},
     u_climate:{value:new T.Vector4(cover,night?.3:0,2+4*wet,-1-2*wet)},
-    u_weather:{value:new T.Vector4(0,0,wet,weather==='snow'?1:0)},
+    u_weather:{value:new T.Vector4(0,0,Math.min(1,wet),mood.snow?1:0)},
   };
   const glsl=`
     uniform sampler2D banks;

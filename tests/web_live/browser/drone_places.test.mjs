@@ -2,6 +2,8 @@
 // places on the drone home, the place carried into the flight room, and what the room and its scene do with it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DETAIL} from '../../../visualization/web/detail_grades.js';
+import {cityReach} from '../../../visualization/web/building_streaming.js';
 import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {flightCatalogUrl,loadFlightChoices,placeChoices,placePreview,rememberPlace,rememberedPlace} from '../../../solutions/aam/flight_simulation/ui/flight_choices.js';
 import {TaskDirectory} from '../../../platform/web/shell/task_directory.js';
@@ -267,7 +269,7 @@ test('the flight room opens where it is told, remembers the place, and moves onl
 
 test('the scene of a place draws the national photograph, the far city, and the aircraft on the real ground',()=>{
   const scene=read('solutions/aam/flight_simulation/ui/drone_scene.js');
-  assert.match(scene,/this\.sky\.open\(site\.origin, \{terrain: this\.terrain, photo: site\.ground_photo, place: site\.id\}\)/);
+  assert.match(scene,/this\.sky\.open\(site\.origin, \{terrain: this\.terrain, photo: site\.ground_photo \?\? \(site\.deck \? 'vworld' : 'world'\), place: site\.id\}\)/);
   assert.match(scene,/this\.rides = this\.terrain && !site\.deck && \(Boolean\(site\.terrain\) \|\| this\.flyingField\);/);
   assert.match(scene,/if \(this\.rides\) state = this\.shownOn\(state\);\s+const \{C, map, feed, model\} = this;/);
   const shown=scene.slice(scene.indexOf('shownOn(state) {'),scene.indexOf("// The destination deck's top:"));
@@ -277,16 +279,23 @@ test('the scene of a place draws the national photograph, the far city, and the 
   assert.match(shown,/return shown === altitude \? state : \{\.\.\.state, altitude_m: shown\};/);
   const sky=read('visualization/web/drone_sky.js');
   assert.match(sky,/async open\(origin, \{terrain = true, photo = 'world', place = null\} = \{\}\) \{/);
-  assert.match(sky,/photo === 'vworld' \? null : bounded\(C\.ArcGisMapServerImageryProvider\.fromUrl\(WORLD_IMAGERY\)\),/);
+  // A room that is looked at has the photograph of the whole earth beneath the national one, as the operations map has.
+  assert.match(sky,/photo === 'vworld' && !city \? null : bounded\(C\.ArcGisMapServerImageryProvider\.fromUrl\(WORLD_IMAGERY\)\),/);
   const buildings=read('solutions/aam/flight_simulation/ui/drone_buildings.js');
-  // Past the photo buildings the relay's plain blocks are kept out to the place's far reach; the photo meshes keep
-  // the circle they had. Less of it at a lower quality of picture, none for the small monitor.
-  assert.match(buildings,/this\.farMost = Number\.isFinite\(far\) && far > limit && tileset\.aerodtFarError > 0 \? far : 0;/);
-  assert.match(buildings,/if \(this\.farMost\) this\.circle = \{center: C\.Cartesian3\.clone\(this\.center\), range: limit\};\s+this\.far = this\.farNow\(\);\s+tileset\.aerodtPhotoCircle = this\.far \? this\.circle : null;/);
+  // Past the photo buildings the relay's plain blocks are kept out to the far reach of every flight, which at a place
+  // is never less than its record says on a computer that keeps its pace; the photo houses have limits of a place's own.
+  assert.match(scene,/layer\.place = this\.flyingField;/);
+  assert.match(buildings,/focus\.place = this\.place;/);
+  const {far_buildings_m:far}=JSON.parse(read('data/simulation/drone/places.json')).places[0].site;
+  for(const quality of ['auto','high','medium'])assert.equal(DETAIL[quality].city.place.far,far,quality);
+  assert.deepEqual(['auto','high','medium','low','slow'].map(name=>DETAIL[name].city.place.circle),[1100,1600,1100,850,850]);
+  const at=(quality,seen)=>cityReach(2800,DETAIL[quality].city,{place:true,height:150,...seen});
+  assert.deepEqual([at('auto').circle,at('auto').far],[1100,far]);
+  assert.ok(at('auto',{visibility:4000}).far<far,'shortened by the weather, as on the map');
+  assert.equal(at('low').circle,850);
+  // A rig whose pictures are measured keeps the box and the reach of the record.
+  assert.match(buildings,/this\.far = Number\.isFinite\(far\) && far > limit && tileset\.aerodtFarError > 0 \? far : 0;/);
   assert.match(buildings,/new C\.ClippingPlane\(new C\.Cartesian3\(x, y, 0\), this\.far \|\| limit\)\),/);
-  assert.match(buildings,/if \(!this\.farMost \|\| this\.small\) return 0;/);
-  assert.match(scene,/layer\.setFarShare\(quality === 'low' \? 0 : quality === 'medium' \? \.45 : mobile \? HANDHELD\.buildingRangeShare : 1\);/);
-  assert.match(buildings,/Math\.max\(this\.followView \? \.2 : 0, this\.farShare \?\? 1\)/);
   // The home field and VDT keep the ground and the box they had: none of this is asked for by their records.
   const home=JSON.parse(read('data/simulation/drone/gwangnaru_rotor.json'));
   for(const key of ['terrain','far_buildings_m'])assert.equal(home[key],undefined,key);

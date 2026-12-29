@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>camera of the tree kit</title><canvas id="c" width="8" height="8"></canvas>
+<script type="module">
+// Photographs plants flat (orthographic) without any light: only their colour, their form and their own shade.
+// Every place is drawn many times finer than asked for and averaged, so a twig thinner than a pixel covers its true share.
+const gl = document.querySelector('#c').getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float');
+function program(vs, fs){
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n' + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  return {p, u};
+}
+const draw = program(`layout(location=0) in vec3 a_p; layout(location=1) in vec4 a_c; layout(location=2) in vec4 a_b;
+uniform vec3 u_right, u_up, u_back, u_centre; uniform vec2 u_half; uniform float u_deep; out vec3 v_p, v_c, v_b; out float v_open, v_share;
+void main(){vec3 q = a_p - u_centre; v_p = vec3(dot(q, u_right), dot(q, u_up), dot(q, u_back)); v_c = a_c.rgb; v_open = a_c.a; v_b = a_b.xyz; v_share = a_b.w;
+  gl_Position = vec4(v_p.xy / u_half, -v_p.z / u_deep, 1.);}`,
+`uniform vec3 u_right, u_up, u_back; in vec3 v_p, v_c, v_b; in float v_open, v_share; layout(location=0) out vec4 o_c; layout(location=1) out vec4 o_n; layout(location=2) out vec4 o_f;
+void main(){vec3 f = cross(dFdx(v_p), dFdy(v_p)); f = dot(f, f) > 0. ? normalize(f) : vec3(0., 0., 1.); if (f.z < 0.) f = -f;
+  vec3 own = u_right * f.x + u_up * f.y + u_back * f.z; vec3 n = mix(own, v_b, v_share);
+  o_c = vec4(v_c, 1.); o_n = vec4(dot(n, n) > 1e-8 ? normalize(n) : own, v_open); o_f = vec4(f * .5 + .5, 1.);}`);
+// The mean of k x k fine points: colour and coverage, normal and openness times the shade of what is close by in front.
+const mean = program(`void main(){gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.);}`,
+`uniform sampler2D u_c, u_n, u_f, u_z; uniform int u_k, u_margin; uniform float u_deep, u_px, u_reach, u_strong; layout(location=0) out vec4 o_c; layout(location=1) out vec4 o_n;
+float h(ivec2 p){return fract(52.9829189 * fract(dot(vec2(p), vec2(.06711056, .00583715))));}
+void main(){
+  ivec2 at = (ivec2(gl_FragCoord.xy) + u_margin) * u_k, size = textureSize(u_z, 0) - 1; o_c = vec4(0.); o_n = vec4(0.);
+  for (int j = 0; j < u_k; j++) for (int i = 0; i < u_k; i++) {
+    ivec2 p = at + ivec2(i, j); vec4 c = texelFetch(u_c, p, 0); if (c.a < .5) continue;
+    vec4 n = texelFetch(u_n, p, 0); vec3 f = texelFetch(u_f, p, 0).xyz * 2. - 1.; float z = -(texelFetch(u_z, p, 0).r * 2. - 1.) * u_deep, sum = 0.; float turn = h(p) * 6.2831853;
+    for (int s = 0; s < 14; s++) {
+      float r = (float(s) + .5 + h(p.yx + s) * .5) / 14.; float a = turn + float(s) * 2.3999632; vec2 d = vec2(cos(a), sin(a)) * r * u_reach; ivec2 q = clamp(p + ivec2(round(d / u_px)), ivec2(0), size);
+      float zq = -(texelFetch(u_z, q, 0).r * 2. - 1.) * u_deep; vec3 v = vec3(d, zq - z); float vv = dot(v, v) + 1e-6, near = max(0., 1. - vv / (u_reach * u_reach * 4.));
+      sum += clamp(dot(v, f) / sqrt(vv) - .08, 0., 1.) * near * step(0., zq + u_deep * .999);
+    }
+    float shade = clamp(1. - sum / 14. * u_strong, 0., 1.); o_c += vec4(c.rgb, 1.); o_n += vec4(n.xyz, n.a * (.16 + .84 * shade));
+  }
+  o_c /= float(u_k * u_k); o_n /= float(u_k * u_k);}`);
+const texture = (format, w, h, n = 1) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, n, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
+const frame = (colours, depth) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); colours.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+  gl.drawBuffers(colours.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); const s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (s !== gl.FRAMEBUFFER_COMPLETE) throw new Error('frame ' + s); return f; };
+const text = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)); return btoa(s); };
+let last = {};
+// shot: {mesh, vertices, triangles, places, tile: [m, m], cell: [px, px], k, margin, reach, strong, deep}; gives half floats, place after place
+globalThis.shoot = async shot => {
+  const began = performance.now(), {vertices: n, triangles: m, cell, k, places} = shot, margin = shot.margin ?? 0;
+  if (last.mesh !== shot.mesh) {
+    const data = await (await fetch(shot.mesh)).arrayBuffer(); for (const b of last.buffers ?? []) gl.deleteBuffer(b);
+    const put = (target, from, bytes) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, new Uint8Array(data, from, bytes), gl.STATIC_DRAW); return b; };
+    last = {mesh: shot.mesh, buffers: [put(gl.ARRAY_BUFFER, 0, n * 12), put(gl.ARRAY_BUFFER, n * 12, n * 8), put(gl.ARRAY_BUFFER, n * 20, n * 4), put(gl.ELEMENT_ARRAY_BUFFER, n * 24, m * 12)]};
+  }
+  const [bp, bc, bb, bi] = last.buffers; gl.bindBuffer(gl.ARRAY_BUFFER, bp); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, bc); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.HALF_FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.BYTE, true, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
+  const W = (cell[0] + 2 * margin) * k, H = (cell[1] + 2 * margin) * k, fine = [gl.RGBA16F, gl.RGBA16F, gl.RGB10_A2].map(f => texture(f, W, H)), depth = texture(gl.DEPTH_COMPONENT32F, W, H), big = frame(fine, depth);
+  const small = [texture(gl.RGBA16F, ...cell), texture(gl.RGBA16F, ...cell)], out = frame(small), wide = shot.tile[0] * (cell[0] + 2 * margin) / cell[0], high = shot.tile[1] * (cell[1] + 2 * margin) / cell[1];
+  const all = new Uint16Array(places.length * cell[0] * cell[1] * 8); let at = 0;
+  for (const p of places) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, big); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(draw.p); for (const a of ['right', 'up', 'back', 'centre']) gl.uniform3fv(draw.u['u_' + a], p[a]); gl.uniform2f(draw.u.u_half, wide / 2, high / 2); gl.uniform1f(draw.u.u_deep, shot.deep); gl.drawElements(gl.TRIANGLES, m * 3, gl.UNSIGNED_INT, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.viewport(0, 0, ...cell); gl.disable(gl.DEPTH_TEST); gl.useProgram(mean.p); [fine[0], fine[1], fine[2], depth].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    ['u_c', 'u_n', 'u_f', 'u_z'].forEach((s, i) => gl.uniform1i(mean.u[s], i)); gl.uniform1i(mean.u.u_margin, margin); gl.uniform1i(mean.u.u_k, k); gl.uniform1f(mean.u.u_deep, shot.deep); gl.uniform1f(mean.u.u_px, wide / W); gl.uniform1f(mean.u.u_reach, shot.reach); gl.uniform1f(mean.u.u_strong, shot.strong ?? 1.6);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const i of [0, 1]) { gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.readPixels(0, 0, ...cell, gl.RGBA, gl.HALF_FLOAT, all, at); at += cell[0] * cell[1] * 4; }
+  }
+  [...fine, depth, ...small].forEach(t => gl.deleteTexture(t)); gl.deleteFramebuffer(big); gl.deleteFramebuffer(out); const error = gl.getError(); if (error) throw new Error('gl ' + error);
+  const parts = [], bytes = new Uint8Array(all.buffer); for (let i = 0; i < bytes.length; i += 3 << 21) parts.push(text(bytes.subarray(i, i + (3 << 21))));
+  return {parts, ms: Math.round(performance.now() - began)};
+};
+globalThis.ready = true;
+</script>

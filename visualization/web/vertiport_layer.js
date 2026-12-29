@@ -10,6 +10,8 @@ import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './v
 import {ApronAhead} from './apron_ahead.js';
 import {handheld, HANDHELD} from './memory_class.js';
 import {DeckLights, elevationOf, lampsFor} from './deck_lights.js';
+import {VertiportLights} from './vertiport_lights.js';
+import {VertiportNames} from './vertiport_names.js';
 import {boundsOf, cornerRadius, offsetOutline, outlineTexture,
   roundedOutline, rotatePoints, shellMesh} from './vertiport_shell.js';
 import {BaseStructures, baseMesh, basePlan, cladHeight, lowBaseMesh, pushRing} from './vertiport_base.js';
@@ -636,9 +638,15 @@ export class VertiportLayer {
     this.built = new Map(); this.groundKeys = new Map();
     // The vertiport under the pointer, drawn with a bright edge.
     this.hovered = null; this.selected = null;
+    // How a page writes a name, `(id, name, ends)`, and what it writes behind it, `(id)` (vertiport_world.js).
+    this.titleOf = null; this.noteOf = null;
     // The lamps of every placed deck, in one point collection.
     this.lights = viewer.scene?.primitives && C.PointPrimitiveCollection
       ? new DeckLights(C, viewer.scene) : null;
+    // From high up: a light and a slim name for each. Where the engine cannot draw them the round marks stay.
+    this.jewels = VertiportLights.fits(C, viewer.scene) ? new VertiportLights(C, viewer.scene) : null;
+    this.names = VertiportNames.fits(C, viewer.scene) ? new VertiportNames(C, viewer.scene, {near: () => this.detailDistance,
+      changed: () => {this.revision = (this.revision ?? 0) + 1;}}) : null;
     // The colonnade, terrace and steps of every placed building.
     this.bases = viewer.scene?.primitives && C.Primitive ? new BaseStructures(C, viewer.scene, {paced: this.paced}) : null;
     this.pilotDetail = viewer.scene?.primitives && typeof C.Material === 'function' ? new VertiportPilotDetail(C, viewer.scene, createCanvas) : null;
@@ -770,6 +778,19 @@ export class VertiportLayer {
     const pair = this.flightEndpoints;
     return !pair?.from || !pair.to || id === pair.from || id === pair.to || id === this.hovered || id === this.selected;
   }
+  // Who is at each vertiport, on the way there and gone from it: a Map or an object, id -> {here, inbound, outbound}. The
+  // number stands behind the name, and a light breathes once when somebody comes or goes. `jump`: the clock was moved.
+  setPresence(presence, {jump = false} = {}) {
+    this.jewels?.setPresence(presence, {jump});
+    this.names?.setPresence(presence);
+    this.scene?.requestRender?.();
+  }
+  // Where the names lie on the screen (CSS px): what else is written on the map keeps clear of them.
+  nameBoxes() {return this.names?.boxes() ?? [];}
+  // `rectangles()`: what lies over the map (CSS px), where no name goes. Asked again while the map rests.
+  keepNamesClear(rectangles) {
+    if (this.names) Object.assign(this.names, {taken: rectangles ?? (() => []), askedAt: -Infinity});
+  }
   // Planning a single flight is independent of a layout edit or a
   // multi-site selection. With both endpoints known, only name these
   // two sites and the one under the pointer. Every marker remains clickable.
@@ -785,6 +806,20 @@ export class VertiportLayer {
     }
     return true;
   }
+  title(id, name, pair) {
+    if (!name) return name;
+    return this.titleOf ? this.titleOf(id, name, pair) : pair?.translate ? pair.translate(name) : name;
+  }
+  // The words of a name alone. What stands under it is left as it is: a colour written again builds its batch again.
+  retitle(id) {
+    const pair = this.flightEndpoints, name = this.title(id, this.records.get(id)?.name, pair);
+    if (!name || this.selected === id || this.scopeMarkers?.has(id)) return;
+    const role = pair?.from === id ? pair.departure : pair?.to === id ? pair.arrival : '', text = role ? `${role}  ${name}` : name;
+    const note = this.noteOf?.(id) ?? '';
+    for (const entity of this.annotations.get(id) ?? []) if (entity.label) entity.label.text = note ? `${text}  ${note}` : text;
+    // Names drawn as pictures of their own are told the two apart: how far it is changes all the time.
+    this.names?.say?.(id, text, note);
+  }
   applyHighlight(id) {
     const entities = this.owned.get(id);
     if (!entities) return;
@@ -799,9 +834,12 @@ export class VertiportLayer {
     const accent = selected ? SELECTED_COLOR : picked ? SCOPE_COLOR : start ? '#87f3d3' :
       end ? '#ffcf85' : lit ? HOVER_COLOR : PLATFORM_EDGE;
     const name = this.records.get(id)?.name;
-    const title = name && pair?.translate ? pair.translate(name) : name;
+    const title = this.title(id, name, pair);
     const text = picked ? `✓ ${title}` : role ? `${role}  ${title}` : title;
     const fade = this.dimmed.has(id) ? DIM_ALPHA : 1;
+    const meant = selected ? 'selected' : picked ? 'scope' : start ? 'from' : end ? 'to' : lit ? 'hover' : 'rest';
+    this.jewels?.mark(id, {role: meant, faint: fade});
+    this.names?.mark(id, {role: meant, faint: fade, text: text ?? '', shown: this.markerNameVisible(id)});
     for (const entity of entities) {
       const name = typeof entity.id === 'string' ? entity.id : '';
       if (name.endsWith(':platform') && entity.polygon) {
@@ -816,7 +854,7 @@ export class VertiportLayer {
         entity.point.color = this.color(selected || picked || lit || endpoint ? accent : MARKER_COLOR, fade);
         if (title && entity.label) {
           entity.label.text = text;
-          entity.label.show = this.markerNameVisible(id);
+          entity.label.show = this.markerNameVisible(id) && !this.names?.has(id);
           if(this.C.VerticalOrigin && this.C.Cartesian2) {
             // Place the two captions on opposite sides of nearby points.
             entity.label.verticalOrigin = end ? this.C.VerticalOrigin.TOP : this.C.VerticalOrigin.BOTTOM;
@@ -835,6 +873,7 @@ export class VertiportLayer {
         entity.label.show = this.labelsVisible !== false && !(id === this.selected && this.owned.has(PREVIEW_ID));
       }
     }
+    if (this.noteOf?.(id)) this.retitle(id);
   }
   // The vertiports drawn faint: the one being edited, or none.
   setDimmed(ids = []) {
@@ -890,6 +929,7 @@ export class VertiportLayer {
     const next = Number(scale);
     if (!Number.isFinite(next) || next <= 0 || next === this.labelScale) return false;
     this.labelScale = next;
+    this.names?.setScale(next);
     for (const entities of this.owned.values()) {
       for (const entity of entities) if (entity.label && entity.aerodtLabelSize) entity.label.font = this.labelFont(entity.aerodtLabelSize);
     }
@@ -1351,8 +1391,14 @@ export class VertiportLayer {
     }
     // Appending just the walls must not evict an installed deck.
     if(!append||facilities.length)this.facilityDetail?.setPort(id,facilities);
+    const pin = id !== PREVIEW_ID && descriptions.find(description => description.id === `vertiport:${id}:marker`);
+    if (Number.isFinite(pin?.position?.x)) {
+      this.jewels?.set(id, pin.position);
+      if (this.records.get(id)?.name) this.names?.set(id, pin.position);
+    }
     // A vertiport rebuilt while the pointer is on it keeps its bright edge.
-    if (this.hovered === id || this.selected === id || this.scopeMarkers?.has(id) || this.flightEndpoints || (id === PREVIEW_ID && this.selected)) this.applyHighlight(id);
+    if (this.jewels || this.hovered === id || this.selected === id || this.scopeMarkers?.has(id) || this.flightEndpoints || (id === PREVIEW_ID && this.selected)) this.applyHighlight(id);
+    else if (this.titleOf && !append) this.retitle(id);
     if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   rebuild(id, record, ground) {
@@ -1615,8 +1661,9 @@ export class VertiportLayer {
   setLabelsVisible(value) {
     this.labelsVisible = Boolean(value);
     for (const [id,entities] of this.owned) for (const entity of entities) {
-      if (entity.label) entity.label.show = entity.id?.endsWith?.(':marker') ? this.markerNameVisible(id) : this.labelsVisible;
+      if (entity.label) entity.label.show = entity.id?.endsWith?.(':marker') ? this.markerNameVisible(id) && !this.names?.has(id) : this.labelsVisible;
     }
+    for (const id of this.owned.keys()) this.names?.reveal(id, this.markerNameVisible(id));
   }
   setVisible(visible) {
     this.visible = Boolean(visible);
@@ -1624,6 +1671,8 @@ export class VertiportLayer {
     this.facilityDetail?.setVisible(this.visible);
     this.followPreview?.setVisible(this.visible);
     this.lights?.setVisible(this.visible);
+    if (this.jewels) this.jewels.visible = this.visible;
+    if (this.names) this.names.visible = this.visible;
     this.bases?.setVisible(this.visible);
     this.pilotDetail?.setVisible(this.visible);
     this.terminals?.setVisible(this.visible);
@@ -1669,6 +1718,8 @@ export class VertiportLayer {
     this.pilotDetail?.clear(id);
     this.terminals?.clear(id);
     if (!keepRecord) {
+      this.jewels?.remove(id);
+      this.names?.remove(id);
       if (this.hovered === id) this.hovered = null;
       if (this.selected === id) this.setSelected(null);
       this.records.delete(id); this.grounds.delete(id); this.remeasure.delete(id); this.built.delete(id); this.groundKeys.delete(id); this.versions.set(id, (this.versions.get(id) ?? 0) + 1);
@@ -1678,5 +1729,5 @@ export class VertiportLayer {
     if (id === PREVIEW_ID && this.selected) this.applyHighlight(this.selected);
   }
   clear() {for (const id of [...new Set([...this.owned.keys(), ...this.records.keys()])]) this.remove(id);}
-  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.aprons?.destroy();this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
+  destroy() {this.removeDeckCheck?.();this.removeDeckCheck=null;this.aprons?.destroy();this.clear(); this.facilityDetail?.destroy(); this.lights?.destroy(); this.jewels?.destroy(); this.names?.destroy(); this.bases?.destroy(); this.pilotDetail?.destroy(); this.terminals?.destroy(); this.terminalPeople?.destroy();}
 }

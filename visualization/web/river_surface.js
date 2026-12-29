@@ -1,30 +1,10 @@
+// The river in the studio's still picture (solutions/cinema/studio/ui/still_weather.js), which has no
+// other maps than its own. The live map draws open water from water_surface.js.
 // River normals are east/north slopes. All scales are in metres; the
 // domain is tied to the earth, not the current camera or DEM survey.
 // Cloud motion integrates the station wind and freezes when paused. A
 // little long-wave motion remains on a calm river, but no racing chop.
-// Cross-section centroids of the packaged HBR1 shoreline every kilometre
-// west to east, in local north metres (see han_banks.test.mjs). This
-// guides visible streaks only. It is not a flow or tide observation.
-export const HAN_CENTRES_M=Object.freeze([
-  6366,5769,4705,3564,2940,2347,1611,892,18,-583,-1317,-2249,-2369,-2728,-3579,-4600,-5136,-5493,-5357,
-  -4743,-3783,-2595,-2532,-2924,-3354,-3947,-4154,-3988,-3134,-1417,446,1159,1269,1824,2444,3024,3106,2538,1224,
-]);
 export const RIVER_LIGHT_GLSL=`
-#ifdef CITY_NIGHT
-// A smooth transverse coordinate follows the river's bends. Only the
-// along-river phase advances, avoiding ever-increasing shear at each bend.
-const float hanCentres[39]=float[39](${HAN_CENTRES_M.map(y=>y.toFixed(1)).join(',')});
-vec2 hanBend(float east){
-    float sampleX=clamp(east*.001+19.,0.,37.9999);
-    int i=int(sampleX);
-    float f=fract(sampleX);
-    float a=hanCentres[max(i-1,0)],b=hanCentres[i],c=hanCentres[i+1],d=hanCentres[min(i+2,38)];
-    vec3 v=.5*vec3(c-a,2.*a-5.*b+4.*c-d,-a+3.*b-3.*c+d);
-    float middle=b+f*(v.x+f*(v.y+f*v.z));
-    float tangent=.001*(v.x+f*(2.*v.y+3.*f*v.z));
-    return vec2(middle,tangent);
-}
-#endif
 vec3 waterWind(vec2 position,float time,float pixel){
     vec2 breeze=u_climate.zw;
     float speed=length(breeze);
@@ -46,33 +26,6 @@ vec3 waterWind(vec2 position,float time,float pixel){
         chop+=u_weather.z*drops*(1.-smoothstep(.46,1.8,pixel));
     }
     vec2 slopes=frame*vec2(1.21*swell+.69*wave+.67*chop,.67*wave+.47*chop-.26*swell);
-#ifdef CITY_NIGHT
-    if(flowingHan>.001&&pixel<14.){
-        vec2 bend=hanBend(position.x);
-        vec2 current=normalize(vec2(-1.,-bend.y));
-        // East increases upstream, hence the positive phase moves west.
-        // Long slicks are visible from the air. Shorter capillaries are
-        // progressively filtered out before the grazing view can shimmer.
-        vec2 water=vec2(position.x+time*.74,position.y-bend.x);
-        // The mapped Tancheon enters from the south at east 5.9 km.
-        // Follow its northbound reach at Jamsil and turn northwest above
-        // the bend near east 6.2 km. Fade the current at the confluence.
-        float reach=flowingHan*(1.-smoothstep(4.,14.,pixel));
-        // Phase coordinates change at the mouth. Subdue the streaks in
-        // that short mixing zone instead of stretching them between arms.
-        reach*=abs(2.*tancheonArm-1.);
-        if(tancheonArm>.5){
-            vec2 reachM=position-vec2(6206.,-6250.);
-            float turn=smoothstep(-120.,160.,reachM.x-reachM.y);
-            current=normalize(mix(vec2(-.13,1.),vec2(-1.,.4),turn));
-            water=vec2(-dot(reachM,current)+time*.56,dot(reachM,vec2(current.y,-current.x)));
-        }
-        float streak=noise(water*vec2(.031,.117))-.5;
-        float riffle=(noise(water*vec2(.224,.43)+1.83*streak)-.5)*(1.-smoothstep(.66,3.7,pixel));
-        slopes+=reach*(current*(.38*streak+.69*riffle)+vec2(-current.y,current.x)*(.51*riffle-.16*streak));
-        rough=clamp(rough+reach*(.16+.48*streak+.15*riffle),.12,1.);
-    }
-#endif
     return vec3(slopes*(.28+rough),rough);
 }
 vec3 riverNormal(vec3 up,vec3 wind){
@@ -121,18 +74,18 @@ vec3 riverLight(vec3 view,vec3 normal,vec3 up,vec3 wind,float shallows,float pix
 }
 
 `;
-export const RIVER_GLSL=RIVER_LIGHT_GLSL+`
-// A short screen-space reflection ray above visible water only. Its first
-// scene-depth crossing is refined locally. A ray outside the frame has no
-// sample: keep the terrain's original sky reflection there.
+// The town on wet paving: a short reflection ray over the frame's own depth. Its first crossing is
+// refined locally. A ray outside the frame has no sample: keep the sky the ground already mirrors
+// there. Open water has its own (water_surface.js), which looks much further.
+export const CITY_REFLECTION_GLSL=`
 vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
     visibility=0.;
     vec3 r=reflect(normalize(ec),normal);
     vec4 origin=czm_projection*vec4(ec,1.);
     vec4 direction=czm_projection*vec4(r,0.);
     float lo=3.,hi=0.,travel=8.;
-    // Nothing further than this is drawn on wet paving (see below).
-    float limit=rough>1.?190.:2450.;
+    // Past a few dozen metres only the tone of the sky is left (see below).
+    float limit=190.;
     float margin=0.;
     vec2 hit=vec2(0.);
     for(int i=0;i<20;i++){
@@ -159,23 +112,16 @@ vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
     if(hi==0.)return vec3(0.);
     vec2 border=min(hit,1.-hit);
     float confidence=smoothstep(0.,.043,min(border.x,border.y))*(1.-smoothstep(12.,65.,margin));
-    // Wet paving (rough above 1) blurs an image more the further its light
-    // has come. Past a few dozen metres only the tone of the sky is left,
-    // so a skyline across the street is not laid on the road as a cut-out.
-    if(rough>1.)confidence*=1.-smoothstep(45.,190.,hi);
-    // A small footprint softens individual panes in the moving reflection.
+    // Wet paving blurs an image more the further its light has come, so a
+    // skyline across the street is not laid on the road as a cut-out.
+    confidence*=1.-smoothstep(45.,190.,hi);
+    // Draw the image out along the ray, so rows of windows merge into one streak.
     vec2 stepY=vec2(.54*rough,1.17+rough*(1.04+1.66*smoothstep(100.,1260.,hi)))/czm_viewport.zw;
     vec3 c=textureLod(colorTexture,hit,0.).rgb*.42;
     c+=.29*(textureLod(colorTexture,hit-stepY,0.).rgb+textureLod(colorTexture,hit+stepY,0.).rgb);
-    // Wet paving (rough above 1) is rougher than any water: draw the image
-    // out further along the ray, so rows of windows merge into one streak.
-    if(rough>1.){
-        vec2 wide=stepY*2.6;
-        c=c*.6+.2*(textureLod(colorTexture,hit-wide,0.).rgb+textureLod(colorTexture,hit+wide,0.).rgb);
-    }
+    vec2 wide=stepY*2.6;
+    c=c*.6+.2*(textureLod(colorTexture,hit-wide,0.).rgb+textureLod(colorTexture,hit+wide,0.).rgb);
     visibility=confidence;
-    if(u_sun.z>0.)return c;
-    float luma=dot(c,vec3(.21,.72,.07));
-    return max(vec3(0.),c-vec3(.035,.043,.056))*(.45+.655*smoothstep(.08,.55,luma))*confidence;
+    return c;
 }
 `;

@@ -134,7 +134,7 @@ export function paintGate(studio,state) {
     case 'boarded':
       primary = carrier ? call : toPad;
       note = carrier ? t('KADA 지상 이동장비로 스키드 인양','The KADA carrier lifts the skids') :
-        t('직접 운전으로 이륙 위치와 방향 결정','Drive to your takeoff position and heading');
+        t('직접 조종으로 이륙 위치와 방향 결정','Drive to your takeoff position and heading');
       break;
     case 'taxi_out': case 'taxi_in': {
       const d = g.drive;
@@ -196,7 +196,7 @@ export function paintGate(studio,state) {
   // Never present a timed tow on an older connection as a manual command.
   if (studio.legacyTow && [primary,secondary].some(op=>op?.[0]==='taxi_out' || op?.[0]==='taxi_in')) {
     primary=secondary=null;
-    note=t('직접 운전은 서버 갱신 후 다시 접속해 사용',
+    note=t('직접 조종은 서버 갱신 후 다시 접속해 사용',
       'Reconnect after the server update to drive manually');
   }
   field(ui.detail,'hidden',!note);

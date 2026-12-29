@@ -12,6 +12,7 @@ const PAINT_MS = 500;
 
 export class SingleFlightBar {
   // actions: {back(), view(id), currentView() -> id, chase(way), chaseWay() -> id, views() -> [ids this flight has],
+  // adjust (what can be set in the view in sight: the page object of viewChoices),
   // find() (the aircraft in the middle of the picture; the many aircraft of a day only),
   // photo(), film() (begins or ends a recording), filmed() -> its length so far or '' (a single flight; the day has
   // both in its console)}
@@ -43,9 +44,10 @@ export class SingleFlightBar {
   }
   icon(name, size = 16) {return iconNode(this.document, name, {size, className: 'adt-icon'});}
 
-  // `name`: the aircraft as its list calls it. `replay`: a record is played again. `fleet`: one aircraft of a day.
-  show({name = '', replay = false, fleet = false} = {}) {
-    const key = `${fleet ? 'fleet' : replay ? 'replay' : 'flight'}/${name}/${this.english() ? 'en' : 'ko'}`;
+  // `name`: the aircraft as its list calls it. `route`: from where to where. `replay`: a record is played again.
+  // `fleet`: one aircraft of a day.
+  show({name = '', route = '', replay = false, fleet = false} = {}) {
+    const key = `${fleet ? 'fleet' : replay ? 'replay' : 'flight'}/${name}/${route}/${this.english() ? 'en' : 'ko'}`;
     if (key === this.key) {this.paint(); return;}
     this.hide({keepBar: true});
     this.key = key;
@@ -54,18 +56,22 @@ export class SingleFlightBar {
     const press = (id, icon, ko, en, run) => el('button', {type: 'button', class: 'adt-btn adt-btn--quiet adt-btn--s',
       'data-view': id, 'aria-pressed': 'false', onclick: () => chosen(run)}, this.icon(icon), el('span', {text: this.word(ko, en)}));
     if (!fleet || name) {
-      views.push(el('span', {class: 'app-topbar__flight-tag'}, this.icon('plane'),
-        el('span', {text: this.word('기체', 'Aircraft')}), el('strong', {class: 'app-topbar__flight-name', text: name, title: name})));
+      // Title, aircraft, then the way it flies, as the bar of a flight room says title, aircraft and place.
+      for (const [icon, text] of [['plane', name], ['route', route]])
+        if (text) views.push(el('span', {class: 'app-topbar__flight-tag', 'data-tag': icon, title: text}, this.icon(icon), el('span', {text})));
       this.viewName = el('strong', {class: 'app-topbar__flight-name'});
-      this.viewButton = el('button', {type: 'button', class: 'adt-btn adt-btn--quiet adt-btn--s', 'aria-expanded': 'false',
+      this.viewButton = el('button', {type: 'button', class: 'adt-btn adt-btn--s flight-view-button', 'aria-expanded': 'false',
         'aria-controls': 'single-flight-views', 'aria-label': this.word('시점', 'View'),
         title: this.word('시점', 'View'), onclick: () => this.openMenu(!this.menuOpen)},
         this.icon('eye'), el('span', {text: this.word('시점', 'View')}), this.viewName, this.icon('down', 14));
       this.menu = el('div', {id: 'single-flight-views', class: 'app-topbar__flight-menu', role: 'group', popover: 'manual',
         'aria-label': this.word('시점', 'View'), hidden: true});
       if (fleet) this.menu.append(press('focus', 'focus', '기체 찾기', 'Find aircraft', () => this.actions.find?.()));
-      const {views: list, ways, nodes} = viewChoices(this.document, (ko, en) => this.word(ko, en),
-        {onView: id => chosen(() => this.actions.view?.(id)), onWay: id => chosen(() => this.actions.chase?.(id))});
+      const {views: list, ways, nodes, paint} = viewChoices(this.document, (ko, en) => this.word(ko, en),
+        {onView: id => chosen(() => this.actions.view?.(id)), onWay: id => chosen(() => this.actions.chase?.(id)), adjust: this.actions.adjust});
+      this.paintRows = paint;
+      // Heard where the press and its number key both arrive (app.js mapViews).
+      for (const button of list.values()) button.dataset.sound = 'none';
       const map = press(MAP_VIEW.id, MAP_VIEW.icon, MAP_VIEW.ko, MAP_VIEW.en, () => this.actions.view?.(MAP_VIEW.id));
       nodes[0].append(map);
       this.ways = ways; this.viewItems = new Map([...list, [MAP_VIEW.id, map]]);
@@ -75,15 +81,9 @@ export class SingleFlightBar {
       this.document.addEventListener('pointerdown', this.away, true);
       this.document.addEventListener('keydown', this.keys, true);
     }
-    const controls = [];
     if (!fleet) {
-      const shot = (id, icon, name, key, run) => el('button', {type: 'button', class: 'adt-btn adt-btn--s', id: 'flight-' + id,
-        'aria-keyshortcuts': key, onclick: () => {this.topbar.showToolList?.(false); run(); this.paint();}},
-        this.icon(icon, 18), name, el('kbd', {class: 'app-topbar__flight-key', text: key}));
-      this.filmName = el('span', {text: this.word('녹화', 'Record')});
-      controls.push(shot('photo', 'camera', el('span', {text: this.word('사진', 'Photo')}), 'C', () => this.actions.photo?.()),
-        shot('film', 'record', this.filmName, 'V', () => this.actions.film?.()));
-      // Recorded, the bar says so for as long as it lasts, and a press there ends it.
+      // 사진 and 녹화 are in 촬영 of the menu (flight_tiles.js). Recorded, the bar says so for as long as it lasts, and a
+      // press there ends it.
       this.filmSign = el('button', {type: 'button', class: 'adt-btn adt-btn--quiet adt-btn--s app-topbar__flight-film', hidden: true,
         title: this.word('녹화 종료 (V)', 'Stop recording (V)'), onclick: () => {this.actions.film?.(); this.paint();}},
         this.icon('stop'), el('span', {text: this.word('녹화 중', 'Recording')}), this.filmTime = el('strong'));
@@ -93,7 +93,7 @@ export class SingleFlightBar {
     this.topbar.setFlight({
       fleet, title: replay ? this.word('다시 보기', 'Replay') : null,
       back: fleet ? null : {label: to, title: this.english() ? 'Back to ' + to : to + '으로 돌아가기', go: () => this.actions.back?.()},
-      views, controls,
+      views,
     });
     this.paint();
     this.timer = this.window.setInterval(() => this.paint(), PAINT_MS);
@@ -103,7 +103,7 @@ export class SingleFlightBar {
     this.key = null;
     // A flight that is gone takes its recording with it: what there is of it is saved.
     if (!keepBar && this.filmSign && this.actions.filmed?.()) this.actions.film?.();
-    this.filmSign = this.filmTime = this.filmName = null;
+    this.filmSign = this.filmTime = null;
     if (this.timer !== null) this.window.clearInterval(this.timer);
     this.timer = null;
     this.openMenu(false);
@@ -117,6 +117,7 @@ export class SingleFlightBar {
     this.menuOpen = Boolean(open);
     this.viewButton.setAttribute('aria-expanded', String(this.menuOpen));
     if (this.menuOpen) {
+      this.paintRows();
       this.menu.hidden = false;
       this.menu.showPopover?.();
       const box = this.viewButton.getBoundingClientRect?.();
@@ -149,11 +150,11 @@ export class SingleFlightBar {
       if (item.hidden !== out) item.hidden = out;
     }
     for (const [id, button] of this.ways) press(button, id === way);
+    if (this.menuOpen) this.paintRows();
     if (!this.filmSign) return;
-    const time = this.actions.filmed?.() || '', film = time ? this.word('녹화 종료', 'Stop recording') : this.word('녹화', 'Record');
+    const time = this.actions.filmed?.() || '';
     if (this.filmSign.hidden !== !time) this.filmSign.hidden = !time;
     if (this.filmTime.textContent !== time) this.filmTime.textContent = time;
-    if (this.filmName.textContent !== film) this.filmName.textContent = film;
   }
   destroy() {this.hide();}
 }

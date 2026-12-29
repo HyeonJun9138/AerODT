@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
-import {SCALE_RANGE, STORAGE_KEY, labelSizeSetting, normalizeScale, readScale, writeScale}
-  from '../../../platform/web/label_size.js';
+import {SCALE_RANGE, labelSizeSetting, normalizeScale} from '../../../platform/web/label_size.js';
+import {VIEW_KEY, ViewSettings, viewSettingsOf} from '../../../platform/web/view_settings.js';
 
 const web = new URL('../../../platform/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
@@ -23,11 +23,15 @@ test('a stored size is read back within range, and anything unusable falls back 
   assert.equal(normalizeScale(9999), SCALE_RANGE.max, 'out of range is pulled back, not refused');
   assert.equal(normalizeScale(-40), SCALE_RANGE.min);
   assert.equal(normalizeScale('크게'), SCALE_RANGE.default);
-  assert.equal(readScale(fakeStorage()), SCALE_RANGE.default, 'nothing stored: the size the layers were drawn at');
-  assert.equal(readScale(fakeStorage({[STORAGE_KEY]: '150'})), 150);
-  assert.equal(readScale(fakeStorage({[STORAGE_KEY]: 'x'})), SCALE_RANGE.default);
-  assert.equal(readScale(blockedStorage), SCALE_RANGE.default, 'storage that throws still leaves a readable map');
-  assert.equal(writeScale(blockedStorage, 120), false, 'and a write that cannot be kept is not an error');
+  const opened = storage => labelSizeSetting({document: fakeDocument, storage}).percent;
+  assert.equal(opened(fakeStorage()), SCALE_RANGE.default, 'nothing stored: the size the layers were drawn at');
+  assert.equal(opened(fakeStorage({'aerodt.label-scale': '150'})), 150, 'the size of before there was one record');
+  assert.equal(opened(fakeStorage({'aerodt.label-scale': 'x'})), SCALE_RANGE.default);
+  assert.equal(opened(fakeStorage({[VIEW_KEY]: '{"names":{"percent":90}}', 'aerodt.label-scale': '150'})), 90);
+  assert.equal(opened({...blockedStorage}), SCALE_RANGE.default, 'storage that throws still leaves a readable map');
+  const kept = new ViewSettings({storage: blockedStorage});
+  kept.set({names: {percent: 120}});
+  assert.equal(kept.value.names.percent, 120, 'and a write that cannot be kept is not an error');
 });
 
 test('the setting reports the size as a multiplier, shows it as a percent and keeps it in this browser', () => {
@@ -46,19 +50,27 @@ test('the setting reports the size as a multiplier, shows it as a percent and ke
   setting.input.oninput();
   assert.deepEqual(applied.at(-1), 1.4);
   assert.equal(setting.row.querySelector('.setting-value').textContent, '140%');
-  assert.equal(storage.values.has(STORAGE_KEY), false, 'a drag in progress is not stored');
+  assert.equal(storage.values.has(VIEW_KEY), false, 'a drag in progress is not stored');
   setting.input.onchange();
-  assert.equal(storage.values.get(STORAGE_KEY), '140');
+  assert.equal(JSON.parse(storage.values.get(VIEW_KEY)).names.percent, 140);
   // The next visit opens at the size that was left.
-  const again = labelSizeSetting({document: fakeDocument, storage, apply: () => {}});
+  const again = labelSizeSetting({document: fakeDocument, view: new ViewSettings({storage}), apply: () => {}});
   assert.equal(again.percent, 140);
   assert.equal(again.input.value, '140');
+  // Another page of the same record writes its names in the size chosen here, at once.
+  const room = [], other = labelSizeSetting({document: fakeDocument, storage, apply: scale => room.push(scale), id: 'room-label-scale'});
+  setting.input.value = '160';
+  setting.input.onchange();
+  assert.deepEqual([other.percent, room.at(-1)], [160, 1.6]);
+  other.release();
+  viewSettingsOf(fakeDocument, storage).set({names: {percent: 120}});
+  assert.equal(other.percent, 160, 'a page that is gone no longer follows');
 });
 
 test('the page puts the size in the settings panel and hands it to the map, however late the map arrives', () => {
   assert.match(app, /import \{labelSizeSetting\} from '\.\/label_size\.js'/);
   assert.match(app, /const mapLabelSetting=labelSizeSetting\(/);
-  assert.match(app, /\$\('render-settings'\)\.append\([^)]*mapLabelSetting\.row\)/, 'label size sits with rendering preferences');
+  assert.match(app, /details:\[[^\]]*mapLabelSetting\.row/, 'label size is one of the details, as in a flight room');
   assert.ok(/apply:scale=>\{labelScale=scale;liveGlobe\?\.setLabelScale\(scale\);?\}/.test(app),
     'a change reaches the map that is already there');
   assert.match(app, /globe\.setLabelScale\(labelScale\)/, 'a map created after the setting was read still takes it');
@@ -79,6 +91,6 @@ test('automatic screen sizing never overwrites a saved size or an active manual 
   setting.recommend(120);assert.equal(setting.percent,120);assert.equal(storage.values.size,0);
   setting.recommend(120);assert.deepEqual(applied,[1,1.2],'unchanged resize does not restyle every label');
   setting.input.value='150';setting.input.oninput();setting.recommend(100);assert.equal(setting.percent,150);
-  const saved=labelSizeSetting({document:fakeDocument,storage:fakeStorage({[STORAGE_KEY]:'90'})});
+  const saved=labelSizeSetting({document:fakeDocument,storage:fakeStorage({'aerodt.label-scale':'90'})});
   saved.recommend(120);assert.equal(saved.percent,90);
 });

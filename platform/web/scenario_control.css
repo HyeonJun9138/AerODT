@@ -27,16 +27,6 @@ body[data-app-sidebar][data-app-surface="map"] .scenario-console{left:calc(var(-
   font-size:var(--adt-text-small);font-variant-numeric:tabular-nums
 }
 .sc-surface [hidden]{display:none}
-/* Navigating away from the prepared deck can stream new tiles. Keep the
-   aircraft visible during those subsequent camera moves. */
-body[data-scenario-console] .destination-loading{
-  top:calc(var(--map-top,64px) + var(--scenario-console-height,56px) + var(--adt-space-2));
-  bottom:auto;justify-items:center;align-items:start}
-body[data-scenario-console] .destination-loading-card{
-  width:auto;flex-direction:row;padding:7px 12px;gap:9px}
-body[data-scenario-console] .destination-loading-card>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-body[data-scenario-console] .destination-loading-card :is(strong,.destination-loading-detail){font-size:var(--adt-text-small);margin:0}
-body[data-scenario-console] .destination-loading-spinner{order:0;width:40px;height:3px}
 .sc-header,.sc-mini,.sc-playback,.sc-info,.sc-identity,.sc-actions,.sc-transport,.sc-transport-group,.sc-speeds,.sc-end-prompt{
   display:flex;align-items:center;gap:var(--adt-space-2);min-width:0
 }

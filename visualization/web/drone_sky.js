@@ -1,32 +1,28 @@
-// The ground and the air a drone field stands in, drawn as the UAM map draws them:
-// Esri's World Imagery on the bare-earth ground (FABDEM) over World Terrain, the national
-// V-World layer standing in when World Imagery cannot be reached, and the same sky, haze,
-// cloud and sun (scene_look.js, atmosphere_pass.js) in every view of the field.
+// What is special to a flight room about the world it stands in: its two cameras have a scene each and share one clock, one
+// wind and one survey of the water, it opens on a field whose height has to be known before anything stands there, and a
+// place may have a ground of AeroDT's own. The layers themselves are those of the operations map (world_layers.js), one set
+// for each scene, so that both pages of the program show the same Seoul.
 // Presentation only: a flight keeps its own flat local ground and is not lifted by this.
 import {createProvider, PHOTO_RETRY_MS} from './vworld_imagery.js';
 import {loadOrthophotoProvider} from './orthophoto_imagery.js';
 import {loadGroundTiles} from './ground_tiles.js';
-import {GroundPlaces, treeDetail, setVegetationSeason, vegetationSeason} from './ground_trees.js';
+import {seasonOn} from './ground_trees.js';
 import {LocalTerrainProvider, loadLocalTerrain} from './local_terrain_provider.js';
 import {loadWorldTerrain, retryTerrainTile} from './terrain_layer.js';
 import {coarseWorldImagery, recoverImageryTiles} from './visual_asset_loader.js';
 import {terrainWorkQueue} from './terrain_work_yield.js';
-import {NightRoads} from './night_roads.js';
-import {SceneAtmosphere} from './atmosphere_pass.js';
-import {TerrainWater} from './terrain_water.js';
+import {WORLD_IMAGERY, WorldLayers} from './world_layers.js';
+import {fieldClearings, ownField} from './field_world.js';
 import {windVector} from './drone_windsock.js';
 import {DEFAULT_SCENE_LOOK, SCENE_TIMES, SCENE_WEATHER, lookParameters, sceneLook} from './scene_look.js';
 
-export const WORLD_IMAGERY = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer';
 const FIELD_LOAD_MS = 6500;
 const ALTERNATE_PHOTO_MS = 2500;
 // The pilot and onboard views stream the same field. Blend their tiles as they
 // arrive, with the same per-window budget as the mission map.
 const fieldTerrainWork = terrainWorkQueue({budgetMs: 4});
 const localFieldOptions = {source: 'bare_earth', yieldWork: fieldTerrainWork};
-// A drone field is looked at from a person's height: an afternoon of fair weather by default.
-export const DRONE_DEFAULT_LOOK = Object.freeze({...DEFAULT_SCENE_LOOK, time: 'afternoon', weather: 'fair'});
-export {SCENE_TIMES, SCENE_WEATHER};
+export {SCENE_TIMES, SCENE_WEATHER, WORLD_IMAGERY};
 
 async function loadFieldTerrain(C, {signal}) {
   const world = await loadWorldTerrain(C, {signal, timeoutMs: 3000}).catch(() => null);
@@ -54,21 +50,32 @@ function retainWorldRoot(C, viewer, layer, overview) {
   return ()=>{stop();root.releaseReference();};
 }
 
+// The clock of a room stands still for the light, on a day of September. It does not hold the season: 자동 is that of today,
+// as on the map.
+const roomSeason = look => look?.season && look.season !== 'auto' ? look.season : seasonOn(new Date());
+
+// What a flight room hands the world of one of its two scenes: 0 the view that is looked at, 1 the camera on the aircraft,
+// which keeps its unfiltered edges. A room without the city round it measures its pictures and has the plain air alone.
+export function roomWorld(C, index, {city = false, still = false, field = null, handheld = false, home = null, page = {}} = {}) {
+  return {role: city ? index ? 'lens' : 'main' : 'capture', edges: index === 0, beside: index > 0, lazy: true, handheld, still, home,
+    field: city ? ownField(C, field) : null, clearings: city ? fieldClearings(field) : [], page: {season: roomSeason, ...page}};
+}
+
 export class DroneGround {
-  constructor(C, viewers, {loadTerrain = loadFieldTerrain, city = false, still = false} = {}) {
-    Object.assign(this, {C, viewers, loadTerrain, still});
+  // `page(index)`: what the room alone knows of a scene (world_layers.js PAGE). `parts`: other classes for the layers, in a test.
+  constructor(C, viewers, {loadTerrain = loadFieldTerrain, city = false, still = false, field = null, handheld = false, home = null,
+    page = () => ({}), parts} = {}) {
+    Object.assign(this, {C, viewers, loadTerrain, still, city});
     this.elapsed = this.offsetEast = this.offsetNorth = 0;
-    // WebGL resources belong to a single viewer. The sensor keeps its
-    // unfiltered edges and only requests street tiles when it renders.
-    this.atmospheres = viewers.map((viewer, index) => {
-      if (!city) return new SceneAtmosphere(C, viewer.scene, {distanceEdges: index === 0});
-      const streets = new NightRoads(C, viewer, {still});
-      return new SceneAtmosphere(C, viewer.scene, {distanceEdges: index === 0, streets});
-    });
-    this.look = sceneLook(DRONE_DEFAULT_LOOK);
+    // WebGL resources belong to a single viewer, so each has a world of its own.
+    this.worlds = viewers.map((viewer, index) => new WorldLayers(C, viewer,
+      {...roomWorld(C, index, {city, still, field, handheld, home, page: page(index)}), parts}));
+    this.atmospheres = this.worlds.map(world => world.air);
+    // The second camera sees the same river: one survey serves both.
+    for (const world of this.worlds) if (world.water) world.water.twin = this.worlds.find(other => other !== world)?.water ?? null;
+    this.look = sceneLook(DEFAULT_SCENE_LOOK);
     this.parameters = lookParameters(this.look);
     this.releaseRoots = [];
-    this.groundPlaces = [];
     this.closed = false;
   }
 
@@ -84,12 +91,13 @@ export class DroneGround {
 
   // The local overview can draw while the high-resolution source and field height are pending.
   // A timed-out terrain provider cannot shift the field after the first view.
-  // `photo`: 'vworld' draws the national aerial photograph outright (a place in Korea may ask for it).
+  // `photo`: 'vworld' draws the national aerial photograph, as the operations map does over all of Korea; a field whose own
+  // ground was made on World Imagery keeps that.
   // `place`: a place that has a ground of AeroDT's own (ground_tiles.js) has it drawn over the photograph, and its
   // trees stood up in 3D and the structures AeroDT modelled where the provider's buildings are older (ground_trees.js).
   async open(origin, {terrain = true, photo = 'world', place = null} = {}) {
     if (this.closed) return null;
-    const C = this.C;
+    const C = this.C, {city} = this;
     const controller = this.loading = new AbortController();
     const {signal} = controller;
     const cancelled = new Promise(resolve => signal.addEventListener('abort', () => resolve(null), {once: true}));
@@ -100,39 +108,41 @@ export class DroneGround {
       const overviews = this.viewers.map(viewer => viewer.imageryLayers.addImageryProvider(base, 0));
       const [ground, imagery, own] = await Promise.all([
         terrain ? bounded(this.sampleGround(origin, signal)) : null,
-        // The national photograph is the survey the photo buildings were made from: roofs and ground then agree
-        // in season and in place. World Imagery over Seoul is a winter picture, its lawns the colour of sand
-        // beside buildings photographed in summer (2026-12-16).
-        photo === 'vworld' ? null : bounded(C.ArcGisMapServerImageryProvider.fromUrl(WORLD_IMAGERY)),
+        // A measured picture of a place in Korea has the national photograph alone: World Imagery over Seoul is a winter
+        // picture, its lawns the colour of sand beside buildings photographed in summer (2026-12-16). A room that is looked
+        // at has it beneath, as the map has: there it is seen only until the photograph over it is in.
+        photo === 'vworld' && !city ? null : bounded(C.ArcGisMapServerImageryProvider.fromUrl(WORLD_IMAGERY)),
         place ? bounded(loadGroundTiles(C, place, {signal})) : null,
       ]);
       if (this.closed) return null;
-      const images = imagery ?? createProvider(C, 'Satellite', 'jpeg');
-      this.stopRecovery = recoverImageryTiles(images, {fallbackDelayMs: imagery ? 0 : PHOTO_RETRY_MS,
+      // Without World Imagery the national photograph lies on the packaged overview.
+      const national = city && (photo === 'vworld' || !imagery);
+      const images = imagery ?? (city ? null : createProvider(C, 'Satellite', 'jpeg'));
+      if (images) this.stopRecovery = recoverImageryTiles(images, {fallbackDelayMs: imagery ? 0 : PHOTO_RETRY_MS,
         requestRender: () => {for (const viewer of this.viewers) viewer.scene.requestRender();}});
       this.stopTerrainRetry = ground?.provider.errorEvent?.addEventListener(retryTerrainTile);
       const photos = [];
       for (const [index, viewer] of this.viewers.entries()) {
+        const world = this.worlds[index];
         if (ground) {
           const {provider} = ground;
           // Each viewer gets its own request budget, so the pilot view cannot starve the onboard view.
           viewer.scene.terrainProvider = index && provider instanceof LocalTerrainProvider ?
             new LocalTerrainProvider(C, provider.world, provider.metadata, localFieldOptions) : provider;
         }
-        const layer = this.addPhoto(index, images, 1);
+        const layer = images ? this.addPhoto(index, images, 1) : overviews[index];
         photos.push(layer);
         if (imagery) this.releaseRoots.push(retainWorldRoot(C, viewer, layer, overviews[index]));
+        if (city) world.open({base: layer, whole: Boolean(imagery), ...(national ? {photo: 'vworld_satellite', overview: true} : {}), home: place});
+        else if (place) world.open({home: place});
         if (own) {
-          const drawn = viewer.imageryLayers.addImageryProvider(own, 2);
+          const drawn = viewer.imageryLayers.addImageryProvider(own, viewer.imageryLayers.length);
           drawn.aerodtGround = true;
-          this.atmospheres[index].styleLayer(drawn);
-        }
-        if (place || this.atmospheres[index].streets) {
-          this.groundPlaces.push(new GroundPlaces(C, viewer, {home: place, error: this.treeError ?? treeDetail(),
-            streets: () => viewer.scene.terrainProvider instanceof LocalTerrainProvider && this.atmospheres[index].streets?.realistic}));
+          world.dress(drawn);
         }
       }
-      if (!imagery) this.watchOpening(images, photos, overviews, origin, photo === 'vworld');
+      this.opening = city;
+      if (!imagery && images) this.watchOpening(images, photos, overviews, origin, photo === 'vworld');
       return ground?.height ?? 0;
     } finally {
       clearTimeout(timer);
@@ -196,26 +206,9 @@ export class DroneGround {
   }
 
   finishOpening() {
+    this.opening = false;
     this.stopOpening?.();
     this.stopOpening = null;
-  }
-
-  // Sample once for both views. Each globe keeps its own grain, material and WebGL texture.
-  async surveyWater(frame, surfaces) {
-    const viewer = this.viewers[0], provider = viewer.scene.terrainProvider;
-    if (this.closed || !provider?.metadata?.bounds || this.survey) return;
-    const survey = this.survey = new TerrainWater(this.C, viewer);
-    try {
-      await survey.build(survey.token, {east:0,north:0}, frame, provider);
-      if (this.closed || !survey.laid) return;
-      this.water = surfaces.map(surface => {
-        surface.setWaterField(survey.laid);
-        return {surface, laid:survey.laid, survey:survey.survey};
-      });
-    } catch {
-      // Local terrain can be absent. Keep the field's single-level river in that case.
-      survey.drop();
-    }
   }
 
   // One clock even while the second view is hidden. Integrating the velocity keeps a
@@ -234,25 +227,28 @@ export class DroneGround {
     for (const air of this.atmospheres) {
       air.syncWeather(this.elapsed, this.offsetEast, this.offsetNorth, east, north);
     }
+    // The ripples run before the same wind. While the cover is up nobody waits for a photograph that has stalled.
+    for (const world of this.worlds) {
+      world.water?.setWind(wind);
+      if (this.opening) world.photos?.deferStalledTiles();
+    }
     return this.elapsed;
   }
 
-  // {style, time, weather, quality}; `tier` settles a quality of 'auto'.
-  // How fine the place's trees are drawn for a quality of the flight room (ground_trees.js treeDetail).
-  setTreeDetail(quality, handheld = false) {
-    const error = this.treeError = treeDetail(quality, {handheld});
-    for (const layer of this.groundPlaces) layer.setDetail(error);
+  // How finely the world is drawn in both scenes: a row of the table (detail_grades.js).
+  setDetail(row) {
+    this.detail = row;
+    for (const world of this.worlds) world.setDetail(row);
   }
-  setLook(look, tier = 'medium') {
+  // {style, time, weather, season, quality}; `tier`: what a quality of 'auto' comes to on this display; `efficient`: a display
+  // that cannot keep its pace.
+  setLook(look, tier = 'medium', {efficient} = {}) {
     this.look = sceneLook(look);
-    for (const [index, atmosphere] of this.atmospheres.entries()) {
-      atmosphere.hillSeason = () => vegetationSeason(this.C, this.viewers[index]);
-      setVegetationSeason(this.viewers[index], this.look.season ?? 'auto');
-      this.parameters = atmosphere.apply(this.look, tier);
-      atmosphere.streets?.setLight(atmosphere.active ? this.parameters : null);
-      if (!atmosphere.active) this.viewers[index].scene.globe.enableLighting = false;
+    for (const [index, world] of this.worlds.entries()) {
+      this.parameters = world.setLook(this.look, tier, {efficient});
+      if (!world.air.active) this.viewers[index].scene.globe.enableLighting = false;
     }
-    if (!this.atmospheres.length) this.parameters = lookParameters(this.look, tier);
+    if (!this.worlds.length) this.parameters = lookParameters(this.look, tier);
     return this.parameters;
   }
 
@@ -261,15 +257,9 @@ export class DroneGround {
     this.closed = true;
     this.loading?.abort();
     this.finishOpening();
-    this.survey?.drop();
-    this.water = null;
     this.stopRecovery?.();
     this.stopTerrainRetry?.();
     for (const release of this.releaseRoots) release();
-    for (const layer of this.groundPlaces) layer.destroy();
-    for (const atmosphere of this.atmospheres) {
-      atmosphere.destroy();
-      atmosphere.streets?.destroy();
-    }
+    for (const world of this.worlds) world.destroy();
   }
 }

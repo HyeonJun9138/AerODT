@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_SCENE_LOOK,SCENE_QUALITY,SCENE_TIMES,SCENE_WEATHER,hazeAmount,hazeReach,lightPlace,localVector,lookParameters,
+import {readFileSync} from 'node:fs';
+import {DEFAULT_SCENE_LOOK,SCENE_QUALITY,SCENE_TIMES,SCENE_WEATHER,extinctionFrom,hazeAmount,hazeReach,lightPlace,localVector,lookParameters,
   sceneLook,sceneQuality,skyTones,terrainFog} from '../../../visualization/web/scene_look.js';
 import {PHOTO_SHADE_GLSL} from '../../../visualization/web/building_streaming.js';
 
@@ -25,16 +26,20 @@ test('auto quality is settled by the grade the display was given',()=>{
   assert.equal(sceneQuality('auto','nonsense'),SCENE_QUALITY.medium);
   assert.equal(lookParameters({quality:'auto'},'high').quality,SCENE_QUALITY.high);
   assert.equal(lookParameters({quality:'low'},'high').quality,SCENE_QUALITY.low);
-  assert.ok(SCENE_QUALITY.low.cloudSteps<SCENE_QUALITY.medium.cloudSteps&&SCENE_QUALITY.medium.cloudSteps<SCENE_QUALITY.high.cloudSteps);
-  assert.equal(SCENE_QUALITY.low.cloudShadows,false,'the cheapest grade pays for nothing on the ground');
+  const {low,medium,high}=SCENE_QUALITY;
+  assert.ok(low.skyPicture<medium.skyPicture&&medium.skyPicture<high.skyPicture,'the same sky, from a smaller picture');
+  assert.ok(low.skyTiles<=medium.skyTiles&&medium.skyTiles<high.skyTiles);
 });
 
-test('noon is the sun the photo facades were already shaded for',()=>{
-  const [east,north,up]=localVector(SCENE_TIMES.noon.azimuth,SCENE_TIMES.noon.elevation);
-  // building_streaming.js: normalize(up * 0.819 - north * 0.539 - east * 0.196)
-  assert.match(PHOTO_SHADE_GLSL,/up \* 0\.819 - north \* 0\.539 - east \* 0\.196/);
-  near(up,.819,.002);near(north,-.539,.002);near(east,-.196,.002);
+test('noon is the sun of the aerial photograph, so the shadows in it and those drawn fall together',()=>{
+  // Fitted over Yeouido: the direction whose shadows, thrown by the loaded houses, are darkest in the photograph.
+  const {azimuth,elevation}=SCENE_TIMES.noon;
+  assert.ok(azimuth>=166&&azimuth<=177&&elevation>=56&&elevation<=63);
+  const [east,north,up]=localVector(azimuth,elevation);
   near(Math.hypot(east,north,up),1,1e-9,'a direction');
+  // Without the air pass the facades keep a fixed sun of their own (building_streaming.js), high in the south as well.
+  assert.match(PHOTO_SHADE_GLSL,/up \* 0\.819 - north \* 0\.539 - east \* 0\.196/);
+  assert.ok(up*.819-north*.539-east*.196>.9);
 });
 
 test('the light is the sun by day and comes from high up once the sun is down',()=>{
@@ -45,7 +50,8 @@ test('the light is the sun by day and comes from high up once the sun is down',(
   const noon=lookParameters({time:'noon'}),dark=lookParameters({time:'night'});
   assert.ok(dark.light.intensity<noon.light.intensity*.5&&dark.light.intensity>.3,'night is dim, not black');
   assert.ok(dark.light.vector[2]>.6);
-  assert.ok(dark.light.color[2]>dark.light.color[0],'and blue');
+  const [r,,b]=dark.light.color;
+  assert.ok(Math.abs(r-b)<.05&&r>=b,'and neutral: the eye is set for the lamps of a city, and its darks are not blue');
 });
 
 test('the air takes its colours from how high the sun is',()=>{
@@ -74,7 +80,8 @@ test('a look is turned into everything the renderer is told',()=>{
   assert.ok(cloudy.terrain.vertexShadowDarkness>fair.terrain.vertexShadowDarkness,'flatter light: more of it comes from the whole sky');
   assert.equal(lookParameters({time:'night'}).sunDisc,0);
   const sunset=lookParameters({time:'sunset'});
-  assert.ok(sunset.grade.saturation<fair.grade.saturation,'a low sun colours the scene already');
+  assert.ok(sunset.grade.saturation<1.15,'a low sun colours the scene already');
+  assert.ok(lookParameters({time:'night'}).grade.saturation<fair.grade.saturation,'and the dark takes colour away');
   for(const time of Object.keys(SCENE_TIMES))for(const weather of Object.keys(SCENE_WEATHER)){
     const p=lookParameters({time,weather});
     for(const value of [p.light.intensity,p.haze.extinction,p.cloud.coverage,p.cloud.base,p.cloud.thickness,p.sunDisc,p.sunGlow,
@@ -111,16 +118,17 @@ test('the weathers thin in order, and a clear day does not read as mist',()=>{
   assert.ok(taken('haze',5000)>.6,'and the haze is still a haze');
 });
 
-test('clear skips both cloud layers, fair keeps sunshine and scattered cumulus at every tier',()=>{
+test('a clear sky has no low cloud, fair keeps its sunshine and its clear air under scattered cumulus at every tier',()=>{
   for(const quality of Object.keys(SCENE_QUALITY)){
     const clear=lookParameters({quality,weather:'clear'}),fair=lookParameters({quality,weather:'fair'});
-    assert.equal(clear.cloud.coverage,0);
+    assert.equal(clear.cloud.coverage,0);assert.equal(clear.cloud.share,0);
     assert.ok(fair.cloud.coverage>0&&fair.cloud.coverage<.4);
+    assert.ok(fair.cloud.form==='heaps'&&fair.cloud.share>0&&fair.cloud.share<.3);
     assert.equal(clear.light.direct,1);
     assert.deepEqual(fair.light,clear.light);
     assert.equal(fair.photo.brightness,clear.photo.brightness);
     assert.ok(fair.grade.exposure>1&&fair.grade.vignette<.1);
-    assert.ok(fair.haze.skyShare<lookParameters({weather:'haze'}).haze.skyShare);
+    assert.ok(fair.haze.visibility>.9*clear.haze.visibility,'a little cloud is not a little haze');
   }
 });
 
@@ -143,7 +151,8 @@ test('direct sun, diffuse fill and the air stay in the same scene at every rende
    const high=lookParameters({time,weather,quality:'high'});
    assert.deepEqual(high.light,p.light);assert.deepEqual(high.haze,p.haze);assert.deepEqual(high.cloud,p.cloud);
    assert.equal(p.light.direct,p.sunDisc);assert.ok(p.light.fill>=1&&p.light.fill<=2.6);
-   assert.ok(p.grade.exposure>=.90&&p.grade.exposure<=1.1);
+   // The exposure lifts what is dark and leaves white alone (atmosphere_pass.js): more than this and night is no night.
+   assert.ok(p.grade.exposure>=1&&p.grade.exposure<=1.35);assert.ok(time!=='night'||p.grade.exposure<=1.06);
   }
  }
  const clear=lookParameters({weather:'clear'}),cloudy=lookParameters({weather:'cloudy'});
@@ -159,6 +168,16 @@ test('the two kilometre visibility preset reduces contrast continuously at 500m,
  assert.equal(p.haze.visibility,2000);
  const [nearby,threshold,far]=[500,2000,5000].map(distance=>1-hazeAmount({distance,...p.haze}));
  assert.ok(nearby>.35&&nearby<.4&&threshold>far&&far<.001);near(threshold,.02,.00001);
+});
+
+test('a sky that is only chosen has the wind a test flight starts with, so that the roof cones of both pages agree',()=>{
+  const place=JSON.parse(readFileSync(new URL('../../../data/simulation/drone/places/haneul_park.json',import.meta.url),'utf8'));
+  assert.equal(place.wind.from_deg,270);
+  for(const weather of ['clear','fair','cloudy','haze']){
+    const [east,north]=lookParameters({weather}).precipitation.wind;
+    assert.deepEqual([east,north],[3,0],weather+': out of the west');
+  }
+  assert.deepEqual(lookParameters({weather:'fair',observedWind:[0,0]}).precipitation.wind,[0,0],'a calm that was measured is a calm');
 });
 
 test('precipitation presets supply an optical rate and local wind, and custom station amounts are not clipped to a preset',()=>{
@@ -180,6 +199,42 @@ test('precipitation presets supply an optical rate and local wind, and custom st
   assert.notEqual(sceneLook({station:sample}).station,sample);
 });
 
+test('every step of rain and of snow is a picture of its own, and a weather at its own amount is the weather as it was',()=>{
+  const day=(weather,amount)=>lookParameters(sceneLook({time:'noon',weather,...(amount===undefined?{}:{amount})}));
+  for(const [weather,own,amounts] of [['rain',12,[1,12,30,60,100]],['snow',1.8,[.3,1.8,6,15]]]){
+    const steps=amounts.map(amount=>day(weather,amount));
+    for(let i=1;i<steps.length;i++){
+      const [less,more]=[steps[i-1],steps[i]];
+      assert.ok(more.precipitation[weather]>less.precipitation[weather]*1.05,weather+' falls '+i);
+      assert.ok(more.haze.visibility<less.haze.visibility*.8,weather+' sight '+i);
+      assert.ok(luma(more.tones.horizon)<=luma(less.tones.horizon)&&more.grade.exposure<=less.grade.exposure,weather+' light '+i);
+      assert.ok(more.cloud.depth>=less.cloud.depth,weather+' cloud '+i);
+    }
+    const plain=day(weather),same=day(weather,own);
+    for(const key of ['haze','precipitation','tones','grade','light','cloud'])assert.deepEqual(same[key],plain[key],weather+' '+key);
+  }
+  // A downpour takes the light of the day, and only of the day: by night there is none to take.
+  assert.ok(day('rain',60).grade.exposure<day('rain').grade.exposure*.8);
+  assert.ok(day('snow',15).grade.exposure>day('snow').grade.exposure*.88,'snowlight stays');
+  const night=amount=>lookParameters(sceneLook({time:'night',weather:'rain',amount})).grade.exposure;
+  near(night(100),night(12),.03);
+});
+
+test('the height of the clouds is the one that was chosen, and otherwise the weather\'s own',()=>{
+  const cloud=(weather,ceiling)=>lookParameters(sceneLook({weather,...(ceiling?{ceiling}:{})})).cloud,base=(...at)=>cloud(...at).base;
+  for(const weather of ['fair','broken','cloudy','haze','rain','snow']){
+    for(const ceiling of [900,1500,2500])assert.equal(base(weather,ceiling),ceiling,weather);
+    assert.ok(base(weather)>=300&&base(weather)<=2500,weather+' has a height of its own');
+  }
+  // Hung low, heaps come down as they are. Of a closed deck the torn pieces come down and shut (low_clouds.js).
+  for(const weather of ['fair','broken'])for(const ceiling of [250,400])assert.equal(base(weather,ceiling),ceiling,weather);
+  for(const weather of ['cloudy','rain','snow']){
+    const low=cloud(weather,300).low,high=cloud(weather,900).low;
+    assert.ok(low.base<=high.base&&low.share>high.share*1.5,weather);
+  }
+  assert.equal(base('clear',400),base('clear'));assert.equal(base('fog',400),base('fog'),'no height to choose');
+});
+
 test('aerial photo grade is a bounded per-look transform. No tile variants or gamma switches with weather',()=>{
   const map=(time,weather='clear')=>lookParameters({time,weather}).photo;
   const noon=map('noon');
@@ -195,4 +250,17 @@ test('aerial photo grade is a bounded per-look transform. No tile variants or ga
       assert.ok(Number.isFinite(tone[key])&&tone[key]>=.48&&tone[key]<=1.13&&tone[key]!==1);
     }
   }
+});
+
+test('from high over the map a heavy fall hides no more of the ground than steady rain, and at flying height all it does',()=>{
+  const at=(weather,amount)=>lookParameters({style:'realistic',time:'noon',weather,amount,quality:'medium'},'medium');
+  const steady=at('rain',12).haze.extinction;
+  for(const p of [at('rain',60),at('rain',100),at('snow',1.8),at('snow',15)]){
+    assert.equal(extinctionFrom(p,600),p.haze.extinction);
+    assert.ok(Math.abs(extinctionFrom(p,9000)-steady)<1e-9);
+    let last=p.haze.extinction;
+    for(let height=900;height<=3000;height+=100){const now=extinctionFrom(p,height);assert.ok(now<=last&&last-now<.07*p.haze.extinction);last=now;}
+  }
+  // What is thinner than that stays as it is, and so does a fog: its top is what a map from above shows.
+  for(const p of [at('rain',1),at('fog'),at('haze'),at('clear')])assert.equal(extinctionFrom(p,9000),p.haze.extinction);
 });

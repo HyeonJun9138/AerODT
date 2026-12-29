@@ -210,6 +210,10 @@ export function sampleRenderCadence(scene,{signal,document=globalThis.document,n
   });
 }
 
+// What a view of this page has found its display to keep up with. The next one starts with that instead of measuring anew:
+// the first frames of a flight say less than those of the flight before it, and a grade given up over a city is not
+// handed out again to be lost once more. 다시 맞추기 measures, and what it finds is kept in its place.
+let found=null;
 export class DisplayResolution {
   constructor(viewer,{environment=globalThis,mode='auto',onChange=()=>{},sample=sampleRenderCadence}={}) {
     this.viewer=viewer;this.environment=environment;this.mode=displayMode(mode);this.tier='balanced';
@@ -501,16 +505,24 @@ export class DisplayResolution {
     this.busy=true;this.change={since:now,at:now};
     return this.tier;
   }
+  // In 자동 only: false if no view has found anything yet.
+  recall() {
+    if(this.disposed||this.mode!=='auto'||!found)return false;
+    if(this.tier===found.tier&&this.oneSample===found.oneSample)return true;
+    this.slowSince=null;Object.assign(this,found);this.result={...found.result};this.refresh();
+    return true;
+  }
+  remember() {found={tier:this.tier,oneSample:this.oneSample,result:this.result};}
   stepDown(now) {
     this.swift=false;
     if(this.tier==='fast')return this.lowerTo('balanced',now);
     if(this.profile.msaa<=1)return this.lowerTo('constrained',now);
-    this.oneSample=true;this.behindSince=null;this.inParts(now);
+    this.oneSample=true;this.behindSince=null;this.remember();this.inParts(now);
     return this.tier;
   }
   lowerTo(tier,now) {
     this.slowSince=this.behindSince=null;this.tier=tier;
-    this.result={...this.result,tier,regraded:true};
+    this.result={...this.result,tier,regraded:true};this.remember();
     this.inParts(now);
     return tier;
   }
@@ -530,7 +542,7 @@ export class DisplayResolution {
     try {
       const result=await this.sample(this.viewer.scene,{signal:controller.signal,document:this.environment.document});
       if(this.disposed||revision!==this.revision||controller.signal.aborted)return this.profile;
-      this.result=result;this.tier=cadenceTier(result);this.refresh();return this.profile;
+      this.result=result;this.tier=cadenceTier(result);this.remember();this.refresh();return this.profile;
     } catch {
       // Optional calibration must not turn a working map into a failed boot.
       if(!this.disposed&&revision===this.revision){

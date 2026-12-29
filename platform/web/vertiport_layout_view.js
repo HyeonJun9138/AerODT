@@ -250,7 +250,8 @@ export function weatherIcon(document,kind) {
     svg.append(s('circle',{cx:kind==='partly'?23:32,cy:kind==='partly'?23:32,r:11,fill:'#f8d885'}));
     for(let i=0;i<8;i++){const a=i*Math.PI/4,c=kind==='partly'?23:32;svg.append(s('path',{d:`M${c+16*Math.cos(a)} ${c+16*Math.sin(a)} L${c+21*Math.cos(a)} ${c+21*Math.sin(a)}`,stroke:'#f8d885','stroke-width':3,'stroke-linecap':'round'}));}
   }
-  if(['cloud','partly','rain','snow','fog','storm'].includes(kind))svg.append(s('path',{d:'M15 43 C3 43 5 27 17 28 C20 10 44 14 45 29 C60 26 63 44 49 44 Z',fill:'#bed4df',stroke:'#e0edf3','stroke-width':1.5}));
+  if(kind==='broken')svg.append(s('circle',{cx:20,cy:20,r:11,fill:'#f8d885'}),s('path',{transform:'translate(20 1) scale(.68)',d:'M15 43 C3 43 5 27 17 28 C20 10 44 14 45 29 C60 26 63 44 49 44 Z',fill:'#93b4c6',stroke:'#e0edf3','stroke-width':1.5}));
+  if(['cloud','partly','broken','rain','snow','fog','storm'].includes(kind))svg.append(s('path',{d:'M15 43 C3 43 5 27 17 28 C20 10 44 14 45 29 C60 26 63 44 49 44 Z',fill:'#bed4df',stroke:'#e0edf3','stroke-width':1.5}));
   if(kind==='rain')for(const x of [20,32,44])svg.append(s('path',{d:`M${x} 49 l-3 7`,stroke:'#83caec','stroke-width':3,'stroke-linecap':'round'}));
   if(kind==='snow')for(const x of [20,32,44])svg.append(s('text',{x,y:59,'text-anchor':'middle',fill:'#ccefff','font-size':15,text:'✳'}));
   if(kind==='storm')svg.append(s('path',{d:'M34 43 l-8 11 h7 l-4 9 13-14 h-8 l4-6',fill:'#f5d580'}));

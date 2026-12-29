@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {COLUMN_BAND_M, COLUMN_SLICES, FatoColumns, HALO_SHARE, ROLE_S, SOLID_T, columnMesh, columnsReady}
   from '../../../visualization/web/fato_columns.js';
 import {CASING_SETBACK, LinkCasings, casingReady, casingVertexShader} from '../../../visualization/web/link_casing.js';
-import {CORRIDOR_EDGE_GAIN, CORRIDOR_FILL, corridorAppearance, corridorEdged} from '../../../visualization/web/corridor_appearance.js';
+import {CORRIDOR_CLEAR, CORRIDOR_EDGE_GAIN, CORRIDOR_FILL, corridorAppearance, corridorEdged} from '../../../visualization/web/corridor_appearance.js';
 import {EDGE_COLOR, FATO_NODE_RADIUS_M, FILL_ALPHA, LINE_CASING_DARK, LINE_CASING_PX, LINE_WIDTH, NODE_CORE, NODE_CORE_ALPHA,
   NODE_GROUND_METRES, NODE_HOLLOW_FROM, NODE_PIXELS, QUIET_ALPHA, RouteLayer, casingColor}
   from '../../../visualization/web/route_layer.js';
@@ -224,6 +224,10 @@ test('a corridor is a light fill with a fine line along each edge', () => {
   const fragment = appearance.fragmentShaderSource;
   assert.match(fragment, /float line=1\.0-smoothstep\(pixel\*0\.9,pixel\*2\.1,1\.0-across\);/, 'a pixel or two wide however far away');
   assert.ok(fragment.includes(`mix(${CORRIDOR_FILL[0].toFixed(2)},${CORRIDOR_FILL[1].toFixed(2)},across*across)`), 'thinnest down the middle');
+  // An aircraft and its chase camera fly in the corridor's own plane: the tint must not lie over the whole ground there.
+  assert.ok(CORRIDOR_CLEAR[0] >= 45 && CORRIDOR_CLEAR[1] <= 600, 'clear for a chase camera, whole again well below map height');
+  assert.ok(fragment.includes(`body*=smoothstep(${CORRIDOR_CLEAR[0].toFixed(1)},${CORRIDOR_CLEAR[1].toFixed(1)},over)`), 'only the fill goes, edges and marks stay');
+  assert.ok(fragment.indexOf('body*=') < fragment.indexOf('float alpha=mix(body') && fragment.includes('czm_sceneMode==czm_sceneMode3D'), 'and the flat map keeps it');
   assert.ok(fragment.includes(`v_color.a*${CORRIDOR_EDGE_GAIN.toFixed(1)}`));
   // The fill a corridor is asked for is the same number; what reaches the screen down its middle is under half of it.
   assert.ok(FILL_ALPHA * CORRIDOR_FILL[0] < 0.11 && FILL_ALPHA * CORRIDOR_EDGE_GAIN > 0.7 && FILL_ALPHA * CORRIDOR_EDGE_GAIN <= 1);

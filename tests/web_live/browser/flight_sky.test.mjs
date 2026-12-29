@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {FlightSky,brightStars,starExposure} from '../../../visualization/web/flight_sky.js';
+import {FlightSky,brightStars,starExposure,starRim} from '../../../visualization/web/flight_sky.js';
 import {atmosphereShader} from '../../../visualization/web/atmosphere_pass.js';
 import {lookParameters} from '../../../visualization/web/scene_look.js';
 import {loadStarCatalog} from '../../../visualization/web/star_field.js';
@@ -45,7 +45,8 @@ test('night shares one set of resources and restores the previous scene owner wh
   requests.forEach(p=>p.ok({}));await flush();at();
   const field=scene.skyBox;
   assert.notEqual(field,home);
-  assert.equal(scene.skyAtmosphere.show,false);
+  assert.equal(field.aerodtStars,true,'the pass that hides the engine\'s sky knows them by this');
+  assert.equal(scene.skyAtmosphere.show,true,'which is that pass\'s to hide (atmosphere_pass.js coverSky)');
   assert.equal(sky.uniforms.u_lunarMap().name,'surface');
   at(look('noon'));assert.equal(scene.skyBox,home);assert.equal(scene.skyAtmosphere.show,true);
   at();assert.equal(scene.skyBox,field);
@@ -55,6 +56,18 @@ test('night shares one set of resources and restores the previous scene owner wh
   sky.clear();sky.clear();assert.equal(scene.skyBox,home);
   assert.equal(events.filter(s=>s.startsWith('release')).length,2);
   assert.equal(sky.uniforms.u_lunarMap(),scene.context.defaultTexture);
+});
+test('above the air of the city the stars reach down to the edge of the Earth, and no deck hides them',()=>{
+  const city=starRim(300),airliner=starRim(26000),orbit=starRim(320000);
+  assert.deepEqual([city.free,city.from,city.to],[0,.035,.49]);
+  assert.equal(airliner.free,1);assert.ok(airliner.from<-.05&&airliner.to<.1&&orbit.from<airliner.from);
+  // From the ground up without a step.
+  for(let h=0,last=starRim(0);h<20000;h+=100){const now=starRim(h);assert.ok(Math.abs(now.from-last.from)<.01&&Math.abs(now.to-last.to)<.02,`${h} m`);last=now;}
+  const {sky}=harness();
+  sky.apply(look('night','cloudy'),true,300);assert.equal(sky.climate.y,0);
+  sky.apply(look('night','cloudy'),true,26000);assert.equal(sky.climate.y,1);assert.equal(sky.climate.x,0);
+  sky.apply(look('noon'),true,26000);assert.equal(sky.climate.y,0);
+  sky.clear();
 });
 test('no stale request can replace another viewer or resurrect a texture after teardown',async()=>{
   const {home,scene,events,requests,sky,at}=harness();
@@ -71,12 +84,13 @@ test('no stale request can replace another viewer or resurrect a texture after t
   scene.skyBox=other;scene.skyAtmosphere.show=false;
   sky.clear();assert.equal(scene.skyBox,other);assert.equal(scene.skyAtmosphere.show,false);
 });
-test('only the operations sky contains the celestial optics. The cloud and atmosphere cover the discs, then glass',()=>{
-  const main=atmosphereShader({streets:true});
-  const draw=main.indexOf('sky=flightSky(');
-  assert.ok(draw>0&&draw<main.indexOf('sky=mix(sky,cloud,cover)'));
-  assert.ok(main.indexOf('sky=mix(sky,cloud,cover)')<main.indexOf('color=foreground.rgb'));
-  assert.match(main,/textureLod\(u_lunarMap,uv,0\.\)/);
-  assert.match(main,/czm_projection\[1\]\[1\]/);
-  assert.doesNotMatch(atmosphereShader(),/u_lunarMap|vec3 flightSky\(/);
+test('every viewer has the same sky. The high ice, then the clouds cover the discs and the stars, then glass',()=>{
+  for(const streets of [false,true]){
+    const text=atmosphereShader({streets}),main=text.slice(text.lastIndexOf('void main('));
+    const draw=main.indexOf('sky=flightSky('),ice=main.indexOf('sky=mix(sky,iceColor(),seen.b)'),cloud=main.indexOf('sky=mix(sky,cloud,seen.a)');
+    assert.ok(draw>0&&draw<ice&&ice<cloud);
+    assert.ok(cloud<main.indexOf('color=foreground.rgb'));
+    assert.match(text,/textureLod\(u_lunarMap,uv,0\.\)/);
+    assert.match(text,/czm_projection\[1\]\[1\]/);
+  }
 });

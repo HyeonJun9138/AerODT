@@ -2,14 +2,15 @@
 // RL01 stores WGS84 tangent-plane segments. The pavement worker reuses
 // the same cell index to read a fuller set of streets.
 // A 2x2 rolling field fits beside the street and river blocks without adding
-// any GPU storage. Its nearest edge is always at least 762 metres away.
-export const LIGHT_SPAN=1524;
+// any GPU storage. Its nearest edge is always at least 1,524 metres away.
+const TEXEL_M=6;
+export const LIGHT_SPAN=508*TEXEL_M;
 export function lightBlocks(east,north){
   const x=Math.round(east/LIGHT_SPAN),y=Math.round(north/LIGHT_SPAN),blocks=[];
   for(let j=y-1;j<=y;j++)for(let i=x-1;i<=x;i++){
     const slot=(i&1)+2*(j&1);
-    blocks.push({id:'lights/'+i+'/'+j,level:'lights',slot,scale:3,
-      sx:1536,sy:1536+slot*512,west:i*LIGHT_SPAN-6,south:j*LIGHT_SPAN-6});
+    blocks.push({id:'lights/'+i+'/'+j,level:'lights',slot,scale:TEXEL_M,
+      sx:1536,sy:1536+slot*512,west:i*LIGHT_SPAN-2*TEXEL_M,south:j*LIGHT_SPAN-2*TEXEL_M});
   }
   return blocks;
 }
@@ -33,20 +34,20 @@ export function readLightPaths(data,total=data.byteLength){
 // therefore advances through zero instead of jumping backwards by a block.
 function draw(bytes,priority,x,y,ex,ey,distance,flags){
   const n=flags&15,one=(flags&32)!==0;
-  const width=Math.min(3.,1.3+.24*n);
+  const width=Math.min(4.6,2.9+.2*n);
   const offset=one?0:.81*n;
   const len=Math.hypot(ex-x,ey-y);
   if(len<.1||len>257||!n||n>10)return;
   const u=(ex-x)/len,v=(ey-y)/len;
   const radius=offset+width*2.9;
-  const x0=Math.max(0,Math.floor((Math.min(x,ex)-radius)/3));
-  const x1=Math.min(511,Math.floor((Math.max(x,ex)+radius)/3));
-  const y0=Math.max(0,Math.floor((Math.min(y,ey)-radius)/3));
-  const y1=Math.min(511,Math.floor((Math.max(y,ey)+radius)/3));
+  const x0=Math.max(0,Math.floor((Math.min(x,ex)-radius)/TEXEL_M));
+  const x1=Math.min(511,Math.floor((Math.max(x,ex)+radius)/TEXEL_M));
+  const y0=Math.max(0,Math.floor((Math.min(y,ey)-radius)/TEXEL_M));
+  const y1=Math.min(511,Math.floor((Math.max(y,ey)+radius)/TEXEL_M));
   for(let row=y0;row<=y1;row++){
-    const dy=row*3+1.5-y;
+    const dy=(row+.5)*TEXEL_M-y;
     for(let col=x0;col<=x1;col++){
-      const dx=col*3+1.5-x;
+      const dx=(col+.5)*TEXEL_M-x;
       const along=dx*u+dy*v,right=dx*v-dy*u;
       const end=Math.max(0,-along,along-len);
       const lateral=Math.abs(right)-offset;
@@ -71,7 +72,7 @@ export function paintLightPaths(map,patch){
   const bytes=new Uint8Array(512*512*4).fill(128);
   if(!map)return bytes;
   const priority=new Uint8Array(512*512);
-  eachRoad(map,patch,1536,(x,y,ex,ey,distance,flags)=>draw(bytes,priority,x,y,ex,ey,distance,flags));
+  eachRoad(map,patch,512*TEXEL_M,(x,y,ex,ey,distance,flags)=>draw(bytes,priority,x,y,ex,ey,distance,flags));
   return bytes;
 }
 

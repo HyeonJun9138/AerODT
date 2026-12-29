@@ -138,6 +138,29 @@ function write(camera, pose, anchored) {
   put(camera.position, pose.p); put(camera.direction, a.direction); put(camera.up, a.up); put(camera.right, a.right);
 }
 
+// The same follow for a view kept as two angles about an aircraft instead of a camera of the engine (the flight room's
+// chase view, drone_view_angle.js): the two lags, the rate and the bound of the map's own, for a mouse and for a finger.
+// `shown` and `goal` are {azimuth, elevation} in degrees.
+const anglesBetween = (a, b, f) => ({azimuth: a.azimuth + (b.azimuth - a.azimuth) * f, elevation: a.elevation + (b.elevation - a.elevation) * f});
+const anglesApart = (a, b) => Math.hypot(b.azimuth - a.azimuth, b.elevation - a.elevation);
+export class AngleGlide {
+  constructor() {this.touch = false; this.reset();}
+  get settings() {return this.touch ? TOUCH_ORBIT : HAND_ORBIT;}
+  reset() {this.middle = null;}
+  // A quick drag leaves no more than this still to show; the next movement goes on from the goal accepted here.
+  bound(shown, goal) {
+    const behind = anglesApart(shown, goal), most = this.settings.turn_behind_deg;
+    return behind > most ? anglesBetween(shown, goal, most / behind) : goal;
+  }
+  step(shown, goal, seconds) {
+    const s = this.settings, dt = Math.min(PACE_LONGEST_MS / 1000, seconds), behind = anglesApart(shown, goal);
+    if (behind < .01) {this.middle = null; return goal;}
+    const middle = this.middle = anglesBetween(this.middle ?? shown, goal, -Math.expm1(-dt / s.first_s));
+    const turn = anglesApart(shown, middle), most = (s.turn_dps + s.turn_gain * Math.min(behind, s.turn_behind_deg)) * dt;
+    return anglesBetween(shown, middle, Math.min(-Math.expm1(-dt / s.second_s), turn > 0 ? most / turn : 1));
+  }
+}
+
 export class CameraGlide {
   constructor({now = () => globalThis.performance?.now?.() ?? Date.now(), settings = GLIDE} = {}) {
     this.now = now; this.settings = settings; this.on = true;

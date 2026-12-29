@@ -164,8 +164,9 @@ test('only the pictures of a city that is always cut are told, and the engine ca
 test('the map and the flight room both cut their city this way', () => {
   const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
   const globe = read('visualization/web/globe.js');
-  assert.match(globe, /import \{cutTileset,installOutlineStarts\} from '\.\/clip_tileset\.js';/);
-  assert.match(globe, /if \(tileset && 'clippingPolygons' in tileset\) cutTileset\(C, tileset, rings\);/);
+  assert.match(globe, /import \{installOutlineStarts\} from '\.\/clip_tileset\.js';/);
+  assert.match(globe, /tilesets:\(\)=>\[this\.buildings\?\.tileset,this\.vworld3d\?\.tileset\]/);
+  assert.match(read('visualization/web/vertiport_world.js'), /if \(tileset && 'clippingPolygons' in tileset\) cutTileset\(C, tileset, this\.rings\);/);
   assert.match(globe, /installOutlineStarts\(C\);/);
   assert.match(read('solutions/aam/flight_simulation/ui/drone_buildings.js'), /cutTileset\(C, tileset, rings\) !== 'same'/);
   // The engine's distance texture is 4096 a side times `quality` (64 MB at 1): a handheld page asks for half the side

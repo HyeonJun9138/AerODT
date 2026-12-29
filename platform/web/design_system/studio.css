@@ -7,7 +7,7 @@
 :root{accent-color:var(--adt-color-accent)}
 
 /* Thin scrollbars in the panel's own tones, never the system grey slab. */
-:where(#studio-shell,#home,#main-workspace,.ww-shell,.mw-root,#settings-panel) *{scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
+:where(#studio-shell,#home,#main-workspace,.ww-shell,.mw-root,.scene-weather) *{scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
 
 /* The studio frame: one title bar, one page. Every page fills the frame and scrolls inside itself. */
 :where(#studio-shell){font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:var(--adt-leading);
@@ -25,7 +25,7 @@
 :where(#studio-shell) ::selection{background:var(--adt-color-accent-soft)}
 /* Every drop-down wears the same small caret in its own text colour, not the system's arrow (DESIGN.md 부품). The caret
    is set with weight so a page's own `background` for the box cannot take it away while the system arrow is off. */
-:is(#studio-shell,.mw-root,#home,.ww-shell) select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;padding-right:24px!important;
+:is(#studio-shell,.mw-root,#home,.ww-shell,.scene-weather) select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;padding-right:24px!important;
   background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
   background-position:calc(100% - 13px) calc(50% + 1px),calc(100% - 9px) calc(50% + 1px)!important;background-size:4px 4px,4px 4px!important;background-repeat:no-repeat!important}
 
@@ -142,6 +142,8 @@
 @media (max-width:640px){
   .adt-docks{inset:auto 8px calc(8px + var(--app-credit-room,0px));display:flex;flex-direction:column;justify-content:flex-end;gap:8px;
     max-height:min(62%,calc(100% - 72px - var(--app-credit-room,0px)))}
+  /* One sheet at a time also where the other is a window: what stood at the bottom waits behind it, unseen. */
+  body:has(dialog:is(.scene-weather,.drs-dialog)[open]) .adt-docks{visibility:hidden}
   .adt-docks>.adt-dock,.adt-docks[data-tools]>.adt-dock{position:relative;inset:auto;width:auto;max-width:none;flex:0 1 auto;min-height:0}
   .adt-docks>.adt-dock:not(:has(>:not([hidden]))){display:none}
   .adt-docks[data-left="open"] .adt-dock--bottom,.adt-docks[data-right="open"] .adt-dock--bottom{left:auto;right:auto}

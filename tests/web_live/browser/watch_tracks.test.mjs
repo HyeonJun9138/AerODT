@@ -118,12 +118,13 @@ test('the day and the tracks of the minute on the clock are asked for together, 
     return {ok:true,json:async()=>url.endsWith('/clock')?{utc_ms:utc,revision:'r1'}:url.endsWith('/day')?day:{}};});
   const {signal}=new AbortController(),found=await openWatchDay(signal);
   await later();
-  assert.deepEqual(asked.map(([url])=>url),['/api/v1/aam-watch/clock','/api/v1/aam-watch/r1/day','/api/v1/aam-watch/r1/18']);
-  assert.deepEqual(asked.slice(0,2).map(([,cache])=>cache),['no-store','default']);
+  assert.deepEqual(asked.map(([url])=>url),['/api/v1/aam-watch/clock','/api/v1/aam-watch/weather?region=seoul','/api/v1/aam-watch/r1/day','/api/v1/aam-watch/r1/18']);
+  assert.deepEqual(asked.slice(0,3).map(([,cache])=>cache),['no-store','no-store','default']);
+  assert.deepEqual(found.weather,{},'the weather of the hour comes with the day');
   assert.equal(Math.round(found.clock.seconds(Date.now())),8*3600+10);
   found.slices.close();
   const known=await openWatchDay(signal,'r1');
-  assert.equal(known.day,undefined);assert.equal(asked.length,4,'the day already shown is not read again');
+  assert.equal(known.day,undefined);assert.equal(asked.length,5,'the day already shown is not read again');
 });
 test('the loading cover waits for the first aircraft, for a day that cannot be had, or for its limit',async()=>{
   const watch=new OperationsWatch({});

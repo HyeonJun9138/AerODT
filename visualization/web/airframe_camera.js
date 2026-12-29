@@ -1,10 +1,10 @@
 import {loadOsmBuildings} from './building_layer.js';
-import {GroundPlaces} from './ground_trees.js';
 import {loadVWorldBuildings,liftBuildings,vworldBuildingLift} from './building_streaming.js';
 import {VWorldBuildingLayer,fetchCell,cellKey} from './vworld_building_layer.js';
 import {releaseWidgetContext} from './webgl_release.js';
 import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
 import {configureTileLoadSlice} from './terrain_layer.js';
+import {WorldLayers} from './world_layers.js';
 const LABELS={front:'FWD',right:'RGT',rear:'AFT',left:'LFT',down:'DOWN',around:'TOP'};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=v=>{const n=Math.hypot(...v);return n>1e-9?v.map(x=>x/n):null;};
@@ -165,7 +165,8 @@ export class AirframeCamera {
       scene.globe.depthTestAgainstTerrain=true;scene.fog.enabled=source.scene.fog.enabled;
       scene.screenSpaceCameraController.enableInputs=false;scene.screenSpaceCameraController.enableCollisionDetection=false;
       this.widget.camera.frustum.near=.15;this.widget.camera.frustum.fov=95*Math.PI/180;
-      this.groundPlaces=new GroundPlaces(C,this.widget,{enabled:()=>this.globe.buildingsEnabled && !this.globe.terrainFlat});
+      // What stands on the ground here is what the map has of it, as much as this size shows. The ground itself is copied.
+      this.world=new WorldLayers(C,this.widget,{role:'window',page:{buildings:()=>this.globe.buildingsEnabled,relief:()=>!this.globe.terrainFlat}});
       this.removeError=scene.renderError.addEventListener((scene,error)=>{
         const generation=this.generation;this.renderFault=true;
         queueMicrotask(()=>{if(generation===this.generation)this.recover(error,'render');});
@@ -176,10 +177,14 @@ export class AirframeCamera {
   syncImagery(){
     const C=this.globe.C,source=this.globe.viewer,w=this.widget;
     if(w.terrainProvider!==source.terrainProvider)w.terrainProvider=source.terrainProvider;
-    const layers=Array.from({length:source.imageryLayers.length},(_,i)=>source.imageryLayers.get(i)).filter(l=>l.show&&l.imageryProvider).slice(0,5);
+    // A lens reads no names off the ground.
+    const layers=Array.from({length:source.imageryLayers.length},(_,i)=>source.imageryLayers.get(i)).filter(l=>l.show&&l.imageryProvider&&l.aerodtRole!=='place_labels').slice(0,5);
     const same=this.imagery?.length===layers.length&&layers.every((l,i)=>this.imagery[i]===l);
     if(!same){w.imageryLayers.removeAll(true);this.imagery=layers;for(const layer of layers)w.imageryLayers.add(new C.ImageryLayer(layer.imageryProvider,{alpha:layer.alpha,brightness:layer.brightness,contrast:layer.contrast,saturation:layer.saturation}));}
     this.syncLight(source.scene,w.scene);
+    // The season that was chosen on the map holds here too.
+    const look=source.scene.aerodtAtmosphere?.parameters?.look;
+    if(look!==this.look){this.look=look;this.world?.setLook(look);}
   }
   // The light of the map, which stands for the time of day that the map shows. Lit by the sun of the clock the lens
   // saw a black sky with stars over a map in daylight, and the detector took a quarter of that picture for an aircraft.
@@ -460,7 +465,7 @@ export class AirframeCamera {
     this.cancelFrame();
     this.enabled=false;this.generation++;this.removeError?.();this.tileFailure?.();this.removeError=this.tileFailure=null;
     this.buildingsStarted=false;this.resolutionAt=undefined;this.footprints?.destroy();this.footprints=null;this.footprintsAt=undefined;this.objectScan=null;
-    this.groundPlaces?.destroy();this.groundPlaces=null;
+    this.world?.destroy();this.world=null;this.look=undefined;
     this.dataDisplay?.destroy();this.dataDisplay=null;this.dataSources?.destroy();this.dataSources=null;this.graphicsEntities=null;
     // Normal OFF/ON and direction changes retain this context. Only failure
     // recovery or destruction releases its GPU resources.

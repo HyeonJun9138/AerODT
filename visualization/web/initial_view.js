@@ -1,3 +1,5 @@
+import {portsPending} from './vertiport_world.js';
+
 // A parsed GLB may still be detached or compiling the rotor/tilt materials.
 // A cabin rig whose file is still on the line is not waited for: its aircraft
 // is drawn by the exterior until then. Once the file is here the exchange is
@@ -35,13 +37,15 @@ export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expect
          entities.layers[item.entity.kind]?.visible&&entities.layers[item.entity.kind].showModels!==false&&!aircraftReady(item))return 'preparing';
     }
   }
-  if(ports?.visible!==false&&(ports?.placements?.size||ports?.decksPending||ports?.facilityDetail?.pendingVisible||ports?.pilotDetail?.pendingVisible))return 'facilities';
+  if(ports?.visible!==false&&portsPending(ports))return 'facilities';
   const routes=globe.routeLayer;
   if(includeFleet&&routes&&routes.visible!==false){
     if(routes.pendingPlacement&&!routes.owned.length)return 'routes';
     if(routes.primitive?.ready===false&&!routes.previousPrimitive)return 'routes';
     if(routes.openingLabels)return 'routes';
   }
+  // The lights of the land after dark, laid out beside the page for this height (night_roads.js).
+  if(globe.sceneAtmosphere?.streets?.arriving)return 'lights';
   for(const layer of [globe.vworld3d,globe.buildings]){
     if(!layer?.enabled||!layer.near||layer.unavailable||layer.disposed||layer.lastStatus==='error')continue;
     if(layer.pending||layer.tileset?.show&&layer.tileset.tilesLoaded===false)return 'buildings';
@@ -50,7 +54,7 @@ export function pendingView(globe,{includeFleet=false,scenarioEntry=false,expect
   return null;
 }
 
-const messages={arriving:'출발지로 이동 중',awaiting:'기체 배치 수신 중',preparing:'기체 모델 준비 중',facilities:'버티포트 시설 준비 중',buildings:'주변 건물 준비 중',routes:'항로 준비 중'};
+const messages={arriving:'출발지로 이동 중',awaiting:'기체 배치 수신 중',preparing:'기체 모델 준비 중',facilities:'버티포트 시설 준비 중',buildings:'주변 건물 준비 중',routes:'항로 준비 중',lights:'야간 불빛 준비 중'};
 // Initial camera only, using public Cesium events. No tile prefetch or physics.
 // Provider attachment is not tile readiness. tilesLoaded can also be true after
 // failed requests, so provider errors must be checked independently.

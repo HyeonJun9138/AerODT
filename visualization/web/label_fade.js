@@ -1,9 +1,5 @@
 // Shared presentation timing; no separate animation loop or scene state.
 export const LABEL_FADE_MS = 900;
-// The arrival is slower than an ordinary fade. Everything the opening flight
-// held back appears at once when the camera settles, and 900 ms for a whole
-// network at once reads as a switch rather than as something arriving.
-export const ARRIVAL_FADE_MS = 2200;
 export function labelFadeAlpha(elapsedMs, durationMs = LABEL_FADE_MS) {
   const t = Math.max(0, Math.min(1, elapsedMs / Math.max(1, durationMs)));
   return t * t * (3 - 2 * t);

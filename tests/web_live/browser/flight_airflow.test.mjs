@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FlightAirflow, airTravel, flightMist} from '../../../visualization/web/flight_airflow.js';
+import {FlightAirflow, airTravel, flightMist, airPatches} from '../../../visualization/web/flight_airflow.js';
 import {lookParameters} from '../../../visualization/web/scene_look.js';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
 
@@ -33,13 +33,24 @@ test('mist uses visibility and falls away above the haze and the cloud deck', ()
   assert.ok(flightMist(cloud,cloud.cloud.base+100)>.75);
 });
 
+test('only thick air is torn into patches: fog, rain and a cloud deck, never clear air or plain haze', () => {
+  const patches = (weather,height) => airPatches(flightMist(air(weather),height),0);
+  for (const weather of ['clear','fair','haze','cloudy']) assert.equal(patches(weather,120),0,weather);
+  // Rain leaves the view some kilometres (12/30): its patches are a little thinner than those of fog and snow.
+  for (const [weather,least] of [['fog',.8],['snow',.8],['rain',.7]]) assert.ok(patches(weather,120)>least,weather);
+  assert.ok(patches('cloudy',air('cloudy').cloud.base+200)>.6);
+  assert.ok(airPatches(1,1)<airPatches(1,0),'the drops themselves are what is seen in rain');
+});
+
 function rig(handheld=false) {
   let destroyed=0, uploads=0, attached=0;
   class Cartesian3 {
     static multiplyByScalar(v,s,out) { out.z=v.z*s; }
     static add(a,b,out) { out.z=a.z+b.z; }
   }
-  const scene = {camera:{positionCartographic:place, positionWC:{z:20}, directionWC:{z:1}},
+  const values = {view:{x:0,y:0},weather:{x:0,y:0},east:{x:0,y:1,z:0},north:{x:0,y:0,z:1},hazeHorizon:{}};
+  const scene = {aerodtAtmosphere:{values},
+    camera:{positionCartographic:place, positionWC:{z:20}, directionWC:{x:0,y:0,z:1}},
     primitives:{
       add(p) { attached++; assert.equal(p.isDestroyed(),false);return p; },
       remove(p) { p.destroy(); assert.equal(p.isDestroyed(),true); }
@@ -59,9 +70,9 @@ function rig(handheld=false) {
     flow.primitive?.update(frame);
     return frame.commandList;
   };
-  const step = (seconds,state=flying,opts={},p=air('clear')) =>
+  const step = (seconds,state=flying,opts={},p=air('fog')) =>
     flow.present(state,p,1000*seconds,{wind:[0,0],seconds,source:'flight',...opts});
-  return {flow,draw,step,counts:()=>({destroyed,uploads,attached})};
+  return {flow,draw,step,values,counts:()=>({destroyed,uploads,attached})};
 }
 
 test('resting, taxi, pause, remote map and reduced motion spend no draw commands', () => {
@@ -73,9 +84,10 @@ test('resting, taxi, pause, remote map and reduced motion spend no draw commands
   for (const t of [0,.05,.1]) step(t,flying,{range:185});
   flow.motion={matches:true};
   for (const t of [0,.05,.1]) step(t);
+  flow.motion={matches:false};
+  for (const weather of ['clear','fair','haze']) for (const t of [0,.05,.1]) step(t,flying,{},air(weather));
   assert.deepEqual(counts(),{destroyed:0,uploads:0,attached:0});
-  flow.motion.matches=false;
-  step(.2);step(.25);
+  step(.2,{...flying,paused:true});step(.2);step(.25);
   assert.equal(draw().length,1);
   step(.3,{...flying,paused:true});
   assert.equal(draw().length,0);
@@ -88,13 +100,13 @@ test('one static buffer across device budgets, no duplicate draw for picking or 
     step(0);step(.05);
     assert.deepEqual(draw(false),[]);
     const [cmd]=draw();
-    assert.equal(cmd.count,6*(phone?16:24));
+    assert.equal(cmd.count,6*(phone?10:24));
     assert.ok(cmd.renderState.depthTest.enabled && !cmd.renderState.depthMask);
     assert.equal(cmd.boundingVolume.center.z,24);
     assert.deepEqual(draw(),[]);
     step(.1,flying,{lean:true});
     assert.equal(draw()[0].count,8*6);
-    step(.15,flying,{},lookParameters({quality:'low'}));
+    step(.15,flying,{},lookParameters({weather:'fog',quality:'low'}));
     assert.equal(draw()[0].count,8*6);
     step(.2);
     assert.equal(draw()[0],cmd);
@@ -105,18 +117,18 @@ test('one static buffer across device budgets, no duplicate draw for picking or 
   }
 });
 
-test('air accelerates with travel, recedes in rain and inside the cabin, and never races through a seek', () => {
-  function observe(speed, weather='clear', cockpit=false) {
+test('mist shows more with travel, less in rain and inside the cabin, and never races through a seek', () => {
+  function observe(speed, weather='fog', cockpit=false) {
     const {flow,step}=rig();
     for(let i=0;i<20;i++)step(i*.04,{...flying,north_mps:speed},{cockpit},air(weather));
     return flow;
   }
   const slow=observe(8), cruise=observe(35);
   assert.ok(cruise.travel.w > slow.travel.w && cruise.scatter.x > slow.scatter.x);
-  assert.ok(observe(35,'rain').scatter.x < cruise.scatter.x);
-  assert.ok(observe(35,'snow').scatter.x < cruise.scatter.x);
-  assert.ok(observe(35,'fog').scatter.y > cruise.scatter.y);
-  assert.ok(observe(35,'clear',true).scatter.x < cruise.scatter.x);
+  assert.ok(observe(35,'rain').scatter.y < cruise.scatter.y);
+  assert.ok(observe(35,'snow').scatter.y < cruise.scatter.y);
+  assert.equal(observe(35,'clear').scatter.y,0);
+  assert.ok(observe(35,'fog',true).scatter.x < cruise.scatter.x);
   const {flow,step,draw}=rig();
   step(1);step(1.05);
   const phase=flow.travel.w;
@@ -128,6 +140,29 @@ test('air accelerates with travel, recedes in rain and inside the cabin, and nev
   }
 });
 
+test('the patches hang in the world: the box follows the eye, what stands in it does not', () => {
+  const {flow,step,values}=rig();
+  // Where a patch stands from the eye, as the vertex shader puts it.
+  const span=112, stands=seed=>{
+    const at=seed*span-flow.field.x-flow.ahead.x+span/2;
+    return at-span*Math.floor(at/span)-span/2+flow.ahead.x;
+  };
+  step(0);step(.05);
+  const before=[.1,.35,.6].map(stands);
+  values.view.x=3;step(.1);
+  assert.ok(before.every((x,i)=>Math.abs(x-3-stands([.1,.35,.6][i]))<1e-9),'passed by exactly as far as the eye went');
+  // Turning the eye moves the box, not the patches both boxes hold.
+  const looked=[.1,.35,.6].map(stands);
+  flow.scene.camera.directionWC={x:0,y:.6,z:.8};step(.15);
+  assert.ok(flow.ahead.x>20&&Math.abs(Math.hypot(flow.ahead.x,flow.ahead.y)-38)<1e-9,'a level view of the way ahead');
+  const kept=[.1,.35,.6].map(stands).filter((x,i)=>Math.abs(x-looked[i])<1e-9);
+  assert.ok(kept.length>=2);
+  // The wind of the clouds and the rain carries them.
+  values.weather.x=5;const calm=stands(.35);step(.2);
+  const drift=calm-stands(.35);
+  assert.ok(Math.abs(drift-5)<1e-9||Math.abs(drift+span-5)<1e-9);
+});
+
 test('map air follows the selected UAM or the single flight clock, never the rest of the fleet', () => {
   const {flow,draw}=rig();
   let time=0;
@@ -135,7 +170,7 @@ test('map air follows the selected UAM or the single flight clock, never the res
   const entity = {entity_id:'one',kind:'uam',velocity_ecef_mps:[0,0,35]};
   const samples = {clockRate:1,renderTime:id=>{assert.equal(id,'one');return time;}};
   const globe = {airflow:flow,items:new Map([['one',{entity}]]),selected:'one',range:()=>32,
-    sceneAtmosphere:{parameters:air('fair')},entityScene:{samples},is2D:()=>false};
+    sceneAtmosphere:{parameters:air('fog')},entityScene:{samples},is2D:()=>false};
   const visible = () => {
     for (let i=0;i<3;i++) {
       time+=.04;sample.time_s=time;
@@ -157,25 +192,4 @@ test('map air follows the selected UAM or the single flight clock, never the res
     globe[key]=true;assert.equal(visible(),0,key);globe[key]=false;
   }
   globe.is2D=()=>true;assert.equal(visible(),0);
-});
-
-test('background exposure follows ground velocity and clears on slow frames, pause and mobile',()=>{
-  for(const mobile of [false,true]){
-    const {flow,step}=rig(mobile), travel={w:0};
-    flow.scene.aerodtAtmosphere={values:{travel}};
-    const crosswind={range:28,wind:[12,0]};
-    step(0,flying,crosswind);
-    assert.equal(travel.w,0);
-    step(.05,flying,crosswind);
-    assert.equal(travel.w,mobile?0:42);
-    if(!mobile){
-      assert.equal(travel.y,0);
-      assert.ok(Math.abs(travel.z-15/85)<1e-6);
-    }
-    step(.1,flying,{lean:true});
-    assert.equal(travel.w,0);
-    step(.15,flying);
-    step(.2,{...flying,paused:true});
-    assert.equal(travel.w,0);
-  }
 });

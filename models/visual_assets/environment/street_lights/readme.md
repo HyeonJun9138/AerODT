@@ -107,9 +107,9 @@ HBR1은 경도 127°, 위도 37.56°의 WGS84 접평면에 맞춘 부호 있는 
 
 현장 수위 변동이나 홍수 범람을 표현하지 않는다. 수면 높이는 기존 지형 표본에서 가져온다. 교량과 지붕은 보이는 표면의 깊이와 방향으로 걸러 낸다. 수면 그림자와 반사는 화면 안의 기하에 한정되며 경계에서 서서히 약해진다. 원본 자료 범위 바깥이나 자료 오류가 생겼을 때는 기존 지형 기반 판정을 유지한다.
 
-화면 속 물결은 관측 바람과 별개로 한강의 굽이를 따라 서쪽으로 이동한다. `river_surface.js`의 `HAN_CENTRES_M`은 위 한강 경계의 동서 1 km 간격 단면에서 각 250 m 폭 안쪽 수면의 평균 북쪽 좌표를 추린 값이다. 동일한 ODbL 1.0 조건을 적용한다. 물결 속도는 시각적 추정값이며 수문 관측 자료가 아니다. `han_banks.test.mjs`가 각 단면과 원본 거리장의 일치를 확인한다.
+비행 화면의 물은 이 폴더의 한강 경계를 쓰지 않는다. 물가선과 흐름, 수위는 [water](../water/readme.md)의 물의 지도에서 읽는다. `han_banks.bin`은 지형을 만드는 계산에만 쓴다.
 
-화면용 `seoul_banks.bin`은 한강 경계에 [탄천 다중폴리곤 9035438](https://www.openstreetmap.org/relation/9035438)을 더했다. 출처와 ODbL 1.0 적용 범위는 [seoul_sources.json](seoul_sources.json)에 있다. 탄천 물결은 잠실에서 북쪽으로 이어진다. 지형을 만드는 계산에는 기존 `han_banks.bin`만 사용한다.
+화면용 `seoul_banks.bin`은 한강 경계에 [탄천 다중폴리곤 9035438](https://www.openstreetmap.org/relation/9035438)을 더했다. 출처와 ODbL 1.0 적용 범위는 [seoul_sources.json](seoul_sources.json)에 있다. 시네마의 날씨 정지 장면이 읽는다. 지형을 만드는 계산에는 기존 `han_banks.bin`만 사용한다.
 
 오프라인 재생성에는 Python 3.12, NumPy, osmium 4.4, Shapely 2를 쓴다.
 

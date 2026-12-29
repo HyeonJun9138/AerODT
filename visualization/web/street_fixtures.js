@@ -115,7 +115,7 @@ void main(){
 const HEAD_UNIFORM=`
 czm_material czm_getMaterial(czm_materialInput inputMaterial){
     czm_material m=czm_getDefaultMaterial(inputMaterial);
-    m.alpha=lampIntensity;
+    m.alpha=lampIntensity;m.shininess=lampAir;
     return m;
 }`;
 const HEAD_FRAGMENT=`
@@ -124,7 +124,9 @@ void main(){
     czm_materialInput mi;
     mi.s=0.;mi.st=vec2(0.);mi.str=vec3(0.);mi.normalEC=vec3(0.,0.,1.);
     mi.tangentToEyeMatrix=mat3(1.);mi.positionToEyeEC=vec3(0.);
-    float light=czm_getMaterial(mi).alpha;
+    czm_material lamp=czm_getMaterial(mi);
+    // A lamp is seen through rain and fog farther than the street under it, but not for ever.
+    float light=lamp.alpha*exp(-.55*lamp.shininess/gl_FragCoord.w);
     if(v_bulb.w<0.){
         float strength=-v_bulb.w*light;
         vec3 metal=mix(vec3(.038,.046,.064),vec3(.31,.29,.26),pow(max(0.,v_bulb.y),4.));
@@ -135,7 +137,7 @@ void main(){
         float core=1.-smoothstep(.005,.049,r);
         float bloom=.58*exp(-12.*r)+.16*exp(-3.8*r);
         float a=min(.998,light*v_bulb.w*(core*1.65+bloom));
-        vec3 tint=mix(vec3(1.,.39,.095),vec3(.58,.825,1.),v_bulb.z);
+        vec3 tint=mix(vec3(1.,.58,.23),vec3(1.,.95,.88),v_bulb.z);
         out_FragColor=vec4(mix(tint,vec3(1.,.99,.91),core*.87),a);
     }
     if(out_FragColor.a<.007)discard;
@@ -150,7 +152,7 @@ function place(C,scene,mesh){
       lampVertex:attribute(mesh.vertices,4,C.ComponentDatatype.FLOAT)},
     indices:mesh.indices,primitiveType:C.PrimitiveType.TRIANGLES,
     boundingSphere:C.BoundingSphere.fromVertices(mesh.positions)});
-  const material=new C.Material({translucent:true,fabric:{type:'StreetLuminaire',uniforms:{lampIntensity:0},source:HEAD_UNIFORM}});
+  const material=new C.Material({translucent:true,fabric:{type:'StreetLuminaire',uniforms:{lampIntensity:0,lampAir:0},source:HEAD_UNIFORM}});
   try{
     const appearance=new C.Appearance({translucent:true,closed:false,material,
       vertexShaderSource:HEAD_VERTEX,fragmentShaderSource:HEAD_FRAGMENT,
@@ -160,7 +162,7 @@ function place(C,scene,mesh){
       compressVertices:false,allowPicking:false,asynchronous:false}));
     return {
       count:mesh.count,
-      setLevel(n){material.uniforms.lampIntensity=n;primitive.show=n>.001;},
+      setLevel(n,air=0){material.uniforms.lampIntensity=n;material.uniforms.lampAir=air;primitive.show=n>.001;},
       destroy(){
         scene.primitives.remove(primitive);
         if(!material.isDestroyed())material.destroy();
@@ -222,7 +224,7 @@ export class StreetFixtures{
       }
       if(cell.mesh){
         const fade=Math.min(1,Math.max(0,(now-cell.start)/290));
-        cell.mesh.setLevel(strength*fade);
+        cell.mesh.setLevel(strength*fade,this.air??0);
         if(fade<1)this.scene.requestRender?.();
       }
     }

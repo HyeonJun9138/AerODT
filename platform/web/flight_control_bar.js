@@ -2,6 +2,7 @@
 // never the playback clock, physics, pilot commands or authoritative state.
 import {buildElement, buildSvg} from './dom_builder.js';
 import {iconLabel} from './shell/icons.js';
+import {FLIGHT_WORDS, FlightStrip, flightReadings, speedWord, heightOverGround, STANDING} from './flight_readouts.js';
 import {STAGE_COLORS, clock, metres, totalSeconds} from './flight_plan.js';
 
 // How a vehicle's own readings are worded and banded. The replay console no
@@ -9,11 +10,6 @@ import {STAGE_COLORS, clock, metres, totalSeconds} from './flight_plan.js';
 // the wording is the same wherever they are read out, so it lives here and is
 // re-exported by the panel that shows them.
 export const MODE_LABEL = {multirotor: '멀티로터', transition: '전환 중', fixed_wing: '고정익'};
-export const BATTERY_LOW_PCT = 30;
-export const BATTERY_CAUTION_PCT = 50;
-export function batteryLevel(percent) {
-  return percent <= BATTERY_LOW_PCT ? 'low' : percent <= BATTERY_CAUTION_PCT ? 'caution' : 'ready';
-}
 const STAGE_TITLE = {gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승 전환',
   cruise: '순항', descent: '강하 전환', landing: '수직 착륙', gate_in: '도착 지상이동', charge: '충전'};
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -90,13 +86,10 @@ export class FlightControlBar {
     this.vehicle = el('div', {id:'plan-vehicle', class:'flight-console-identity', title:plan.vehicle?.id},
       el('strong', {text:route || plan.vehicle?.id || 'AAM'}), this.currentStage);
 
-    // Height, speed, battery, tilt and the altitude trace were read out here.
-    // They are the vehicle's own state, and the vehicle answers for it when it
-    // is selected. Repeating them on the replay console made this the widest
-    // thing on the screen for readings that were already available elsewhere.
-    // altitudeProfile() stays exported for whatever draws them next.
+    // Height, speed and battery stand over the console in the strip every flight has (flight_readouts.js), the rest
+    // in the summary that opens when the aircraft is pressed.
+    this.strip = new FlightStrip(this.document);
 
-    this.legName = el('span', {id: 'plan-leg-name'});
     this.phaseCount = el('span', {id: 'flight-phase-count'});
     this.timeline = el('ol', {class: 'flight-phase-flow', id: 'plan-legs', 'aria-label': '운항 단계, 선택하면 해당 시각으로 이동'});
     this.phaseButtons = []; this.phaseProgress = [];
@@ -119,17 +112,18 @@ export class FlightControlBar {
     }
     this.scrub = el('input', {type: 'range', id: 'plan-scrub', min: 0, max: Math.max(.1, this.duration), step: .1, value: 0,
       'aria-label': '비행 시각', oninput: () => this.actions.scrub?.(Number(this.scrub.value))});
-    this.speedButton = button('plan-rate', '×4', () => {
+    const [speedName] = FLIGHT_WORDS.speed;
+    this.speedButton = button('plan-rate', speedWord(1), () => {
       if (!this.rateButtons.size) return this.actions.rate?.();
       this.setGroup(this.expanded === 'speed' ? null : 'speed');
-    }, {'aria-label':'재생 속도', title:'재생 속도 선택, 오른쪽 클릭으로 ×1',
+    }, {'aria-label':speedName, title:'배속, 오른쪽 클릭으로 ×1',
       'aria-controls':'plan-speeds', 'aria-expanded':'false'});
     this.speedButton.oncontextmenu = this.resetRate.bind(this);
-    this.rates = el('div', {class:'flight-rates', id:'plan-speeds', role:'group', 'aria-label':'재생 속도'},
-      el('span', {text:'재생 속도'}));
+    this.rates = el('div', {class:'flight-rates', id:'plan-speeds', role:'group', 'aria-label':speedName},
+      el('span', {text:speedName}));
     this.rateButtons = new Map();
     for (const n of this.actions.speeds ?? []) {
-      const rate = button('plan-speed-'+n, `×${n}`, () => {
+      const rate = button('plan-speed-'+n, speedWord(n), () => {
         this.setGroup(null, true);
         this.actions.setRate?.(n);
       }, {'data-sound':'ui.step'});
@@ -138,36 +132,21 @@ export class FlightControlBar {
     }
     this.more = button('plan-more', '더보기', () => this.setGroup(this.expanded === 'tools' ? null : 'tools'),
       {'aria-controls':'plan-tools', 'aria-expanded':'false'});
-    this.followButton = button('plan-follow', '추적', () => this.actions.follow?.(), {'aria-pressed': 'false'});
     const header = el('header',{class:'flight-console-header'},this.vehicle,
       el('div',{class:'flight-console-live'},this.stateText,this.clockText),
       el('div',{class:'flight-scrubber'},this.scrub),
       el('div',{class:'flight-console-primary'},this.playButton,this.speedButton,this.showSteps,this.more,this.collapseButton));
     const transport = el('div', {class: 'flight-console-transport'},
       button('plan-stop', '처음으로', () => this.actions.stop?.(), {icon:'to_start',title: '처음으로 되감고 일시정지'}),
-      button('flight-back', '−10초', () => this.actions.skip?.(-10)), button('flight-forward', '+10초', () => this.actions.skip?.(10)),
-      button('flight-focus', '기체 찾기', () => this.actions.focus?.(), {title:'기체 위치로 이동'}), this.followButton,
-      button('flight-cockpit', '조종석', () => this.actions.cockpit?.(), {title:'드래그로 둘러보기, 휠로 화각 조절, Esc 추적'}),
-      // Watch the flight and nothing else: the camera rides with the aircraft
-      // and every panel steps aside. The round control by the clock comes back.
-      button('flight-focus-mode', '시야 집중', () => this.actions.focusMode?.(),
-        {class: 'flight-focus-mode', title: '기체를 따라가며 다른 창 모두 숨김 (막대의 집중 보기 단추로 해제)'}));
-    const totals = plan.totals ?? {};
-    const details = el('details', {class: 'flight-console-details'},
-      el('summary', {text: '비행 정보'}),
-      el('div', {},
-        el('p', {id: 'plan-source', text: source}),
-        el('p', {id: 'plan-summary', text: `${plan.vehicle?.label ?? ''} 탑승 ${plan.vehicle?.passengers ?? 0}/${plan.vehicle?.capacity ?? 0}명`
-          + `, ${plan.departure?.name} ${plan.departure?.gate} 출발, ${plan.arrival?.name} ${plan.arrival?.gate} 도착`
-          + `, 비행 ${clock(totals.flight_duration_s)}, 충전 포함 ${clock(totals.duration_s)}`
-          + `, 공중 ${metres(totals.air_distance_m)}, 소모 ${(totals.energy_kwh ?? 0).toFixed(1)} kWh`}),
-        el('p', {text: '재생 속도와 일시정지는 이 화면에만 적용'})));
+      button('flight-back', '−10초', () => this.actions.skip?.(-10)), button('flight-forward', '+10초', () => this.actions.skip?.(10)));
+    // Where the aircraft is seen from and 시야 집중 are the bar's; what is known of the flight is under 데이터 (facts).
+    this.source = source;
     if(this.actions.reopen)transport.append(button('flight-reopen','기록 다시 열기',()=>this.actions.reopen(run.run_id),
       {icon:'history',title:'현재 기록을 처음부터 다시 불러오기'}));
     transport.append(this.dismissButton);
-    this.tools = el('div', {id:'plan-tools', class:'flight-console-body'}, transport, details);
+    this.tools = el('div', {id:'plan-tools', class:'flight-console-body'}, transport);
     const body = el('div', {class: 'flight-console-body'},
-      el('div', {class: 'flight-phase-caption'}, this.stageTag, this.legName, this.phaseCount),
+      el('div', {class: 'flight-phase-caption'}, this.stageTag, this.phaseCount),
       this.timeline);
     this.content = el('div', {id: 'flight-console-content', class: 'flight-console-content'}, el('div', {class: 'flight-console-clip'}, body));
     // Minimised, this is one row at the bottom, the same shape the scheduled
@@ -175,18 +154,14 @@ export class FlightControlBar {
     // that has to be read.
     this.miniClock = el('span', {id: 'flight-mini-clock', class: 'flight-mini-clock', text: '0:00'});
     this.miniPlay = button('flight-mini-play', '', () => this.actions.toggle?.(), {class: 'flight-mini-icon', icon: 'play', 'aria-label': '재생', title: '재생'});
-    this.miniRate = button('flight-mini-rate', '×4', () => this.actions.rate?.(),
+    this.miniRate = button('flight-mini-rate', speedWord(1), () => this.actions.rate?.(),
       {class: 'flight-mini-rate', title: '누르면 한 단계 빠르게, 오른쪽 버튼은 ×1로'});
     this.miniRate.oncontextmenu = this.resetRate.bind(this);
-    this.miniFollow = button('flight-mini-follow', '추적', () => this.actions.follow?.(),
-      {'aria-pressed': 'false', title: '추적'});
     const extra = el('div', {class:'flight-mini-tray'},
       button('flight-mini-stop', '', () => this.actions.stop?.(), {class: 'flight-mini-icon', icon: 'to_start', 'aria-label': '처음으로', title: '처음으로'}),
       button('flight-mini-back', '−10초', () => this.actions.skip?.(-10)),
       button('flight-mini-forward', '+10초', () => this.actions.skip?.(10)),
-      this.miniRate, this.miniFollow,
-      button('flight-mini-focus-mode', '', () => this.actions.focusMode?.(),
-        {class: 'flight-focus-mode flight-mini-icon', icon: 'focus', 'aria-label': '시야 집중', title: '시야 집중: 기체를 따라가며 다른 창 숨김'}),
+      this.miniRate,
       button('flight-mini-dismiss', '', () => this.actions.dismiss?.(), {class: 'flight-mini-close flight-mini-icon', icon: 'close', 'aria-label': '닫기', title: '닫기'}));
     const summary=el('summary',{text:'재생 도구'});
     const tools=el('details',{class:'flight-mini-tools','data-escape-local':''},summary,extra);
@@ -195,7 +170,7 @@ export class FlightControlBar {
     this.mini = el('div', {id: 'flight-mini', class: 'flight-mini'},
       this.miniClock, this.miniPlay, tools,
       button('flight-mini-expand', '', () => this.setCollapsed(false), {class: 'flight-collapse flight-mini-icon', icon: 'down', 'aria-label': '펼치기', title: '펼치기'}));
-    this.surface.append(this.content,this.rates,this.tools,header,this.mini); this.root.append(this.surface); this.host.append(this.root);
+    this.surface.append(this.content,this.rates,this.tools,header,this.mini); this.root.append(this.strip.root,this.surface); this.host.append(this.root);
     mounted.add(this);
     this.document.addEventListener?.('pointerdown', this.dismissGroup, true);
     this.document.addEventListener?.('focusin', this.dismissGroup, true);
@@ -292,7 +267,6 @@ export class FlightControlBar {
     attribute(this.root,'data-elapsed-label',elapsed);
     text(this.clockText, time);
     text(this.miniClock, time);
-    text(this.legName, STAGE_TITLE[plan.legs[sample.leg_index]?.stage] ?? sample.leg_name ?? '');
     text(this.phaseCount, `${sample.leg_index + 1} / ${plan.legs.length}`);
     this.scrub.value = String(sample.time_s);
     attribute(this.scrub, 'aria-valuetext', `${clock(sample.time_s)}, ${sample.stage_label ?? ''}`);
@@ -309,9 +283,30 @@ export class FlightControlBar {
     }
     this.atStart=sample.time_s<=0;
     this.paintStatus();
+    this.paintStrip(sample);
     const leg = plan.legs[index];
     // Time progress, not path fraction (a vertical leg can have zero distance).
     if (leg) attribute(this.phaseProgress[index], 'style', `width:${clamp((sample.time_s - leg.start_s) / Math.max(.001, leg.duration_s), 0, 1) * 100}%`);
+  }
+  // What is known of this flight, for the page 데이터 of the menu (planning/flight_tiles.js): [name, value] pairs.
+  facts() {
+    const {plan} = this, totals = plan?.totals ?? {};
+    if (!this.root) return [];
+    const {departure, arrival, vehicle} = plan, place = end => [end?.name, end?.gate].filter(Boolean).join(' ');
+    return [['기체', vehicle?.label ?? vehicle?.id], ['출발', place(departure)], ['도착', place(arrival)],
+      ['탑승', `${vehicle?.passengers ?? 0}/${vehicle?.capacity ?? 0}명`],
+      ['비행 시간', clock(totals.flight_duration_s)], ['충전 포함', clock(totals.duration_s)],
+      ['비행 거리', metres(totals.air_distance_m)], ['소모 전력량', `${(totals.energy_kwh ?? 0).toFixed(1)} kWh`],
+      ['기록', this.source]].filter(([, value]) => value && value !== '-');
+  }
+  // The figures change by themselves too fast to read: four times a second, and at once when the time is moved.
+  paintStrip(sample) {
+    const now = globalThis.performance?.now?.() ?? 0, stage = `${sample.leg_index}:${Boolean(sample.done)}`;
+    if (this.playing && stage === this.stripStage && now - this.stripAt < 250) return;
+    this.stripAt = now; this.stripStage = stage;
+    const {altitude_m = null} = sample.position ?? {};
+    this.strip.paint(flightReadings({altitude_m, speed_mps: sample.speed_mps, battery_pct: sample.battery_pct,
+      height_m: heightOverGround({altitude_m, ground_m: this.actions.groundAt?.(sample.position), standing: STANDING.has(sample.stage)})}));
   }
   paintStatus(){
     if(!this.root)return;
@@ -323,19 +318,18 @@ export class FlightControlBar {
     attribute(this.root,'data-playback',state);
     attribute(this.miniClock,'title',label);
   }
-  transport({playing, speed, following}) {
+  transport({playing, speed}) {
     if(!this.root)return;
     this.playing=playing;this.paintStatus();
-    const label=playing?'일시정지':'재생',icon=playing?'pause':'play';
+    // Stopped on its way it is resumed, from its beginning and after its end it is played.
+    const label=playing?FLIGHT_WORDS.pause[0]:this.atStart||this.done?'재생':FLIGHT_WORDS.resume[0],icon=playing?'pause':'play';
     iconLabel(this.document,this.playButton,icon,label);attribute(this.playButton, 'aria-pressed', playing);
     attribute(this.playButton, 'title', `${label} (P)`);
     this.currentSpeed = speed;
     for (const [n, button] of this.rateButtons) attribute(button,'aria-pressed',speed === n);
-    text(this.speedButton, `×${speed}`);
-    text(this.followButton, following ? '추적 중' : '추적'); attribute(this.followButton, 'aria-pressed', following);
+    text(this.speedButton, speedWord(speed));
     iconLabel(this.document,this.miniPlay,icon);attribute(this.miniPlay,'title',label);attribute(this.miniPlay,'aria-label',label);attribute(this.miniPlay,'aria-pressed',playing);
-    text(this.miniRate, `×${speed}`);
-    attribute(this.miniFollow, 'aria-pressed', following);
+    text(this.miniRate, speedWord(speed));
   }
   destroy() {
     if (mounted.delete(this)) this.document.body?.style?.removeProperty('--flight-console-height');

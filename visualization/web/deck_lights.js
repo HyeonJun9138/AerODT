@@ -210,7 +210,8 @@ function makeGlows(layer,field){
   const {C,scene}=layer;
   if(!C.BillboardCollection||!C.Matrix4?.multiplyByPoint||typeof document==='undefined')return [];
   if(!layer.glows){
-    layer.glows=scene.primitives.add(displayOnly(new C.BillboardCollection({scene,blendOption:C.BlendOption?.TRANSLUCENT})));
+    // A collection said to be all translucent writes its depth, and each glow became a dark disc before the lit city.
+    layer.glows=scene.primitives.add(displayOnly(new C.BillboardCollection({scene,blendOption:C.BlendOption?.OPAQUE_AND_TRANSLUCENT})));
     keepUsage(C,layer.glows);
   }
   const batch=layer.glows;

@@ -1,0 +1,66 @@
+/* The day at the foot of the map (day_strip.js). One slim glass strip between the left edge and the map tools; on a phone
+   one low line above the edge. */
+.day-strip{position:fixed;z-index:5;left:calc(var(--left-offset,0px) + var(--edge,14px));right:calc(var(--right-offset,0px) + 68px);
+  bottom:max(14px,env(safe-area-inset-bottom));max-width:1240px;margin-inline:auto;box-sizing:border-box;height:62px;
+  display:flex;align-items:stretch;gap:20px;padding:8px 18px 6px;pointer-events:auto;
+  font:var(--adt-text-body)/1.4 var(--adt-font);font-variant-numeric:tabular-nums;color:var(--adt-color-text-1);
+  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
+  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-overlay)}
+.day-strip *{box-sizing:border-box}
+.day-strip[data-on=false]{opacity:0;visibility:hidden;pointer-events:none}
+.day-strip__now{display:flex;gap:20px;margin:0;align-items:center;flex:none}
+.day-strip__now>div{display:grid;gap:1px;min-width:44px}
+.day-strip__now dt{font-size:var(--adt-text-meta);line-height:14px;color:var(--adt-color-text-2);white-space:nowrap}
+.day-strip__now dd{margin:0;font-size:var(--adt-text-page);line-height:24px;font-weight:600;white-space:nowrap}
+.day-strip__now>div:first-child dd{color:var(--adt-color-accent)}
+.day-strip__day{position:relative;flex:1;min-width:0;color:var(--adt-color-accent);touch-action:none}
+.day-strip__day svg{display:block;width:100%;height:calc(100% - 14px);overflow:visible}
+.day-strip__line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.day-strip__ahead{opacity:.42}
+.day-strip__bead,.day-strip__seen{position:absolute;left:0;top:0;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;pointer-events:none;
+  background:var(--adt-color-accent);border:2px solid var(--adt-color-surface-overlay-solid);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--adt-color-accent) 26%,transparent),0 1px 4px rgba(4,18,30,.3)}
+.day-strip__bead[data-quiet=true]{background:var(--adt-color-surface-overlay-solid);border-color:var(--adt-color-accent)}
+.day-strip__seen{width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-width:0;opacity:0;box-shadow:0 0 0 2px var(--adt-color-surface-overlay-solid)}
+.day-strip__hours{position:absolute;inset:auto 0 -1px;height:14px;font-size:var(--adt-text-meta);line-height:14px;color:var(--adt-color-text-2);pointer-events:none}
+.day-strip__hours span{position:absolute;transform:translateX(-50%)}
+.day-strip__day input{position:absolute;inset:-8px 0 -6px;width:100%;height:auto;margin:0;padding:0;border:0;opacity:0;cursor:pointer;appearance:none;background:none;touch-action:none}
+.day-strip__day input:disabled{cursor:default}
+.day-strip__day input::-webkit-slider-thumb{appearance:none;width:1px;height:60px}
+.day-strip__day input::-moz-range-thumb{width:1px;height:60px;border:0}
+.day-strip__day:has(input:focus-visible) svg{outline:2px solid var(--adt-color-focus);outline-offset:3px;border-radius:4px}
+.day-strip__tip{position:absolute;left:0;bottom:calc(100% + 14px);opacity:0;pointer-events:none;white-space:nowrap;width:max-content;translate:-50% 0;
+  padding:3px 9px;border-radius:var(--adt-radius-control);font-size:var(--adt-text-small);font-weight:600;color:var(--adt-color-text-1);
+  background:var(--adt-color-surface-overlay-solid);border:1px solid var(--adt-color-border);box-shadow:var(--adt-shadow-overlay)}
+.day-strip__day[data-reading=true] :is(.day-strip__tip,.day-strip__seen){opacity:1}
+.day-strip__live{flex:none;align-self:center;min-height:32px;padding:5px 12px;font-size:var(--adt-text-small);white-space:nowrap}
+.day-strip__live[hidden]{display:none}
+/* An open panel of the watch keeps its side of the map. */
+.aam-watch:is([data-view=analysis],[data-view=fleet]) .day-strip{right:calc(var(--right-offset,0px) + 393px)}
+.aam-watch[data-view=schedule] .day-strip{right:calc(var(--right-offset,0px) + 456px)}
+/* The strip of a calculated day is there with its console. */
+body:not([data-scenario-console]) .day-strip--scenario{display:none}
+/* Whoever follows an aircraft reads its strip there. */
+body:has(.aircraft-dashboard[data-open=true]) .day-strip{opacity:0;visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  .day-strip{transition:opacity var(--adt-motion-panel,.2s) ease,visibility var(--adt-motion-panel,.2s),left .22s ease,right .22s ease}
+  .day-strip__tip,.day-strip__seen{transition:opacity .12s ease}
+}
+@media(max-width:1180px){
+  .day-strip{gap:16px;padding-inline:14px}
+  .day-strip__now{gap:14px}
+}
+@media(max-width:860px){
+  .day-strip__now>div:last-child{display:none}
+}
+@media(max-width:640px),(pointer:coarse) and (max-height:500px){
+  .day-strip{height:36px;gap:10px;padding:5px 12px;bottom:calc(max(6px,env(safe-area-inset-bottom)) + var(--app-credit-room,0px));
+    left:calc(var(--left-offset,0px) + 8px);right:64px}
+  .day-strip__now>div:not(:first-child){display:none}
+  .day-strip__now>div{display:flex;align-items:baseline;gap:6px;min-width:0}
+  .day-strip__now dd{font-size:var(--adt-text-strong);line-height:20px}
+  .day-strip__day svg{height:100%}
+  .day-strip__hours{display:none}
+  .day-strip__live{position:relative;min-height:24px;padding:2px 9px;font-size:var(--adt-text-meta)}
+  .day-strip__live::after{content:"";position:absolute;inset:-9px -12px}
+}

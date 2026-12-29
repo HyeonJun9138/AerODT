@@ -147,7 +147,9 @@ export class PsuNetwork {
         'data-tone':row.tone,'data-active':String(active),onclick:()=>this.onTrack(row.key)},
         s('title',{text:row.aircraft_id+', '+row.title}),s('circle',{r:9,fill:'transparent'}),
         active?s('circle',{r:11,class:'psu-map-ring'}):null,
-        direction==null?s('circle',{r:4,class:'psu-map-arrow'}):s('path',{class:'psu-map-arrow',d:'M0 -8L5 6L0 3L-5 6Z',transform:'rotate('+direction+')'}));
+        // A bead with a paler tail where it came from, as on the globe's map.
+        direction==null?null:s('path',{class:'psu-map-wake',d:'M-3.7 1C-2.7 5.5 -.9 9.5 0 14C.9 9.5 2.7 5.5 3.7 1Z',transform:'rotate('+direction+')'}),
+        s('circle',{r:4.2,class:'psu-map-craft'}));
       if(active){
         const target=row.instruction?.holding_target;
         if(row.wait&&Array.isArray(target)&&point({latitude:target[0],longitude:target[1]})){

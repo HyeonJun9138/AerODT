@@ -43,8 +43,8 @@ test('a server that comes back without the sign-in asks for a new one, in front 
   assert.deepEqual(world.asked,[],'nothing is asked at the start of a page');
   world.session=401;await world.returns();
   assert.deepEqual(world.asked,['/healthz','/api/v1/host/session']);
-  assert.equal(world.parts.strong.textContent,'서버가 준비되었습니다');
-  assert.equal(world.parts.small.textContent,'AeroDT v0.8.1, 다시 로그인해 주세요.');
+  assert.equal(world.parts.strong.textContent,'서버 준비 완료');
+  assert.equal(world.parts.small.textContent,'v0.8.1');
   assert.equal(world.parts.a.hidden,false);assert.equal(world.parts.a.href,'/');
   assert.equal(world.box.parentNode,world.dialog,'inside the modal window, where it is seen and pressed');
   world.front=null;t.mock.timers.tick(1000);
@@ -67,10 +67,10 @@ test('the sign-in page itself is not told to sign in',async t=>{
 
 test('an announced restart counts down in front of the home and ends with the way back in',async t=>{
   const world=await page(t);world.says('restart');
-  assert.equal(world.box.parentNode,world.dialog);assert.equal(world.parts.strong.textContent,'잠시 후 서버가 재시작됩니다');
+  assert.equal(world.box.parentNode,world.dialog);assert.equal(world.parts.strong.textContent,'서버 재시작 예정');
   assert.equal(world.parts.a.hidden,true);
   await world.returns();
   assert.deepEqual(world.asked,['/healthz'],'the sign-in is known to be gone');
-  assert.equal(world.parts.strong.textContent,'서버가 준비되었습니다');assert.equal(world.parts.a.hidden,false);
+  assert.equal(world.parts.strong.textContent,'서버 준비 완료');assert.equal(world.parts.a.hidden,false);
   world.listeners.pagehide();
 });

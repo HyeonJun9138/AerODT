@@ -83,7 +83,7 @@ test('the same screen follows both kinds of precipitation, manual speeds and ret
   assert.equal(DEFAULT_SETTINGS.wiper,'auto');
   assert.equal(POSE_SETTINGS.wiper,'auto');
   for(const landscape of ['city','apron','clouds','studio']){
-    for(const weather of ['rain','snow','clear','cloudy','sunset','night']){
+    for(const weather of ['rain','snow','clear','broken','cloudy','fog']){
       const screen=make(),settings={...DEFAULT_SETTINGS,landscape,weather};
       const wet=landscape!=='studio'&&['rain','snow'].includes(weather);
       screen.update(.15,settings);
@@ -102,6 +102,9 @@ test('the same screen follows both kinds of precipitation, manual speeds and ret
   const phase=wiper=>{const s=make();s.update(.12,{...DEFAULT_SETTINGS,weather:'rain',landscape:'city',wiper});return s.pose.z;};
   assert.equal(phase('off'),0);
   assert.ok(phase('low')<phase('auto')&&phase('auto')<phase('high'));
+  // By itself it wipes a downpour faster than a drizzle, and the glass is wetter.
+  const glass=amount=>{const s=make();s.update(.12,{...DEFAULT_SETTINGS,weather:'rain',landscape:'city',amount});return s;};
+  assert.ok(glass(1).pose.z<glass(60).pose.z&&glass(1).film.x<glass(60).film.x);
   const shot=make(),snow={...DEFAULT_SETTINGS,landscape:'city',weather:'snow'};
   shot.update(.1,snow);
   const before=shot.snapshot(),edge=shot.position.getZ(0);

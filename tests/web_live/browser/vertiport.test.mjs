@@ -408,15 +408,17 @@ test('an L-shaped block beside a deck keeps its building, centre or no centre', 
 });
 
 test('the globe gives that ground to the building layers and takes it back', () => {
-  const globeSource = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
+  const read = path => readFileSync(new URL('../../../visualization/web/' + path, import.meta.url), 'utf8');
+  const globeSource = read('globe.js'), ports = read('vertiport_world.js');
   assert.match(globeSource, /clearGroundUnderVertiports\(records\)/);
-  assert.match(globeSource, /const cleared = footprintsOf\(layouts, 0\);/);
-  assert.match(globeSource, /this\.vworldBuildings\?\.setCleared\?\.\(cleared, overlapsFootprint\)/,
+  assert.match(ports, /const cleared = footprintsOf\(layouts, 0\);/);
+  assert.match(ports, /this\.onCleared\(cleared, overlapsFootprint\);/);
+  assert.match(globeSource, /onCleared:\(cleared,overlaps\)=>this\.vworldBuildings\?\.setCleared\?\.\(cleared,overlaps\)/,
     'the extruded cells are told which ground is taken, and test their whole footprint against it');
-  assert.match(globeSource, /this\.clipTilesets\(footprintsOf\(layouts\)\)/,
+  assert.match(ports, /this\.cut\(footprintsOf\(layouts\)\)/,
     'while clipping keeps the pushed-out outline, so no wall shows a sliver');
-  assert.match(globeSource, /ClippingPolygonCollection/, 'and a streamed tileset is clipped to the same outlines');
-  assert.match(globeSource, /cutTileset\(C, tileset, rings\)/,
+  assert.match(ports, /ClippingPolygonCollection/, 'and a streamed tileset is clipped to the same outlines');
+  assert.match(ports, /cutTileset\(C, tileset, this\.rings\)/,
     'a tileset already carrying these outlines is left alone, so its tiles are not dropped every pass (clip_tileset.test.mjs)');
 });
 
@@ -2030,7 +2032,9 @@ test('show() says how many decks it actually placed or removed, so an unchanged 
   await layer.show([]);
   assert.equal(layer.showChanged, 1, 'a removal counts too');
   const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globe, /const changed=this\.vertiportLayer\.showChanged!==0;[\s\S]{0,400}changed\?this\.routeLayer\.refresh\(\):undefined/,
+  const ports = readFileSync(new URL('../../../visualization/web/vertiport_world.js', import.meta.url), 'utf8');
+  assert.match(ports, /const changed = this\.layer\.showChanged !== 0;/);
+  assert.match(globe, /placement\.then\(\(\{changed,stale\}\)=>\{[\s\S]{0,400}changed\?this\.routeLayer\.refresh\(\):undefined/,
     'the map only resamples and redraws the whole route network when a deck changed');
 });
 
@@ -2133,9 +2137,11 @@ test('ground that could not be measured is not the ellipsoid: the deck stands on
   assert.equal(layer.remeasure.size, 0);
   // The map asks for unmeasured samples as null, and refreshes the routes when a deck is measured at last.
   const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globe, /new VertiportLayer\(C,v,\{groundHeights:points=>this\.groundHeights\(points,\{failed:null\}\)/);
-  assert.match(globe, /onRemeasured:\(\)=>\{void this\.routeLayer\?\.refresh\(\);/);
-  assert.match(globe, /new RouteLayer\(C,v,\{groundHeights:points=>this\.groundHeights\(points,\{failed:null\}\),\s+heightAt:/);
+  assert.match(globe, /new VertiportWorld\(C,v,\{groundHeights:points=>this\.groundHeights\(points,\{failed:null\}\)/);
+  const ports = readFileSync(new URL('../../../visualization/web/vertiport_world.js', import.meta.url), 'utf8');
+  assert.match(ports, /onRemeasured: id => \{void this\.routes\?\.refresh\(\);/);
+  assert.match(ports, /new VertiportLayer\(C, viewer, \{groundHeights, heightAt, onPlaced,/);
+  assert.match(ports, /new RouteLayer\(C, viewer, \{groundHeights, heightAt, deckTop: id => this\.layer\.deckTop\(id\), fadeIn: true\}\)/);
   assert.match(globe, /return slots\.map\(\(\{batch,index\}\)=>\{\s*const height=batch\.samples\[index\]\?\.height;\s*return Number\.isFinite\(height\)\?height:failed;/);
 });
 

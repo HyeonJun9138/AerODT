@@ -2,12 +2,16 @@
 // view stand in the frame's one bar with the view's own tools at its end, the flight, the onboard camera and the
 // naked-eye sight float as panels, and the credits leave the field for the frame's 출처.
 import test from 'node:test';
+import {CONTROL_TILES} from '../../../platform/web/shell/flight_controls_menu.js';
 import assert from 'node:assert/strict';
+import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {FakeElement} from './fake_dom.mjs';
-import {PilotHead} from '../../../visualization/web/cockpit_camera.js';
+import {PilotHead, SEAT} from '../../../visualization/web/cockpit_camera.js';
 import {ChaseOrbit} from '../../../visualization/web/drone_view_angle.js';
+import {uncoveredBelow} from '../../../visualization/web/chase_follow.js';
+import {overHeight, overLimits} from '../../../visualization/web/watch_view.js';
 
 // The studio imports the served /visualization/ mount; here it is the repository folder. Its 3D scene needs Cesium
 // and a GPU, so it is a stand-in that records what the studio asks of it.
@@ -20,7 +24,7 @@ registerHooks({
     if (specifier === './drone_scene.js' && context.parentURL?.endsWith('/solutions/aam/flight_simulation/ui/drone_studio.js')) {
       return {url: 'data:text/javascript,' + encodeURIComponent(`export class DroneScene {
         constructor(C, options) {this.options = options; this.views = []; this.reducedMotion = true; this.sight = null; this.destroyed = 0; globalThis.__droneScenes.push(this);}
-        selectModel() {} setScenario() {} setWaypoint() {} setLook() {} setWind() {} setGroundFov() {} useTexturedBuildings() {} clearFlight() {}
+        selectModel() {} setScenario() {} setWaypoint() {} setLook() {} setWind() {} setGroundFov() {} setBuildings(city) {this.city = city;} setMarks(marks, scale) {this.marks = marks; this.nameScale = scale;} clearFlight() {}
         setView(view) {this.views.push(view);} render() {} destroy() {this.destroyed++;}
       }`), shortCircuit: true};
     }
@@ -31,8 +35,13 @@ const {DroneStudio} = await import(new URL('solutions/aam/flight_simulation/ui/d
 const {DroneScene,readyForPad,fieldProgress} = await import(new URL('solutions/aam/flight_simulation/ui/drone_scene.js', repo).href);
 const {DroneBuildings} = await import(new URL('solutions/aam/flight_simulation/ui/drone_buildings.js', repo).href);
 const {SiteVertiports} = await import(new URL('solutions/aam/flight_simulation/ui/site_vertiports.js', repo).href);
+const {VertiportWorld} = await import(new URL('visualization/web/vertiport_world.js', repo).href);
 const {insideFootprint} = await import(new URL('visualization/web/vertiport_layer.js', repo).href);
+const {InfrastructureLabelFade} = await import(new URL('visualization/web/infrastructure_label_fade.js', repo).href);
 const {HOST_RETRY_MS} = await import(new URL('visualization/web/deck_host_buildings.js', repo).href);
+const {choiceWord} = await import(new URL('platform/web/scene_look_settings.js', repo).href);
+const {SCENE_WEATHER} = await import(new URL('visualization/web/scene_look.js', repo).href);
+const {viewSettingsOf} = await import(new URL('platform/web/view_settings.js', repo).href);
 
 test('the city renders with scene AA, preserving onboard capture and ground sight depth independently', () => {
   const C = {
@@ -68,14 +77,13 @@ test('the city renders with scene AA, preserving onboard capture and ground sigh
   assert.equal(feed.resolutionScale, 1.5);
 });
 
-test('VDT advances facility loading only for the rendered views and waits for their visible textures', () => {
-  const calls = [];
-  const ports = Object.assign(Object.create(SiteVertiports.prototype), {layers:[0,1].map(index => ({
-    tickFacilityDetail:(now, frame) => calls.push([index, now, frame]),
-    facilityDetail:{pendingVisible:1},
-  }))});
+test('a flight advances the vertiports only for the views that are drawn and waits for what is in sight of them', () => {
+  const calls = [], port = index => ({tickLights() {}, tickFacilityDetail: (now, frame) => calls.push([index, now, frame]),
+    placements: new Map(), decksPending: 0, facilityDetail: {pendingVisible: 1}});
+  const worlds = [0, 1].map(index => Object.assign(Object.create(VertiportWorld.prototype), {layer: port(index), scene: {}, lampsAt: 0, frames: 0}));
+  const ports = Object.assign(Object.create(SiteVertiports.prototype), {worlds, layers: worlds.map(world => world.layer), listedAt: -Infinity});
   ports.drawFacilities(0, 45);
-  assert.deepEqual(calls, [[0,45,45]]);
+  assert.deepEqual(calls, [[0, 45, 1]]);
   assert.equal(ports.facilitiesReady(false), false);
   ports.layers[0].facilityDetail.pendingVisible = 0;
   assert.equal(ports.facilitiesReady(false), true);
@@ -83,7 +91,16 @@ test('VDT advances facility loading only for the rendered views and waits for th
   ports.drawFacilities(1, 60);
   ports.layers[1].facilityDetail.pendingVisible = 0;
   assert.equal(ports.facilitiesReady(true), true);
-  assert.deepEqual(calls.at(-1), [1,60,60]);
+  assert.deepEqual(calls.at(-1), [1, 60, 1]);
+  // A deck in reach that has not come up yet, one whose ground is being measured, and the list itself are waited for too.
+  ports.layers[0].decksPending = 2;
+  assert.equal(ports.facilitiesReady(false), false);
+  ports.layers[0].decksPending = 0; ports.layers[0].placements.set('VP017', {});
+  assert.equal(ports.facilitiesReady(false), false);
+  ports.layers[0].placements.clear(); ports.listedAt = performance.now();
+  assert.equal(ports.facilitiesReady(false), false);
+  ports.listedAt = performance.now() - 7000;
+  assert.equal(ports.facilitiesReady(false), true, 'a list that does not come holds nobody up');
 });
 
 test('the scene of the onboard camera is drawn unseen until all of it is in, then now and then', () => {
@@ -108,7 +125,7 @@ test('the scene of the onboard camera is drawn unseen until all of it is in, the
   assert.equal(drawn.at(-1) < now - 15000, true, 'not while the room is prepared, short of time or paused, nor without a place on the page');
 });
 
-test('VDT removes host buildings from both photo views, including a tileset that arrives after the outlines', async t => {
+test('every deck is cleared out of both photo views, photo houses on or off and also in a tileset that arrives later', async t => {
   const latitude = 37.515, origin = 127.075, destination = 127.025, marker = 127.045;
   const layout = longitude => ({frame: {longitude, latitude}, platform: {corners_m: [[-20,-20],[20,-20],[20,20],[-20,20]]}});
   const building = (id, lon, half) => ({id, height_m: 20, rings: [{outer: [
@@ -126,44 +143,77 @@ test('VDT removes host buildings from both photo views, including a tileset that
     ClippingPolygon: class {constructor({positions}) {this.positions = positions;}},
     ClippingPolygonCollection: class {static isSupported() {return true;} constructor({polygons}) {this.polygons = polygons;}},
   };
-  const ports = Object.assign(Object.create(SiteVertiports.prototype), {C, entities: [], layers: [], site: {vertiports: [
-    {record: {layout: layout(origin)}}, {longitude: marker, latitude}, {record: {layout: layout(destination)}},
-  ]}});
-  t.after(() => ports.destroy());
+  const world = Object.assign(Object.create(VertiportWorld.prototype), {C, scene: {}, viewer: {}, tilesets: () => [], onCleared() {},
+    onCut: rings => ports.clear(rings), rings: null, layer: {destroy() {}}, followers: [], closed: false});
   const tile = () => ({clippingPlanes: {length: 4}});
   const [map, feed] = [tile(), undefined].map(tileset => Object.assign(Object.create(DroneBuildings.prototype), {
-    C, tileset, viewer: {scene: {requestRender() {}}}, setEnabled() {},
+    C, tileset, viewer: {scene: {requestRender() {}}}, setEnabled() {}, setAppearance() {},
   }));
-  const scene = Object.assign(Object.create(DroneScene.prototype), {vertiports: ports, buildings: [map, feed], lookRound() {}});
-  scene.vdt = false;
-  scene.useTexturedBuildings(true);
-  scene.vdt = true;
-  scene.useTexturedBuildings(false);
-  assert.equal(cells.length, 0);
-  scene.useTexturedBuildings(true);
+  const ports = Object.assign(Object.create(SiteVertiports.prototype), {C, worlds: [world], layers: [world.layer], buildings: [map, feed],
+    asking: new AbortController()});
+  t.after(() => ports.destroy());
+  // The flight's own decks and every other that is drawn; not one that belongs to another region.
+  world.clearGround([{layout: layout(origin)}, {layout: layout(destination)}]);
   assert.equal(map.tileset.clippingPolygons.polygons.length, 2, 'both deck outlines apply before the building lookup finishes');
   assert.deepEqual(cells.sort(), ['/api/visualization/vworld/buildings/12702/3751','/api/visualization/vworld/buildings/12707/3751']);
   release.resolve();
   await new Promise(setImmediate);
   const rings = feed.deckFootprints;
   assert.equal(rings, map.tileset.aerodtClippedRings);
+  assert.equal(rings, ports.rings, 'the woods, the places and the cars are kept out of the same outlines');
   assert.equal(rings.length, 3);
   assert(insideFootprint(rings, origin+.00068, latitude), 'stadium wall beyond the deck');
   assert(insideFootprint(rings, destination, latitude), 'destination deck on open ground');
   assert(!insideFootprint(rings, origin+.002, latitude), 'neighbouring building');
-  assert(!insideFootprint(rings, marker, latitude), 'a site marked only by a pin');
+  assert(!insideFootprint(rings, marker, latitude), 'a site that is not drawn');
   feed.tileset = tile();
   feed.setDeckFootprints(rings);
   assert.notEqual(feed.tileset.clippingPolygons, map.tileset.clippingPolygons);
   assert.equal(feed.tileset.clippingPlanes.length, 4);
+  // Turning the photo houses off and on again asks for nothing and cuts nothing anew.
   const collection = map.tileset.clippingPolygons;
-  scene.useTexturedBuildings(false);
-  scene.useTexturedBuildings(true);
+  const scene = Object.assign(Object.create(DroneScene.prototype), {vertiports: ports, buildings: [map, feed], lookRound() {}});
+  for (const shown of [false, true]) scene.setBuildings({shown, opacity: 1});
+  world.clearGround([{layout: layout(origin)}, {layout: layout(destination)}]);
   assert.equal(cells.length, 2);
   assert.equal(map.tileset.clippingPolygons, collection);
 });
 
-test('a failed building cell is retried and leaving VDT cancels the outstanding lookup', async t => {
+test('the vertiports of a room are really made, with what this browser last chose to see', async () => {
+  // A name its constructor did not know kept the room shut while every other test passed (2026-12-30).
+  const asked = [], refused = async address => {asked.push(String(address)); throw new Error('no server here');};
+  const ports = new SiteVertiports({}, [], {vertiports: []}, {fetch: refused, storage: {getItem: () => null, setItem() {}}});
+  await ports.listed;
+  assert.deepEqual([ports.worlds, ports.layers, ports.records], [[], [], []]);
+  assert.ok(asked.length, 'the list of the vertiports was asked for');
+});
+
+test('what is switched off on the map is off round a flight too, but for the decks: it stands on one of them', () => {
+  const told = [], world = {setDisplay: shown => told.push(shown), setLabelScale: scale => told.push(scale)};
+  const ports = Object.assign(Object.create(SiteVertiports.prototype), {worlds: [world]});
+  ports.setMarks({all: true, ports: false, portLabels: false, routes: true, lights: true}, 1.2);
+  assert.deepEqual(told.splice(0), [{all: true, ports: true, routes: true, portLabels: false, routeLabels: true, lights: true}, 1.2]);
+  ports.setMarks({all: false, portLabels: true, routes: true});
+  assert.deepEqual(told, [{all: true, ports: true, routes: false, portLabels: false, routeLabels: false, lights: false}, 1]);
+});
+
+test('round a drone\'s place the vertiports of the city stand beyond the ground it flies over, in a flight from a deck all of them', () => {
+  class Point {constructor(x = 0, y = 0, z = 0) {Object.assign(this, {x, y, z});}
+    static fromDegrees(lon, lat, h = 0) {return new Point(lon * 1000, lat * 1000, h);}
+    static distance(a, b) {return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);}}
+  const port = (id, longitude) => ({id, layout: {frame: {longitude, latitude: 0}, platform: {outline_radius_m: 60}}});
+  const near = port('near', .85), next = port('next', .87), far = port('far', 90), other = port('other region', 300);
+  const round = (site, own, scenery) => Object.assign(Object.create(SiteVertiports.prototype), {C: {Cartesian3: Point}, own, scenery,
+    site: {origin: {longitude: 0, latitude: 0}, ...site}}).inRegion([near, next, far, other]).map(record => record.id);
+  assert.deepEqual(round({range_m: 800}, [], true), ['next', 'far'], 'none whose edge the drone reaches');
+  assert.deepEqual(round({range_m: 800}, [near], false), ['near', 'next', 'far'], 'the flight\'s own first');
+  const sceneSource = readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_scene.js', repo), 'utf8');
+  // They are a part of the city there: `decks` stays what the flight is flown on.
+  assert.match(sceneSource, /const scenery = !site\.vertiports\?\.length && this\.flyingField;/);
+  assert.match(sceneSource, /this\.decks = site\.deck \?/);
+});
+
+test('a failed building cell is retried and leaving the flight cancels the outstanding lookup', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const signals = [], late = Promise.withResolvers(), applied = [];
   t.mock.method(globalThis, 'fetch', async (_url, {signal}) => {
@@ -173,13 +223,12 @@ test('a failed building cell is retried and leaving VDT cancels the outstanding 
     const outer = [[127.074,37.514],[127.076,37.514],[127.076,37.516],[127.074,37.516],[127.074,37.514]];
     return {ok: true, json: async () => ({buildings: [{id:'arena', rings:[{outer}]}]})};
   });
-  const ports = Object.assign(Object.create(SiteVertiports.prototype), {
+  const world = Object.assign(Object.create(VertiportWorld.prototype), {
     C: {ClippingPolygon: class {}, ClippingPolygonCollection: {isSupported: () => true}},
-    site: {vertiports: [{record: {layout: {frame: {longitude:127.075, latitude:37.515},
-      platform: {corners_m:[[-20,-20],[20,-20],[20,20],[-20,20]]}}}}]},
-    layers: [], entities: [],
+    scene: {}, viewer: {}, tilesets: () => [], onCleared() {}, onCut: rings => applied.push(rings.length), rings: null, layer: {destroy() {}}, followers: [], closed: false,
   });
-  ports.clearBuildings([{viewer: {scene: {}}, setDeckFootprints: rings => applied.push(rings.length)}]);
+  const ports = Object.assign(Object.create(SiteVertiports.prototype), {worlds: [world], layers: [world.layer], buildings: [], asking: new AbortController()});
+  world.clearGround([{layout: {frame: {longitude:127.075, latitude:37.515}, platform: {corners_m:[[-20,-20],[20,-20],[20,20],[-20,20]]}}}]);
   await new Promise(setImmediate);
   assert.deepEqual(applied, [1], 'the deck is clear during the outage');
   t.mock.timers.tick(HOST_RETRY_MS);
@@ -207,35 +256,13 @@ test('ground zoom preloads the closest field angle first and skips a new 360° s
   }
 });
 
-test('touch flight retains the current field sweep without filling both views with speculative zoom levels', () => {
-  const gl=[{},{}], layers=gl.map(()=>Object.assign(Object.create(DroneBuildings.prototype),{tileset:{}}));
-  const rounds=[];
-  const scene=Object.assign(Object.create(DroneScene.prototype),{
-    groundDetails:gl.map(globe=>({globe})),buildings:layers,groundFov:90,quality:'auto',
-    displays:[{profile:{touch:true}}],surround:{restart:(angle,extra)=>rounds.push([angle,extra])},
-  });
-  scene.fitTileCaches();
-  scene.lookRound();
-  assert.deepEqual(rounds,[[90,[]]]);
-  const small=layers.map(x=>x.cacheMiB);
-  assert.ok(small[0]>small[1] && small[0]+small[1]<=512);
-  assert.ok(gl[0].tileCacheSize>=600 && gl[0].tileCacheSize<1600 && gl[1].tileCacheSize<1000);
-  for(const layer of layers) {
-    assert.equal(layer.tileset.cacheBytes,layer.cacheMiB*1024**2);
-    assert.equal(layer.tileset.maximumCacheOverflowBytes,layer.tileset.cacheBytes/4);
+test('a phone keeps far less of the ground and the city for its two views than a computer, whatever is chosen', () => {
+  for(const quality of ['auto','high','medium','low']){
+    const at=hand=>detailFor(quality,null,{hand,scenes:2,turns:true}),phone=at(true),computer=at(false);
+    assert.ok(phone.ground.tiles+phone.ground.tilesBeside<=320 && phone.city.memoryMB+phone.city.memoryBesideMB<=136,quality);
+    assert.ok(computer.ground.tiles>=1200 && computer.ground.tilesBeside>=800 && computer.ground.tiles>computer.ground.tilesBeside,quality);
+    assert.ok(computer.city.memoryMB>=900 && computer.city.memoryMB<=1280 && computer.city.memoryBesideMB>=512,quality);
   }
-  scene.quality='high';
-  scene.fitTileCaches();
-  assert.deepEqual(layers.map(x=>x.cacheMiB),[1280,640]);
-  assert.deepEqual(gl.map(x=>x.tileCacheSize),[1600,1000]);
-  scene.quality='auto';
-  scene.displays[0].profile.touch=false;
-  scene.fitTileCaches();
-  assert.deepEqual(layers.map(x=>x.cacheMiB),[1280,640]);
-  scene.displays[0].profile.touch=true;
-  layers[1].tileset=null;
-  scene.fitTileCaches();
-  assert.equal(layers[1].cacheMiB,small[1], 'budget also applies before the async tileset arrives');
 });
 
 test('the separate onboard viewer preserves a parked pilot sweep and a travelling map starts a new one', () => {
@@ -379,8 +406,8 @@ test('the first chase view discards terrain sampled before both pad views resolv
   assert.equal(scene.shownOn(state).altitude_m,.5);
 });
 
-test('a covered desktop starts with more terrain time, touch and dual viewers keep their flight budget on entry',async()=>{
-  for(const [touch,field,feed,expected] of [[false,true,false,3],[true,true,false,1],[false,false,false,1],[false,true,true,1]]){
+test('a covered desktop starts with more terrain time, dual viewers keep their flight budget on entry',async()=>{
+  for(const [touch,field,feed,expected] of [[false,true,false,3],[false,false,false,1],[false,true,true,1]]){
     const scene=surfaceScene(()=>100),controller=new AbortController();
     Object.assign(scene,{terrain:true,flyingField:field,displays:[{profile:{touch}}],campuses:[]});
     scene.C.VERSION='1.143.0';
@@ -397,12 +424,13 @@ test('a covered desktop starts with more terrain time, touch and dual viewers ke
   }
 });
 
-test('only repeated slow field frames raise the terrain allowance on a phone, with cleanup on cancellation',async t=>{
+test('only repeated slow field frames raise the terrain allowance where it is not raised from the start, with cleanup on cancellation',async t=>{
   let now=0,render,finished=0;
+  globalThis.aerodtSoftware=true;t.after(()=>{delete globalThis.aerodtSoftware;});
   const slow=[];
   t.mock.method(performance,'now',()=>now);
   const scene=surfaceScene(()=>100),controller=new AbortController();
-  Object.assign(scene,{terrain:true,groundHeight:100,flyingField:true,view:'chase',displays:[{profile:{touch:true}}],
+  Object.assign(scene,{terrain:true,groundHeight:100,flyingField:true,view:'chase',displays:[{profile:{}}],
     campuses:[{ready:true}],buildings:[{settled:false}],aircraftReady:()=>true,sky:{finishOpening(){finished++;}}});
   scene.C.VERSION='1.143.0';
   const surface=scene.map.scene.globe._surface={_loadQueueTimeSlice:1};
@@ -564,7 +592,7 @@ class Element extends FakeElement {
 }
 function page() {
   const events = [], store = new Map();
-  const document = {createElement: tag => new Element(tag), createElementNS: (_namespace, tag) => new Element(tag), head: new Element('head'), hidden: false, activeElement: null,
+  const document = {createElement: tag => new Element(tag), createElementNS: (_namespace, tag) => new Element(tag), head: new Element('head'), body: new Element('body'), hidden: false, activeElement: null,
     defaultView: {CustomEvent: globalThis.CustomEvent}, querySelector: () => null,
     addEventListener() {}, removeEventListener() {}, dispatchEvent: event => {events.push(event.detail); return true;}};
   const window = {localStorage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key)},
@@ -602,18 +630,19 @@ test('the drone HUD distinguishes ground clearance from takeoff height without e
   const {s}=studio({touch:true});
   s.config.site.range_m=220;
   const moving=Object.freeze({phase:'flying',altitude_m:63.3,distance_m:1800,terrain_rise_m:58});
-  s.paintFieldHeight(moving);
-  assert.equal(s.panel.values.altitude.textContent,'5.3');
-  assert.equal(s.panel.altitudeLabel.textContent,'지면 근접');
-  assert.equal(s.panel.values.altitude.dataset.low,'true');
-  s.paintFieldHeight({...moving,terrain_rise_m:20});
-  assert.equal(s.panel.values.altitude.textContent,'43.3');
-  assert.equal(s.panel.altitudeLabel.textContent,'지상고');
-  s.paintFieldHeight({...moving,terrain_rise_m:null});
-  assert.equal(s.panel.values.altitude.textContent,'63.3');
-  assert.equal(s.panel.altitudeLabel.textContent,'상대 고도');
-  s.paintFieldHeight({...moving,terrain_rise_m:-18,grounded:true});
-  assert.equal(Number(s.panel.values.altitude.textContent),0);
+  const {label,value,node}=s.strip.tiles.get('altitude');
+  s.paintStrip(moving);
+  assert.equal(value.textContent,'5.3');
+  assert.equal(label.textContent,'지면 근접');
+  assert.equal(node.getAttribute('data-level'),'critical');
+  s.paintStrip({...moving,terrain_rise_m:20});
+  assert.equal(value.textContent,'43.3');
+  assert.equal(label.textContent,'지상고');
+  s.paintStrip({...moving,terrain_rise_m:null});
+  assert.equal(value.textContent,'63.3');
+  assert.equal(label.textContent,'상대 고도');
+  s.paintStrip({...moving,terrain_rise_m:-18,grounded:true});
+  assert.equal(Number(value.textContent),0);
 });
 
 test('the field message distinguishes a fixed camera from an exercise limit on desktop and touch',()=>{
@@ -634,37 +663,10 @@ test('the field message distinguishes a fixed camera from an exercise limit on d
   }
 });
 
-test('the level launch pad blends to the surrounding terrain and each drone view has its own bounded city',()=>{
+test('the level launch pad blends to the surrounding terrain',()=>{
   const scene=Object.assign(Object.create(DroneScene.prototype),{flyingField:true,site:{range_m:220},groundRise:()=>20});
   const at=north_m=>scene.shownOn({north_m,east_m:0,altitude_m:1}).altitude_m;
   assert.deepEqual([at(0),at(220),at(235),at(250)],[1,1,10,20]);
-  const eye={x:0,y:0,z:0},craft={x:12000,y:0,z:0};
-  const Cartesian3=class {
-    static distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);}
-    static clone(a,b){return Object.assign(b,a);}
-    static midpoint(a,b,c){c.x=(a.x+b.x)/2;}
-  };
-  const Matrix4=class {
-    static inverseTransformation(){}
-    static multiplyByPoint(_,p){return {x:p.x-eye.x,y:p.y-eye.y};}
-    static multiply(){}
-  };
-  const planes={get:i=>planes[i]??={}};
-  const buildings=Object.assign(Object.create(DroneBuildings.prototype),{C:{Cartesian3,Matrix4,Transforms:{eastNorthUpToFixedFrame(){}}},
-    viewer:{camera:{positionWC:eye}},tileset:{clippingPlanes:planes},focus:()=>craft,center:{...eye},circle:{center:{}},
-    followView:true,limit:1600,follow:1600,far:9000});
-  for(const x of [0,5000,12000]){
-    eye.x=x;buildings.followAircraft();
-    assert.equal(buildings.circle.center.x,x);
-    assert.equal(buildings.circle.range,1600);
-    assert.deepEqual([0,1,2,3].map(i=>planes[i].distance),[9000,9000,9000,9000]);
-  }
-  buildings.photoBudgetM=850;
-  buildings.followAircraft();assert.equal(buildings.circle.range,850);
-  buildings.followAircraft(true);assert.equal(buildings.circle.range,1600,'recording keeps full detail');
-  buildings.photoBudgetM=1100;
-  buildings.followAircraft();assert.equal(buildings.circle.range,1100);
-  assert.equal(planes[0].distance,9000,'the far skyline does not shrink');
 });
 
 test('mobile building work yields only during a slow turn and never while recording',()=>{
@@ -679,13 +681,50 @@ test('mobile building work yields only during a slow turn and never while record
   directionWC.y=.08;layer.update(200,false,false);assert.equal(tileset.aerodtBusyTurn,false);
 });
 
-test('a public drone field still draws the city at low quality, never on the small monitor',()=>{
-  const layer=Object.assign(Object.create(DroneBuildings.prototype),{limit:1600,farMost:9000,followView:true});
-  layer.setFarShare(0);
-  assert.ok(layer.farNow()>3000&&layer.farNow()<4700);
-  layer.asMonitor(true);assert.equal(layer.farNow(),0);
-  layer.asMonitor(false);layer.setFarShare(1);assert.equal(layer.farNow(),9000);
-  layer.followView=false;layer.setFarShare(0);assert.equal(layer.farNow(),0);
+test('every kind of flight lays the city of the operations map round its view, by the same class and the same row',()=>{
+  const laid=[],env=[];
+  const layer=Object.assign(Object.create(DroneBuildings.prototype),{city:true,enabled:true,ready:true,visible:true,direct:.8,
+    C:{Cartesian3:{distance:(a,b)=>Math.abs(a.x-b.x)}},focus:()=>({x:0}),
+    viewer:{camera:{positionWC:{x:40},directionWC:{x:1,y:0,z:0},positionCartographic:{height:330}}},tileset:{},
+    environment:{update(options,now){env.push(options);return {range:1500,focusFraction:.35,now};}},
+    views:{read:(viewer,options)=>options},
+    cityFocus:{detail:null,setDetail(city){this.detail=city;},update(camera,options){laid.push({...options,override:this.rangeOverride});}}});
+  const row=detailFor('auto',null,{scenes:2,turns:true});
+  layer.setDetail(row.city);
+  let outside=true;layer.outside=()=>outside;
+  layer.update(0,false,false,33);
+  assert.equal(env[0].following,true);assert.equal(env[0].range,40);assert.equal(env[0].behind,row.city.behind);
+  assert.equal(laid[0].detail,row.city);assert.equal(laid[0].direct,.8);assert.equal(laid[0].override,null);
+  layer.update(100);assert.equal(laid.length,1,'five times a second, as on the map');
+  layer.update(200);assert.equal(laid.length,2);
+  outside=false;layer.standing=()=>true;layer.update(400);
+  assert.equal(env.at(-1).following,false,'from the seat and the field it goes by the height');
+  assert.equal(laid.at(-1).view.environment.focusFraction,0,'round an eye that stands and turns, not ahead of it');
+  // The small monitor has photo houses near it and nothing behind them, at once.
+  layer.releaseFlightView=layer.dropSkyline=()=>{};
+  layer.asMonitor(true);layer.update(410);
+  assert.equal(laid.at(-1).override,row.city.beside);
+  layer.asMonitor(false);layer.update(420);
+  assert.equal(laid.at(-1).override,null);
+  // Another row is laid at once.
+  layer.setDetail(detailFor('high',null,{scenes:2,turns:true}).city);layer.update(430);
+  assert.equal(laid.at(-1).detail.behind,detailFor('high').city.behind);
+});
+
+test('how strongly the city is drawn reaches the walls of a room, of the city and of a fixed box alike',()=>{
+  const asked=[],shaders=[];
+  const C={UniformType:{FLOAT:'float'},CustomShaderTranslucencyMode:{TRANSLUCENT:'blend'},
+    CustomShader:class{constructor(options){Object.assign(this,options);this.set=[];shaders.push(this);}setUniform(...x){this.set.push(x);}destroy(){this.gone=true;}}};
+  const own=over=>Object.assign(Object.create(DroneBuildings.prototype),{C,enabled:true,viewer:{scene:{requestRender(){}}},tileset:{},...over});
+  const city=own({city:true,cityFocus:{setAppearance(options){asked.push(options);}},setEnabled(on){asked.push(on);this.enabled=on;}});
+  city.setAppearance({shown:true,opacity:.6});city.setAppearance({shown:false,opacity:1});
+  assert.deepEqual(asked,[{opacity:.6},{opacity:1},false]);
+  const box=own({});
+  box.dressBox(null);assert.equal(box.exposure.translucencyMode,undefined);assert.doesNotMatch(box.exposure.fragmentShaderText,/u_buildingOpacity/);
+  box.setAppearance({opacity:.6});
+  assert.equal(shaders.length,2);assert.equal(shaders[0].gone,true);
+  assert.equal(box.tileset.customShader.translucencyMode,'blend');assert.match(box.tileset.customShader.fragmentShaderText,/material\.alpha \*= u_buildingOpacity;/);
+  box.setAppearance({opacity:.7});assert.equal(shaders.length,2,'the same program goes on');assert.equal(shaders[1].set[0][0],'u_buildingOpacity');
 });
 
 test('a moving chase view prepares the next blocks, leaves the real camera alone and releases its pass',()=>{
@@ -702,7 +741,7 @@ test('a moving chase view prepares the next blocks, leaves the real camera alone
   const viewer={camera:{positionWC:real,canPreloadFlight(){return false;},frustum:{clone(){}}},
     scene:{preloadFlightCamera:pre,preloadFlightCullingVolume:undefined}};
   const normal=viewer.camera.canPreloadFlight;
-  const layer=Object.assign(Object.create(DroneBuildings.prototype),{C,viewer,limit:1600,enabled:true,followView:true,
+  const layer=Object.assign(Object.create(DroneBuildings.prototype),{C,viewer,limit:1600,enabled:true,city:true,
     cacheMiB:1280,tileset:{cacheBytes:1e9,totalMemoryUsageInBytes:0}});
   const state={east_mps:-15,north_mps:4};
   layer.preloadFlight(state,true,100);
@@ -744,7 +783,7 @@ test('a moving chase view prepares the next blocks, leaves the real camera alone
 test('a feed opened 3 km out becomes ready on local buildings, not distant or empty tiles',()=>{
   const C={Cartesian3:{distance:(a,b)=>Math.abs(a.x-b.x)}};
   const layer=Object.assign(Object.create(DroneBuildings.prototype),{C,viewer:{camera:{positionWC:{x:3000}}},
-    site:{ground:'terrain'},center:{x:0},tileset:{},enabled:true,small:true,limit:1600,followView:true,
+    site:{ground:'terrain'},center:{x:0},tileset:{},enabled:true,small:true,limit:1600,city:true,
     status:'fallback',ready:false,onStatus(){},campus:{showBuildings(){}}});
   layer.asMonitor(false);
   assert.equal(layer.status,'loading');
@@ -806,50 +845,62 @@ test('the floating panel follows the saved quality and live changes to Low on a 
   assert.deepEqual(changes.slice(-2),[['drone','high'],['drone','auto']]);
 });
 
-test('touch flight budgets both cameras and restores the original quality outside Low',()=>{
- const displays=[0,1].map(()=>({profile:{touch:true},setMode(mode,limit){this.limit=limit;}}));
- const groundDetails=displays.map(()=>({globe:{},detail:{reset(){return this.base;}}}));
- const buildings=displays.map(()=>({tileset:{},setFarShare(x){this.share=x;}}));
- const scene=Object.assign(Object.create(DroneScene.prototype),{displays,groundDetails,buildings});
- for(const [quality,terrain,error,share] of [['auto',3.5,16,.6],['low',5,22,0],['high',2,7,1]]){
-   scene.setQuality(quality);
-   for(const display of displays)assert.deepEqual(display.limit,quality==='low'?{pixelRatio:1,pixels:921600}:undefined);
-   assert.ok(groundDetails.every(x=>x.globe.maximumScreenSpaceError===terrain));
-   assert.ok(buildings.every(x=>x.tileset.maximumScreenSpaceError===error&&x.share===share));
+test('a flight room is drawn by the row of the one table: a choice, a display that steps down, nothing twice',()=>{
+ const modes=[],displays=[0,1].map(()=>({mode:'auto',tier:'fast',lean:false,setMode(mode){this.mode=mode;modes.push(mode);}}));
+ const groundDetails=displays.map(()=>({globe:{},detail:{resets:0,reset(){this.resets++;return this.base;}}}));
+ const buildings=displays.map(()=>({rows:[],setDetail(city){this.rows.push(city);}})),skies=[],decks=[],looks=[];
+ const scene=Object.assign(Object.create(DroneScene.prototype),{displays,groundDetails,buildings,detail:[],shadowLight:null,
+   lightModels(){},vertiports:{setDetail:row=>decks.push(row)},
+   sky:{setDetail:row=>skies.push(row),setLook(look,tier,options){this.look=look;looks.push([look.quality,tier,options.efficient]);return {light:{}};}}});
+ const as=(quality,display)=>detailFor(quality,display,{scenes:2,turns:true});
+ for(const quality of ['auto','high','medium','low']){
+   scene.setLook({quality});
+   const row=as(quality,displays[0]);
+   assert.equal(scene.detailRow,row,'the map asks the same question (globe.js detailRow)');
+   assert.equal(displays[0].mode,row.picture.mode);assert.equal(displays[1].mode,row.picture.mode);
+   assert.ok(groundDetails.every(x=>x.globe.maximumScreenSpaceError===row.ground.error),quality);
+   assert.ok(buildings.every(x=>x.rows.at(-1)===row.city));
+   assert.equal(skies.at(-1),row);assert.equal(decks.at(-1),row.decks);
+   assert.equal(looks.at(-1)[2],row.lean);
  }
- displays[0].profile.touch=false;scene.setQuality('auto');
- assert.equal(buildings[0].screenSpaceError,10);
- assert.equal(groundDetails[0].detail.base,2);
- scene.setQuality('low');
- assert.ok(displays.every(x=>x.limit===undefined));
- assert.equal(buildings[0].screenSpaceError,14);
+ // The same look again asks nothing of the layers.
+ const asked=buildings[0].rows.length;scene.setLook({quality:'low'});assert.equal(buildings[0].rows.length,asked);
+ // A display found too slow in 자동 has its own row, and a sky of that grade.
+ scene.setLook({quality:'auto'});
+ Object.assign(displays[0],{tier:'constrained',lean:true});scene.setLook({quality:'auto'});
+ assert.equal(buildings[0].rows.at(-1),as('auto',displays[0]).city);assert.deepEqual(looks.at(-1),['auto','low',true]);
 });
 
 // 2026-12-17: every device and quality hands its live frames to the display (it was touch pages in auto only), which
 // regrades in auto and holds the twenty-frame floor in any mode (display_resolution.js); the camera view follows both.
-test('live cadence reaches the display on every device and quality, not while preparing or recording, and the camera view follows',()=>{
-  const samples=[];
-  const main={tier:'balanced',floor:{scale:1},profile:{touch:true},observe(timing){samples.push(timing);this.floor.scale=.8;return this.tier='constrained';}};
+// 2026-12-30: with the readings of the operations map (view_pace.js).
+test('live frames reach the display on every device and quality, not while preparing, and the camera view follows',()=>{
+  const seen=[];
+  const main={tier:'balanced',oneSample:false,floor:{scale:1},profile:{touch:true}};
   let refreshes=0;
-  const feed={tier:'balanced',floor:{scale:1},refresh(){refreshes++;}};
-  const scene=Object.assign(Object.create(DroneScene.prototype),{displays:[main,feed],quality:'auto',
-    monitor:{measurement:{samples:31,p50Ms:50,p75Ms:66}}});
-  scene.adaptDisplay(100,true);
+  const feed={tier:'balanced',oneSample:false,floor:{scale:1},refresh(){refreshes++;}};
+  const scene=Object.assign(Object.create(DroneScene.prototype),{displays:[main,feed],quality:'auto',view:'chase',
+    chaseOrbit:{azimuth:10,elevation:15,range:40,pivotUp:0,pivotSide:0},buildings:[{tileset:null}],groundDetails:[{pending:7}],cpuMs:12,
+    viewPace:{frame(now,given){seen.push([now,given]);main.floor.scale=.8;main.tier='constrained';}}});
   scene.preparing=true;scene.adaptDisplay(200,false);
-  assert.equal(samples.length,0);
+  assert.equal(seen.length,0);
   scene.preparing=false;scene.quality='high';main.profile.touch=false;scene.adaptDisplay(300,false);scene.adaptDisplay(320,false);
-  assert.deepEqual(samples,[{now:300,samples:31,p50Ms:50,p75Ms:66}]);
+  assert.deepEqual(seen.map(([now])=>now),[300,320]);
+  const [,given]=seen[0];
+  assert.deepEqual([given.cpuMs,given.seat,given.scripted,given.arrivals[0]],[12,false,false,7]);
+  assert.deepEqual(given.pose.slice(0,3),[10,15,40],'only the hand on the view is a move of it, not the flight');
   assert.equal(feed.tier,'constrained');assert.equal(feed.floor.scale,.8);assert.equal(refreshes,1);
+  scene.view='pilot';scene.adaptDisplay(340,true);
+  assert.deepEqual([seen[2][1].seat,seen[2][1].scripted],[true,true],'the seat keeps its pixels, a recording is no picture to go by');
 });
 
-test('mobile KP2A exterior sheds small cabin details and restores them for zoom, seat, capture and sharp modes',()=>{
+test('a small exterior view on a display that has to save sheds the cabin and gets it back near by, from the seat and in a recording',()=>{
   const cabin={show:true},panel={show:true},wing={show:true},nodes={AeroDT_Cabin:cabin,Cockpit_KP2A:panel};
   let range=40;
   const rig={getNode:name=>nodes[name]??wing};
   const scene=Object.assign(Object.create(DroneScene.prototype),{
     C:{Cartesian3:{distance:()=>range}},map:{canvas:{clientHeight:600},camera:{frustum:{fovy:Math.PI/2}}},
-    view:'chase',hasCabin:true,quality:'auto',droneModel:()=>rig,
-    displays:[{profile:{touch:true},tier:'balanced'}],
+    view:'chase',hasCabin:true,quality:'low',droneModel:()=>rig,displays:[{mode:'efficient',tier:'balanced',lean:true}],
   });
   const frame=(show,recording=false)=>{
     scene.fitCabinDetail(recording);
@@ -862,10 +913,9 @@ test('mobile KP2A exterior sheds small cabin details and restores them for zoom,
   range=40;frame(false);
   scene.view='pilot';frame(true);
   scene.view='ground';frame(false);frame(true,true);
-  scene.quality='high';frame(true);
-  scene.quality='auto';scene.displays[0].tier='fast';frame(true);
-  scene.displays[0].tier='balanced';frame(false);
-  scene.displays[0].profile.touch=false;frame(true);
+  scene.quality='high';scene.displays[0]={mode:'sharp',tier:'balanced',lean:false};frame(true);
+  scene.quality='auto';scene.displays[0]={mode:'auto',tier:'constrained',lean:true};frame(false);
+  scene.displays[0]={mode:'auto',tier:'balanced',lean:false};frame(true);
 });
 
 const titles = node => node.querySelectorAll('button').map(button => button.title);
@@ -937,7 +987,11 @@ test('VDT pilot button and shortcut use a separate zoom from the observer, gimba
   const {s} = studio({family:'vdt'}), p = s.panel;
   const groundUpdates = [];
   s.scene = {reducedMotion:true, setView() {}, setGroundFov: value => groundUpdates.push(value)};
-  assert.equal(p.pilotControls.hidden, true);
+  s.scene.pilotHead = new PilotHead(10); s.scene.chaseOrbit = new ChaseOrbit({span_m: 10}, {vdt: true});
+  // The rows under the views are those of every flight (flight_views.js viewChoices).
+  const row = id => s.flightMenus.view.body.querySelector(`[data-adjust="${id}"]`), rows = () => s.flightMenus.view.body.querySelector('.flight-adjust'),
+    shown = id => !rows().hidden && !row(id).hidden;
+  assert.equal(shown('lens'), false);
   assert.deepEqual([...p.views].map(([id, button]) => [id, button.getAttribute('aria-keyshortcuts')]),
     [['pilot', '1'], ['chase', '2'], ['fpv', '3'], ['ground', '4'], ['top', '5']]);
   s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
@@ -945,27 +999,31 @@ test('VDT pilot button and shortcut use a separate zoom from the observer, gimba
   s.keydown({code:'Escape', target:p.map, preventDefault(){}, stopPropagation(){}});
   assert.equal(s.view, 'chase', 'Esc leaves the seat');
   s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
-  assert.equal(p.pilotControls.hidden, false);
+  assert.deepEqual(['sides','angle','looks','eye','lens'].map(shown), [false,false,true,true,true]);
   assert.equal(p.views.get('pilot').getAttribute('aria-pressed'), 'true');
   const wheel = (deltaY, ctrlKey = false, target = p.map) => {
     let consumed = false;
     s.wheel({deltaY, ctrlKey, target, preventDefault(){consumed = true;}});
     return consumed;
   };
-  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 75);
-  p.zoomIn.click(); assert.equal(p.pilotReadout.textContent, '70°');
-  p.pilotAngle.value = 150; p.pilotAngle.oninput(); assert.ok(p.zoomOut.disabled);
+  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 76);
+  const [narrower, wider, usual] = row('lens').querySelectorAll('button'), lens = () => row('lens').querySelector('output').textContent;
+  narrower.click(); assert.equal(lens(), '71°');
+  for (let i = 0; i < 6; i++) wider.click();
+  assert.ok(wider.disabled); assert.equal(lens(), SEAT.max + '°');
+  usual.click(); assert.equal(lens(), SEAT.fov + '°');
   p.views.get('ground').click();
   assert.deepEqual([Number(p.fov.min),Number(p.fov.max),s.fov], [20,150,90]);
+  assert.deepEqual([shown('lens'), lens()], [true, '90°']);
   assert.equal(wheel(-100, true), false);
   assert.equal(wheel(-100, false, {localName:'dialog'}), false);
   assert.ok(wheel(-100)); assert.equal(groundUpdates.at(-1), 85);
   p.views.get('chase').click();
-  assert.equal(wheel(100), false); assert.equal(p.chaseHeight.hidden, false);
+  assert.equal(wheel(100), false); assert.deepEqual(['sides','angle','looks','lens'].map(shown), [true,true,false,false]);
   p.views.get('fpv').click();
-  assert.equal(wheel(-100), false); assert.ok(p.pilotControls.hidden && p.chaseHeight.hidden);
+  assert.equal(wheel(-100), false); assert.ok(rows().hidden);
   const again = new DroneStudio({document:s.document,window:s.window,host:new Element('div'),family:'vdt'});
-  assert.deepEqual([again.pilotFov, again.fov], [150,85]);
+  assert.deepEqual([again.pilotFov, again.fov], [SEAT.fov,85]);
   const drone = new DroneStudio({document:s.document,window:s.window,host:new Element('div')});
   assert.equal(drone.fov, 90);
   const regular = studio().s;
@@ -1086,7 +1144,7 @@ test('fixed-wing pedals are visible as yaw and send only yaw, including their al
       assert.match(s.panel.pilotHint.textContent, /로터에서 V꼬리로/);
       s.state = {...s.state, flight_regime:'cruise', vdt:{control:{roll_ref_deg:0}}};
       s.syncPilot();
-      assert.match(s.panel.pilotHint.textContent, /지금은 회전할 때 기체도 함께 기울/);
+      assert.match(s.panel.pilotHint.textContent, /회전할 때 기체도 함께 기울/);
       assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 우선회');
     } else {
       assert.equal(s.panel.pilotHint.textContent, '키를 놓으면 고도와 속도 유지');
@@ -1184,9 +1242,9 @@ test('only the chase field captures drags, wheel and two-finger zoom, and releas
   surface.releasePointerCapture = id => captures.delete(id);
   surface.hasPointerCapture = id => captures.has(id);
   surface.clientHeight = 500;
-  const drags = [], zooms = [], pans = [];
+  const drags = [], wheels = [], pans = [], hands = [];
   s.scene = {reducedMotion: true, setView() {}, map: {camera: {frustum: {fovy: Math.PI / 5}}}, chaseOrbit: {
-    drag: (x, y) => drags.push([x,y]), zoom: factor => zooms.push(factor), pan: (x, y, share) => pans.push([x, y, share]),
+    minimumElevation: () => -85, targetElevation: 15, drag: (x, y, _altitude, hand) => {drags.push([x,y]);hands.push(hand);}, wheel: (...turn) => wheels.push(turn), pan: (x, y, share) => pans.push([x, y, share]),
   }};
   const events = new AbortController();
   s.bindViewInput(events.signal);
@@ -1224,15 +1282,16 @@ test('only the chase field captures drags, wheel and two-finger zoom, and releas
   assert.deepEqual(drags, [[25,-2]]);
   assert.equal(emit('wheel', {deltaY:-100, ctrlKey:true}), false);
   assert.equal(emit('wheel', {deltaY:-3, deltaMode:1}), true);
-  assert.ok(zooms[0] < 1);
+  assert.deepEqual(wheels, [[-3, 1, 500]]);
   pointer('pointerdown', 5, 25, 30, 'touch');
   pointer('pointerdown', 6, 45, 30, 'touch');
   pointer('pointermove', 6, 65, 30, 'touch');
-  assert.equal(zooms[1], .5);
+  assert.ok(s.fingers.zooming && s.fingers.take(0) < 1, 'two fingers zoom by the hand of the map (touch_hand.js)');
   assert.deepEqual(pans.at(-1).slice(0, 2), [10, 0], 'two fingers move the centre by their midpoint');
   pointer('pointercancel', 6, 65, 30, 'touch');
   pointer('pointermove', 5, 27, 34, 'touch');
   assert.deepEqual(drags.at(-1), [2,4]);
+  assert.deepEqual(hands.map(hand => hand.touch), [false, true]);
   events.abort();
   assert.equal(captures.size, 0);
   assert.equal(emit('wheel', {deltaY:100}), false);
@@ -1278,7 +1337,8 @@ test('pilot drag and pinch stay on the flight canvas, and facing forward keeps e
   pointer('pointerdown',9,20,40);pointer('pointermove',9,50,40);pointer('pointerup',9,20,40);
   assert.deepEqual(hits,[]);
   head.faceForward();
-  p.eyeUp.click(); assert.equal(p.eyeHeight.textContent,'+1 cm');
+  const eyes=s.flightMenus.view.body.querySelector('[data-adjust="eye"]'),[eyeDown,eyeUp]=eyes.querySelectorAll('button'),eyeHeight=eyes.querySelector('output');
+  eyeUp.click(); assert.equal(eyeHeight.textContent,'+1 cm');
   pointer('pointerdown',1,20,40); pointer('pointermove',1,60,10);
   assert.ok(head.yaw>0 && head.pitch>0);
   s.chooseView('chase'); assert.equal(held.size,0);
@@ -1286,17 +1346,18 @@ test('pilot drag and pinch stay on the flight canvas, and facing forward keeps e
   s.chooseView('pilot');
   pointer('pointerdown',2,20,40,'touch'); pointer('pointerdown',3,60,40,'touch');
   pointer('pointermove',3,100,40,'touch'); assert.equal(head.yaw,away);
-  assert.ok(s.pilotFov<80);
+  assert.ok(s.pilotFov<SEAT.fov);
   const zoom=s.pilotFov;
   pointer('pointercancel',3,100,40,'touch'); pointer('pointerup',2,20,40,'touch');
   assert.deepEqual(hits,[]);
-  p.faceForward.click(); assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,0,1,zoom]);
-  for(let i=0;i<4;i++)p.eyeDown.click();
-  p.eyeDown.click(); assert.equal(p.eyeDown.disabled,true); assert.equal(p.eyeHeight.textContent,'-4 cm');
+  s.flightMenus.view.body.querySelector('[data-adjust="looks"]').querySelector('button').click();
+  assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,head.entryPitch,1,zoom]);
+  for(let i=0;i<5;i++)eyeDown.click();
+  eyeDown.click(); assert.equal(eyeDown.disabled,true); assert.equal(eyeHeight.textContent,'-4 cm');
   pointer('pointerdown',4,80,50); pointer('pointermove',4,25,75);
   assert.ok(head.yaw<0 && head.pitch<0);
   s.keydown({code:'Home',target:surface,preventDefault(){},stopPropagation(){}});
-  assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,0,-4,zoom]);
+  assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,head.entryPitch,-4,zoom]);
   events.abort(); assert.equal(held.size,0); assert.deepEqual(flightPackets,[]);
 });
 
@@ -1310,8 +1371,8 @@ test('the seat has one set of switches, the cockpit\'s own, and the room only fr
   s.syncPanelUnits();
   assert.equal(s.instrumentUnits,'si','the cockpit\'s units key is followed');
   assert.equal(s.scene.instrumentUnits,'si');
-  s.panel.panelUnits.click();
-  assert.deepEqual(set,['aviation'],'and the room\'s units button sets the cockpit');
+  s.viewAdjust().units('aviation');
+  assert.deepEqual(set,['aviation'],'and the units of the menu 시점 set the cockpit');
 });
 
 test('VDT uses the aircraft handling limits and shows the fixed-wing pitch keys', () => {
@@ -1343,19 +1404,27 @@ test('VDT wind setup sends the selected profile and displays its peak speed', ()
   s.config = config();
   s.buildWind();
   s.useWind({speed_mps:15, from_deg:270});
-  s.panel.windProfile.value = 'veer';
-  s.panel.windProfile.onchange();
+  const {windEditor} = s.panel;
+  windEditor.kind.value = 'veer';
+  windEditor.kind.onchange();
   assert.deepEqual(s.windSetting(), {speed_mps:15, from_deg:270, profile:'veer'});
-  assert.match(s.panel.windNote.textContent, /15–22\.5 m\/s/);
-  const ordinary = new DroneStudio({document, window, host:new Element('div')});
+  assert.match(windEditor.kind.children[2].textContent, /최대 22\.5 m\/s/);
+  // The wind chosen for the air taxi is the wind of the page: a small drone leaves in it too.
+  const beside = new DroneStudio({document, window, host:new Element('div')});
+  beside.config = config();
+  assert.deepEqual(beside.windSetting(), {speed_mps:15, from_deg:270});
+  const other = page();
+  const ordinary = new DroneStudio({document: other.document, window: other.window, host:new Element('div')});
   ordinary.config = config();
   ordinary.buildWind();
-  assert.equal(ordinary.panel.windProfile, undefined);
-  assert.deepEqual(ordinary.windSetting(), {speed_mps:3, from_deg:270});
+  assert.equal(ordinary.panel.windEditor.kind, null);
+  assert.deepEqual(ordinary.windSetting(), {speed_mps:3, from_deg:270}, 'a small drone starts in the light wind of its field');
+  Object.defineProperty(ordinary, 'model', {value: {...ordinary.model, electric_design:true, mass_kg:2192.76}});
+  assert.equal(ordinary.windSetting().speed_mps, 0, 'an air taxi of 내 설계 leaves in still air as the others do');
   // One row of winds at every place; the number is in its tooltip.
   for (const room of [s, ordinary]) {
-    assert.deepEqual(room.panel.windSpeeds.map(b => b.textContent), ['무풍', '약함', '보통', '강함']);
-    assert.deepEqual(room.panel.windSpeeds.map(b => b.getAttribute('aria-label').match(/[\d.]+ m\/s/)[0]), ['0 m/s', '3 m/s', '6 m/s', '9 m/s']);
+    assert.deepEqual(room.panel.windEditor.strengths.map(b => b.textContent), ['무풍', '약함', '보통', '강함']);
+    assert.deepEqual(room.panel.windEditor.strengths.map(b => b.getAttribute('aria-label').match(/[\d.]+ m\/s/)[0]), ['0 m/s', '3 m/s', '6 m/s', '9 m/s']);
   }
 });
 
@@ -1508,11 +1577,11 @@ test('the steady readout has height, speed and battery and Data owns the other l
   for(const family of ['multirotor','vdt','conventional']){
     const {s}=studio({family});
     const {metrics,values}=s.panel;
-    const visible=Object.keys(values).filter(key=>metrics.contains(values[key]));
-    assert.deepEqual(visible,['altitude',family==='conventional'?'airspeed':'speed','battery']);
-    for(const [key,value] of Object.entries(values)){
-      assert.equal(s.flightMenus.data.body.contains(value),!visible.includes(key),key);
-    }
+    assert.equal(metrics,s.strip.root,'the strip of the map (platform/web/flight_readouts.js)');
+    assert.deepEqual([...s.strip.tiles.keys()],['altitude','speed','battery']);
+    assert.equal(s.strip.tiles.get('speed').label.textContent,family==='conventional'?'대기속도':'속력');
+    assert.equal(s.strip.tiles.get('speed').unit.textContent,family==='vdt'?'km/h':'m/s');
+    for(const [key,value] of Object.entries(values))assert.ok(s.flightMenus.data.body.contains(value),key);
     s.destroy();
   }
 });
@@ -1535,16 +1604,15 @@ test('in the studio frame the field fills the page: where and which view beside 
   assert.deepEqual(tools.children.slice(0,3).map(node => node.className), ['adt-float-toggles', 'adt-bar-divider drs-bar-divider', 'drs-bar-tools']);
   assert.equal(tools.children[3], s.flightMenus.controls.button);
   assert.deepEqual(titles(tools.children[0]), ['조종']);
-  const {skyButton:sky, soundButton:sound, buildings, sensorsToggle:sensors, gallery, helpButton:help} = s.panel;
+  const {skyButton:sky, soundButton:sound, sensorsToggle:sensors, gallery, helpButton:help} = s.panel;
   assert.ok(s.flightMenus.capture.body.contains(s.cameraPanel.toggle));
   assert.ok(s.flightMenus.view.body.contains(s.sightPanel.toggle));
   assert.match(sky.title, /^날씨와 시간: \S+, .+$/);
   assert.match(sound.title, /^소리 설정: 소리 (켬|끔)$/);
-  assert.equal(buildings.title, '기본 3D 건물');
   assert.deepEqual([sensors.title, gallery.title, help.title], ['기체 센서', '촬영함', '조종 도움말']);
   // Each says what it is on hover, for the narrow bar that shows the icon alone; the words are its own.
-  assert.deepEqual([buildings, sensors, gallery].map(button => button.querySelector('.drs-bar-tool__label').textContent), ['기본 3D', '센서', '촬영함 0']);
-  for (const button of [sky, sound, buildings, sensors, gallery, help]) assert.match(button.className, /adt-btn--quiet/);
+  assert.deepEqual([sensors, gallery].map(button => button.querySelector('.drs-bar-tool__label').textContent), ['센서', '촬영함 0']);
+  for (const button of [sky, sound, sensors, gallery, help]) assert.match(button.className, /adt-btn--quiet/);
   s.destroy();
   assert.deepEqual([views.children.length, tools.children.length], [0, 0], 'leaving takes its parts out of the bar');
 });
@@ -1754,23 +1822,28 @@ test('VDT monitor mounts on the exact presented body frame including roll, gear 
   assert.equal(actual.orientation.direction.z,0);
 });
 
-test('VDT pins yield to aircraft, target, instruments and edges, with destination priority and re-entry margin',()=>{
-  const make=(x,y,goal=false)=>({position:{x,y},entity:{show:true},width:60,height:28,goal});
-  const goal=make(560,260,true),duplicate=make(596,254);
-  const pins=[goal,duplicate,make(400,270),make(760,350),make(21,100),make(370,480),make(150,450)];
-  const C={SceneTransforms:{worldToWindowCoordinates:(_s,p)=>p},Cartesian2:class{}};
-  const layer=Object.assign(Object.create(SiteVertiports.prototype),{pins,C,viewer:{scene:{
-    canvas:{clientWidth:800,clientHeight:500}}}});
-  const boxes=[{left:330,top:200,right:465,bottom:300},{left:700,top:300,right:800,bottom:400},
-    {left:220,right:580,top:405,bottom:500}];
-  layer.layoutPins(boxes);
-  assert.deepEqual(pins.map(p=>p.entity.show),[true,false,false,false,false,false,true]);
-  pins[2].position.x=500;
-  layer.layoutPins(boxes);
-  assert.equal(pins[2].entity.show,false);
-  pins[2].position.y=126;
-  layer.layoutPins(boxes);
-  assert.equal(pins[2].entity.show,true);
+test('the name of a vertiport gives way to the aircraft, the instruments and the edge, also that of the destination',()=>{
+  class Point{constructor(x,y){this.x=x;this.y=y;}}
+  const C={Cartesian2:Point,Cartesian3:{distance:()=>1000},SceneMode:{SCENE2D:2},NearFarScalar:class{constructor(...n){this.n=n;}}};
+  const viewer={camera:{positionWC:new Point(0,0),positionCartographic:{longitude:0,latitude:0,height:100}},scene:{globe:{getHeight:()=>0},canvas:{clientWidth:800,clientHeight:500},cartesianToCanvasCoordinates:p=>p}};
+  const fade=new InfrastructureLabelFade(C),taken=[{left:330,top:200,right:465,bottom:300},{left:700,top:300,right:800,bottom:400}];
+  const place=(id,x,y)=>({id:`vertiport:${id}:name`,position:new Point(x,y),label:{text:'수서  4.2 km',font:'bold 13px sans-serif',
+    pixelOffset:new Point(0,-34),distanceDisplayCondition:{near:0,far:8000}}});
+  const shown=ports=>{
+    fade.states=new WeakMap();
+    fade.beginLayout(viewer,null,{flightEndpoints:{to:'goal'}},false,taken);
+    for(const now of [0,1000]){if(now)fade.beginLayout(viewer,null,{flightEndpoints:{to:'goal'}},false,taken);fade.update(ports,viewer,now,true,0,100);fade.finishLayout();}
+    return ports.map(port=>port.label.translucencyByDistance.n[1]>.5&&port.label.pixelOffset.y);
+  };
+  assert.deepEqual(shown([place('goal',560,260)]),[-34]);
+  assert(shown([place('goal',400,300)])[0]<-34-60,'over the aircraft it stands clear above it');
+  taken[0].top=60;
+  assert.deepEqual(shown([place('goal',400,300)]),[false],'and is not written on it where there is no room above');
+  assert.deepEqual(shown([place('a',750,450)]),[false],'an instrument');
+  assert.deepEqual(shown([place('a',21,100)]),[false],'the edge');
+  const [goal,other]=shown([place('goal',560,260),place('a',570,266)]);
+  assert.equal(goal,-34,'the destination comes first');
+  assert(other<-34,'and the next one makes room');
 });
 
 test('VDT reserves the projected airframe and the operating waypoint, not an enclosing sphere or deck centre',()=>{
@@ -1780,37 +1853,39 @@ test('VDT reserves the projected airframe and the operating waypoint, not an enc
   const reserved=[];
   const rig=Object.assign(Object.create(DroneScene.prototype),{C,map:{scene:{canvas:{clientHeight:600}},camera:{frustum:{fovy:1}}},
     pilotMatrix:{},view:'chase',model:{span_m:10},dronePosition:new Point(0,0,0),
-    vertiports:{pins:[{}],layoutPins:boxes=>reserved.push(...boxes)},
     arrivalPoint:new Point(0,8,1)});
   rig.setBodyBounds({x:8,y:4,z:10});
-  rig.layoutPins();
+  rig.overlayBounds=[{left:0,right:100,top:0,bottom:40}];
+  reserved.push(...rig.takenByFlight());
   assert.deepEqual(reserved[0],{left:294,right:506,top:210,bottom:310});
   assert.equal((reserved[1].left+reserved[1].right)/2,560);
   assert.equal((reserved[1].top+reserved[1].bottom)/2,280);
+  assert.deepEqual(reserved[2],{left:0,right:100,top:0,bottom:40},'the instruments');
 });
 
-for (const vdt of [true,false]) test('narrow chase frames the aircraft above the controls and resets for other views, vdt='+vdt,()=>{
-  const frustum={near:1,aspectRatio:.75,get fovy(){return this.fov;},yOffset:0};
-  const scene=Object.assign(Object.create(DroneScene.prototype),{view:'chase',reducedMotion:true,vdt,
-    C:{Math:{toRadians:a=>a*Math.PI/180}},chaseWindow:{height:720,top:172,bottom:380},
+test('the chase view keeps its lens and sits low in what the bars leave open, as on the map',()=>{
+  const frustum={near:1,aspectRatio:.46,get fovy(){return this.fov;}};
+  const scene=Object.assign(Object.create(DroneScene.prototype),{view:'chase',reducedMotion:true,vdt:true,
+    C:{Math:{toRadians:a=>a*Math.PI/180}},chaseCover:{width:390,height:720,top:60,bottom:300},
     map:{camera:{frustum}},fovAt:null});
   scene.fitAngle(0);
-  assert.ok(scene.chasePitch>0);
-  assert.ok(frustum.fov>Math.PI/3);
-  const projected=360-Math.tan(scene.chasePitch)*360/Math.tan(frustum.fovy/2);
-  assert.ok(Math.abs(projected-276)<1);
-  frustum.aspectRatio=.42;
-  scene.chaseWindow={height:720,top:0,bottom:380};scene.fitAngle(15);
-  assert.ok(scene.chaseScale>1.18,'a portrait chase leaves room for both wing tips');
-  scene.chaseWindow=null;
-  scene.fitAngle(20);
-  assert.ok(Math.abs(scene.chasePitch)<1e-8);
-  scene.chaseWindow={height:720,top:0,bottom:270};scene.fitAngle(30);
-  assert.ok(scene.chasePitch>0);
-  scene.view=vdt?'pilot':'top';
-  scene.fitAngle(50);
-  assert.equal(scene.chasePitch,0);
-  assert.equal(frustum.yOffset,0,'offset projection is discarded by Cesium split frusta');
+  assert.ok(Math.abs(frustum.fov-Math.PI/3)<1e-12,'no wide lens on a phone');
+  const orbit=new ChaseOrbit({span_m:10});
+  orbit.frame(frustum.fovy,720,scene.chaseCover);
+  assert.equal(orbit.below,uncoveredBelow(720,60,300));
+});
+
+test('from above every page stands as high over the aircraft, and the same wheel moves it',()=>{
+  const scene=Object.assign(Object.create(DroneScene.prototype),{site:{},model:{span_m:10}});
+  scene.overview();
+  assert.equal(scene.overAt.asked,overHeight(10));
+  scene.overview(.5);
+  assert.equal(scene.overAt.asked,overHeight(10)*.5);
+  scene.overview(1e-6);
+  assert.equal(scene.overAt.asked,overLimits(10).low);
+  scene.overview();
+  assert.equal(scene.overAt.asked,90);
+  assert.ok(overHeight(.6)<6,'a small drone is no dot');
 });
 
 test('only one flight tool group opens at a time and it never passes a key to the aircraft',()=>{
@@ -1820,16 +1895,23 @@ test('only one flight tool group opens at a time and it never passes a key to th
     s.releaseKeys=()=>released++;
     assert.deepEqual(titles(tools.children[0]),['조종']);
     const top=tools.children[2].children;
-    assert.deepEqual(top.filter(b=>b.dataset.flightMenu).map(b=>b.dataset.flightMenu),['capture','data','environment']);
-    assert.equal(top[2],p.skyButton,'weather opens directly beside settings');
+    assert.deepEqual(top.filter(b=>b.dataset.flightMenu).map(b=>b.dataset.flightMenu),['capture','data','display','environment']);
+    // The menu of every page that flies, in its order (shell/flight_controls_menu.js), each tile with its own picture.
+    assert.deepEqual([...top].map(b=>b.textContent.replace('?','').trim()),CONTROL_TILES.map(tile=>tile.ko));
+    assert.equal(top[3],p.skyButton,'weather opens directly beside settings');
+    assert.deepEqual([p.showMetrics,p.showMap,p.showWeather].map(node=>s.flightMenus.display.body.contains(node)),[true,true,true],'what stands on the picture is in 시각화');
     assert.equal(p.skyButton.getAttribute('aria-label'),'날씨와 시간');
-    // The weather window holds time of day, weather and season; the quality choice is in the graphics window.
-    assert.deepEqual(p.skyDialog.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','season']);
-    assert.deepEqual(p.graphicsDialog.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['quality']);
-    assert.ok(p.graphicsDialog.contains(p.buildings),'the buildings switch sits with the other graphics choices');
-    assert.deepEqual(p.lookButtons.filter(b=>p.graphicsDialog.contains(b)).map(b=>b.textContent),
-      ['자동','고화질','균형','경량'],'the same four words in the same order as on the map');
-    assert.equal(p.lookButtons.filter(b=>p.graphicsDialog.contains(b)).length,4);
+    // What a flight has to set stands in the application's one settings window: the weather's rows and the graphics.
+    const {environment,graphics,sound,details}=s.settings.groups;
+    assert.deepEqual(environment.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','amount','ceiling','season']);
+    assert.deepEqual(graphics.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['quality','style'],'the same rows as on the map');
+    assert.ok(graphics.contains(p.buildings)&&graphics.contains(s.city.opacity.input),'3D 건물 and 건물 진하기 sit with the other graphics choices, as on the map');
+    assert.ok(details.contains(s.nameSize.row),'글자 크기 among the details, as on the map');
+    assert.deepEqual(graphics.querySelectorAll('[data-choice]').map(b=>b.textContent),
+      ['자동','고화질','균형','경량','사실적','기본'],'the same words in the same order as on the map');
+    assert.ok(sound.contains(s.settings.sound.node),'the sound rows are the one panel of the application');
+    assert.deepEqual(s.document.body.children.map(node=>node.getAttribute('aria-label')).sort(),['날씨와 시간','설정'],
+      'both windows stand in the page and not in the room: one theme paints them as on the map');
     const menus=s.flightMenus;
     menus.view.button.click();
     assert.equal(menus.view.body.hidden,false);
@@ -1847,9 +1929,8 @@ test('only one flight tool group opens at a time and it never passes a key to th
     assert.ok(menus.environment.body.contains(p.soundButton));
     if(family==='vdt'){
       assert.ok(menus.data.body.contains(p.instruments));
-      assert.ok(menus.view.body.contains(p.chaseHeight));
-      assert.equal(p.stage.contains(p.chaseHeight),false);
-      assert.equal(p.stage.contains(p.pilotControls),false);
+      assert.ok(menus.view.body.querySelector('.flight-adjust'));
+      assert.equal(p.stage.querySelector('.flight-adjust'),null);
     }
     s.keydown({key:'Escape',code:'Escape',target:p.sensorsToggle,preventDefault(){},stopPropagation(){}});
     assert.equal(menus.data.body.hidden,true);
@@ -1885,7 +1966,6 @@ test('aircraft groups remember the last choice and only practice flights suppres
   const [practice, drone] = p.modelGroups;
   assert.equal(p.models.get('joby_s4').hidden, true);
   assert.equal(p.models.get('camera').hidden, false);
-  s.windSpeed = 'light';
   const original = s.windSetting();
   practice.onclick();
   assert.equal(s.modelId, 'projectairsim_airtaxi');
@@ -1948,7 +2028,9 @@ test('both flight rooms show wind from the active aircraft and keep the weather 
   for(const family of ['multirotor','conventional','vdt']){
     const {s}=studio({family}),p=s.panel;
     s.paintWeather(null);
-    assert.match(p.conditions.textContent,/서풍.*270°.*3\.0/);
+    // An air taxi leaves in still air until a wind is chosen, on both sides; a small drone in its field's light wind.
+    assert.match(p.conditions.textContent,family==='vdt'?/무풍/:/서풍.*270°.*3\.0/);
+    assert.equal(p.windName.textContent,family==='vdt'?'무풍':'서풍 3 m/s','조종 names it');
     assert.equal(p.conditions.hidden,false);
     p.showWeather.click();assert.equal(p.conditions.hidden,true);
     p.showWeather.click();assert.equal(p.conditions.hidden,false);
@@ -1958,7 +2040,7 @@ test('both flight rooms show wind from the active aircraft and keep the weather 
     s.paintWeather({vdt:{wind:{speed_mps:0,from_deg:0}}});
     assert.match(p.conditions.textContent,/무풍/);
     assert.doesNotMatch(p.conditions.textContent,/045°|7\.4/);
-    assert.equal(s.windSetting().speed_mps,3);
+    assert.equal(s.windSetting().speed_mps,family==='vdt'?0:3);
     s.destroy();
   }
 });
@@ -1973,7 +2055,7 @@ test('practice keeps the edited wind distinct from the current gust and accepts 
   assert.equal(p.windControls.hidden,false);
   s.socket={readyState:s.window.WebSocket.OPEN,send:msg=>sent.push(JSON.parse(msg)),close(){}};
   s.state={live_wind:true,wind:{speed_mps:3,from_deg:270,kind:'steady'}};
-  s.windProfile='gust';s.windFrom=90;p.windEditor.windSpeeds[2].click();
+  s.chooseWind({kind:'gust',from:90});p.windEditor.strengths[2].click();
   p.windEditor.apply.click();
   assert.deepEqual(sent,[{type:'action',action:'wind',value:{speed_mps:6,from_deg:90,profile:'gust'}}]);
   s.paintWeather({live_wind:true,wind_target:{speed_mps:6,from_deg:90,kind:'gust'},
@@ -1992,7 +2074,7 @@ test('a live wind edit is committed once, and only a server reading changes the 
     s.state={live_wind:true,...(vdt?{vdt:{wind:start},wind_target:{...start,kind:'steady'}}:{wind:start})};
     s.paintWeather(s.state);
     assert.equal(p.windControls.hidden,false);
-    editor.windSpeeds[2].click();editor.wind.value='45';editor.wind.onchange();
+    editor.strengths[2].click();editor.from.value='45';editor.from.onchange();
     assert.equal(sent.length,0);
     assert.match(p.conditions.textContent,/270°.*3\.0/);
     editor.apply.click();
@@ -2001,7 +2083,7 @@ test('a live wind edit is committed once, and only a server reading changes the 
     s.paintWeather({live_wind:true,...(vdt?{vdt:{wind:applied},wind_target:{...applied,kind:'steady'}}:{wind:applied})});
     assert.match(p.conditions.textContent,/045°.*6\.0/);
     s.state={live_wind:true,...(vdt?{vdt:{wind:applied},wind_target:{...applied,kind:'steady'}}:{wind:applied})};
-    editor.windSpeeds[1].click();
+    editor.strengths[1].click();
     s.discardWindEdit();
     assert.equal(s.windSetting().speed_mps,6);
     assert.equal(sent.length,1);
@@ -2016,27 +2098,27 @@ test('the shared flight display applies quality and precipitation, never a store
   choose('night');choose('rain');choose('high');
   assert.equal(s.look.quality,'high');
   assert.match(p.conditions.textContent,/밤.*비/);
-  const amount=p.skyDialog.querySelector('.drs-rain-rate');
-  amount.value='36';amount.onchange();
-  assert.equal(s.look.station.rain_mm_h,36);
-  assert.ok(s.look.station.snow_water_mm_h===0);
-  assert.match(p.conditions.textContent,/36/);
-  assert.equal(JSON.parse(s.window.localStorage.getItem('aerodt.drone.look')).station,undefined);
+  const amount=s.settings.groups.environment.querySelectorAll('input').find(input=>input.getAttribute('data-scene-number')==='amount');
+  assert.match(p.conditions.textContent,/12 mm/);
+  amount.onkeydown({key:'End',preventDefault(){}});
+  assert.equal(s.look.amount,100);
+  assert.equal(s.look.station,undefined,'an amount is for the picture: no sample reaches the flight');
+  assert.match(p.conditions.textContent,/100 mm/);
+  const kept=JSON.parse(s.window.localStorage.getItem('aerodt.scene-look.v1'));
+  assert.deepEqual([kept.time,kept.weather,kept.amount,kept.quality,kept.station],['night','rain',100,'high',undefined]);
   assert.deepEqual(s.windSetting(),wind);
   choose('snow');
-  assert.equal(s.look.station.rain_mm_h,0);
-  assert.ok(s.look.station.snow_water_mm_h>0);
-  choose('clear');assert.equal(s.look.station,undefined);
+  assert.equal(s.look.amount,undefined,'another weather comes with its own amount');
+  assert.match(p.conditions.textContent,/1\.8 mm/);
+  choose('clear');assert.doesNotMatch(p.conditions.textContent,/mm\/h/);
   s.selectModel('joby_s4');
   assert.match(p.conditions.textContent,/무풍/);
   s.destroy();
 });
 
 test('rain and snow have names on the English observer without changing flight parameters',()=>{
- const english={text:(_ko,en)=>en};
- for(const [key,ko,name] of [['rain','비','Rain'],['snow','눈','Snow']]){
-   assert.equal(DroneStudio.prototype.lookWord.call(english,key,{label:ko}),name);
- }
+ for(const [key,ko,name] of [['rain','비','Rain'],['snow','눈','Snow']])
+   assert.deepEqual([choiceWord(SCENE_WEATHER[key]),choiceWord(SCENE_WEATHER[key],'en')],[ko,name]);
 });
 
 test('the flight entry reports actual ground, aircraft and scenery readiness, including a partial look around',()=>{
@@ -2311,7 +2393,7 @@ test('a steady flight does not dirty the hidden controls and flight indicators e
     distance_m:0,time_s:5,gimbal_deg:0,paused:false,mission:{index:0,complete:false}};
   s.paintHud(s.state);
   const fields=[[p.sightRing,'hidden'],[p.takeoff,'disabled'],[p.return,'disabled'],[p.phase.dataset,'phase'],
-    [p.values.battery.dataset,'low'],[p.mission.dataset,'complete'],[p.progress,'hidden'],[p.missionTask,'hidden']];
+    [p.mission.dataset,'complete'],[p.progress,'hidden'],[p.missionTask,'hidden']];
   let writes=0;
   for(const [node,key] of fields){
     let value=node[key];
@@ -2319,7 +2401,7 @@ test('a steady flight does not dirty the hidden controls and flight indicators e
   }
   s.paintHud(s.state);assert.equal(writes,0);
   s.paintHud({...s.state,paused:true,battery_pct:8});
-  assert.equal(p.values.battery.dataset.low,'true');
+  assert.equal(s.strip.tiles.get('battery').node.getAttribute('data-level'),'critical');
   assert.equal(p.takeoff.disabled,true);
   s.destroy();
 });

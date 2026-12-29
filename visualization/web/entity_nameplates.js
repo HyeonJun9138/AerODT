@@ -39,7 +39,7 @@ const OWNED_PREFIX = '내 조종 ';
 
 // The tone of a status word: what the dot beside it says before it is read.
 const TONES = {
-  flying: ['이륙', '상승', '항로 비행', '순항', '접근', '접근 재개', '착륙'],
+  flying: ['이륙', '상승', '항로 비행', '순항', '접근', '접근 재개', '착륙', '비행 중'],
   ground: ['출발 지상이동', '도착 지상이동'],
   waiting: ['체공 진입', '체공', '지상 대기', '지상 이동 감속'],
   charging: ['충전', '충전 중'],

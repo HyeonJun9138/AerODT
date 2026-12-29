@@ -4,10 +4,9 @@ import {ModelLibrary} from './model_library.js';
 import {AiModelLibrary} from './ai_model_library.js';
 import {RouteCard} from '../../solutions/aam/integrated_operations/ui/planning/route_card.js';
 import {PlaceMenu} from './place_menu.js';
-import {SettingsWindows} from './settings_windows.js';
 
 export function installWindowLaunchers({document,workspace,mainWorkspace,focusMode,sources:s,onSimulationActive,onOperationsPanel=()=>{},onSample,onPlan,onFollow}){
- const groups=[],retained=[],settings=new Map();
+ const groups=[],retained=[];
  const repeat=(source,options)=>{const group=repeatPanel(workspace,source,{...options,singleton:true});groups.push(group);return group;};
  const common={onOpen:()=>focusMode.set(false),onClose:()=>{}};
  const decision=source=>repeat(source,{kind:'decision',label:'의사결정'});
@@ -25,7 +24,7 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
  repeat(s.predictionPanel,{kind:'prediction',label:'UAM / Prediction',feedMethods:['observe','setReplay'],create:p=>copyPanel(p,common)});
  // Both replay consoles stay where they are drawn: one bar across the top of
  // the map, under the clock. Repeating the single-flight console into a
- // workspace window hid the original -- SettingsWindows hides its template --
+ // workspace window hid the original -- a repeated panel hides its template --
  // so the bar vanished from the top and came back as a floating panel, which is
  // not what the multi-flight console does and not what an operator watching a
  // replay wants to chase around the screen.
@@ -74,12 +73,5 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
   simulation:options=>planningController(options),
   environment:options=>planningController(options,true),
  },onActivate:(kind,c)=>{if(kind==='simulation'||kind==='environment'||kind==='analysis'||kind==='stakeholders')c.activate?.();}});
- // Settings are multiple views of one browser preference set, not separate settings stores.
- const openSettings=(template,{docked=false}={})=>{
-  const target=docked?mainWorkspace:workspace;
-  if(!settings.has(target))settings.set(target,new SettingsWindows({document,workspace:target,template,singleton:true,
-    label:template.getAttribute('aria-label')??'설정',...(docked?{kind:'work-settings',width:420,dockButton:document.getElementById('settings')}:{})}));
-  return settings.get(target).open();
- };
- return {work,openSettings,destroy(){for(const view of settings.values())view.destroy();work.destroy();for(const g of groups)g.destroy();for(const item of retained)item.destroy?.();}};
+ return {work,destroy(){work.destroy();for(const g of groups)g.destroy();for(const item of retained)item.destroy?.();}};
 }

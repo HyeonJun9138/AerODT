@@ -15,18 +15,6 @@ export function regionalDay(day,region){
   return {...day,...info,ports,flights:day.flights.filter(f=>f.region===region)};
 }
 
-export function watchBounds(ports,overview=false){
-  const points=Object.values(ports);
-  if(!points.length)return null;
-  const axis=k=>{
-    const values=points.map(p=>p[k]),lo=Math.min(...values),hi=Math.max(...values);
-    const pad=Math.max(.04,(hi-lo)*.22);
-    return [lo-pad,hi+pad];
-  };
-  const [west,east]=axis('lon'),[south,north]=axis('lat');
-  // Reserve space under the southern cluster for the shared timeline.
-  return [west,overview?south-(north-south)*.32:south,east,north];
-}
 export function clockText(seconds,short=false){
   const n=Math.floor(wrap(seconds,DAY)),two=i=>String(i).padStart(2,'0');
   return two(Math.floor(n/3600))+':'+two(Math.floor(n/60)%60)+(short?'':':'+two(n%60));

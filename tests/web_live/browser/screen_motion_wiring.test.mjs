@@ -9,7 +9,7 @@ const read=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
 
 test('the page puts the choice in force before the application is asked for',()=>{
   const html=read('index.html');
-  assert.match(html,/<section id="motion-settings"><h3>화면 움직임<\/h3><\/section>/);
+  assert.match(read('view_settings_window.js'),/page\.motion=motionSetting\(\{document,motion:installMotion\(\{window,document\}\)\}\);/,'every page has the row');
   const scripts=[...html.matchAll(/<script\b([^>]*)>/g)].map(match=>match[1]);
   const motion=scripts.findIndex(attributes=>/src="\/static\/design_system\/motion_entry\.js"/.test(attributes));
   const application=scripts.findIndex(attributes=>/id="app-bootstrap"/.test(attributes));

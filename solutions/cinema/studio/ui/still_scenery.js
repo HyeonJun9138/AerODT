@@ -150,13 +150,13 @@ export async function renderStillScenery(stage,options){
       const river=await riverForExposure(T,site,view,light,signal).catch(()=>null);
       signal.throwIfAborted();
       const ground=groundSurface(T,terrain.field,maps,handheld,terrain,river);
-      ground.setLight(light.tint,light.haze,scenery.haze);
+      ground.setLight(light.tint,light.haze,scenery.haze,light.mood.lie);
       world.add(ground.mesh);
       try{draw();}finally{ground.dispose();}
       const port=site.layout?await import('./film_vertiport.js'):null;
       const result=await neighbourhood(T,site,signal,f=>onProgress(.39+f*.61,'건물 정밀 렌더링'),
         port,handheld,terrain.field,{...budget,visible:view.visible,render:batch=>{
-          cityLighting(batch,light.tint,light.weather,scenery.cityFrame);
+          cityLighting(batch,light.tint,scenery.mood,scenery.cityFrame);
           world.add(batch);
           try{draw();}finally{batch.removeFromParent();}
         }}).catch(error=>{

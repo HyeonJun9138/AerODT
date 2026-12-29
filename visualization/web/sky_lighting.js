@@ -34,58 +34,40 @@ vec3 lunarSurface(vec3 sky,vec3 dir,vec3 ray,vec3 up,float range,float pixel){
     return mix(sky,body,skyDisc(radius,range,pixel)*(.28+.72*u_climate.y));
 }
 
-vec3 flightSky(vec3 base,vec3 ray,float mu,float facing,float fade){
-    vec3 up=cross(u_east,u_north);
-    float height=max(0.,mu);
+// What shines in the open sky: the sun and its glare by day, by night the stars that were drawn
+// into the picture, the moon and the haze round it. One passes into the other with the daylight.
+vec3 flightSky(vec3 open,vec3 stars,vec3 ray,float mu,float facing){
+    vec3 up=cross(u_east,u_north),sky=open;
     float pixel=2./max(32.,czm_viewport.w*czm_projection[1][1]);
-    float cloud=u_climate.x;
-    vec3 sky=base;
-    if(u_sun.z>.01){
-        float altitude=dot(u_sunDirection,up);
-        float evening=1.-smoothstep(.065,.49,altitude);
-        float sundown=1.-smoothstep(.045,.24,altitude);
-        float forward=facing*facing;forward*=forward;
-        float halo=forward*forward*forward;
-        float beam=halo*halo*halo;
-        vec3 blue=mix(vec3(.153,.403,.728),vec3(.144,.245,.455),evening);
-        vec3 amber=mix(vec3(.798,.876,.957),vec3(.976,.579,.311),evening);
-        vec3 horizon=mix(u_hazeHorizon,amber,.27+.69*forward);
-        float air=exp(-height*mix(4.32,6.65,evening));
-        vec3 scatter=mix(blue,horizon,air);
-        vec3 aureole=mix(vec3(.81,.876,.94),vec3(.99,.73,.441),evening);
-        scatter=mix(scatter,aureole,(.16*forward+.28*halo+.24*beam)*(1.-.70*cloud));
-        vec3 overcast=mix(vec3(.73,.782,.819),vec3(.46,.545,.64),sqrt(height));
-        scatter=mix(scatter,overcast,.86*cloud);
-        // Cesium's native sky is already clipped close to the light.
-        // Recover a colour gradient there before the small solar disc.
-        float blend=min(.992,.23+.23*cloud+.25*evening+.66*forward+.20*halo+
-          .39*(1.-cloud)*(1.-evening));
-        sky=mix(base,scatter,blend);
-        if(facing>.928&&cloud<.99){
-            vec3 delta=ray-u_sunDirection;
-            float rr=dot(delta,delta),range=sqrt(rr);
-            float core=.000103/(rr+.000103);
-            float veil=.0058/(rr+.0058);
-            float strength=u_sun.x*(1.-.81*cloud)*smoothstep(-.005,.023,mu)*smoothstep(.93,.977,facing);
-            vec3 warm=mix(vec3(1.,.996,.954),vec3(1.,.736,.338),sundown);
-            sky+=warm*(.223*core+.082*veil)*strength;
-            vec3 white=mix(vec3(1.12,1.115,1.10),vec3(1.34,1.18,.89),sundown);
-            sky=mix(sky,white,skyDisc(.00465,range,pixel)*strength);
-        }
-    }else{
-        vec3 dome=mix(vec3(.027,.055,.112),vec3(.058,.138,.209),exp(-height*4.65));
+    float night=1.-smoothstep(.0,.35,u_sun.z);
+    if(night<1.&&facing>.928){
+        float sundown=1.-smoothstep(.045,.24,dot(u_sunDirection,up));
+        vec3 delta=ray-u_sunDirection;
+        float rr=dot(delta,delta),range=sqrt(rr);
+        // A camera cannot hold the sun: it is a white patch some degrees wide that melts into the sky.
+        float core=.00022/(rr+.00022);
+        float veil=.0058/(rr+.0058);
+        float strength=u_sun.x*(1.-.81*u_climate.x)*smoothstep(-.005,.023,mu)*smoothstep(.93,.977,facing);
+        vec3 warm=mix(vec3(1.,.996,.954),vec3(1.,.736,.338),sundown);
+        // Into a golden sky the glare of a low sun is laid as light on top: filled up towards
+        // white it would turn blue, which is what such a sky has least of.
+        vec3 glare=mix((1.-sky)*mix(warm,vec3(1.,.985,.93),core)*min(1.,.84*core+.19*veil),vec3(.30,.235,.125)*core+vec3(.070,.040,.006)*veil,sundown);
+        sky+=glare*strength;
+        vec3 white=mix(vec3(1.12,1.115,1.10),vec3(1.75,1.62,1.32),sundown);
+        sky=mix(sky,white,skyDisc(.00465,range,pixel)*strength);
+    }
+    if(night>0.){
         // The points are already dimmed by the city horizon and the
-        // station. Apply cloud extinction and aerial perspective later.
-        vec3 points=max(base-vec3(.021,.049,.078),vec3(0.));
-        sky=dome+points*(u_climate.y>.001?1.24:0.);
-        if(u_climate.y<=.001||mu<=0.)return mix(base,sky,fade);
+        // station. Cloud and distance come later, in front of them.
+        sky+=stars*(u_climate.y>.001?1.24*night:0.);
+        if(u_climate.y<=.001||mu<=0.)return sky;
         vec3 moon=nightKey();
         vec3 delta=ray-moon;
         float rr=dot(delta,delta);
         // Low haze around the moon. It is not a disc painted on top of a cloud.
         float bloom=.000168/(rr+.000168)+.27*.007/(rr+.007);
-        sky+=u_climate.y*vec3(.158,.185,.226)*bloom;
-        if(rr<.00024)sky=lunarSurface(sky,moon,ray,up,sqrt(rr),pixel);
+        sky+=u_climate.y*night*vec3(.158,.185,.226)*bloom;
+        if(rr<.00024)sky=mix(sky,lunarSurface(sky,moon,ray,up,sqrt(rr),pixel),night);
     }
-    return mix(base,sky,fade);
+    return sky;
 }`;

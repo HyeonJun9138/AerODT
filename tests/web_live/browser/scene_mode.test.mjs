@@ -223,3 +223,21 @@ test('the home view and the mode switch ignore each other while a transition run
  finishFlights();await flush();scene.completeMorph();
  assert.equal(await pending,true);
 });
+
+test('from the flat map the globe comes back to the view it was left in, unless somebody has moved the flat map since',async()=>{
+ const there=async()=>{
+  const {globe,camera,scene,finishFlights,flush}=harness({pitch:-.3});
+  Object.assign(camera.frustum,{fovy:.6,aspectRatio:1.78});
+  camera.positionWC={x:7,y:8,z:9};camera.directionWC={x:0,y:.6,z:-.8};camera.upWC={x:0,y:.8,z:.6};
+  const flat=globe.setSceneMode('2d');finishFlights();await flush();scene.completeMorph();await flat;
+  return {globe,camera,async back(){const round=globe.setSceneMode('3d');finishFlights();await flush();scene.completeMorph();await round;return camera;}};
+ };
+ const kept=await (await there()).back();
+ assert.deepEqual({...kept.lastSetView},{x:7,y:8,z:9});
+ assert.deepEqual([{...kept.lastOrientation.direction},{...kept.lastOrientation.up}],[{x:0,y:.6,z:-.8},{x:0,y:.8,z:.6}]);
+ const moved=await there();moved.camera.positionCartographic.longitude+=.001;
+ assert.equal((await moved.back()).lastOrientation.pitch,-Math.PI/2);
+ // Another region was chosen on the flat map: the globe shows that one, at its own slant.
+ const region=await there();region.globe.flatStands.back={};region.globe.overviewPose=()=>({destination:'the region',orientation:'at a slant'});
+ assert.equal((await region.back()).lastSetView,'the region');
+});

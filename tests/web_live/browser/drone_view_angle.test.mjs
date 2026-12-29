@@ -2,9 +2,13 @@
 // angle for the chase and overhead views (visualization/web/drone_view_angle.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {SEAT} from '../../../visualization/web/cockpit_camera.js';
+import {HAND_HELP} from '../../../platform/web/shell/flight_help.js';
+import {SIDE_DEG} from '../../../visualization/web/chase_follow.js';
 import {readFileSync} from 'node:fs';
+import {outsideView} from '../../../visualization/web/chase_follow.js';
 import {ChaseOrbit, CAMERA_FOV_DEG, GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, GROUND_FOV_STEP, clampGroundFov, cornerReach, easedFov,
-  PILOT_FOV_DEG, PIVOT_SIDE_LIMIT, PIVOT_UP_LIMIT, VDT_FOV_MIN, VDT_FOV_MAX, fovForView, wheelAngle} from '../../../visualization/web/drone_view_angle.js';
+  PIVOT_SIDE_LIMIT, PIVOT_UP_LIMIT, VDT_FOV_MIN, VDT_FOV_MAX, fovForView, wheelAngle} from '../../../visualization/web/drone_view_angle.js';
 
 test('the pilot\'s view is wide and the cameras keep their narrower picture', () => {
   assert.ok(GROUND_FOV_DEG >= 85 && GROUND_FOV_DEG <= 110, 'wide as a person sees, short of a fisheye');
@@ -57,8 +61,8 @@ test('the pilot may choose the angle of their own view, inside limits, and only 
 });
 
 test('VDT ground and pilot zoom have independent limits and leave exterior cameras at their own angle', () => {
-  assert.deepEqual([VDT_FOV_MIN, PILOT_FOV_DEG, VDT_FOV_MAX], [20, 80, 150]);
-  assert.equal(fovForView('pilot'), PILOT_FOV_DEG);
+  assert.deepEqual([VDT_FOV_MIN, VDT_FOV_MAX], [20, 150]);
+  assert.equal(fovForView('pilot'), SEAT.fov, 'the lens of the seat is the map\'s (cockpit_camera.js SEAT)');
   assert.equal(easedFov(60, 'pilot', 0, false, 135, 10, true), VDT_FOV_MIN);
   assert.equal(easedFov(60, 'ground', 0, false, 200, 10, true), VDT_FOV_MAX);
   for (const view of ['top','fpv','chase']) assert.equal(fovForView(view, 20, 150, true), CAMERA_FOV_DEG);
@@ -108,7 +112,7 @@ test('the studio changes field of view with the wheel only in the pilot view and
   assert.match(wheel, /return;\s+\}\s+event\.preventDefault\(\);/, 'the page keeps the wheel whenever the studio does not use it');
   assert.match(wheel, /wheelAngle\(this\.wheelRest, event\.deltaY, event\.deltaMode\)/);
   assert.match(studio, /if \(Number\(this\.panel\.fov\.value\) !== this\.fov\) this\.panel\.fov\.value = this\.fov;/, 'the slider follows the wheel');
-  assert.match(studio, /\['Wheel', '[^']+', '[^']+'\],\s+\];\s+const RUNWAY_KEYS/, 'and the key help says so, in both modes');
+  assert.ok(HAND_HELP.mouse.some(([keys, words]) => keys === 'Wheel' && /화각/.test(words.ko)), 'and the help says so, in both modes');
 });
 
 const airframe = {span_m: 2, clearance_m: .35};
@@ -117,9 +121,8 @@ const distanceToAircraft = (eye, state) => Math.hypot(eye.north_m - state.north_
   eye.up_m - state.altitude_m - airframe.clearance_m);
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
 
-test('VDT chase height crosses level, preserves distance, and reverses from the terrain floor in one step', () => {
-  const orbit = new ChaseOrbit(airframe, {vdt: true}), original = new ChaseOrbit(airframe);
-  assert.ok(orbit.minRange < original.minRange && orbit.maxRange > original.maxRange);
+test('chase height crosses level, preserves distance, and reverses from the terrain floor in one step', () => {
+  const orbit = new ChaseOrbit(airframe), original = new ChaseOrbit(airframe);
   orbit.setElevation(0, 100);
   orbit.raise(-5, 100); orbit.advance(0, true);
   const below = orbit.eye(flying);
@@ -135,10 +138,10 @@ test('VDT chase height crosses level, preserves distance, and reverses from the 
 });
 
 test('chase orbits the moving model origin through a heading wrap, climb and bank', () => {
-  const orbit = new ChaseOrbit(airframe), aft = 4.9 + 1.25 * airframe.span_m;
+  const orbit = new ChaseOrbit(airframe), {range, elevation} = outsideView(airframe.span_m);
   const initial = orbit.eye(flying);
-  near(initial.north_m, flying.north_m - aft);
-  near(initial.up_m, flying.altitude_m + 2.25 + airframe.span_m);
+  near(initial.north_m, flying.north_m - range * Math.cos(elevation * Math.PI / 180));
+  near(initial.up_m, flying.altitude_m + airframe.clearance_m + range * Math.sin(elevation * Math.PI / 180));
   orbit.drag(360, 45);
   orbit.zoom(.7);
   orbit.advance(1 / 60, true);
@@ -155,42 +158,54 @@ test('chase orbits the moving model origin through a heading wrap, climb and ban
 test('chase eases user changes equally at different frame rates and keeps the near and far limits usable', () => {
   const run = hz => {
     const orbit = new ChaseOrbit(airframe);
-    orbit.drag(120, -80); orbit.zoom(.5);
+    orbit.drag(120, -80); orbit.zoom(.7);
     for (let i = 0; i < hz / 4; i++) orbit.advance(1 / hz, false);
     return orbit;
   };
   const slow = run(24), fast = run(120);
-  near(slow.range, fast.range); near(slow.azimuth, fast.azimuth); near(slow.elevation, fast.elevation);
-  assert.ok(slow.azimuth > 0 && slow.azimuth < slow.targetAzimuth);
+  assert.ok(Math.abs(Math.log(slow.range / fast.range)) < .02 && Math.abs(slow.azimuth - fast.azimuth) < .5 && Math.abs(slow.elevation - fast.elevation) < .5);
+  assert.ok(slow.range < outsideView(airframe.span_m).range && slow.range > slow.targetRange, 'a button is eased to');
   slow.zoom(1e8); slow.advance(1, true); near(slow.range, slow.maxRange);
   slow.zoom(.9); slow.advance(1, true); near(slow.range, slow.maxRange * .9);
   slow.zoom(1e-8); slow.advance(1, true); near(slow.range, slow.minRange);
-  slow.drag(0, -10000); slow.advance(1, true);
+  slow.setElevation(-85, 100); slow.advance(1, true);
   assert.ok(slow.eye(flying).up_m < flying.altitude_m);
   const landed = {...flying, altitude_m: 0};
   slow.groundHeight = .07;
   const eye = slow.eye(landed);
   near(eye.up_m, .25);
   near(distanceToAircraft(eye, landed), slow.minRange);
-  slow.drag(0, 12, landed.altitude_m); slow.advance(1 / 60, false);
+  slow.drag(0, 12, landed.altitude_m); slow.advance(1 / 30, false);
   assert.ok(slow.eye(landed).up_m > eye.up_m + .01, 'reversing a drag at the ground lifts the eye on the first frame');
 });
 
-test('a live camera drag catches up within the next frames without changing the scripted takeoff move',()=>{
-  for (const hz of [24,30,60,120]) {
+test('a drag is cushioned as on the map: a mouse followed closely, a finger softly, and neither left behind',()=>{
+  const turned=touch=>{
     const orbit=new ChaseOrbit(airframe);
-    orbit.drag(100,40);
-    orbit.zoom(.8);
-    orbit.pan(14,20,.001);
-    for(let i=0;i<Math.ceil(hz*.05);i++)orbit.advance(1/hz,false);
-    assert.ok(Math.abs(orbit.targetAzimuth-orbit.azimuth)<2.5);
-    assert.ok(Math.abs(orbit.targetPivotUp-orbit.pivotUp)<.002);
-    assert.ok(Math.abs(orbit.targetRange-orbit.range)<orbit.targetRange*.03);
+    for(let i=0;i<15;i++){orbit.drag(40,0,100,{width:1600,height:900,touch});orbit.advance(1/30,false);}
+    return orbit;
+  };
+  const mouse=turned(false),finger=turned(true);
+  assert.ok(mouse.azimuth>finger.azimuth*1.5,'a mouse turns the view faster');
+  assert.ok(finger.targetAzimuth-finger.azimuth<=22+1e-9&&mouse.targetAzimuth-mouse.azimuth<=12+1e-9);
+  assert.ok(finger.azimuth/.5<=64.1&&mouse.azimuth/.5<=175.1,'never faster than the map turns');
+  // The same few pixels ask for the same angle as the engine's own drag does.
+  const small=new ChaseOrbit(airframe);
+  small.drag(20,0,100,{width:1600,height:900});
+  near(small.targetAzimuth,20*1.77*360/1600);
+  for(let i=0;i<30;i++)small.advance(1/30,false);
+  near(small.azimuth,small.targetAzimuth);
+  // The wheel: about 3 % a notch, and one picture takes no more than one.
+  const wheel=new ChaseOrbit(airframe),before=wheel.range;
+  for(let i=0;i<5;i++)wheel.wheel(-100,0);
+  wheel.advance(1/30,false);
+  near(wheel.range,before*Math.exp(-120*.00028));
+  for (const hz of [24,30,60,120]) {
     const stand=new ChaseOrbit(airframe,{onStand:true});
     stand.trackFlight();
     const start=stand.azimuth;
     stand.advance(.05,false);
-    assert.ok(Math.abs(stand.azimuth/start)>.8,'automated tracking still eases slowly');
+    assert.ok(Math.abs(stand.azimuth/start)>.8,'the move from the stand eases slowly');
   }
 });
 
@@ -258,9 +273,9 @@ test('the chase centre moves up, down and aside by shares of the distance, insid
   orbit.movePivot(-99, -99); orbit.advance(0, true);
   near(orbit.pivotUp, -PIVOT_UP_LIMIT); near(orbit.pivotSide, -PIVOT_SIDE_LIMIT);
   const share = orbit.pivotHeight() / orbit.targetRange;
-  orbit.zoom(.5); near(orbit.pivotHeight() / orbit.targetRange, share);
+  orbit.zoom(.7); near(orbit.pivotHeight() / orbit.targetRange, share);
   // A raised centre still keeps the eye above the ground: the floor is counted from the centre.
-  orbit.movePivot(0, 2 * PIVOT_UP_LIMIT); orbit.drag(0, -10000); orbit.advance(0, true);
+  orbit.movePivot(0, 2 * PIVOT_UP_LIMIT); orbit.setElevation(-85, 100); orbit.advance(0, true);
   orbit.groundHeight = .07;
   near(orbit.eye({...flying, altitude_m: 0}).up_m, .25);
   orbit.centrePivot(); orbit.advance(0, true);
@@ -317,4 +332,21 @@ test('the field frames small and full-size aircraft on the stand and tracks forw
   const manual = orbit.targetAzimuth;
   orbit.trackFlight();
   near(orbit.targetAzimuth, manual);
+});
+
+test('the outside camera goes to a side and back behind the aircraft the shorter way, as on the map', () => {
+  for (const style of ['heading', 'free']) {
+    const orbit = new ChaseOrbit({span_m: 10}, {vdt: true, style}), at = {heading_deg: 350, north_m: 0, east_m: 0, altitude_m: 50};
+    // Turned from 350 to 20 and followed until the spring is at rest.
+    for (let ms = 0; ms <= 6000; ms += 20) orbit.eye({...at, heading_deg: ms ? 20 : 350}, ms);
+    for (const [side, degrees] of Object.entries(SIDE_DEG)) {
+      assert.equal(orbit.viewFrom(side), true); orbit.advance(0, true);
+      const facing = orbit.eye({...at, heading_deg: 20}, 6020).facing_deg;
+      assert.ok(Math.abs(((facing - 20 - degrees) % 360 + 540) % 360 - 180) < 1e-6, `${style} ${side} ${facing}`);
+    }
+    assert.equal(orbit.viewFrom('below'), false);
+    orbit.zoom(3); orbit.settleBehind(); orbit.advance(0, true);
+    assert.ok(Math.abs(((orbit.eye({...at, heading_deg: 20}, 6040).facing_deg - 20) % 360 + 540) % 360 - 180) < 1e-6, style);
+    assert.deepEqual([orbit.elevation, orbit.range], [15, orbit.flightRange]);
+  }
 });

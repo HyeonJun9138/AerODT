@@ -64,11 +64,6 @@ test('manual fleet dock shares existing simulation transport without permitting 
  v.playbackAction('toggle');assert.equal(paused,1);v.playbackAction('rate');assert.equal(rateClicks,0);
  nodes['scenario-play'].disabled=true;v.playbackAction('toggle');assert.equal(played,1);
 });
-test('the seat over a day, too, knows where the open window 수동 조종 covers its picture',()=>{
- const {v,g}=fixture();v.enter();g.viewer={canvas:{getBoundingClientRect:()=>({left:60,top:40})}};
- Object.assign(v.panel,{dockExpanded:true,dockBody:{getBoundingClientRect:()=>({left:900,right:1260,top:200,bottom:700})}});
- v.update(9000);assert.deepEqual(v.camera.frame.windows,[{left:840,right:1200,bottom:660}]);
-});
 test('coordinator uses selected displayed model scale and frame and exits on continuity or selection change',()=>{
  const {v,g,item,matrix}=fixture();assert.equal(v.enter(),true);assert.equal(v.camera.frame.matrix,matrix);assert.equal(v.camera.frame.scale,2);
  item.entity.continuity_id=2;v.update(200);assert.equal(v.active,false);

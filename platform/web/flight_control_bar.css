@@ -1,7 +1,7 @@
 /* Detached replay instrumentation. No global panel overrides. */
 /* Recorded time runs along the bottom edge. The live clock stays at the top. */
 .flight-console{position:fixed;left:calc(var(--left-offset) + var(--edge));right:calc(var(--right-offset,0px) + var(--edge));
-  bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:flex;justify-content:center;
+  bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:flex;flex-direction:column;align-items:center;gap:var(--adt-space-2);
   pointer-events:none;container:flight-console / inline-size;transition:left .22s ease,right .22s ease}
 body:has(.aircraft-dashboard[data-open=true]) .flight-console{bottom:calc(var(--aircraft-dashboard-height,80px) + 12px)}
 body[data-app-surface=map] .flight-console{right:calc(var(--right-offset,0px) + 68px)}

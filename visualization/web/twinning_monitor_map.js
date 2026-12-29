@@ -8,7 +8,7 @@ import {loadLocalTerrain} from './local_terrain_provider.js';
 import {liftBuildings,loadVWorldBuildings,vworldBuildingLift,VWORLD_HEIGHT_OFFSET} from './building_streaming.js';
 import {loadVisualModel,visualModelChoice} from './visual_asset_loader.js';
 import {TwinningRigPose} from './twinning_rig_pose.js';
-import {GroundPlaces} from './ground_trees.js';
+import {WorldLayers} from './world_layers.js';
 
 // A thin light edge round the airframe so it reads against roofs, roads and sky alike. It is
 // the shell's hover colour: the vehicle is the thing this page is about. The model's own
@@ -110,7 +110,10 @@ export class TwinningMonitorMap extends TwinningPreview {
     scene.skyAtmosphere=new C.SkyAtmosphere();
     scene.globe.showGroundAtmosphere=true;scene.globe.depthTestAgainstTerrain=true;
     scene.backgroundColor=C.Color.fromCssColorString('#9fc4e6');
-    this.groundPlaces=new GroundPlaces(C,widget,{enabled:()=>Boolean(this.terrain)});
+    // The ground and what stands on it are those of the operations map, as much as this size shows.
+    this.world=new WorldLayers(C,widget,{role:'monitor',page:{relief:()=>Boolean(this.terrain)}});
+    if(this.base)this.dressGround(this.base);
+    this.cleanups.push(scene.preRender.addEventListener(()=>this.world?.update(performance.now(),{photo:{camera:scene.camera}})));
     this.cancel=new AbortController();
     // Each layer arrives when it can; the map is usable without either.
     this.loadTerrain(C,{signal:this.cancel.signal}).then(provider=>{
@@ -124,6 +127,12 @@ export class TwinningMonitorMap extends TwinningPreview {
       tiles.show=true;this.buildings=scene.primitives.add(tiles);this.onLayer('buildings',true);
       this.liftCity();scene.requestRender();
     }).catch(()=>{if(generation===this.generation)this.onLayer('buildings',false);});
+  }
+  // The national photograph lies on the one of the whole earth, as on the operations map. Whichever comes first, the
+  // photograph or this map's own layers, waits for the other.
+  dressGround(layer){
+    this.base=layer;
+    this.world?.open({base:layer,photo:'vworld_satellite',overview:true});
   }
   // A vehicle that says how high it is above where it took off is drawn at that height. The
   // receiver's own figure is the height above the first fix it heard, which is the same
@@ -173,7 +182,7 @@ export class TwinningMonitorMap extends TwinningPreview {
     return this.startGround;
   }
   close(){
-    this.groundPlaces?.destroy();this.groundPlaces=null;
+    this.world?.destroy();this.world=null;this.base=null;
     if(this.frame!==null)cancelAnimationFrame(this.frame);
     this.frame=null;this.last=null;this.rig?.detach();this.rig=null;
     this.cancel?.abort();this.cancel=null;this.buildings=null;this.terrain=null;this.start=null;this.origin=null;this.startGround=0;

@@ -1,0 +1,13 @@
+Small pictures of the aircraft in ../civilian, seen from every side
+Rendered by AeroDT (tools/visual_assets/build_far_aircraft.mjs) from the light exterior model of each type. The file, its
+version and its measures are listed for every picture in far_aircraft.json under "source".
+
+Each picture carries the terms of the model it shows, which are written in ../civilian/<id>/attribution.txt:
+kp2a, kp2a_skid          AeroDT operator / DTAM project
+joby_s4                  purchased model, Fab Standard License (https://www.fab.com/eula)
+amvlab_evtol, amvlab_a320  amvlab / aircraft-models, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+volocity                 drawn by AeroDT from published dimensions and public pictures
+projectairsim_airtaxi    Microsoft Corporation / ProjectAirSim, MIT licence
+
+Changes: rendered without light as pictures of 64 by 64 pixels for 13 bearings and 7 heights, with the direction each
+surface faces beside it; turning rotors shown as faint discs. No manufacturer endorsement.

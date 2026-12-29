@@ -47,7 +47,7 @@ vec3 roadPavement(vec3 color,vec3 ec,float cameraHeight,float d,vec4 survey){
     float light=dot(color,vec3(.23,.67,.10));
     float age=noise(site*.034)-.5;
     float patina=noise(site*.24)-.5;
-    float tone=.293+.063*age+.033*patina;
+    float tone=mix(.293,.395,u_sun.z)+.063*age+.033*patina;
     float grain=0.;
     if(pixel<2.8&&textureSize(u_roadStone,0).x>1){
         float lod=log2(max(1.,pixel*256.));

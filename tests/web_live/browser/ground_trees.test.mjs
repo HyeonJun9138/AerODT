@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {GroundPlaces, GROUND_STRUCTURES_ROOT, GROUND_TREES_ROOT, addGroundStructure, addGroundTrees, loadGroundStructures,
-  loadGroundTrees, setVegetationSeason, vegetationSeason} from '../../../visualization/web/ground_trees.js';
+  loadGroundTrees, seasonOn, setVegetationSeason, vegetationSeason} from '../../../visualization/web/ground_trees.js';
 import {GROUND_FIT_ROOT, groundFitShader, loadGroundFit} from '../../../visualization/web/ground_fit.js';
 
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
@@ -21,6 +21,7 @@ test('automatic season follows the Seoul date in each simulation, including mont
     ['2026-05-31T15:00:00Z', 'summer'], ['2026-08-31T15:00:00Z', 'autumn'], ['2026-11-30T15:00:00Z', 'winter']]) {
     view.clock.currentTime = time;
     assert.equal(vegetationSeason(C, view), season);
+    assert.equal(seasonOn(new Date(time)), season);
   }
   setVegetationSeason(view, 'spring');
   assert.equal(vegetationSeason(C, view), 'spring');
@@ -28,6 +29,18 @@ test('automatic season follows the Seoul date in each simulation, including mont
   setVegetationSeason(view, 'auto');
   assert.equal(vegetationSeason(C, view), 'winter');
   setVegetationSeason(null, 'winter');
+});
+
+test('자동 is the season of today in a flight room too, whose own clock stands on a day of September', async () => {
+  const {WorldLayers} = await import('../../../visualization/web/world_layers.js');
+  const {roomWorld} = await import('../../../visualization/web/drone_sky.js');
+  const C = {JulianDate: {toDate: time => new Date(time)}}, view = {clock: {currentTime: '2026-09-22T05:30:00Z'}, scene: {}};
+  class Air {apply() {return {};}}
+  const room = new WorldLayers(C, view, {...roomWorld(C, 0), parts: {air: Air, survey: class {}}});
+  room.setLook({});
+  assert.equal(vegetationSeason(C, view), seasonOn(new Date()));
+  room.setLook({season: 'summer'});
+  assert.equal(vegetationSeason(C, view), 'summer');
 });
 
 test('a change of season updates one uniform without downloading another survey or tinting landmarks', async () => {
@@ -99,7 +112,8 @@ test('Yeouido keeps Bamseom and the riverfront when a closer vertiport adds a bo
   const extra = [...active].find(t => t.aerodtGroundTrees === 'vp001');
   assert.equal(active.size, 2);
   assert.ok(extra.maximumScreenSpaceError > survey.maximumScreenSpaceError);
-  assert.ok(extra.cacheBytes + extra.maximumCacheOverflowBytes <= 18 * 1024 * 1024);
+  const budget = extra.cacheBytes + extra.maximumCacheOverflowBytes, picture = 2048 * 2048 * 4 * 4 / 3;
+  assert.ok(budget > picture * 1.25 && budget <= 32 * 1024 * 1024, 'room for the leaf picture and its shapes, and little more');
   assert.equal(extra.preloadFlightDestinations, false);
   assert.equal(extra.customShader.uniforms.u_treeSurvey.value.x, park.x);
   assert.equal(extra.customShader.uniforms.u_treeSurvey.value.w, records.yeouido_hangang.coverage_half_m);
@@ -120,6 +134,31 @@ test('Yeouido keeps Bamseom and the riverfront when a closer vertiport adds a bo
   assert.equal([...active][0].customShader.uniforms.u_treeSurvey.value.w, 0, 'a failed survey never hides the fallback');
   layer.destroy();
   assert.equal(active.size, 0);
+});
+
+test('the surveyed trees stand back while the whole map is planted, and return when it is not', async () => {
+  const records = {yeouido_hangang: json('models/visual_assets/environment/ground_trees/index.json').places.yeouido_hangang};
+  const active = new Set(), shapes = [];
+  const C = {
+    Resource: class {}, Cartesian3: {fromDegrees: (lon, lat) => ({x: lon * 88100, y: lat * 111000, z: 0}),
+      distance: (a, b) => Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z)},
+    Cesium3DTileset: {fromUrl: async (_, options) => ({...options})},
+  };
+  const scene = {camera: {positionWC: C.Cartesian3.fromDegrees(...records.yeouido_hangang.center)}, requestRender() {},
+    primitives: {add(t) {active.add(t);}, remove(t) {active.delete(t);}}};
+  let planted = true;
+  const layer = new GroundPlaces(C, {scene}, {trees: () => !planted, index: async root => {shapes.push(root); return root === GROUND_TREES_ROOT ? records : {};}});
+  const advance = async t => {await new Promise(r => setImmediate(r)); layer.update(t); await new Promise(r => setImmediate(r));};
+  await advance(1000); await advance(1500);
+  assert.equal(active.size, 0);
+  assert.ok(!shapes.includes(GROUND_TREES_ROOT), 'nothing of them is even fetched');
+  planted = false;
+  await advance(2000); await advance(2500);
+  assert.equal(active.size, 1);
+  planted = true;
+  await advance(3000);
+  assert.equal(active.size, 0);
+  layer.destroy();
 });
 
 test('vertiport vegetation uses the shared kit with bounded detail and no missing instances', () => {
@@ -234,12 +273,15 @@ test('the shader moves each vertex by the picture and hides the provider trees a
 });
 
 test('drone, operations, airframe camera and monitor use the same surveyed ground layer', () => {
-  for (const file of ['drone_sky', 'globe', 'airframe_camera', 'twinning_monitor_map']) {
-    assert.match(read('visualization/web/' + file + '.js'), /new GroundPlaces\(/);
+  for (const file of ['globe', 'drone_sky', 'airframe_camera', 'twinning_monitor_map']) {
+    assert.match(read('visualization/web/' + file + '.js'), /new WorldLayers\(C, ?(v|viewer|this\.widget|widget),/);
+    assert.doesNotMatch(read('visualization/web/' + file + '.js'), /new (GroundPlaces|Groves|Places|RiverBuses|NightRoads|SceneAtmosphere)\(/, file);
   }
-  const sky = read('visualization/web/drone_sky.js');
-  assert.match(sky, /home: place/);
-  assert.match(sky, /layer.setDetail\(error\)/);
+  const world = read('visualization/web/world_layers.js');
+  assert.match(world, /survey: GroundPlaces/);
+  assert.match(world, /home: this\.home, error: this\.detail\.plants\.trees/);
+  assert.match(world, /this\.survey\?\.setDetail\?\.\(row\.plants\.trees\)/);
+  assert.match(read('visualization/web/drone_sky.js'), /home: place/);
   const buildings = read('solutions/aam/flight_simulation/ui/drone_buildings.js');
   assert.match(buildings, /const fitting = loadGroundFit\(site\.id\);/);
   assert.match(buildings, /\.\.\.\(fitted\?\.vertexShaderText \? \{vertexShaderText: fitted\.vertexShaderText\} : \{\}\),/);

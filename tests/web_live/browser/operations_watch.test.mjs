@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lookParameters} from '../../../visualization/web/scene_look.js';
-import {watchSnapshot,watchSchedule,watchSky,watchDeck,aircraftState} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
-import {OperationsWatch} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js';
+import {SCENE_WEATHER,lookParameters,sceneLook} from '../../../visualization/web/scene_look.js';
+import {watchSnapshot,watchSchedule,watchSky,watchStart,watchDeck,aircraftState} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
+import {hourLook,OperationsWatch} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js';
 import {cityLabelPosition,fleetStatus} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_panel.js';
 import {departureBoard,flightProgress} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_schedule.js';
-import {WatchClock,WatchSlices,clockText,projectTrack,trafficAt,parkedAt,totalsAt,regionalDay,watchBounds}
+import {WatchClock,WatchSlices,clockText,projectTrack,trafficAt,parkedAt,totalsAt,regionalDay}
   from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_day.js';
 import {requiresSharedGlobe,parseRoute} from '../../../platform/web/shell/route.js';
 
@@ -20,38 +20,6 @@ test('country labels keep the map controls clear only where their heights overla
   assert.equal(place(ports,box.width,{...camera,width:0}).side,'right');
   assert.equal(place(ports,700,null).side,'left');
   assert.equal(place({left:130,right:168,cy:380},290).x,124);
-});
-
-test('a settled resize refits the untouched national view without taking over a manual view',()=>{
-  const globe={
-    freeWatchMap:()=>true,is2D:()=>false,
-    C:{Cartesian3:{clone:p=>({...p}),equalsEpsilon:(a,b)=>a.x===b.x}},
-    viewer:{camera:{frustum:{aspectRatio:1.3},positionWC:{x:1},directionWC:{x:2},upWC:{x:3},
-      setView:({destination})=>views.push(destination)}},
-  };
-  const views=[],watch=new OperationsWatch({globe,region:'all'}),camera=globe.viewer.camera;
-  function resize(aspect){camera.frustum.aspectRatio=aspect;watch.resizeCountryView();}
-  watch.fitRegion('both');
-  resize(1.301);resize(1.301);
-  resize(1.6);resize(2.45);
-  assert.deepEqual(views,['both']);
-  resize(2.45);resize(2.45);
-  assert.deepEqual(views,['both','both']);
-  for(const vector of [camera.positionWC,camera.directionWC,camera.upWC]){
-    watch.fitRegion('both');
-    const count=views.length;
-    vector.x++;
-    resize(.5);resize(.5);resize(2.45);resize(2.45);
-    assert.equal(views.length,count);
-  }
-  watch.fitRegion('both');
-  globe.freeWatchMap=()=>false;
-  resize(1.3);resize(1.3);
-  assert.equal(watch.countryView,null);
-  globe.freeWatchMap=()=>true;
-  watch.region='seoul';
-  watch.fitRegion('seoul');
-  assert.equal(watch.countryView,null);
 });
 
 test('a spectator uses server KST over midnight and restarts the day at 06:30, independent of local seeking',()=>{
@@ -250,8 +218,7 @@ test('both fleets share one clock and map, while the selected region scopes the 
   const traffic=trafficAt(combined,points,450);
   const views=[];
   const watch=new OperationsWatch({day:combined,traffic,time:450,clock:new WatchClock(0),
-    globe:{motion:{cancel(){}},stopTracking(){},select(){},queueWatchView:commit=>commit(),viewer:{camera:{setView:v=>views.push(v.destination)}},
-      C:{Rectangle:{fromDegrees:(...p)=>p}}},
+    globe:{select(){},reset(){},setOverview(region,ports){views.push([region,ports.map(p=>p.lon)]);}},
     panel:{prepare(){},regions(){},weather(){}}});
   watch.clock.move(450,0,0);
   watch.showRegion('ulsan');
@@ -264,18 +231,14 @@ test('both fleets share one clock and map, while the selected region scopes the 
   assert.equal(watch.schedule('C').movements.length,1);
   assert.equal(watch.schedule('A').movements.length,1);
   assert.equal(totalsAt(watch.area,510).arrivals,1);
-  assert.ok(views[0][0]>129);
   watch.showRegion('seoul');
   assert.equal(watch.weatherCity,'seoul');
-  assert.ok(views[1][2]<128);
   watch.showRegion('all');
   assert.equal(watch.area,combined);
   assert.equal(watch.clock.seconds(9999),450);
   assert.equal(watch.traffic.length,2);
   assert.equal(totalsAt(watch.area,510).arrivals,2);
-  assert.deepEqual(views[2],watchBounds(combined.ports,true));
-  assert.ok(views[2][1]<watchBounds(combined.ports)[1]);
-  assert.ok(views[2][0]<127&&views[2][2]>129.4);
+  assert.deepEqual(views,[['ulsan',[129.1,129.4]],['seoul',[127,127.1]],['all',[127,127.1,129.1,129.4]]],'the map goes where the charts go');
   assert.equal(regionalDay(day,'ulsan'),day);
 });
 test('vertiport schedule uses the watch cursor, separating gate and pad events without leaking future times',()=>{
@@ -350,6 +313,22 @@ test('current Seoul conditions drive existing sky controls, leaving simulator pr
   assert.equal(watchSky(look,null,'unknown',12*3600).station,undefined);
 });
 
+test('an observation is drawn with its own cloud and its own amount, never with one that was chosen here',()=>{
+  const point=code=>({wind_direction_deg:90,wind_speed_ms:3,temperature_c:2,pressure_hpa:1000,weather_code:code});
+  const sky=(kind,code,look={weather:'rain',amount:80,ceiling:300})=>watchSky(look,point(code),kind,43200,SCENE_WEATHER);
+  assert.equal(sky('broken',2).weather,'broken');
+  for(const kind of ['sun','broken','rain'])assert.deepEqual([sky(kind).amount,sky(kind).ceiling],[undefined,undefined],kind);
+  // Drizzle, steady rain, a downpour: the words of the observation, as steps of the weather's own slider.
+  const rain=[51,61,63,65,82].map(code=>sky('rain',code)),snow=[71,73,75].map(code=>sky('snow',code));
+  assert.deepEqual(rain.map(look=>look.amount),[.5,2,6,20,40]);
+  assert.deepEqual(snow.map(look=>look.amount),[.5,1.8,5]);
+  for(const look of rain){assert.equal(look.station.rain_mm_h,look.amount);assert.ok(SCENE_WEATHER.rain.falls.steps.includes(look.amount));}
+  for(const look of snow){assert.equal(look.station.snow_water_mm_h,look.amount);assert.ok(SCENE_WEATHER.snow.falls.steps.includes(look.amount));}
+  const drawn=rain.map(look=>lookParameters(look).precipitation.rain);
+  assert.deepEqual(drawn,[...drawn].sort((a,b)=>a-b));
+  assert.equal(sky('rain').station.rain_mm_h,SCENE_WEATHER.rain.station.rain_mm_h,'a report without a code keeps the usual rain');
+});
+
 test('the actual service day rolls at 06:30 KST even across sleep, independent of a private cursor',()=>{
   const before=Date.parse('2026-12-17T06:29:59+09:00'),start=23400;
   const clock=new WatchClock(start);
@@ -371,6 +350,41 @@ test('the actual service day rolls at 06:30 KST even across sleep, independent o
   assert.equal(clock.seconds(client+2*86400000),45000);
   assert.equal(watch.override,false);
   assert.equal(cleared.length,2);
+});
+
+test('the monitoring does not begin with the weather chosen on the map, only with how the map is drawn',()=>{
+  const chosen=sceneLook({time:'sunset',weather:'rain',amount:30,ceiling:600,season:'winter',quality:'high',softEdges:false});
+  const begun=sceneLook(watchStart(chosen)),usual=sceneLook({});
+  for(const key of ['time','weather','amount','ceiling'])assert.equal(begun[key],usual[key],key);
+  for(const key of ['style','season','quality','softEdges'])assert.equal(begun[key],chosen[key],key);
+});
+
+test('the map is made ready in the light of the hour in Seoul, before the day is there',()=>{
+  const chosen=sceneLook({time:'sunset',weather:'rain',amount:30,season:'winter',quality:'high'});
+  // A winter morning is dark until half past seven, a summer evening light until eight.
+  for(const [clock,time] of [['12-30T03:10','night'],['12-30T07:10','night'],['12-30T08:00','morning'],['12-30T12:30','noon'],['12-30T15:00','afternoon'],
+    ['12-30T17:10','sunset'],['12-30T18:20','night'],['12-30T23:59','night'],['06-21T04:30','night'],['06-21T05:30','morning'],['06-21T18:20','afternoon'],
+    ['06-21T19:40','sunset'],['06-21T20:40','night'],['03-21T06:40','morning'],['03-21T18:20','sunset'],['03-21T19:30','night']]){
+    const look=sceneLook(hourLook(chosen,Date.parse(`2026-${clock}:00+09:00`)));
+    assert.equal(look.time,time,clock);assert.equal(look.weather,sceneLook({}).weather);assert.equal(look.season,'winter');
+  }
+});
+
+test('the way back to the observed weather puts back what stood before the choice, with or without a report',()=>{
+  const drawn=[],seen={time:'noon',weather:'fair',style:'realistic',station:{version:1},observedWind:[3,1],season:'auto'};
+  let shown={...seen};
+  const watch=new OperationsWatch({look:seen,applySceneLook:look=>drawn.push(look),
+    sceneControl:{get value(){return shown;},reflect(look){shown=look;}}});
+  watch.choose();watch.look=shown={...seen,weather:'snow',amount:.3,ceiling:600,station:undefined,season:'winter'};
+  watch.choose();                                      // a second choice does not become the observed weather
+  assert.equal(watch.override,true);
+  watch.observe();
+  assert.equal(watch.override,false);assert.equal(watch.skyKey,'','the next tick reads the newest report');
+  assert.equal(shown.weather,'fair');assert.equal(shown.amount,undefined);assert.equal(shown.ceiling,undefined);
+  assert.deepEqual(shown.station,{version:1});assert.deepEqual(shown.observedWind,[3,1]);
+  assert.equal(shown.season,'winter','the season and the graphics are no part of the observation');
+  assert.equal(drawn.length,1);
+  watch.observe();assert.equal(drawn.length,1,'nothing to go back from');
 });
 
 test('weather follows both cities and a late or failed response cannot replace the other city',async t=>{

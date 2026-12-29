@@ -1,10 +1,10 @@
-// The one row of "이 PC 화면 설정" that says how much the screen moves, and the call
-// that puts the choice in force before the application starts. The rule itself lives
-// in motion.js; this is only the three buttons and where they are mounted.
+// The row of the settings window (view_settings_window.js) that says how much the screen moves,
+// and the call that puts the choice in force before the application starts. The rule itself lives
+// in motion.js; this is only the three buttons.
 import {buildElement} from '../dom_builder.js';
 import {DEFAULT_MOTION,MOTION_CHOICES,installMotion} from './motion.js';
 
-const LABEL='움직임';
+const LABEL='화면 움직임';
 // What the choice does, in a line. Under `system` the line says what the system asked for,
 // because that is the answer to "why does nothing move".
 function noteFor(motion){
@@ -34,7 +34,7 @@ export function motionSetting({document,motion}={}){
     onclick:()=>choose(id),onkeydown:step}));
   // What the choice does is said on hover over the row, not as a line under it.
   const line=el('div',{class:'scene-row'},el('span',{class:'scene-row-label',text:LABEL}),
-    el('div',{class:'scene-choices',role:'radiogroup','aria-label':'화면 움직임'},...buttons));
+    el('div',{class:'scene-choices',role:'radiogroup','aria-label':LABEL},...buttons));
   const row=el('div',{class:'motion-setting'},line);
   function paint(){
     for(const button of buttons){
@@ -52,9 +52,6 @@ export function motionSetting({document,motion}={}){
 // Called by the page before the application is loaded, so the first screen the
 // application draws already moves the way that was chosen.
 export function installScreenMotion(document=globalThis.document,{storage}={}){
-  const motion=installMotion({window:document?.defaultView??globalThis.window,document,storage});
-  const section=document?.getElementById?.('motion-settings');
-  if(section&&!section.querySelector?.('.motion-setting'))section.append(motionSetting({document,motion}).row);
-  return motion;
+  return installMotion({window:document?.defaultView??globalThis.window,document,storage});
 }
 export {DEFAULT_MOTION};

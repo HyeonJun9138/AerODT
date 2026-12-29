@@ -1,5 +1,6 @@
 import {BoardingWalk,RELEASE_GAP_S,WALK_MPS} from './boarding_walk.js';
-import {direction,lookSettings} from './stage_looks.js';
+import {direction} from './stage_looks.js';
+import {weatherLook} from './film_weather.js';
 import {encodeJourney} from '../../export/cinema_export.js';
 import {turn,localPoint} from './flight_path.js';
 export {plannedRoute as flightRoute} from './flight_path.js';
@@ -24,13 +25,6 @@ export function flightShots(group,motion){
   if(passenger)add('deboarding','승객 하차',7);
   add('outro','AeroDT 엔딩',3);
   return shots;
-}
-
-export function weatherLook(weather){
-  const look=['sunset','night','neon'].includes(weather)?weather:'daylight';
-  const settings=lookSettings(look);
-  if(['rain','snow','cloudy'].includes(weather))Object.assign(settings,{key:.28,shadow:.24,environment:1.75});
-  return {...settings,weather,background:'look',reflection:false,grid:false};
 }
 
 // Shot timing belongs to the film. No live flight clock or state is read or advanced.
@@ -130,7 +124,7 @@ function ending(document,width,height,logo){
 }
 
 export async function renderJourney(stage,options){
-  const {route,weather,shots,width,height,fps,signal,onProgress}=options;
+  const {route,sky,shots,width,height,fps,signal,onProgress}=options;
   const {scenery,turntable,pose,rig,model,camera,extra,controls}=stage;
   const original={settings:stage.settings,pose:{...pose},site:scenery.site,walk:stage.walk,
     hop:extra.hop,lift:extra.lift,rotation:turntable.rotation.clone(),rootY:extra.root.position.y};
@@ -143,7 +137,7 @@ export async function renderJourney(stage,options){
     }
     onProgress(0,'배경 준비 중');
     await Promise.all([logo.decode(),actors?.load(),exit?.load(),scenery.prepare([route.from,route.mid,route.to],signal,
-      fraction=>onProgress(.25*fraction,'배경 준비 중'),weather)]);
+      fraction=>onProgress(.25*fraction,'배경 준비 중'),sky)]);
     signal.throwIfAborted();
     if([route.from,route.to].some(p=>!scenery.photos.get(p)?.model))throw new Error('버티포트 시설 수신 실패');
     if(!scenery.photos.get(route.mid))throw new Error('배경 자료 수신 실패');
@@ -154,7 +148,7 @@ export async function renderJourney(stage,options){
     if(exit){exit.aboard=true;exit.seated=exit.count;exit.target=true;}
     extra.hop=null;extra.lift=0;
     stage.seatView=null;stage.spinSpeed=0;stage.spinAngle=0;
-    stage.set({...weatherLook(weather),landscape:'apron',fov:34,depth:0,occlusion:false,turntable:false});
+    stage.set({...weatherLook(sky),landscape:'apron',fov:34,depth:0,occlusion:false,turntable:false});
     stage.resize(width,height);camera.aspect=width/height;camera.fov=34;camera.updateProjectionMatrix();
     const centre=stage.centre(),distance=stage.radius/Math.sin(Math.atan(Math.tan(17*DEG)*Math.min(width/height,1)));
     controls.target.copy(centre);

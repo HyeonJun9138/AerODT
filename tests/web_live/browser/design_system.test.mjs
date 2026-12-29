@@ -45,7 +45,13 @@ test('corners are the three steps the direction asked for, not too round',()=>{
   assert.equal(dark['--adt-radius-tag'],'4px');assert.equal(dark['--adt-radius-control'],'6px');assert.equal(dark['--adt-radius-panel'],'10px');
   const base=read('design_system/base.css');
   assert.doesNotMatch(base,/#[0-9a-fA-F]{3,8}\b|rgba?\(/,'shared parts take colour only from tokens');
-  for(const part of ['.adt-btn:hover','.adt-card:hover','.adt-seg button:hover'])assert.ok(base.includes(part+'{'),`${part} reacts to the pointer`);
+  for(const part of ['.adt-btn:hover','.adt-card:hover','.adt-seg button:hover'])assert.ok(base.includes(part+'{')||base.includes(part+':where('),`${part} reacts to the pointer`);
+});
+
+test('of a few choices only the chosen one stands on a plate: the pointer changes the word',()=>{
+  for(const name of ['design_system/base.css','design_system/panels.css','display_settings.css'])
+    for(const [rule,body] of read(name).matchAll(/[^{}]*(?:\.adt-seg|\.scene-choices) button:hover[^{}]*\{([^}]*)\}/g))
+      assert.doesNotMatch(body,/background:(?!transparent)/,name+' '+rule.slice(0,80));
 });
 
 test('the theme is resolved the same way before first paint and in the module',()=>{

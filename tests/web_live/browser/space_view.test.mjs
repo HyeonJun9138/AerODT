@@ -268,9 +268,8 @@ test('the settings window no longer holds the scene, and the map mounts its tool
   const html=read('platform/web/index.html'),app=read('platform/web/app.js');
   assert.doesNotMatch(html,/id="space-settings"/,'the scene settings moved to 시각화');
   assert.match(html,/<section id="map-visibility" class="map-background" data-domain-only="uam">/,'terrain, clouds imagery and the sun switch are UAM map settings');
-  // The fold holds the UAM map's letters and data and nothing of the whole-earth view: it is the UAM map's as a whole.
-  assert.match(html,/<details id="display-advanced" class="settings-advanced" data-domain-only="uam"><summary>세부 설정<\/summary>/);
-  assert.match(html,/<section id="map-sources"><h3>지도 자료<\/h3><\/section>/);
+  // The rows of the UAM map's own ground, city and letters are no rows of the whole-earth view (view_settings_window.js).
+  assert.match(app,/for\(const row of \[lookRow,graphicsPart,[^\]]*\]\)row\.dataset\.domainOnly='uam';/);
   assert.match(app,/import \{SatelliteMapTools\} from '\.\.\/\.\.\/solutions\/satellite\/operations\/ui\/satellite_map_tools\.js';/);
   const branch=app.slice(app.indexOf('    }else{\n      globe.setAirspaceEnabled(false)'),app.indexOf('      earthView(globe);'));
   assert.match(branch,/spaceSettings\?\?=new SatelliteMapTools\(\{document,menu:entityMenus\.satellite,globe,placeNames:\$\('place-names'\)\}\)/);

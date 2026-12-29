@@ -140,7 +140,7 @@ test('the layer is installed once for the page, follows the home\'s language and
 
 test('the UAM weather editor distinguishes display conditions and departure conditions in English',()=>{
  const book=new Phrasebook(JSON.parse(read('language/en/uam_integrated_operations.json')));
- for(const word of ['출발 기상','다음 비행에 반영','운항에 적용 중','비행에 반영됨','불어오는 방향','강우량','강설 (물 환산)','기온','18 °C, 5.4 m/s, 비 17 mm/h','-5 °C, 0 m/s, 눈 1.8 mm/h']){
+ for(const word of ['출발 기상','다음 비행에 반영','운항에 적용 중','비행에 반영됨','불어오는 방향','강수량 (비)','강수량 (눈)','기온','18 °C, 5.4 m/s, 비 17 mm/h','-5 °C, 0 m/s, 눈 1.8 mm/h']){
   assert.doesNotMatch(book.translate(word),hangul,word);
  }
 });

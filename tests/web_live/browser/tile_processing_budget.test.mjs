@@ -193,3 +193,14 @@ test('equal frame numbers in two contexts do not share the allowance', () => {
   assert.deepEqual(a.runs, [1]); assert.deepEqual(b.runs, [1]);
   budget.release();
 });
+
+test('a photograph of any size is taken as it is where WebGL 2 draws, and nothing else is told so', () => {
+  const {C} = cesium(), seen = [], honest = value => (value & value - 1) === 0;
+  C.Math = {isPowerOfTwo: honest};
+  C.Cesium3DTile.prototype.process = function () {seen.push(C.Math.isPowerOfTwo(1164)); if (this.broken) throw new Error('bad content');};
+  budgetTileProcessing(C, {budgetMs: 1e9});
+  const process = (options, webgl2, frameNumber) => new C.Cesium3DTile(0, options).process({}, {frameNumber, context: {webgl2}});
+  process({}, true, 1); assert.throws(() => process({broken: true}, true, 2)); process({}, false, 3);
+  assert.deepEqual(seen, [true, true, false]);
+  assert.equal(C.Math.isPowerOfTwo, honest);
+});

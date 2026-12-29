@@ -1,3 +1,5 @@
+const {compassName}=await import(import.meta.url.startsWith('file:')
+  ?'../../visualization/web/compass.js':'/visualization/compass.js');
 import {describePilotDecision,reportedArrivalOrder} from '../../solutions/aam/integrated_operations/ui/operations/pilot_decision.js';
 export {describePilotDecision};
 const finite=value=>typeof value==='number' && Number.isFinite(value);
@@ -101,13 +103,16 @@ export function describeEntity(entity,asset) {
 
 // magnitude is not airspeed; an unavailable attitude is not a level aircraft.
 
+export function entitySpeed(entity) {
+  const velocity=entity.velocity_ecef_mps;
+  return entity.source==='replay'&&finite(entity.recorded_speed_mps)?entity.recorded_speed_mps:Array.isArray(velocity)&&velocity.length===3&&velocity.every(finite)?Math.hypot(...velocity):null;
+}
+
 export function describeFlightReadouts(entity) {
 
   const satellite=entity.kind==='satellite',uam=entity.kind==='uam';
 
-  const velocity=entity.velocity_ecef_mps;
-
-  const speed=entity.source==='replay'&&finite(entity.recorded_speed_mps)?entity.recorded_speed_mps:Array.isArray(velocity)&&velocity.length===3&&velocity.every(finite)?Math.hypot(...velocity):null;
+  const speed=entitySpeed(entity);
 
   const attitude=entity.orientation_source==='attitude';
 
@@ -133,7 +138,7 @@ export function describeFlightReadouts(entity) {
 
     {...metric('heading',attitude?'기수 방위':'지상 진행 방향',heading,0,'°',
 
-      finite(heading)?['N 북','NE 북동','E 동','SE 남동','S 남','SW 남서','W 서','NW 북서'][Math.round(heading/45)%8]:'방위 미제공'),angle:heading},
+      finite(heading)?compassName(heading):'방위 미제공'),angle:heading},
 
     uam?metric('rotor','로터 회전수',finite(entity.rotor_radps)?entity.rotor_radps*60/(2*Math.PI):null,0,'rpm',entity.provenance==='physical_emulation'?'실제 기체 보고':'시뮬레이션 상태값'):
       satellite?metric('epoch','궤도 기준 경과',epochAge,1,'h',finite(epochAge)&&epochAge<0?'기준 시각 이전의 계산':'현재 계산 시각 기준'):

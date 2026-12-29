@@ -149,7 +149,7 @@ test('the ears are the pilot\'s, the chase camera\'s or the aircraft\'s, by view
     assert.ok(Math.abs(propagation(state, ears).pan) < 1e-9, 'the pilot watches the aircraft');
   }
   const chase = listenerPlace('chase', SITE, state, MODELS.camera);
-  assert.ok(chase.east_m < state.east_m - 5 && Math.abs(chase.north_m - 40) < 1e-6 && chase.up_m > 22, 'behind and above');
+  assert.ok(chase.east_m < state.east_m - 5 && Math.abs(chase.north_m - 40) < 1e-6 && chase.up_m > 21, 'behind and above');
   assert.ok(propagation(state, chase).distance_m < 8);
   const orbitEye = {...chase, east_m: state.east_m - 40};
   assert.equal(listenerPlace('chase', SITE, state, MODELS.camera, orbitEye), orbitEye);

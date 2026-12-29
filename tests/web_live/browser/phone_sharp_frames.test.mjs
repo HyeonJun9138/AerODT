@@ -59,14 +59,17 @@ test('a line fading is recoloured in place: its batch is handed one changing col
     /if\(g\.material\?\.color\)this\.tint\(g\.material,'color',alpha,time,g!==e\.point\);/);
 });
 
-test('the monitoring notice is put up once what it says has lasted, and written only when it changes', () => {
+test('what the monitoring waits for is said in the clock once it has lasted, and written only when it changes', () => {
   const watch = read('solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js');
   const after = Number(watch.match(/export const NOTICE_AFTER_MS=(\d+);/)?.[1]);
   assert.ok(after >= 400 && after <= 1500, 'long enough for a slice that is a moment late, short enough to be news');
-  assert.match(watch, /if\(!message\)this\.noticeSince=null;\n\s+else this\.noticeSince\?\?=now;/);
-  assert.match(watch, /const shown=message&&now-this\.noticeSince>=NOTICE_AFTER_MS\?message:'';/);
-  assert.match(watch, /if\(w\.notice\.hidden!==!shown\)w\.notice\.hidden=!shown;/);
-  assert.doesNotMatch(watch, /w\.notice\.hidden=!message;/);
+  assert.match(watch, /if\(!waiting\)this\.noticeSince=null;\n\s+else this\.noticeSince\?\?=now;/);
+  assert.match(watch, /this\.waiting=waiting&&now-this\.noticeSince>=NOTICE_AFTER_MS\?waiting:'';/);
+  // Nothing of it lies over the map: the clock's own tag says it (app.js paintClock).
+  assert.doesNotMatch(watch, /w\.notice/);
+  const app = read('platform/web/app.js');
+  assert.match(app, /if\(\(clock\.dataset\.waiting\?\?''\)!==waiting\)/);
+  assert.match(app, /new DestinationLoading\(\{document,host:\$\('clock'\)\}\)/);
 });
 
 test('the strip writes each of its route lines once a report, with what it will show', () => {
