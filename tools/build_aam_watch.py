@@ -191,6 +191,10 @@ def read_dispatch(source, schedule, flights):
                 or any(leg[key] != flight[key] for key in ("origin", "destination", "seats"))):
             raise ValueError(f"Invalid battery dispatch for {flight['id']}")
         flight["asset"] = leg["asset_id"]
+        if "passengers" in leg:
+            if type(leg["passengers"]) is not int or not 0 <= leg["passengers"] <= flight["seats"]:
+                raise ValueError(f"Invalid passenger count for {flight['id']}")
+            flight["passengers"] = leg["passengers"]
     return legs
 
 
@@ -298,6 +302,10 @@ def regional_day(source, region, start=None, offset=0):
                 if not start <= event["time_s"] <= end:
                     raise ValueError(f"Movement outside recorded coverage for {flight['id']}")
                 flight[phases[event["kind"]]] = event["time_s"]
+                if event["kind"] == "off_block" and "boarding_s" in event:
+                    if not start <= event["gather_s"] <= event["boarding_s"] <= event["time_s"]:
+                        raise ValueError(f"Invalid boarding timestamps for {identifier}")
+                    flight.update(gather_s=event["gather_s"], boarding_s=event["boarding_s"])
                 if event["kind"] == "in_block":
                     flight["stand"] = event.get("stand")
                 if event["kind"] == "stand_cleared":

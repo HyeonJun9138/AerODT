@@ -1215,3 +1215,12 @@
   .drs-studio .adt-float__close { min-width: 36px; min-height: 36px; }
 }
 
+
+.drs-terminal-offer {
+  position:absolute;top:var(--adt-space-3);left:50%;transform:translateX(-50%);z-index:5;
+  display:flex;align-items:center;gap:4px;padding:5px;pointer-events:auto;
+  background:var(--adt-color-surface-float);border:1px solid var(--adt-color-border-strong);
+  border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-raised);
+}
+.drs-terminal-offer[hidden]{display:none}
+.drs-terminal-offer .drs-bar-tool__label{display:inline;color:var(--adt-color-accent)}

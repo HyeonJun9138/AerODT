@@ -25,6 +25,7 @@ import {arrangeControls, controlRow, openSettings} from '../../../../platform/we
 import {helpWindow} from '../../../../platform/web/shell/flight_help.js';
 import {FLIGHT_SPEEDS, FLIGHT_WORDS, FlightStrip, batteryLevel, flightReadings, massText, speedWord} from '../../../../platform/web/flight_readouts.js';
 import {paintVdtDisplays} from './vdt_panel_displays.js';
+import {bindFlightTerminal, flightTerminalTools} from './flight_terminal.js';
 import {FlightKeyboard, canResumeVdtLanding, fineKey, movementKey} from './drone_controls.js';
 import {TouchSticks, prefersTouch, HOVER_MARKS, WING_MARKS} from '../../../../platform/web/shell/touch_sticks.js';
 import {openVdtFlightSocket} from './vdt_flight_socket.js';
@@ -618,6 +619,7 @@ export class DroneStudio {
       ', left drag to orbit, right drag to move the orbit centre, scroll to zoom');
     p.views.get('pilot').title += this.text(', 드래그로 둘러보기, Esc로 나가기', ', drag to look around, Esc to leave');
     menus.view.body.append(...choices.nodes);
+    flightTerminalTools(this, menus);
     const views = this.el('div', 'drs-bar-views');
     this.chaseStyle = readChaseWay(this.storage);
     this.paintChaseStyle();
@@ -2763,6 +2765,7 @@ export class DroneStudio {
       this.scene.selectModel(this.model);
       if (this.family === 'vdt') this.scene.ownName = new OwnName(this.scene, () => this.ownPlate(), {document: this.document});
       this.bindViewInput(signal);
+      bindFlightTerminal(this, signal);
       this.scene.setScenario(this.scenario);
       this.scene.setLook(this.look);
       this.scene.setWind(this.windSetting());
@@ -2868,6 +2871,8 @@ export class DroneStudio {
         this.instruments?.sample(packet.state);
         this.previousState = this.state;
         this.state = packet.state;
+        if (this.state.paused) this.terminalPaused?.();
+        else if (this.terminalWalk?.active) this.terminalWalk.close();
         this.panelAngles?.observe(this.state);
         if(!this.previousState){
           if(ticket)this.useWind(this.state.wind_target);
@@ -3208,6 +3213,7 @@ export class DroneStudio {
   }
 
   keydown(event) {
+    if (this.terminalWalk?.active || this.enteringTerminal) return;
     if (this.flightMenus?.handles(event)) return;
     const target = event.composedPath?.()[0]??event.target;
     if (this.instruments?.root?.contains?.(target)) return;
@@ -3279,6 +3285,10 @@ export class DroneStudio {
 
   draw(time) {
     if (!this.active) return;
+    if (this.terminalWalk?.active) {
+      this.animation = this.window.requestAnimationFrame(next => this.draw(next));
+      return;
+    }
     this.keyboard.flushDueSticks();
     if (!this.pace.due(time)) {
       this.animation = this.window.requestAnimationFrame(next => this.draw(next));

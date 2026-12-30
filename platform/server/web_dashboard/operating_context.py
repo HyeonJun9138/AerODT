@@ -68,6 +68,36 @@ class OperatingContext:
         if isinstance(value,dict):value=dict(value,source='scenario',source_label='Simulation',read_only=False)
         return value
 
+    def terminal(self, identifier, movements, fittings=None):
+        """Project a displayed schedule onto the installed floor, without touching a running day."""
+        from engine.simulation import terminal_flow
+
+        ports = self.physical.facilities if self.physical.selected else self.ports()
+        port = next((p for p in ports if p.get("id") == identifier), None)
+        terminal = ((port or {}).get("layout") or {}).get("terminal")
+        if not terminal or not terminal.get("plan"):
+            return None
+        floor = dict(terminal)
+        if fittings:
+            floor["fittings"] = fittings
+        if any(row.get("pose") for row in movements):
+            from models.passenger_boarding import door_spec
+
+            # A stand position is local to this deck. A position from another city
+            # must not generate a walking path all the way from that aircraft.
+            frame = port["layout"]["frame"]
+            for row in movements:
+                pose = row.get("pose")
+                if pose and (abs(pose[0] - frame["longitude"]) > .02 or
+                             abs(pose[1] - frame["latitude"]) > .02):
+                    raise ValueError("Stand outside the terminal area")
+            floor["deck"] = {k: port["layout"][k] for k in
+                             ("boarding_points", "frame", "gates", "platform", "chargers") if k in port["layout"]}
+            movements = [dict(row, door=door_spec(row.get("asset"))) if row.get("pose") else row
+                         for row in movements]
+        return {"schema_version": 1, "vertiport_id": identifier,
+                **terminal_flow.concourse(floor, movements)}
+
     def rule_description(self):
         config=self.physical.configuration('policy') if self.physical.selected else None
         if self.physical.selected and not config:return None

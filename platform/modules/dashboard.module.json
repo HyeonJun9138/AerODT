@@ -17,6 +17,7 @@
     "foundation",
     "integrated_operations",
     "landing_assist",
+    "mission_model",
     "model_configuration",
     "orbit_studio",
     "plan_replay",
@@ -199,6 +200,7 @@
     "platform/web/window_workspace.js",
     "platform/web/work_panel.js",
     "platform/web/work_windows.js",
+    "tests/web_live/test_terminal_concourse.py",
     "tools/web_visualization/space_view_check.py",
     "platform/web/after_paint.js"
   ],

@@ -130,6 +130,7 @@ export function watchSchedule(day,id,time){
     const status=out&&actual!=null?'departed':arrived!=null?'arrived':landed!=null?'landed':actual!=null?'enroute':'scheduled';
     movements.push({flight_id:f.id,aircraft_id:f.aircraft,direction:out?'departure':'arrival',
       time_s:out?f.scheduled:f.planned_landing,counterpart:out?f.destination:f.origin,
+      seats:f.seats,passengers:f.passengers??null,counterpart_name:day.ports?.[out?f.destination:f.origin]?.name,
       atd_s:actual,ata_s:arrived,actual_takeoff_s:known(f.takeoff),actual_touchdown_s:landed,
       gate:out?f.departure_stand:landed!=null?f.stand:null,fato:out?f.departure_fato:f.arrival_fato,status,
       status_text:{departed:'출발',arrived:'도착',landed:'착륙',enroute:'운항 중',scheduled:'예정'}[status]});

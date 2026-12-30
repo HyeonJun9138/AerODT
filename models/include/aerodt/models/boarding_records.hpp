@@ -256,6 +256,12 @@ template <typename Record>
   const auto releases = schedule.Find("release_s");
   const auto routes = schedule.Find("passenger_routes");
   const bool own_walks = routes && routes->Truthy();
+  // Simple disembarkation walks wait for the stair. Timed seat routes include this in release_s.
+  if (alighting) {
+    if (const auto crew = schedule.Find("crew"); crew && crew->Truthy()) {
+      if (const auto hold = crew->Find("hold_s"); hold && hold->Truthy()) elapsed_s -= std::max(0.0, hold->AsReal());
+    }
+  }
   int aboard = 0;
   for (std::size_t i = 0; releases && i < releases->Size(); ++i) {
     const double release_s = releases->At(i).AsReal();

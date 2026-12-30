@@ -161,7 +161,7 @@ test('a press on something over a deck that is nothing to press itself takes the
 test('whoever walks on the deck presses no vertiport with every turn of the head', () => {
   const walking = globe({onFoot: () => true}); walking.g.handleClick({x: 400, y: 300});
   assert.deepEqual(walking.g.pressed.filter(([what]) => what === 'port'), []);
-  assert.match(read('platform/web/app.js'), /globe\.onFoot=\(\)=>deckWalk\.walking;/);
+  assert.match(read('platform/web/app.js'), /globe\.onFoot=\(\)=>deckWalk\.walking\|\|Boolean\(globe\.terminalWalk\?\.active\);/);
 });
 
 test('what lights up under the pointer is what a press takes', () => {

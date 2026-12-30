@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CORNER_BYTES, readTerminalKit} from '../../../visualization/web/terminal_kit.js';
-import {assemble, choose, concourse, floorMap, interiorBlocks, interiorPlacements, ringGap, signCell} from '../../../visualization/web/terminal_interior.js';
+import {Directions} from '../../../visualization/web/terminal_walk/directions.js';
+import {Inspector, floorOf as walkFloor, distance, along} from '../../../visualization/web/terminal_walk/floor.js';
+import {labelPositions} from '../../../visualization/web/terminal_walk/map.js';
+import {FloorContacts, assemble, choose, concourse, floorMap, interiorBlocks, interiorPlacements, ringGap, signCell} from '../../../visualization/web/terminal_interior.js';
 
 // The storey under a deck, put together from the modelled parts. The plan is the server's; what can go wrong here is a
 // part standing in a wall or in another part's way, a sign nobody wrote, or a floor that costs more than it may.
@@ -98,4 +101,113 @@ test('the picture of the floor knows the inside from the outside and the dayligh
   };
   assert.equal(cell(0, 25)[2], 255);
   assert.ok(cell(-59, -30)[1] > cell(-20, -20)[1], 'more day by the glass');
+});
+
+function entrance() {
+  const layout=floorOf();
+  const {plan}=layout.terminal;
+  // The installed shell supplies its fixed obstacles, the kit adds the movable ones.
+  plan.blocks_m=[plan.board.outline_m,...plan.lounges.flatMap(l=>l.rows.map(r=>r.outline_m))];
+  layout.terminal.cores.forEach((c,i)=>{
+    c.gate=layout.gates[i].id;
+    c.deck_exit_m=[c.center_m[0],c.center_m[1]+4];
+  });
+  return walkFloor({id:'V1',layout});
+}
+
+function walkFor(user,seconds,input,reduced=false){
+  for(let i=0;i<seconds*30;i++)user.advance(1/30,input,reduced);
+}
+
+test('a manager cannot run through a closed gate, a shop, a seat or the outer wall',()=>{
+  const floor=entrance(),user=new Inspector(floor);
+  assert.ok(user.canStand(user.at));
+  assert.equal(user.canStand(floor.lanes[0].after),false);
+  walkFor(user,10,{y:1,run:true});
+  assert.equal(user.cleared,false);
+  assert.ok(floor.local(user.at)[1]<floor.line-3.88);
+  user.at=floor.lanes[0].check;
+  assert.equal(user.action().kind,'screen');
+  assert.ok(user.start());
+  assert.equal(user.start(),false);
+  walkFor(user,2,{y:-1,x:1});
+  assert.equal(user.cleared,false);
+  walkFor(user,4.5,{});
+  assert.equal(user.cleared,true);
+  assert.ok(distance(user.at,floor.lanes[0].after)<.01);
+  assert.equal(user.canStand(floor.spawn),false);
+  assert.equal(user.canStand(floor.plan.board.center_m),false);
+  assert.equal(user.canStand(floor.plan.lounges[0].rows[0].seats_m[0]),false);
+  assert.equal(user.canStand([200,0]),false);
+  assert.equal(user.canStand([0,NaN]),false);
+  user.at=[0,39];
+  walkFor(user,16,{y:1,run:true});
+  assert.ok(user.at[1]<60&&floor.free(user.at));
+});
+
+test('a security lane links to both lifts, with a reduced-motion round trip to the chosen gate',()=>{
+  const floor=entrance(),user=new Inspector(floor),directions=new Directions(floor);
+  const lane=floor.lanes[1];
+  assert.ok(directions.path(user,lane.check).length);
+  user.at=lane.check;
+  user.start();walkFor(user,1,{},true);
+  assert.equal(user.cleared,true);
+  for(const lift of floor.lifts){
+    const route=directions.path(user,lift.threshold);
+    assert.ok(route.length>0);
+    for(const stop of route){
+      const start=user.at;
+      const steps=Math.ceil(distance(start,stop)/.09);
+      for(let i=1;i<=steps;i++){
+        const at=stop.map((v,j)=>start[j]+(v-start[j])*i/steps);
+        assert.ok(user.canStand(at),'the highlighted aisle clears furniture');
+      }
+      user.at=stop;
+    }
+    assert.equal(user.action().kind,'up');
+    assert.ok(user.start());walkFor(user,.5,{},true);
+    assert.equal(user.level,0,'still in the enclosed cabin');
+    walkFor(user,.3,{},true);
+    assert.equal(user.level,1);
+    assert.equal(user.action().lift.gate,lift.gate);
+    assert.equal(user.canStand([0,63]),false);
+    assert.ok(user.start());walkFor(user,1,{},true);
+    assert.equal(user.level,0);
+    assert.deepEqual(user.at,lift.threshold);
+  }
+});
+
+test('a service kiosk works once per visitor and a second visit starts at the entrance',()=>{
+  const floor=entrance(),user=new Inspector(floor);
+  assert.ok(floor.kiosks.length>0);
+  const front=along(floor.kiosks[0],floor.f,0,1.05);
+  assert.ok(user.canStand(front));user.at=front;
+  assert.equal(user.action().kind,'kiosk');
+  assert.equal(user.start(),true);
+  assert.ok(user.ticket);
+  assert.equal(new Inspector(floor).ticket,false);
+});
+
+test('packed mobile labels move, while their leaders and the position of the observer stay accurate',()=>{
+  const pins=Array.from({length:8},(_,i)=>({x:170+i%2*5,y:120+Math.floor(i/2)*6,name:'G'+(i+1)}));
+  const labels=labelPositions(pins,330,305,13,[174,127]);
+  for(const [i,pin] of labels.entries()) {
+    assert.deepEqual(pin.at,[pins[i].x,pins[i].y]);
+    assert.ok(Math.abs(pin.x-174)>=21||Math.abs(pin.y-127)>=21);
+    for(const other of labels.slice(i+1))assert.ok(Math.abs(other.x-pin.x)>=26||Math.abs(other.y-pin.y)>=22);
+  }
+});
+
+test('floor contact is local, skips seated people and does not re-upload on pause',()=>{
+  const patch=new FloorContacts();
+  patch.mark([0,0],[{at:[0,1],seated:true},{at:[100,20]}]);
+  assert.ok(!patch.dirty);
+  patch.mark([0,0],[{at:[2,2]}]);
+  assert.ok(patch.dirty&&patch.data.some(v=>v>120));
+  assert.ok(patch.data.byteLength<=65536);
+  patch.dirty=false;
+  patch.mark([0,0],[{at:[2,2]}]);
+  assert.ok(!patch.dirty);
+  patch.mark([20,20],[{at:[2,2]}]);
+  assert.ok(patch.dirty&&!patch.data.some(Boolean));
 });

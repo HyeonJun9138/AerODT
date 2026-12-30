@@ -48,7 +48,7 @@ export function paintBoard(canvas, board, {title = '', now = ''} = {}) {
     ink.fillStyle = INK.dim;
     // A board that is blank is broken; a board that says it has nothing is a
     // board. The day is loaded from a file, so "none" is an ordinary state.
-    ink.fillText(board ? '예정 운항 없음' : '운항 계획 불러오는 중', PAD_X, HEAD_H + 30);
+    ink.fillText(board?.empty || (board ? '예정 운항 없음' : '운항 계획 불러오는 중'), PAD_X, HEAD_H + 30);
     return 0;
   }
   const fits = Math.floor((BOARD_H - HEAD_H - 8) / ROW_H);
@@ -64,16 +64,16 @@ export function paintBoard(canvas, board, {title = '', now = ''} = {}) {
     ink.fillStyle = INK.text;
     ink.fillText(row.time ?? '', at(0), y);
     ink.fillStyle = INK.dim;
-    ink.fillText(row.flight_id ?? '', at(1), y);
+    ink.fillText(row.flight_id ?? '', at(1), y, at(2)-at(1)-10);
     ink.fillStyle = INK.text;
     // An arrow rather than a column of the word: which way a flight is going
     // is the first thing read, and it is read at a glance.
     const way = row.direction === 'arrival' ? '← ' : '→ ';
-    ink.fillText(way + (row.counterpart_name || row.counterpart || ''), at(2), y);
+    ink.fillText(way + (row.counterpart_name || row.counterpart || ''), at(2), y, at(3)-at(2)-10);
     ink.fillStyle = INK.dim;
     ink.fillText(row.gate ?? '', at(3), y);
     ink.fillStyle = INK[row.status] ?? INK.text;
-    ink.fillText(row.status_text ?? '', at(4), y);
+    ink.fillText(row.status_text ?? '', at(4), y, BOARD_W-at(4)-PAD_X);
   });
   return shown.length;
 }

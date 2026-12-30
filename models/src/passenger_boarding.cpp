@@ -469,6 +469,7 @@ std::optional<BoardingSchedule> PrepareBoarding(const BoardingDeck& deck, const 
 double TaxiDelay(const BoardingSchedule& boarding, double begins_s) { return MaxOf(0.0, boarding.duration_s - begins_s); }
 
 int BoardingSchedule::Aboard(double elapsed_s) const {
+  if (alighting && crew) elapsed_s -= MaxOf(0.0, crew->hold_s.value_or(0.0));
   int aboard = 0;
   for (std::size_t i = 0; i < release_s.size(); ++i) {
     if (alighting) {

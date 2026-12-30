@@ -146,6 +146,7 @@ export function interiorPlacements(layout) {
     const f = unit([landing[0] - core.center_m[0], landing[1] - core.center_m[1]]), r = rightOf(f);
     const gate = core.gate ?? core.id;
     put('stair_core', core.center_m, f, {sign: sign(`core:${gate}`, {plate: gate, text: '탑승구', arrow: '↑', wide: 6.4})});
+    put('lift_doors', add(add(core.center_m, r, -.6), f, 1.615), f, {slide: 4});
     taken.push({ring: box(core.center_m, f, 2.7, 3.7)}, {ring: box(add(core.center_m, f, 3.2), f, 2.4, 2.8)});
     for (const side of [1, -1]) {                            // the gate's desk stands beside its portal
       const at = add(add(core.center_m, r, side * 2.35), f, 1.5), foot = box(at, f, 1.4, .7);
@@ -192,9 +193,20 @@ export function interiorPlacements(layout) {
       if (inHall(foot)) {put('tree', at, f); solid(foot);}
     }
     const lanes = plan.security?.lanes ?? [], out = [-f[0], -f[1]];
-    for (const lane of lanes) {
+    // Return glazing joins the ends of the security line to the public entrance.
+    if (lanes.length && hall.size_m) {
+      const line = dot(f, add(lanes[0].center_m, hall.center_m, -1));
+      for (const s of [-1, 1]) {
+        const run = share(line + back, 1.5);
+        for (let i = 0; i < run.count; i++)
+          put('screen_bay', spot(half * s, (i + .5) * run.step - back), [r[0] * -s, r[1] * -s], {wide: run.scale});
+      }
+      const run = share(half * 2, 1.5);
+      for (let i = 0; i < run.count; i++) put('screen_bay', spot((i + .5) * run.step - half, -back), f, {wide: run.scale});
+    }
+    for (const [index, lane] of lanes.entries()) {
       put('security_lane', add(lane.center_m, f, 1.0), out);
-      put('egate', add(lane.center_m, f, -2.3), out);
+      put('egate', add(lane.center_m, f, -2.3), out, {slide: Math.min(index + 1, 3)});
     }
     for (const run of plan.security?.runs_m ?? []) {
       if (run.length < 2) continue;
@@ -459,7 +471,14 @@ export async function assemble(kit, plan, {rest = () => new Promise(done => setT
       into.place[d] = ex + x * rx + z * fx; into.place[d + 1] = ey + x * ry + z * fy; into.place[d + 2] = kit.place[s + 1];
       into.signed[db + 12] = nx * rx + nz * fx; into.signed[db + 13] = nx * ry + nz * fy; into.signed[db + 14] = ny; into.signed[db + 15] = kit.signed[sb + 15];
       into.byte[db + 16] = kit.byte[sb + 16]; into.byte[db + 17] = kit.byte[sb + 17]; into.byte[db + 18] = kit.byte[sb + 18]; into.byte[db + 19] = kit.byte[sb + 19];
-      if (cell) {
+      // An unused pair of texture coordinates carries the travel of each retracting leaf.
+      // Keep the entire moving floor in the same two draws, including on a phone.
+      if (item.slide && (item.part === 'lift_doors' || kind === 'clear')) {
+        const travel = Math.sign(x) * Math.max(0, (item.slide === 4 ? .482 : .453) - Math.abs(x)) * .955;
+        into.byte[db + 19] += 32 * item.slide;
+        into.short[db / 2 + 10] = (travel * rx + .5) * 65535;
+        into.short[db / 2 + 11] = (travel * ry + .5) * 65535;
+      } else if (cell) {
         const u = kit.short[sb / 2 + 10] / 65535, v = kit.short[sb / 2 + 11] / 65535;
         into.short[db / 2 + 10] = (cell[0] + 1.5 + u * (cell[2] - 3)) / ATLAS_W * 65535;
         into.short[db / 2 + 11] = (cell[1] + 1.5 + v * (cell[3] - 3)) / ATLAS_H * 65535;
@@ -552,13 +571,23 @@ out vec3 v_normal;
 out vec3 v_eye;
 out vec4 v_paint;
 out vec2 v_sheet;
+uniform vec3 u_gates;
+uniform vec3 u_lift;
 void main() {
   v_place = position;
+  float material = floor(paint.a * 255. + .5);
+  if (material >= 32.) {
+    float drive = floor(material / 32.);
+    float openWidth = drive < 1.5 ? u_gates.x : drive < 2.5 ? u_gates.y : drive < 3.5 ? u_gates.z :
+      u_lift.z * (1. - step(1., distance(position.xy, u_lift.xy)));
+    v_place.xy += (sheet - .5) * openWidth;
+    material = mod(material, 32.);
+  }
   v_normal = normalShade.xyz;
   v_eye = (czm_inverseModelView * vec4(0., 0., 0., 1.)).xyz;
-  v_paint = vec4(paint.rgb, floor(paint.a * 255. + .5) + clamp(normalShade.w, 0., .99));
+  v_paint = vec4(paint.rgb, material + clamp(normalShade.w, 0., .99));
   v_sheet = sheet;
-  gl_Position = czm_projection * (czm_modelView * vec4(position, 1.));
+  gl_Position = czm_projection * (czm_modelView * vec4(v_place, 1.));
   czm_vertexLogDepth();
 }`;
 
@@ -571,6 +600,8 @@ in vec4 v_paint;
 in vec2 v_sheet;
 uniform sampler2D u_atlas;
 uniform sampler2D u_floor;
+uniform sampler2D u_contact;
+uniform vec3 u_patch;
 uniform vec4 u_frame;   // south-west corner of the floor picture, its span
 uniform vec3 u_line;
 uniform vec4 u_climate;
@@ -615,7 +646,14 @@ void main() {
       colour *= .93 + .10 * noise(floor(vec2(grain.x * .7, grain.y * 38.))) * exp(-away * .12);
       gloss = .03;
     }
-    if (metal > 0.) colour = mix(colour, room(v_place, mirrored, .22, sky) * (paint * .75 + .25) * grime, metal);
+    if (metal > 0.) {
+      vec3 reflection = room(v_place, mirrored, .22, sky);
+      float rail = smoothstep(.0, .35, abs(mirrored.z));
+      float strip = 1. - smoothstep(.01, .10, abs(mirrored.z - .13));
+      colour = mix(colour, (reflection * mix(.46, 1.05, rail) + .24 * strip)
+        * (paint * .75 + .25) * grime, metal);
+    }
+    colour *= mix(.78, 1., smoothstep(0., .26, v_place.z));
     if (gloss > 0.) colour += room(v_place, mirrored, .10, sky) * (gloss + .35 * fresnel * step(.05, gloss)) * grime;
   } else if (code < 9.5) {
     colour = paint * 1.18 * mix(.72, 1., smoothstep(.0, .35, max(paint.r, max(paint.g, paint.b))));
@@ -632,7 +670,9 @@ void main() {
     float fade = 1. - smoothstep(.15, .6, max(wide.x, wide.y));
     colour = paint * (1. + .045 * tone * fade) * light * mix(.42, 1., here.r);
     colour *= 1. - .34 * max(seen.x, seen.y) * fade;
-    colour += room(v_place, mirrored, .045, sky) * (.11 + .30 * fresnel) * mix(.5, 1., here.r);
+    colour += room(v_place, mirrored, .055, sky) * (.105 + .25 * fresnel) * mix(.45, 1., here.r);
+    vec2 uv = (v_place.xy - u_patch.xy) * u_patch.z;
+    colour *= 1. - .52 * texture(u_contact, uv).r;
   } else if (code < 12.5) {
     vec2 q = vec2(dot(v_place.xy, u_line.xy) / 3., (dot(v_place.xy, vec2(-u_line.y, u_line.x)) - u_line.z) / 1.5 + .5);
     vec2 wide = max(fwidth(q), vec2(1e-5)), edge = min(fract(q), 1. - fract(q)), joint = vec2(.0025, .005);
@@ -646,7 +686,7 @@ void main() {
     float frost = step(16.5, code);
     vec3 seen = room(v_place, mirrored, .02, sky);
     colour = mix(mix(sky * .5 + .05, seen, .75), vec3(.90, .93, .93) * light, frost);
-    alpha = mix(.055 + .62 * fresnel + .05 * (1. - day), .74, frost);
+    alpha = mix(.045 + .58 * fresnel + .045 * (1. - day), .48, frost);
   }
   // The brightest fifth is rolled off, so a pale floor beside the glass keeps its joints.
   vec3 over = max(colour - .74, vec3(0.));
@@ -656,6 +696,45 @@ void main() {
 }`;
 
 /** The interior of one port, drawn. Add it to the scene's primitives; it draws nothing until it is ready. */
+// A small patch of the floor below the nearby people. Both feet and their diffuse
+// penumbra live in a single decal sampled by the existing porcelain draw. Snap the
+// patch, not the people, to 16 cm cells so it stays stationary as the camera turns.
+export class FloorContacts {
+  constructor() {
+    this.size=128;
+    this.data=new Uint8Array(this.size*this.size*4);
+    this.source={width:this.size,height:this.size,arrayBufferView:this.data};
+    this.stamp=[];
+  }
+  mark(eye,people) {
+    const step=6.25,n=this.size;
+    const x0=Math.round(eye[0]*step)-n/2,y0=Math.round(eye[1]*step)-n/2;
+    const stamp=[];
+    for(const person of people){
+      if(person.seated)continue;
+      const x=person.at[0]*step-x0,y=person.at[1]*step-y0;
+      const near=Math.min(x,y,n-x,n-y);
+      if(near<=3)continue;
+      stamp.push(x,y,Math.min(1,(near-3)/12));
+    }
+    if(!stamp.length&&!this.stamp.length)return;
+    if(this.x===x0&&this.y===y0&&stamp.length===this.stamp.length&&stamp.every((v,i)=>v===this.stamp[i]))return;
+    this.dirty=true;this.stamp=stamp;this.x=x0;this.y=y0;
+    this.data.fill(0);
+    for(let k=0;k<stamp.length;k+=3) {
+      const x=stamp[k],y=stamp[k+1],strength=stamp[k+2];
+      for(let j=Math.max(1,Math.floor(y-5));j<=Math.min(n-2,y+5);j++){
+        for(let i=Math.max(1,Math.floor(x-5));i<=Math.min(n-2,x+5);i++){
+          const d2=(i+.5-x)**2+(j+.5-y)**2;
+          const tone=255*strength*(.58*Math.exp(-d2/1.6)+.42*Math.exp(-d2/8.2));
+          const at=(j*n+i)*4;
+          this.data[at]=Math.max(this.data[at],Math.round(tone));
+        }
+      }
+    }
+  }
+}
+
 export class TerminalInterior {
   constructor(C, scene, {layout, floor, kit, createCanvas, near = 1, onReady}) {
     Object.assign(this, {C, scene, near, onReady});
@@ -669,6 +748,8 @@ export class TerminalInterior {
     this.canvas.width = ATLAS_W; this.canvas.height = ATLAS_H;
     this.paintSigns();
     this.climate = surfaceWeather(C, scene);
+    this.contacts = new FloorContacts();
+    this.screenDoors = new C.Cartesian3(); this.liftDoor = new C.Cartesian3();
     void this.prepare(kit);
   }
   async prepare(kit) {
@@ -710,11 +791,16 @@ export class TerminalInterior {
     this.atlas.generateMipmap(); this.fresh = false;
     this.floorTexture = keep(new C.Texture({context, width: map.size, height: map.size, pixelFormat: C.PixelFormat.RGBA,
       pixelDatatype: C.PixelDatatype.UNSIGNED_BYTE, source: {width: map.size, height: map.size, arrayBufferView: map.data}, flipY: false, sampler: sampler(false)}));
+    this.contactTexture = keep(new C.Texture({context, source: this.contacts.source, flipY: false,
+      pixelFormat: C.PixelFormat.RGBA, pixelDatatype: C.PixelDatatype.UNSIGNED_BYTE, sampler: sampler(false)}));
+    this.patch = new C.Cartesian3();
     const program = keep(C.ShaderProgram.fromCache({context, attributeLocations: {position: 0, normalShade: 1, paint: 2, sheet: 3},
       vertexShaderSource: new C.ShaderSource({sources: [VERTEX]}), fragmentShaderSource: new C.ShaderSource({sources: [FRAGMENT]})}));
     const {along, across, middle, ring} = this.plan;
     const frame = new C.Cartesian4(map.low[0], map.low[1], map.span, 0), line = new C.Cartesian3(along[0], along[1], dot(middle, across));
-    const uniformMap = {u_atlas: () => this.atlas, u_floor: () => this.floorTexture, u_frame: () => frame, u_line: () => line, u_climate: () => this.climate};
+    const uniformMap = {u_atlas: () => this.atlas, u_floor: () => this.floorTexture, u_frame: () => frame, u_line: () => line, u_climate: () => this.climate,
+      u_contact: () => this.contactTexture, u_patch: () => this.patch,
+      u_gates: () => this.screenDoors, u_lift: () => this.liftDoor};
     const centre = C.Matrix4.multiplyByPoint(this.modelMatrix, new C.Cartesian3(middle[0], middle[1], 0), new C.Cartesian3());
     const bounds = new C.BoundingSphere(centre, 6 + Math.max(...ring.map(p => Math.hypot(p[0] - middle[0], p[1] - middle[1]))));
     for (const kind of ['solid', 'clear']) {
@@ -744,6 +830,12 @@ export class TerminalInterior {
     if (frameState.mode !== undefined && this.C.SceneMode && frameState.mode !== this.C.SceneMode.SCENE3D) return;
     try {
       if (!this.commands.length) this.upload(frameState.context);
+      if (this.contacts.dirty) {
+        const {source,x,y,size}=this.contacts;
+        this.contactTexture.copyFrom({source});
+        this.C.Cartesian3.fromElements(x/6.25,y/6.25,6.25/size,this.patch);
+        this.contacts.dirty=false;
+      }
       if (this.fresh) {this.atlas.copyFrom({source: this.canvas}); this.atlas.generateMipmap(); this.fresh = false;}
       const eye = this.C.Matrix4.multiplyByPoint(this.toLocal, frameState.camera.positionWC, this.eye ??= new this.C.Cartesian3());
       if (!this.stood || Math.hypot(eye.x - this.stood[0], eye.y - this.stood[1]) > 3) {

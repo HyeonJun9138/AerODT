@@ -546,12 +546,12 @@ export class VertiportLayer {
   // On demand rather than on distance: it is hidden under its own deck, so
   // nothing above ground can see it, and the caller knows the one thing
   // proximity cannot -- that a person is about to be inside it.
-  showTerminal(id, on = true) {
+  showTerminal(id, on = true, {staffed = true} = {}) {
     const up = this.terminals.set(id, on, {layout: this.records.get(id)?.layout, deckTop: this.deckTop(id)});
-    if (!on || !up) {this.terminalPeople?.hide(); this.terminalBoard = null;}
+    if (!on || !up || !staffed) {this.terminalPeople?.hide(); this.terminalBoard = this.terminalSaid = null;}
     else if (!this.terminalPeople && this.scene?.primitives && this.C.Model?.fromGltfAsync) {
       this.terminalPeople = new TerminalPeople(this.C, this.scene,
-        {assets: this.personAsset ?? (() => null), warning: this.onWarning ?? (() => {})});
+        {assets: this.personAsset ?? (() => null), budget: handheld() ? 16 : 40, warning: this.onWarning ?? (() => {})});
       void this.terminalPeople.fill();
     }
     return up;
@@ -610,7 +610,7 @@ export class VertiportLayer {
   // What the deck's board says, and therefore who is standing where. One
   // answer drives both: a second reading of 'who is waiting' would drift
   // from the first within a minute.
-  showTerminalLife(id, board, waiting) {
+  showTerminalLife(id, board, waiting, {roster = true} = {}) {
     const record = this.records.get(id), plan = record?.layout?.terminal?.plan;
     if (!this.terminals.has(id) || !plan) return 0;
     this.terminalBoard = board ?? null;
@@ -637,6 +637,7 @@ export class VertiportLayer {
       const sign = this.entities.getById(`vertiport:${id}:terminal:lounge:${lounge.id}:sign`);
       if (sign?.label) sign.label.text = signs.get(lounge.gate) ?? `${lounge.gate} 탑승 대기`;
     }
+    if (!roster) return 0;
     const people = peopleOn(concourse(record.layout.terminal), {waiting});
     return this.terminalPeople?.show(people, record.layout.frame, this.deckTop(id) - (Number(record.layout.terminal?.floor_drop_m) || 0)) ?? 0;
   }

@@ -910,5 +910,19 @@
     "en": [
       "In flights together, wheels or skids chosen at the gate now show at once on the other pilots' screens"
     ]
+  },
+  {
+    "ko": [
+      "버티포트 정보에서 실내로 들어가 1인칭으로 수속, 보안 검색, 승강기 이동과 데크 복귀를 체험할 수 있습니다.",
+      "운항표와 배속에 맞춰 승객이 시설을 이용하고 탑승합니다. 편별 지연, 대기열과 탑승 인원을 확인할 수 있습니다.",
+      "비행 시뮬레이션에서는 비행을 멈추고 승객 없는 실내를 둘러볼 수 있습니다.",
+      "착륙 후 계단 준비가 끝나고 승객이 자리에서 일어날 때 객실 인원이 줄어듭니다."
+    ],
+    "en": [
+      "Enter a terminal from the vertiport panel to check in, pass security and take the lift between the hall and deck in first person.",
+      "Passengers use facilities and board on the operations clock at the chosen speed. Check flight delays, queues and boarding counts.",
+      "Pause a manual flight to explore the terminal without passengers.",
+      "After landing, the cabin count now drops as passengers leave their seats once the stairs are ready."
+    ]
   }
 ]

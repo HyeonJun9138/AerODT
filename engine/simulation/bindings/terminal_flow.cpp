@@ -34,6 +34,14 @@ AERODT_PYTHON_BINDING(terminal_flow) {
       .def("path", &TerminalFloor::Path, py::arg("start"), py::arg("target"));
 
   module.def(
+      "concourse",
+      [](const Json& terminal, const std::vector<Json>& movements) {
+        py::gil_scoped_release release;
+        return simulation::ConcourseDay(terminal, movements);
+      },
+      py::arg("terminal"), py::arg("movements"));
+
+  module.def(
       "simulate",
       [](const Json& terminal, const std::vector<Json>& flights, const Json& operations, int replications, std::int64_t seed,
          const std::optional<Json>& window) {

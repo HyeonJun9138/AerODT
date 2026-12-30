@@ -241,10 +241,36 @@ def stair_core(p, fine):
     for s in (-1, 1):
         p.b((s * (W / 2 - .07), H / 2, front - .10), (.15, H, .22), 'Graphite', .012 if fine else 0)
     lx, lw = -.60, .98
-    p.b((lx, H / 2, front - .22), (1.06, H, .04), 'Steel')
+    # The leaves are a separate piece. The cabin stays in the same 2.6 x 3.6 m shaft as the stair.
+    p.b((lx, (H + 2.16) / 2, front - .22), (1.06, H - 2.16, .04), 'Steel')
     if fine:
+        p.b((lx, .012, .35), (1.08, .024, 2.48), 'Terrazzo')
+        p.b((lx, 2.28, .35), (1.08, .07, 2.48), 'Steel')
+        p.b((lx, 2.238, .35), (.78, .02, 1.87), 'Lamp', .009)
+        p.b((lx, 1.135, -.87), (1.09, 2.27, .08), 'DarkSteel')
+        for j in range(7):
+            p.b((lx + .148 * (j - 3), 1.125, -.817), (.145, 2.14, .035), 'Oak', .004)
+        p.b((lx, 1.84, -.79), (.60, .26, .036), 'Screen', .01)
+        # Up and down symbols on the black glass destination display.
+        for direction in (-1, 1):
+            x, tip = lx - direction * .125, 1.84 + direction * .06
+            p.rod([(x - .069, tip - direction * .069, -.764), (x, tip, -.764),
+                   (x + .069, tip - direction * .069, -.764)], .012, 'Green' if direction == 1 else 'Blue')
         for s in (-1, 1):
-            p.b((lx + s * lw / 4, 1.075, front - .185), (lw / 2 - .004, 2.15, .03), 'Aluminium', .004)
+            x = lx + s * .54
+            p.b((x, 1.135, .35), (.045, 2.27, 2.48), 'Steel')
+            p.b((x - s * .025, 1.15, .35), (.012, 1.99, 2.36), 'Graphite')
+            for j in range(4):
+                p.b((x - s * .035, 1.145, -.52 + j * .58), (.014, 1.98, .576), 'Aluminium', .004)
+            p.b((x - s * .04, 2.17, .35), (.01, .042, 2.37), 'Cove')
+            rail = [(x - s * d, .91, z) for d, z in ((.04, -.72), (.103, -.72), (.103, 1.30), (.04, 1.30))]
+            p.rod(rail, .022, 'Chrome', 10)
+            p.b((lx + s * .415, 1.14, -.776), (.02, 2.04, .014), 'Cove')
+            if s == 1:
+                p.b((x - .048, 1.3, 1.12), (.02, .20, .56), 'Screen', .008)
+                for h in (1.18, 1.32, 1.46):
+                    p.turn([(.036, 0), (.036, .008), (0, .009)], 'Blue' if h == 1.46 else 'Chrome',
+                           (x - .06, h, 1.12), (-1, 0, 0), 12)
             p.b((lx + s * (lw / 2 + .012), 1.10, front - .165), (.024, 2.2, .07), 'Steel')
         p.b((lx, 2.215, front - .165), (lw + .05, .04, .07), 'Steel')
         p.b((lx, .008, front - .13), (lw + .05, .016, .13), 'DarkSteel')
@@ -253,6 +279,8 @@ def stair_core(p, fine):
         p.b((-.01, 1.12, front + .008), (.085, .24, .018), 'Steel', .004)
         for y in (1.07, 1.17):
             p.turn([(.017, 0), (.017, .007), (0, .007)], 'Lamp', (-.01, y, front + .017), Z, 10)
+    else:
+        p.b((lx, 1.075, front - .24), (1.06, 2.15, .04), 'Steel')
     # the flight: open to the room, a landing in the dark above it
     sx, sw = .62, 1.04
     n = 10 if fine else 5
@@ -270,6 +298,17 @@ def stair_core(p, fine):
         for i in range(4):                                   # the tactile field before the first step
             for j in range(8):
                 p.turn([(.017, 0), (.012, .005), (0, .005)], 'Yellow', (sx - .42 + j * .12, 0, front + .12 + i * .1), Y, 6)
+
+
+@module('lift_doors', bake=.12, low=.75)
+def _(p):
+    # The viewer retracts both leaves into their jambs, using the signed distance to the centre.
+    for s in (-1, 1):
+        p.b((s * .245, 1.075, 0), (.486, 2.15, .03), 'Aluminium', .004)
+        p.b((s * .007, 1.075, .016), (.008, 2.13, .005), 'Graphite')
+        p.b((s * .436, 1.075, .016), (.025, 2.13, .005), 'Steel')
+        p.b((s * .245, .093, .017), (.472, .15, .006), 'DarkSteel')
+        p.b((s * .036, 1.53, .017), (.009, .58, .005), 'Green')
 
 
 @module('stair_core', bake=.8, low=.35)

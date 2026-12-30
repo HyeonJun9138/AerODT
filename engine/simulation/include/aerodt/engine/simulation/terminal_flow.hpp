@@ -219,6 +219,10 @@ struct TerminalFlowReport {
   [[nodiscard]] foundation::records::Json ToRecord() const;
 };
 
+// The observed day at a map vertiport. This read-only projection never changes an aircraft or allocates a stand.
+[[nodiscard]] foundation::records::Json ConcourseDay(const foundation::records::Json& terminal,
+                                                     std::span<const foundation::records::Json> movements);
+
 // Runs the terminal several times against these aircraft. The same seed gives the same people.
 [[nodiscard]] TerminalFlowReport SimulateTerminal(const models::TerminalDesign& terminal,
                                                   std::span<const TerminalFlight> flights, const TerminalOperations& operations,

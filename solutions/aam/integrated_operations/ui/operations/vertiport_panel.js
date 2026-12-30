@@ -149,7 +149,7 @@ export class VertiportPanel {
     if(this.notice)root.append(e('p',{role:'status',class:'vp-note',title:'지도를 이동하거나 목록에서 선택',text:this.notice}));
     if(!this.record){root.append(e('p',{class:'vp-note',...(this.records.length?{text:'버티포트 미선택'}:{title:'운용 환경에서 배치',text:'저장된 버티포트 없음'})}));return;}
     root.append(e('div',{class:'stakeholder-summary-heading'},e('strong',{text:'시설 운항 요약'}),
-      this.sideClock=e('span',{class:'ops-tag'})),this.button('지도에서 보기',()=>this.onFocus(this.record),{class:'stakeholder-side-link'}));
+      this.sideClock=e('span',{class:'ops-tag'})),this.button('지도에서 보기',()=>this.onFocus(this.record),{class:'stakeholder-side-link'}),this.terminalButton(this.record));
     this.sideLayout=e('div');root.append(this.sideLayout);this.updateLive();
   }
   get groundMovements(){return this.live?movementsOf(this.live):[];}
@@ -167,6 +167,12 @@ export class VertiportPanel {
         this.updateLive();
       }});
   }
+  terminalButton(port){
+    if(!this.api.visitTerminal||!port?.layout?.terminal?.plan)return null;
+    const text=this.document.documentElement?.lang==='en'?'Enter terminal':'실내 보기';
+    return iconLabel(this.document,this.button('',()=>void this.api.visitTerminal(port.id),
+      {class:'vp-enter-terminal','aria-haspopup':'dialog'}),'building',text);
+  }
   mountMonitor(host){
     const e=this.el.bind(this),port=this.record;
     this.monitor?.schedule.dispose();
@@ -180,7 +186,7 @@ export class VertiportPanel {
     const legend=e('div',{class:'vp-legend'},...['free','occupied','reserved','closed'].map(state=>
       e('span',{'data-state':state,text:STATUS[state]})));
     const title=e('div',{class:'vp-monitor-title'},
-      e('strong',{text:port.name??port.id}),e('span',{class:'vp-code',text:port.id}),clock);
+      e('strong',{text:port.name??port.id}),e('span',{class:'vp-code',text:port.id}),clock,this.terminalButton(port));
     const activeBoard=e('div');
     const carriers=e('div');
     const details=e('details',{class:'vp-active-detail'},e('summary',{text:'실시간 운항 상세'}),activeBoard,ground,queue);

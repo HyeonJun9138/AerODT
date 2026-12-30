@@ -35,6 +35,7 @@
     "engine/simulation/include/aerodt/engine/simulation/terminal_flow.hpp",
     "engine/simulation/include/aerodt/engine/simulation/vertiport_capacity.hpp",
     "engine/simulation/src/terminal_flow.cpp",
+    "engine/simulation/src/terminal_flow_concourse.cpp",
     "engine/simulation/src/terminal_flow_floor.cpp",
     "engine/simulation/src/terminal_flow_record.cpp",
     "engine/simulation/src/terminal_flow_run.cpp",

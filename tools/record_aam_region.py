@@ -99,6 +99,20 @@ def replay_pose(engine, aircraft):
     return {"skid_carrier": {k: round(v, 3) if isinstance(v, float) else v for k, v in sample.items()}}
 
 
+def remember_boarding(engine, aircraft, observed):
+    """Sample the ordinary ground report. A skid carrier may still be engaging at taxi_requested."""
+    if aircraft.phase != 'gate_out' or not aircraft.flight:
+        return
+    leg = aircraft.flight
+    key = leg['flight_id']
+    if key in observed:
+        return
+    flow = engine._passenger_flow(aircraft, engine.time_s)
+    if flow and flow['phase'] == 'boarding':
+        start = round(engine.time_s - flow['elapsed_s'], 1)
+        observed[key] = dict(boarding_s=start, gather_s=min(start, max(leg['off_block_s'], aircraft.ready_s)))
+
+
 def write_dispatch(directory, schedule):
     """Save just enough of the input to audit the recorded battery and aircraft assignments."""
     legs = {}
@@ -108,6 +122,8 @@ def write_dispatch(directory, schedule):
             raise ValueError(f"Missing departure battery requirement for {leg['flight_id']}")
         legs[leg['flight_id']] = {k: leg[k] for k in ('aircraft_id', 'origin', 'destination', 'seats',
                                   'off_block_s', 'asset_id', 'required_departure_soc_pct')}
+        if leg.get('passengers') is not None:
+            legs[leg['flight_id']]['passengers'] = leg['passengers']
     if len(legs) != len(schedule['flights']):
         raise ValueError("Duplicate flight in dispatch plan")
     (directory / 'dispatch.json').write_text(
@@ -200,6 +216,7 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
     start = int(schedule["window"]["start_s"])
     history = OperationsHistory()
     native_flights = set()
+    boarding = {}
     def report():
         state = engine.summary()
         print(state['clock'], 'elapsed', round(time.monotonic()-started, 1),
@@ -233,6 +250,8 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
 
     def observe(engine):
         for a in engine.aircraft.values():
+            if a.phase == 'gate_out':
+                remember_boarding(engine, a, boarding)
             if a.flight and a.airborne and a.pilot_active and a.telemetry:
                 native_flights.add(a.flight['flight_id'])
         # The recorder only persists active tracks. Do not materialise UI
@@ -246,7 +265,9 @@ def record(workspace, output, region, requests, seats, *, recover=None, plan_fil
             for a in engine.aircraft.values() if a.flight))
         offset = len(history.events)
         for event in history.observe(engine.events)[offset:]:
-            recorder.event(event)
+            # Only enrich the saved copy. Keep the engine's own events immutable.
+            times = boarding.get(event.get('flight_id')) if event['kind'] == 'off_block' else None
+            recorder.event({**event, **times} if times else event)
         if (engine.time_s-start) % 120 == 0:
             report()
             # Match the live session's collector strategy in the dedicated

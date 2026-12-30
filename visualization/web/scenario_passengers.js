@@ -8,6 +8,7 @@
 // Nothing here decides when anybody boards. The schedule is the plan's, the
 // clock is the day's, and the only judgement made here is which walks are worth
 // drawing — nearest first, and never more people than the budget allows.
+import {cabinAt} from './cabin_passengers.js';
 import {boardingBody,pathHeading} from './boarding_motion.js';
 import {GRIP_UP_M} from './charging_cables.js';
 import {LOUNGE_AGENT,agentPlace,crewOutside,outsideRow,restingAt} from './lounge_rest.js';
@@ -344,9 +345,31 @@ export class ScenarioPassengerLayer {
     const shown=this.shown;
     this.setShown(false);
     this.watchStations=stations;
+    this.terminalTime=null;
     this.walkEpoch=undefined;
     this.stateTime=null;
     this.setShown(shown);
+  }
+
+  // A recorded terminal uses absolute time. A seek, including backwards, takes effect on
+  // both the walk and the occupants of the cabin in this same frame. Live polling stays separate.
+  aboardAt(walk,elapsed) {
+    if(!walk?.walk?.release_s)return walk?.on_board;
+    if(!Number.isFinite(elapsed)){
+      const carry=this.carriedSeconds();
+      if(carry===null)return walk.on_board;
+      elapsed=this.walkElapsed(walk,carry);
+    }
+    return cabinAt(null,{...walk,elapsed_s:elapsed}).seats.length;
+  }
+
+  setTerminalWalks(rows,time,cabins=[]) {
+    if(!this.watchStations)return;
+    this.terminalTime=rows?time:null;
+    this.walks=rows??[];
+    this.cabins=cabins;
+    this.walkTime=time??0;
+    this.walkProgress.clear();
   }
 
   // One flight says who is out for it, at this second of its own clock (deck_crew.js).
@@ -396,12 +419,14 @@ export class ScenarioPassengerLayer {
   // display clock when there is one and by measured carry-forward otherwise.
   // Null when the answer belongs to another display epoch and must not move.
   carriedSeconds() {
+    if(Number.isFinite(this.terminalTime))return 0;
     const shared=this.displayAnchor?.();
     if(shared && this.walkEpoch!==undefined && shared.epoch!==this.walkEpoch)return null;
     return Number.isFinite(shared?.time)&&Number.isFinite(this.stateTime) ? shared.time-this.stateTime : this.carried();
   }
 
   walkElapsed(walk, carried) {
+    if(Number.isFinite(this.terminalTime))return walk.elapsed_s;
     const key=[walk.aircraft_id,walk.flight_id,walk.phase].join('|');
     const raw=Number(walk.elapsed_s)+carried;
     let entry=this.walkProgress.get(key);

@@ -4,7 +4,7 @@
   "purpose": "visual_only",
   "source": {
     "file": "source/parts.glb",
-    "sha256": "1ec4c2f761fc7e5290bd2b14783b317e7b9902c7f34f0f4ae2ad463c53680f7f",
+    "sha256": "f68db53324375c560b5d4e2ee5fd2dcc742fcb3a0b311014bee882f51b5c68e2",
     "model": "tools/visual_assets/blender/terminal_kit_parts.py"
   },
   "furniture": {
@@ -41,8 +41,8 @@
   },
   "rooms": {
     "file": "terminal_kit.glb",
-    "bytes": 2055800,
-    "sha256": "e3b5eaa6f882c3262562908cae22f54204b086a81ec32391d8fcd24b44730bf0",
+    "bytes": 2134716,
+    "sha256": "f20d7d2cdde2094624db9835ce683b0471cf163282bb3143cee219ffcedac682",
     "triangles": {
       "back_bar": 2172,
       "back_bar__far": 96,
@@ -71,6 +71,7 @@
       "info_board": 846,
       "kiosk": 474,
       "kiosk__far": 36,
+      "lift_doors": 184,
       "lounge_seats": 2036,
       "lounge_seats__far": 168,
       "luminaire": 60,
@@ -92,8 +93,8 @@
       "shopfront_open": 200,
       "sofa": 1488,
       "sofa__far": 48,
-      "stair_core": 2006,
-      "stair_core__far": 206,
+      "stair_core": 3190,
+      "stair_core__far": 218,
       "street_core": 5548,
       "street_core__far": 772,
       "table_set": 1164,

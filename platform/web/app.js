@@ -528,7 +528,7 @@ const scenarioApi={
     if(!response.ok)throw new Error(`HTTP ${response.status}`);return response.json();},
 };
 const operatingReads={
-  schedule:id=>getOperatingJSON(`/api/operations/context/vertiports/${encodeURIComponent(id)}/schedule`),
+  schedule:(id,signal)=>readOperating(url=>getJSON(url,{signal}),`/api/operations/context/vertiports/${encodeURIComponent(id)}/schedule`),
   status:()=>getOperatingJSON('/api/operations/context/status'),
   vertiport:id=>getOperatingJSON(`/api/operations/context/vertiports/${encodeURIComponent(id)}`),
   aircraft:id=>getOperatingJSON(`/api/operations/context/aircraft/${encodeURIComponent(id)}`),
@@ -1239,8 +1239,32 @@ const operationsSession=new OperationsSession();
 const operationsFocus=new OperationsFocus({globe:()=>liveGlobe,readDeck:id=>operatingApi.get(id),
   notice:message=>notify('operations-focus','warning',message)});
 const PRESSED_ON_THE_MAP={pressed:true};   // one object: a second press on the same vertiport is no new request (panel_instances.js)
+let terminalEntry;
+async function visitTerminal(id){
+  const globe=liveGlobe;
+  if(!globe||terminalEntry||globe.terminalWalk?.active)return;
+  const en=document.documentElement.lang==='en';
+  if(manualFlight.running||deckWalk?.walking||globe.cockpit?.active){
+    notify('terminal-walk','warning',en?'Leave manual flight or cockpit view before entering the terminal.':'직접 조종과 조종석 시점을 종료한 뒤 실내에 입장하세요.');
+    return;
+  }
+  const controller=terminalEntry=new AbortController(),leave=()=>controller.abort();
+  window.addEventListener('hashchange',leave,{once:true});
+  try{
+    const {visitOperatingTerminal}=await import('../../solutions/aam/integrated_operations/ui/operations/terminal_visits.js');
+    if(!(await visitOperatingTerminal({globe,id,signal:controller.signal,icon:iconNode,translate:interiorText,
+      watch:()=>operationsWatch,scenario:()=>scenarioControl,single:()=>planPanel,
+      readSchedule:operatingReads.schedule,request:getJSON}))&&!controller.signal.aborted)
+      notify('terminal-walk','warning',en?'Terminal not available at this site.':'이 버티포트의 실내 정보를 확인할 수 없습니다.');
+  }catch(error){
+    if(!controller.signal.aborted)notify('terminal-walk','error',en?'Could not open the terminal.':'실내를 열 수 없습니다.');
+  }finally{
+    window.removeEventListener('hashchange',leave);
+    terminalEntry=null;
+  }
+}
 const vertiportPanel=createPanel(VertiportPanel,{document,carrierFocus:operationsFocus,onFocusAircraft:id=>operationsFocus.aircraft(id),api:{list:operatingApi.list,vertiportSchedule:operatingApi.schedule,
-  showSchedule:id=>operationsWatch?.showSchedule(id),
+  visitTerminal,showSchedule:id=>operationsWatch?.showSchedule(id),
   // What the day being flown says this deck is doing. It is the server's own
   // answer, so every screen watching the same server sees the same occupancy.
   scenarioVertiport:operatingApi.vertiport},
@@ -1644,7 +1668,7 @@ try {
       {cache:'no-store'});return answer.ok?answer.json():null;},
     showLife:(id,board,waiting)=>globe.vertiportLayer?.showTerminalLife?.(id,board,waiting)??0,
     notify:message=>notify('deck-walk','ready',message)});
-  globe.onFoot=()=>deckWalk.walking;
+  globe.onFoot=()=>deckWalk.walking||Boolean(globe.terminalWalk?.active);
   globe.cockpit=new CockpitView({weather:{validate:departureSample,station:lookStation,presets:SCENE_WEATHER},setPanelState:applyPanelState,onViewChange:()=>manualFlight.panel.focusControls(),globe,Camera:CockpitCamera,Cadence:FrameCadence,Throttle:CockpitThrottle,Stick:CockpitStick,screenCorners,screenTransform,readMission:id=>id===missionId?missionDetail:null,readClock:id=>id?.startsWith('scenario:')?scenarioControl.status:null,readControls:()=>manualFlight.readControls(),readManual:()=>({sample:manualFlight.sample,plan:manualFlight.plan}),readPsu:()=>manualFlight.readPsu(),onPsu:kind=>manualFlight.requestPsu(kind),onControl:(action,value)=>manualFlight.control(action,value),onGround:action=>action==='crew_in'?deckWalk.board():manualFlight.ground(action)});
   $('selection').dataset.workspaceSource='true';
   selectionWindows=new SelectionWindows({document,singleton:true,C:globalThis.Cesium,template:$('selection'),workspace:windowWorkspace,

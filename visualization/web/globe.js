@@ -2803,34 +2803,37 @@ export class LiveGlobe {
     // Cesium owns the camera while the scene morphs: the objects keep moving,
     // but nothing here may steer, clamp or re-scan until the mode settles.
     if(this.transitioning){this.pendingWheelPixels=0;this.touchHand?.forget();this.cameraGlide?.reset();return;}
-    const centred=this.tracking?this.items.get(this.selected):null;
-    if(this.carrierTarget&&!this.cockpit?.active)this.stepCarrierCamera(now);
-    if(!this.cockpit?.active && !this.stepApproach(shown,{maxStep:50}) && centred){
-      // Re-anchoring every frame keeps the operator's orbit while the object
-      // moves. On the map the anchor is the current width, not a position.
-      this.entityScene.refreshPosition(centred,shown);
-      const camera=v.camera;
-      const offset=this.is2D()?mapOffset(camera.frustum.right-camera.frustum.left,this.scratch):C.Cartesian3.clone(camera.position,this.scratch);
-      const anchor=this.is2D()?centred.position:this.springTarget(this.fleetTarget(centred,this.hullShare(centred,shown)),this.selected,shown,C.Cartesian3.magnitude(offset));
-      // The chase view turns with UAM aircraft only (the ones the view controls are offered for).
-      camera.lookAt(this.is2D()?anchor:this.chaseAim(anchor,offset,drawnHeading(this.entityScene,centred,shown),shown,this.selected,
-        Boolean(this.exteriorPullback)||centred.entity.kind!=='uam'),offset);
+    const visiting=this.terminalWalk?.active;
+    const centred=!visiting&&this.tracking?this.items.get(this.selected):null;
+    const focusDetail=Boolean(visiting||this.cockpit?.active||centred);
+    if(!visiting){
+      if(this.carrierTarget&&!this.cockpit?.active)this.stepCarrierCamera(now);
+      if(!this.cockpit?.active && !this.stepApproach(shown,{maxStep:50}) && centred){
+        // Re-anchoring every frame keeps the operator's orbit while the object
+        // moves. On the map the anchor is the current width, not a position.
+        this.entityScene.refreshPosition(centred,shown);
+        const camera=v.camera;
+        const offset=this.is2D()?mapOffset(camera.frustum.right-camera.frustum.left,this.scratch):C.Cartesian3.clone(camera.position,this.scratch);
+        const anchor=this.is2D()?centred.position:this.springTarget(this.fleetTarget(centred,this.hullShare(centred,shown)),this.selected,shown,C.Cartesian3.magnitude(offset));
+        // The chase view turns with UAM aircraft only (the ones the view controls are offered for).
+        camera.lookAt(this.is2D()?anchor:this.chaseAim(anchor,offset,drawnHeading(this.entityScene,centred,shown),shown,this.selected,
+          Boolean(this.exteriorPullback)||centred.entity.kind!=='uam'),offset);
+      }
+      // The scene renders continuously today, so this asks for nothing it would
+      // not already get. It is here for the day it does not: a fade is the one
+      // thing on screen that changes while the camera is still, and under
+      // requestRenderMode it would otherwise stop half way up and stay there.
+      if(!this.cockpit?.active&&!centred&&this.followedFlightSample)this.followFlight(this.followedFlightSample,{now:shown});
+      else if(!centred)this.settleOnFlight(shown);
+      this.stepExteriorPullback(now,shown);
+      if(this.pendingWheelPixels)this.applyWheelZoom();
+      this.applyTouchZoom(now);
+      if(!this.cockpit?.active&&this.motion.active){const range=this.range();v.camera.moveForward(range-this.motion.advance(range));}
+      if(!this.cockpit?.active)this.keepAboveGround();
+      this.opening?.step(now);
+      this.glideCamera(now);
+      this.watchView?.step(shown);
     }
-    const focusDetail=Boolean(this.cockpit?.active||centred);
-    // The scene renders continuously today, so this asks for nothing it would
-    // not already get. It is here for the day it does not: a fade is the one
-    // thing on screen that changes while the camera is still, and under
-    // requestRenderMode it would otherwise stop half way up and stay there.
-    if(!this.cockpit?.active&&!centred&&this.followedFlightSample)this.followFlight(this.followedFlightSample,{now:shown});
-    else if(!centred)this.settleOnFlight(shown);
-    this.stepExteriorPullback(now,shown);
-    if(this.pendingWheelPixels)this.applyWheelZoom();
-    this.applyTouchZoom(now);
-    if(!this.cockpit?.active&&this.motion.active){const range=this.range();v.camera.moveForward(range-this.motion.advance(range));}
-    if(!this.cockpit?.active)this.keepAboveGround();
-    this.opening?.step(now);
-    this.glideCamera(now);
-    this.watchView?.step(shown);
     this.flightAir(now,efficient);
     // Project against the same camera that draws the airframe, after
     // follow, pullback and user orbit have settled for this frame.
@@ -3549,7 +3552,11 @@ export class LiveGlobe {
       phase:item?.entity?.flight_phase,clockRate:physical?.rate ?? samples.clockRate,physicalPlayback:physical};
   }
   setUamDisplay(patch) {
-    const s=this.uamDisplay={all:true,ports:true,routes:true,labels:true,portLabels:true,routeLabels:true,status:true,aircraft:true,paths:true,passengers:true,lights:true,...this.uamDisplay,...patch};
+    const wanted=this.uamDisplay={all:true,ports:true,routes:true,labels:true,portLabels:true,routeLabels:true,status:true,aircraft:true,paths:true,passengers:true,lights:true,...this.uamDisplay,...patch};
+    // Map symbols draw through the ceiling and can cover the people boarding at eye height.
+    // Keep the operator's choices intact, including changes made by the underlying view.
+    const s=this.terminalWalk?.active?{...wanted,routes:false,paths:false,labels:false,
+      portLabels:false,routeLabels:false,status:false}:wanted;
     this.vertiports.setDisplay(s);
     this.flightLayer?.setDisplayOptions(s);
     this.entityScene?.setDisplayOptions('uam',{labels:s.labels,status:s.status});

@@ -4,7 +4,7 @@
 // floats), its normal and occlusion (four signed bytes), its colour and finish (four bytes), its place on a sign (two
 // shorts). Nothing is interpreted here beyond that, because terminal_interior.js copies corners as they are.
 
-export const TERMINAL_KIT_URL = '/visual-assets/procedural/terminal_kit/terminal_kit.glb?v=20261229';
+export const TERMINAL_KIT_URL = '/visual-assets/procedural/terminal_kit/terminal_kit.glb?v=20261230_1';
 export const CORNER_BYTES = 24;
 
 /** The kit in a file's bytes: `modules` by name, each with a solid and a clear part, and the shared arrays. */

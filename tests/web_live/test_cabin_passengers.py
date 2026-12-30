@@ -3,6 +3,17 @@ import pytest
 from models.passenger_boarding import onboard,door_spec
 from tests.web_live.test_flight_plan import plan
 
+def test_stair_wait_keeps_seats_occupied_until_the_same_release_as_the_deck():
+    # A simple cabin waits for the crew. A per-seat stair route already includes the wait.
+    b = {"release_s": [2., 4.], "walk_s": 10., "enter_s": 1., "crew": {"hold_s": 3.09}}
+    assert onboard(b, 3.2, True) == 2
+    assert onboard(b, 5.09, True) == 1
+    assert onboard(b, 7.09, True) == 0
+    assert onboard(b, 13.) == 1
+    b["crew"]["hold_s"] = 0.
+    assert onboard(b, 3.2, True) == 1
+
+
 def test_count_follows_sill_crossing_not_whole_walk_percentage():
     b={'release_s':[2,4,6], 'walk_s':10, 'enter_s':1}
     assert onboard(b,12)==0

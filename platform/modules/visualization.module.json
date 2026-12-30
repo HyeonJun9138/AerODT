@@ -660,6 +660,7 @@
     "visualization/web/terminal_board.js",
     "visualization/web/terminal_fitout.js",
     "visualization/web/terminal_people.js",
+    "visualization/web/terminal_walk",
     "visualization/web/terminal_shell.js",
     "visualization/web/terrain_detail.js",
     "visualization/web/terrain_grid_pick.js",

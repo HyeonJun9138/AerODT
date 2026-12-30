@@ -40,7 +40,7 @@ export class TerminalPeople {
     const C = this.C;
     if (!this.models || this.loading || this.failed || this.disposed) return this.slots.length;
     if (this.slots.length >= this.budget) return this.slots.length;
-    const asset = this.assets(assetId);
+    const asset = this.assets(assetId) ?? this.assets('aerodt_person_01');
     if (!asset?.uri) return this.slots.length;          // the catalogue may still be loading
     this.loading = true;
     try {
@@ -55,7 +55,7 @@ export class TerminalPeople {
           modelMatrix: C.Matrix4.IDENTITY.clone(), scale, minimumPixelSize: 0, maximumScale: scale, ...FIGURE_LIGHT,
           forwardAxis: C.Axis.Z, upAxis: C.Axis.Y, id: {aerodtTerminalPerson: {index}}});
         if (this.disposed) {model.destroy?.(); return this.slots.length;}
-        this.slots.push({model: this.models.add(model), matrix: new C.Matrix4(), height, role, index, sits: inCast(figure)});
+        this.slots.push({model: this.models.add(model), figure: figure.asset_id, matrix: new C.Matrix4(), height, role, index, sits: inCast(figure)});
       }
       this.scene?.requestRender?.();
     } catch {
@@ -71,27 +71,37 @@ export class TerminalPeople {
     if (!this.models || !frame || !Number.isFinite(floorHeight)) return 0;
     const list = Array.isArray(people) ? people : [];
     // Each to a body that plays their part (traveller, officer, staff); when those run out, to any body left.
-    const free = new Map();
-    for (const slot of this.slots) free.set(slot.role, [...(free.get(slot.role) ?? []), slot]);
-    const given = new Map();
-    for (const person of list.slice(0, this.slots.length)) {
-      if (!Array.isArray(person?.at)) continue;
-      const own = free.get(person.kind === 'officer' || person.kind === 'staff' ? person.kind : 'passenger');
-      const slot = own?.shift() ?? [...free.values()].find(rest => rest.length)?.shift();
-      if (!slot) break;
-      given.set(slot, person);
+    // Hold a traveller's body while camera distance changes or another person leaves.
+    // The same clip uses the operating time both on a pause and after a backwards seek.
+    const free = new Map(), given = new Map();
+    const requested = list.slice(0,this.slots.length).filter(p=>Array.isArray(p?.at));
+    const roleOf=p=>p.kind==='officer'||p.kind==='staff'?p.kind:'passenger';
+    const keyed = new Map(requested.filter(p=>p.key).map(p=>[p.key,p]));
+    for(const slot of this.slots){
+      const keep=keyed.get(slot.key);
+      if(keep&&roleOf(keep)===slot.role){given.set(slot,keep);keyed.delete(slot.key);continue;}
+      if(!free.has(slot.role))free.set(slot.role,[]);
+      free.get(slot.role).push(slot);
     }
+    for (const person of requested) {
+      if(person.key && !keyed.has(person.key))continue;
+      const own = free.get(roleOf(person));
+      const slot = own?.shift() ?? free.get('passenger')?.shift();
+      if (slot)given.set(slot, person);
+    }
+    const enu = C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(frame.longitude,frame.latitude,floorHeight));
     let drawn = 0;
+    this.standing=[];
     for (const slot of this.slots) {
       const person = given.get(slot);
-      if (!person) {slot.model.show = false; continue;}
-      // A figure of the cast sits; a blocky one is sunk into the seat instead.
-      const height = floorHeight - (person.seated && !slot.sits ? SEATED_SINK_M : 0);
-      playClip(C, slot, person.seated && slot.sits ? 'sit' : 'idle', ambientSeconds(slot.index));
-      const origin = C.Cartesian3.fromDegrees(frame.longitude, frame.latitude, height);
-      const enu = C.Transforms.eastNorthUpToFixedFrame(origin);
+      if (!person) {slot.key=undefined;slot.model.show = false; continue;}
+      slot.key=person.key;
+      if(!person.seated)this.standing.push(person);
+      const z = person.seated && !slot.sits ? -SEATED_SINK_M : 0;
+      const clip=person.seated&&slot.sits?'sit':person.moving?'walk':'idle';
+      playClip(C,slot,clip,person.seconds??ambientSeconds(slot.index));
       const point = C.Matrix4.multiplyByPoint(enu,
-        new C.Cartesian3(person.at[0], person.at[1], 0), new C.Cartesian3());
+        new C.Cartesian3(person.at[0],person.at[1],z),slot.point??=new C.Cartesian3());
       // Kenney faces glTF +Z, which `forwardAxis: Z` maps onto the frame's
       // east; the quarter turn is what makes a heading of 0 face north.
       C.Transforms.headingPitchRollToFixedFrame(point,
