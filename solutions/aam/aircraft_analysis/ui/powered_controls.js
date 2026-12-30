@@ -1,4 +1,4 @@
-import {btn,fold,check,choices,fact,hint,line,num,smart,stats} from './instruments.js';
+import {fold,check,hint,line,num,smart,stats} from './instruments.js';
 import {showTiltHistory} from './tilt_survey.js';
 import {targets} from './thrust_test.js';
 import {rotorSetup} from './powered_wake.js';
@@ -16,13 +16,6 @@ function slider(key,label,value,limit,unit,step){
       value="${value}" data-wake="${key}"><span>${unit}</span></div></div>`;
 }
 
-export function tiltSwitch(v){
-  const {t,stats:r}=v;
-  if(!v.spin||!r.geometry.tilt_count)return check(t('송풍','Blower'),v.options.speed>0,'blower');
-  return `<div class="fl-display-options fl-wake-head">${check(t('송풍','Blower'),v.options.speed>0,'blower')}
-    ${btn('wake:sweep',v.sweep?t('틸트 정지','Stop sweep'):t('틸트 왕복','Tilt sweep'),v.sweep?'pause':'play')}</div>`;
-}
-
 export function poweredControls(v){
   const {t,d,options:o,stats:r,drive:c}=v;
   const g=r.geometry,set=rotorSetup(d,r,o.tilt,o.alpha*Math.PI/180,c);
@@ -32,27 +25,20 @@ export function poweredControls(v){
     list.splice(1,0,['front',t('앞 모터만','Front only')],['rear',t('뒤 모터만','Rear only')]);
   }
   const options=list.map(([id,label])=>`<option value="${id}" ${c.target===id?'selected':''}>${label}</option>`);
-  return slider('power',t('모터당 전력','Motor power'),c.power,100,'%','.1')+
+  return slider('power',t('모터 출력','Motor power'),c.power,100,'%','.1')+
     fold('drives',t('모터와 지면 효과','Motors and ground effect'),
     `<label class="fl-text fl-drive fl-wake-select">${t('구동 대상','Drives')}<select data-wake="target">${options.join('')}</select></label>
     <div class="fl-display-options">${check(t('로터 간섭','Interference'),c.interact,'wake:interact')}
       ${check(t('지면 효과','Ground effect'),c.ground,'wake:ground')}</div>`+
-    (c.ground?slider('gap',t('지면 여유','Extra gap'),Math.min(c.gap,limit),limit,'m',limit<1?.001:.01):''))+
-    '<div class="fl-wake-readout"></div><details class="fl-survey" hidden><summary></summary><div></div></details>'+
-    `<div class="fl-display-options">${check(t('표면 압력','Pressure'),v.pressure,'pressure')}
-      ${check(t('추력 벡터','Thrust vectors'),c.arrows,'wake:arrows')}</div>`+
-    (v.pressure&&(o.speed>.04||v.stage?.volume?.enabled&&v.flow)?choices('wake',[
-      ...(v.stage?.volume?.enabled&&v.flow?[['grid',t('3D 압력','3D pressure')]]:[]),
-      ...(o.speed>.04?[['cp',t('압력계수 Cp','Pressure Cp')]]:[]),
-      ['change',t('후류 영향 Δp','Wake Δp')]],v.stage?.volume?.enabled&&v.flow&&v.stage.volume.pressure?'grid':c.difference?'change':'cp'):'');
+    (c.ground?slider('gap',t('지면 여유','Extra gap'),Math.min(c.gap,limit),limit,'m',limit<1?.001:.01):''));
 }
 
-export function driveBar(t){
-  const items=[[t('풍속','Wind'),'speed','m/s'],[t('수직 추력','Vertical thrust'),'up','N'],
-    [t('전방 추력','Forward thrust'),'forward','N'],[t('입력 전력','Input power'),'kw','kW']];
-  return `<div class="fl-inflight">${items.map(([label,k,unit])=>fact(label,`<output data-reading="${k}">–</output>`,unit)).join('')}</div>
-    <div class="fl-footnote fl-wake-key"><span>${t('정상상태 추정, 기체 기준','Steady estimates, body axes')}</span>
-    <span>${t('드래그 회전, 스크롤 확대','Drag to orbit, scroll to zoom')}</span></div>`;
+// What the running motors do: beside the run without them, by the angle of the tilt, and motor by motor.
+export function motorResults({t}){
+  return '<section class="fl-part"><h3>'+t('모터의 영향','Effect of the motors')+'</h3><div class="fl-wake-readout"></div>'+
+    '<details class="fl-survey" hidden><summary></summary><div></div></details>'+
+    '<details class="fl-rotor-results fl-fold" data-fold="rotor"><summary class="fl-wake-summary">'+t('모터별 추정값','Motor estimates')+
+    '</summary><div class="fl-wake-table"></div></details></section>';
 }
 
 const readoutLayout=new WeakMap();
@@ -62,7 +48,6 @@ export function updatePowered(v){
   const {t,stage}=v;
   const {result:data,busy}=stage.surface;
   const f=data?.propulsion,impact=data?.impact,slot=v.query('.fl-wake-readout');
-  if(!slot)return;
   const status=busy?t('계산 중…','Updating…'):data?.failed?t('유동 계산 실패','Flow unavailable'):'';
   const table=v.query('.fl-wake-table');
   const summary=v.query('.fl-wake-summary');
@@ -71,11 +56,11 @@ export function updatePowered(v){
     const value=f?smart(key==='speed'?f.setup.speed:f[key],1):'–';
     if(node&&node.textContent!==value)node.textContent=value;
   }
+  if(!slot)return;
   if(!f){
     readoutLayout.delete(slot);
     slot.innerHTML=hint(status);
     if(table)table.innerHTML='';
-    if(summary)summary.innerHTML='';
     return;
   }
   const hasRear=impact?.front&&f.setup.interact;
@@ -106,7 +91,6 @@ export function updatePowered(v){
   }
   if(!busy)showTiltHistory(v,data);
   if(!table||!summary||!table.parentElement.open)return;
-  summary.textContent=t('모터별 추정값','Motor estimates');
   const rows=f.disks.map(m=>`<tr><th scope="row">M${m.i+1}</th>
     <td>${smart(m.thrust)}</td><td>${smart(m.vi)}</td><td>${smart(m.exposure??0)}</td><td>${smart(m.pressure)}</td></tr>`).join('');
   const coverage=[wing,tail].filter(Boolean).map(s=>s.coverage);
@@ -136,7 +120,7 @@ export function changeDrive(v,el,final){
   }
   v.draggingDrive=!final;
   if(final){
-    v.pose();v.top();
+    v.pose();v.top();v.bottom();
     // Keep the power slider mounted while it is being dragged.
     if(key==='target'||key==='power'){
       const elFocus=v.document.activeElement;

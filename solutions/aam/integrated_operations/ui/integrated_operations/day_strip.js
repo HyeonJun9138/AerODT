@@ -93,6 +93,18 @@ export function beadPlace(curve,start,time,day=86400){
   return {minute:before<after?curve.from:curve.to,quiet:true};
 }
 
+// The minute at which the busiest hour of the day begins.
+export function busiestHour(curve){
+  if(curve.busy!==undefined)return curve.busy;
+  let best=curve.from,most=-1;
+  for(let from=curve.from;from+60<=curve.to;from+=5){
+    let sum=0;
+    for(let minute=0;minute<=60;minute+=10)sum+=curveAt(curve,from+minute);
+    if(sum>most){most=sum;best=from;}
+  }
+  return curve.busy=best;
+}
+
 let sheet=null;
 const svg=(document,name,attributes={},...children)=>{
   const node=document.createElementNS('http://www.w3.org/2000/svg',name);
@@ -100,24 +112,17 @@ const svg=(document,name,attributes={},...children)=>{
   node.append(...children);return node;
 };
 
-export class DayStrip{
-  // `onSeek(seconds)`: a time of the day was asked for; without it the curve is only read. `onLive`: back to the present.
-  // `last`: the name of the third number where it is not the share of arrivals on time.
-  constructor({document=globalThis.document,english=false,onSeek=null,onLive=null,last=null}={}){
-    Object.assign(this,{document,english,onSeek,onLive});
-    const t=this.t=(ko,en)=>english?en:ko,el=(tag,name,...children)=>{
+// The curve alone (`day` is its node), for a strip that has its own numbers and buttons. The busiest hour is marked on it.
+export class DayCurve{
+  // `onSeek(seconds)`: a time of the day was asked for; without it the curve is only read.
+  constructor({document=globalThis.document,english=false,onSeek=null}={}){
+    Object.assign(this,{document,english,onSeek});
+    const t=this.t=(ko,en)=>english?en:ko,el=this.el=(tag,name,...children)=>{
       const node=document.createElement(tag);if(name)node.className=name;node.append(...children);return node;};
     if(!sheet?.isConnected){
       sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('./day_strip.css',import.meta.url).href;
       document.head.append(sheet);
     }
-    const figure=(key,label)=>{
-      const value=el('dd');value.textContent='—';this[key]=value;
-      const name=el('dt');name.textContent=label;
-      return el('div','',name,value);
-    };
-    this.now=el('dl','day-strip__now',figure('flying',t('비행 중','Airborne')),figure('leaving',t('이번 시간 출발','This hour')),
-      figure('last',last??t('정시 도착','On time')));
     const id='day-strip-'+(DayStrip.count=(DayStrip.count??0)+1);
     const stop=(offset,share)=>svg(document,'stop',{offset,'stop-color':'currentColor','stop-opacity':share});
     this.flown=svg(document,'rect',{x:0,y:0,width:0,height:'100%'});
@@ -130,14 +135,11 @@ export class DayStrip{
       svg(document,'g',{'clip-path':`url(#${id}-flown)`},this.areas[1],this.lines[1]));
     this.bead=el('i','day-strip__bead');this.seen=el('i','day-strip__seen');this.tip=el('span','day-strip__tip');
     this.hours=el('div','day-strip__hours');
+    this.busy=el('i','day-strip__busy');
     this.slider=el('input');Object.assign(this.slider,{type:'range',min:'0',max:'1',step:'60',value:'0'});
     this.slider.setAttribute('aria-label',t('운항일 탐색 시각','Service day playback time'));
     if(!onSeek)this.slider.disabled=true;
-    this.day=el('div','day-strip__day',this.chart,this.seen,this.bead,this.hours,this.slider,this.tip);
-    this.live=el('button','adt-btn day-strip__live');this.live.type='button';this.live.textContent=t('실시간','Live');this.live.hidden=true;
-    this.node=el('div','day-strip',this.now,this.day,this.live);
-    this.node.setAttribute('role','group');this.node.setAttribute('aria-label',t('하루 운항','Service day'));
-    this.node.dataset.on='false';this.node.inert=true;
+    this.day=el('div','day-strip__day',this.busy,this.chart,this.seen,this.bead,this.hours,this.slider,this.tip);
     this.slider.addEventListener('input',()=>{
       const minute=this.curve.from+Number(this.slider.value)/60;
       this.point(minute);this.onSeek?.(this.start+minute*60);
@@ -146,26 +148,16 @@ export class DayStrip{
     this.day.addEventListener('pointerdown',event=>this.read(event));
     for(const name of ['pointerleave','pointercancel'])this.day.addEventListener(name,()=>this.point(null));
     this.slider.addEventListener('blur',()=>this.point(null));
-    this.live.onclick=()=>this.onLive?.();
     const view=document.defaultView;
     if(view?.ResizeObserver){this.size=new view.ResizeObserver(()=>this.lay());this.size.observe(this.day);}
   }
   // The day: how many aircraft are in the air in every minute from `start` (seconds of its first day), and its flights.
-  setDay({start,counts,flights=[],source=null}){
-    this.start=start;this.counts=counts;this.source=source;this.curve=softCurve(counts??[]);this.byHour=hourlyDepartures(flights);
-    this.laid=null;this.bead.style.transform='';this.lastTotals=-Infinity;
+  setDay({start,counts}){
+    this.start=start;this.counts=counts;this.curve=softCurve(counts??[]);
+    this.laid=null;this.bead.style.transform='';
     if(this.curve){this.slider.max=String(Math.round((this.curve.to-this.curve.from)*60));this.lay();}
-    else this.show(false);
   }
   get ready(){return Boolean(this.curve);}
-  // Answers whether that changed anything.
-  show(on){
-    on=Boolean(on&&this.curve);
-    if(this.node.dataset.on===String(on))return false;
-    this.node.dataset.on=String(on);this.node.inert=!on;
-    if(!on)this.point(null);
-    return true;
-  }
   // Drawn for the size it has, in whole pixels: a stretched curve would have a line of uneven width.
   lay(){
     if(!this.curve)return;
@@ -179,6 +171,8 @@ export class DayStrip{
     this.hours.replaceChildren(...hourMarks(this.start,this.curve,width).map(({hour,share})=>{
       const mark=this.document.createElement('span');mark.textContent=hour;mark.style.left=(share*100).toFixed(2)+'%';return mark;
     }));
+    const {from,to}=this.curve,busy=busiestHour(this.curve);
+    this.busy.style.left=(100*(busy-from)/(to-from)).toFixed(2)+'%';this.busy.style.width=(6000/(to-from)).toFixed(2)+'%';
     this.shown=null;if(this.time!==undefined)this.place(this.time);
   }
   spot(minute){
@@ -197,6 +191,58 @@ export class DayStrip{
     this.slider.value=String(Math.round((minute-this.curve.from)*60));
     this.slider.setAttribute('aria-valuetext',clockText(time,true));
   }
+  read(event){
+    if(!this.curve||!this.width)return;
+    const box=this.day.getBoundingClientRect(),share=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width));
+    this.point(this.curve.from+share*(this.curve.to-this.curve.from));
+  }
+  // What the pointer is on: the time and how many are in the air then.
+  point(minute){
+    const on=minute!==null&&Boolean(this.curve&&this.width);
+    if(this.day.dataset.reading!==String(on))this.day.dataset.reading=String(on);
+    if(!on)return;
+    const {x,y}=this.spot(minute),number=Math.round(this.counts[Math.round(minute)]??0);
+    this.seen.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    const from=busiestHour(this.curve),most=minute>=from&&minute<=from+60;
+    updateReadout(this.tip,clockText(this.start+minute*60,true)+this.t(', '+number+'대',', '+number)+(most?this.t(', 가장 붐비는 시간',', busiest hour'):''));
+    const half=this.tip.offsetWidth/2+2;
+    this.tip.style.transform=`translate(${Math.max(half,Math.min(this.width-half,x)).toFixed(1)}px,0)`;
+  }
+  destroy(){this.size?.disconnect();this.day.remove();}
+}
+
+// The curve with three numbers before it, a strip of its own.
+export class DayStrip extends DayCurve{
+  // `onLive`: back to the present. `last`: the name of the third number where it is not the share of arrivals on time.
+  constructor({onLive=null,last=null,...options}={}){
+    super(options);
+    this.onLive=onLive;
+    const {t,el}=this,figure=(key,label)=>{
+      const value=el('dd');value.textContent='—';this[key]=value;
+      const name=el('dt');name.textContent=label;
+      return el('div','',name,value);
+    };
+    this.now=el('dl','day-strip__now',figure('flying',t('비행 중','Airborne')),figure('leaving',t('이번 시간 출발','This hour')),
+      figure('last',last??t('정시 도착','On time')));
+    this.live=el('button','adt-btn day-strip__live');this.live.type='button';this.live.textContent=t('실시간','Live');this.live.hidden=true;
+    this.live.onclick=()=>this.onLive?.();
+    this.node=el('div','day-strip',this.now,this.day,this.live);
+    this.node.setAttribute('role','group');this.node.setAttribute('aria-label',t('하루 운항','Service day'));
+    this.node.dataset.on='false';this.node.inert=true;
+  }
+  setDay({start,counts,flights=[],source=null}){
+    this.source=source;this.byHour=hourlyDepartures(flights);this.lastTotals=-Infinity;
+    super.setDay({start,counts});
+    if(!this.curve)this.show(false);
+  }
+  // Answers whether that changed anything.
+  show(on){
+    on=Boolean(on&&this.curve);
+    if(this.node.dataset.on===String(on))return false;
+    this.node.dataset.on=String(on);this.node.inert=!on;
+    if(!on)this.point(null);
+    return true;
+  }
   // The present: the time, how many fly now, and whether the clock is the real one. `last`: the third number, where the
   // day's own arrivals do not tell it.
   update({time,flying,live=true,last=null}){
@@ -211,21 +257,5 @@ export class DayStrip{
     const pct=this.source?totalsAt(this.source,time).onTimePct:null;
     updateReadout(this.last,last!=null?String(last):pct==null?'—':Math.round(pct)+'%');
   }
-  read(event){
-    if(!this.curve||!this.width)return;
-    const box=this.day.getBoundingClientRect(),share=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width));
-    this.point(this.curve.from+share*(this.curve.to-this.curve.from));
-  }
-  // What the pointer is on: the time and how many are in the air then.
-  point(minute){
-    const on=minute!==null&&Boolean(this.curve&&this.width);
-    if(this.day.dataset.reading!==String(on))this.day.dataset.reading=String(on);
-    if(!on)return;
-    const {x,y}=this.spot(minute),number=Math.round(this.counts[Math.round(minute)]??0);
-    this.seen.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-    updateReadout(this.tip,clockText(this.start+minute*60,true)+this.t(', '+number+'대',', '+number));
-    const half=this.tip.offsetWidth/2+2;
-    this.tip.style.transform=`translate(${Math.max(half,Math.min(this.width-half,x)).toFixed(1)}px,0)`;
-  }
-  destroy(){this.size?.disconnect();this.node.remove();}
+  destroy(){super.destroy();this.node.remove();}
 }

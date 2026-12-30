@@ -9,3 +9,5 @@ export class LoadingPhases {
 export function smoothProgress(shown,target,dtMs) {
   return shown+(target-shown)*(1-Math.exp(-Math.max(0,dtMs)/220));
 }
+// A line of the loading screens says what is on its way in a word or two; the moving line above it says that it goes on.
+export const loadingWord=text=>String(text??'').replace(/(?:…|\.{3})$/,'');

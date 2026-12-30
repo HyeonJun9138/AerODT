@@ -73,7 +73,7 @@ export function conflictText(report) {
   if (!report) return '';
   const worst = report.buildings?.[0];
   if (!worst) return '건물 여유 충분 (30 m 이상)';
-  const head = report.collisions > 0 ? `⚠ 건물 충돌 ${report.collisions}동` : `△ 건물 근접 ${report.tight}동`;
+  const head = report.collisions > 0 ? `건물 충돌 ${report.collisions}동` : `건물 근접 ${report.tight}동`;
   return `${head}, 가장 가까운 ${worst.name || '건물'} ${Math.round(worst.height_m)} m (지붕 ${Math.round(worst.top_m)} m), 경로 ${Math.round(worst.path_m)} m, 여유 ${Math.round(worst.clearance_m)} m`;
 }
 // Why a link is not drawn in its segment's colour.
@@ -854,7 +854,7 @@ export class RoutePanel {
     // `append` turns anything that is not a node into text, so a `null` for a
     // line this link does not need printed the word "null" into the card.
     form.append(...[this.el('p', {class: 'route-note', text: `${names[link.from] ?? link.from} → ${names[link.to] ?? link.to}`}),
-      link.problem ? this.el('p', {class: 'route-note route-problem', text: `⚠ ${problemText(link.problem)}`}) : null,
+      link.problem ? this.el('p', {class: 'route-note route-problem', text: problemText(link.problem)}) : null,
       report ? this.el('p', {class: `route-note ${report.collisions > 0 ? 'route-conflict' : report.tight > 0 ? 'route-tight' : ''}`, text: conflictText(report)}) : null,
       drawn ? this.el('p', {class: 'route-note route-drawn', text: drawn}) : null,
       this.el('label', {}, this.el('span', {text: '이름'}), name),

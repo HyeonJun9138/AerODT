@@ -1,4 +1,4 @@
-// What the step 6자유도 모델 shows of an examined design: seven sections, each with its rows and its graphs.
+// What the step 비행 모델 shows of an examined design: seven sections, each with its rows and its graphs.
 // Pure: an answer of `examine` or `model` in, numbers and words out. Nothing of the aircraft is calculated here; the curves
 // of a mode or of a damped rate draw the damping, frequency or time constant that the server has found.
 import {num,smart} from '../../aircraft_analysis/ui/instruments.js';
@@ -20,7 +20,7 @@ export function sections(answer,design,side,t){
     return row?row[lattice&&row.avl!=null?'avl':'formula']:null;
   };
   const from=key=>lattice&&!FROM_ESTIMATE.has(key)?'avl':'formula';
-  const named={avl:'AVL',formula:estimate};
+  const named={avl:t('정밀 해석','Lattice'),formula:estimate};
   const term=(name,key,unit='',digits=null,factor=1,block='derivatives')=>{
     const value=pick(block,key);
     return {name,value:digits==null?signed(value*factor):num(value*factor,digits),unit,source:from(key)};
@@ -121,7 +121,7 @@ export function sections(answer,design,side,t){
       {kind:'lines',title:t('양항비','Lift to drag'),link:'alpha',x:{label:'CL',name:'CL',digits:3},y:{label:'L/D',name:'L/D',digits:1},
         series:pair(key=>curves[key]&&{x:flying(curves[key])(curves[key].cl),y:flying(curves[key])(glide(curves[key])),...by(curves[key])}),
         marks:[{x:trim.cl,y:pick('figures','glide'),name:t('순항','Cruise')}]}]};
-  const ratio=(rows,wide)=>({kind:'ratio',title:t('간이 계산 대비 AVL','AVL against the quick estimate'),wide,
+  const ratio=(rows,wide)=>({kind:'ratio',title:t('간이 계산 대비 정밀 해석','Lattice against the quick estimate'),wide,
     rows:rows.map(([name,key])=>{
       const row=at(model.derivatives,key);
       return {name,value:row.avl/row.formula};
@@ -184,7 +184,7 @@ const cautioned=list=>list.map(section=>({...section,caution:section.rows.find(r
 function motion(modes,t){
   const seconds={label:t('시간 (s)','Time (s)'),name:t('시간','Time'),unit:'s'};
   const start={label:t('초기값 대비 (%)','Of the start (%)'),unit:'%',digits:0};
-  const by=value=>({name:'AVL',tone:'avl',...value});
+  const by=value=>({name:t('정밀 해석','Lattice'),tone:'avl',...value});
   const oscillation=(title,mode,cycles)=>{
     if(!mode)return null;
     const {damping:z,frequency_radps:w}=mode,turning=w*Math.sqrt(Math.max(0,1-z*z));

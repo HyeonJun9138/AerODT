@@ -163,8 +163,8 @@ test('sizes, weights and file names are worded one way',()=>{
   assert.equal(formatSize(null),'—');
   assert.equal(formatBytes(39781768),'39.8 MB');assert.equal(formatBytes(45040),'45 KB');
   assert.equal(formatStops(0),'0.0 EV');assert.equal(formatStops(.5),'+0.5 EV');assert.equal(formatStops(-1),'−1.0 EV');
-  assert.equal(fileName({id:'kp2a'},['studio','3840x2160'],'png'),'aerodt_kp2a_studio_3840x2160.png');
-  assert.equal(fileName(null,[],'mp4'),'aerodt_model.mp4');
+  assert.equal(fileName('승객, 남색 재킷',['3840x2160'],'png'),'AerODT_승객_남색_재킷_3840x2160.png');
+  assert.equal(fileName('',[],'mp4'),'AerODT_model.mp4');
 });
 
 test('a still follows the view or one of the fixed sizes; a film is always an even size',()=>{
@@ -225,7 +225,6 @@ test("Cinema combines all active model collections and replaces their directory 
   // The page tells the studio when it runs in a phone or tablet browser: the stage then keeps a handheld budget.
   // (Matched up to there: what else the page hands the studio is that work's own to say.)
   assert.match(app,/new ModelGalleryStudio\(\{document,window,host,groups:item\?\.groups,handheld:handheld\(\)[,}]/);
-  assert.match(read('platform/web/shell/home_screen.js'),/solution\.entry==='studio'/);
   const html=read('platform/web/index.html');
   const map=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
   assert.match(map.three,/three@0\.180\.0\/build\/three\.module\.js$/);assert.match(map['three/addons/'],/three@0\.180\.0\/examples\/jsm\/$/);

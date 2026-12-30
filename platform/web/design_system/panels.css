@@ -24,11 +24,11 @@
   .ops-join button,.ops-leave,.ops-secondary,.ops-decisions button,.vp-report-form button,.vp-restrict,.pilot-buttons button,
   .psu-pagination button,.ai-library-pick){
   display:inline-flex;align-items:center;justify-content:center;gap:var(--adt-space-2);box-sizing:border-box;width:auto;
-  min-height:var(--adt-control-m);padding:0 14px;margin:0;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  min-height:var(--adt-control-m);padding:0 14px;margin:0;border:0;border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);box-shadow:none;
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:1.3;letter-spacing:0;text-align:center;text-decoration:none;
+  font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:1.3;letter-spacing:0;text-align:center;text-decoration:none;
   white-space:nowrap;word-break:keep-all;cursor:pointer;
-  transition:background var(--adt-motion-hover) ease,border-color var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
+  transition:background var(--adt-motion-hover),color var(--adt-motion-hover),transform var(--adt-motion-spring) var(--adt-spring)}
 :host :is(button:not([class]),.sim-actions button,.sim-item-actions button,.dm-actions button,.dm-tools button,.dm-mini,.dm-confirm,
   .dm-save,.vp-actions button,.oa-toolbar button,.oa-back,.design-report-actions button,.library-download,.place-look,
   .stakeholder-size-button,.stakeholder-chart,.sim-decisions,.psu-chart-link,.psu-track-button,.psu-resource-button,
@@ -40,12 +40,8 @@
 /* Switched off, still readable: the face and border stay, the words go to the quietest text colour (a half fade fell
    under 4.5:1). */
 :host button:disabled{opacity:1;color:var(--adt-color-text-3);cursor:default}
-/* The same caret as the studios' drop-downs (studio.css). */
-:host select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;padding-right:24px!important;
-  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
-  background-position:calc(100% - 13px) calc(50% + 1px),calc(100% - 9px) calc(50% + 1px)!important;background-size:4px 4px,4px 4px!important;background-repeat:no-repeat!important}
-:host :is(button:not([class]),.dm-tools button,.dm-mini)[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
-/* Compact: buttons inside rows, lists and tool bars (28) */
+:host :is(button:not([class]),.dm-tools button,.dm-mini)[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+/* Compact: buttons inside rows, lists and tool bars (30) */
 :host :is(.sim-item-actions button,.dm-tools button,.dm-mini,.dm-confirm,.dm-save,.place-look,.oa-back,.stakeholder-size-button,.stakeholder-chart,
   .sim-decisions,.psu-chart-link,.ops-leave,.ops-secondary,.vp-report-form button,.library-download,.psu-pagination button,.ai-library-pick,
   .pilot-buttons button,.vp-restrict,.vp-editor-header button,.sim-locate button,.design-report-actions button,.route-tools button){
@@ -67,39 +63,38 @@
 /* ---- Fields: the .adt-input / .adt-select look --------------------------------------------- */
 :host :is(input:not([type]),input[type=text],input[type=number],input[type=search],input[type=time],input[type=date],
   input[type=datetime-local],input[type=email],input[type=url],select){
-  box-sizing:border-box;min-width:0;height:var(--adt-control-m);min-height:var(--adt-control-m);padding:0 10px;
-  border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);outline-offset:1px;
-  background:var(--adt-color-field);color:var(--adt-color-text-1);color-scheme:inherit;box-shadow:none;
+  box-sizing:border-box;min-width:0;height:var(--adt-control-m);min-height:var(--adt-control-m);padding:0 10px;border:0;border-radius:var(--adt-radius-control);outline-offset:1px;
+  background:var(--adt-color-field);color:var(--adt-color-text-1);color-scheme:inherit;box-shadow:inset 0 0 0 1px var(--adt-color-field-border);
   font-size:var(--adt-text-body);font-variant-numeric:tabular-nums;line-height:1.3;
-  transition:border-color var(--adt-motion-hover) ease}
-:host textarea{box-sizing:border-box;min-width:0;padding:8px 10px;border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);
+  transition:background var(--adt-motion-hover),box-shadow var(--adt-motion-hover)}
+/* A choice from a list looks like the tonal button it works like (base.css .adt-select). */
+:host select{background-color:var(--adt-color-surface-raised);box-shadow:none;font-weight:var(--adt-weight-semibold);cursor:pointer}
+:host select:hover:not(:disabled){background-color:var(--adt-color-surface-raised-hover)}
+:host textarea{box-sizing:border-box;min-width:0;padding:8px 10px;border:0;box-shadow:inset 0 0 0 1px var(--adt-color-field-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-field);color:var(--adt-color-text-1);font-size:var(--adt-text-body);line-height:var(--adt-leading)}
-:host :is(input,select,textarea):hover:not(:disabled){border-color:var(--adt-color-border-strong)}
 :host :is(input,select,textarea):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
 :host :is(input,select,textarea):disabled{opacity:.5;cursor:default}
 :host :is(input,textarea)::placeholder{color:var(--adt-color-text-3);opacity:1}
 :host option{background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1)}
-/* Dense rows and tool bars take the compact field (28) */
+/* Dense rows and tool bars take the compact field (30) */
 :host :is(.dm-body,.dm-table,.dm-manual-row,.psu-control,.ops-workspace,.vp-console,.pilot-field,.oa-toolbar,.oa-filter-bar,.library-field,.library-bounds,
   .vp-editor-header,.sim-fato,.sim-fato-preset,.vp-height-control,.po-selector) :is(input:not([type]),input[type=text],input[type=number],
   input[type=search],input[type=time],select){height:var(--adt-control-s);min-height:var(--adt-control-s);padding:0 8px;font-size:var(--adt-text-small)}
 /* Check and radio: the box takes the accent, the words keep the text colour */
-:host :is(input[type=checkbox],input[type=radio]){width:16px;height:16px;min-height:16px;margin:0;flex:none;accent-color:var(--adt-color-accent);cursor:pointer}
+:host :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;min-height:18px;box-shadow:none;margin:0;flex:none;accent-color:var(--adt-color-accent);cursor:pointer}
 :host label:has(>input[type=checkbox],>input[type=radio]){color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-:host input[type=range]{accent-color:var(--adt-color-accent)}
 
 /* ---- Switches between views: the .adt-seg look --------------------------------------------- */
 :host :is(.sim-tabs,.plan-tabs,.sim-categories,.psu-workspace-tabs,.psu-view-tabs,.oa-tabs,.oa-subtabs,.dc-tabs){
   display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px;width:auto;max-width:100%;box-sizing:border-box;
-  padding:2px;margin:0 0 var(--adt-space-4);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+  padding:3px;margin:0 0 var(--adt-space-4);border:0;border-radius:11px;
   background:var(--adt-color-track);box-shadow:none}
 :host :is(.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab){
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:0;min-height:var(--adt-control-s);
-  padding:0 12px;margin:0;border:0;border-radius:var(--adt-radius-tag);background:transparent;color:var(--adt-color-text-2);box-shadow:none;
+  padding:0 13px;margin:0;border:0;border-radius:8px;background:transparent;color:var(--adt-color-text-2);box-shadow:none;
   font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);line-height:1.3;white-space:nowrap;word-break:keep-all;cursor:pointer;
   transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
-:host :is(.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab):hover{
-  background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+:host :is(.sim-tab,.plan-tabs button,.sim-category,.psu-workspace-tabs button,.psu-view-tabs button,.oa-tabs button,.oa-subtab,.dc-tab):hover{color:var(--adt-color-text-1)}
 :host :is(.sim-tab[aria-selected=true],.plan-tabs button[aria-selected=true],.sim-category[aria-pressed=true],
   .psu-workspace-tabs button[aria-selected=true],.psu-view-tabs button[aria-selected=true],.oa-tabs button[aria-selected=true],
   .oa-subtab[aria-current=page],.dc-tab[aria-selected=true]){
@@ -129,17 +124,15 @@
   transform:translateY(-2px) rotate(45deg)}
 /* The PSU timeline said 펼치기 ⌄ at 9 px after its name; the chevron says it now. */
 :host .psu-timeline-disclosure>summary::after{content:none}
-/* Nothing under 11 px: the legacy sheets' smallest words, raised to the meta size. Each keeps its own weight plus
+/* Nothing under 12 px: the legacy sheets' smallest words, raised to the meta size. Each keeps its own weight plus
    one class, and the rules further down that give a part a larger size come later and win. */
-:host .vp-source,:host .vp-board td:nth-child(4),:host .vp-board td:last-child,:host .vp-console-header small,:host .vp-resource-status,
-:host .vp-closed-band,:host .vp-time-scale,:host .vp-message-log,:host .vp-message-log small,
-:host .ops-roster span,:host .ops-metrics span,:host .ops-alert,:host .ops-request,:host .ops-request small,:host .ops-console-header small,:host .ops-checks,
-:host .ops-history-row,:host .ops-history-row time,:host .ops-history-row span,:host .ops-shared-replies,:host .ops-deck,:host .ops-deck b,:host .ops-arrival-row,
-:host .stakeholder-side-link,:host .stakeholder-metrics span,:host .stakeholder-weather small,:host .stakeholder-console-header small,:host .stakeholder-workspace-heading small,
-:host .psu-side-heading .ops-tag,:host .psu-side-metrics span,:host .psu-summary .psu-side-link,:host .psu-side-footer .ops-note,:host .psu-control .ops-console-header small,
+:host .vp-source,:host .vp-board td:nth-child(4),:host .vp-board td:last-child,:host .vp-console-header small,
+:host .ops-roster span,:host .ops-console-header small,
+:host .stakeholder-side-link,:host .stakeholder-metrics span,:host .stakeholder-console-header small,:host .stakeholder-workspace-heading small,
+:host .psu-side-heading .ops-tag,:host .psu-side-metrics span,:host .psu-control .ops-console-header small,
 :host .psu-control .psu-size-button,:host .psu-clearance-steps strong,:host .psu-clearance-steps span,:host .psu-traffic-note strong,:host .psu-traffic-note p,
 :host .vp-height-control small,
-:host .oa-kpi small,:host .oa-section-head>span,:host .oa-eyebrow,:host .oa-hour-pick,:host .oa-filter-label{font-size:var(--adt-text-meta)}
+:host .oa-kpi small,:host .oa-section-head>span,:host .oa-hour-pick,:host .oa-filter-label{font-size:var(--adt-text-meta)}
 
 /* ---- Simulation: 단일 비행 / 다중 비행 ------------------------------------------------------ */
 /* 크게 보기: a form keeps one readable column (760) in the middle of the wide window; its scroll bar stays at the edge.
@@ -149,86 +142,13 @@
 :host .sim-flow-detail{padding:var(--adt-space-4)}
 /* One form; its parts separated by space and a hairline rather than boxes in boxes */
 :host .plan-section{margin:0;padding:var(--adt-space-4) 0;border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:none}
-:host #plan-form-slot>.plan-section:first-child{padding-top:0;border-top:0}
 :host :is(.plan-section,.sim-form) label{display:flex;flex-direction:column;gap:6px;min-width:0;
   font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
 :host .plan-section .sim-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-3)}
-:host .plan-model-preview{display:flex;align-items:center;gap:var(--adt-space-3);margin-top:var(--adt-space-3);color:var(--adt-color-text-1)}
-:host .plan-model-preview img{width:112px;height:76px;flex:none;object-fit:contain;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
-:host .plan-model-preview>div{display:grid;gap:2px;min-width:0}
-:host .plan-model-preview strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
-:host .plan-model-preview :is(p,.plan-dynamics-note){margin:0;font-size:var(--adt-text-small);line-height:1.45;color:var(--adt-color-text-2)}
-/* Single-flight progress is derived from the reviewed inputs and existing replay. */
-:host .plan-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:0}
-:host .plan-steps li{display:flex;align-items:center;gap:5px;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);padding:0 0 8px;border-bottom:2px solid var(--adt-color-border)}
-:host .plan-steps b{display:grid;place-items:center;border-radius:50%;width:19px;height:19px;flex:none;background:var(--adt-color-surface-raised-hover);font:inherit;font-variant-numeric:tabular-nums}
-:host .plan-steps li[aria-current]{color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold);border-color:currentColor}
-:host .plan-steps [aria-current] b{background:var(--adt-color-accent);color:var(--adt-color-on-accent)}
-:host .plan-steps [data-complete=true]{border-color:var(--adt-color-accent)}
-:host #plan-form-slot .plan-steps+.plan-section{border-top:0}
-:host #plan-form-slot{container:flight-plan/inline-size}
-:host #plan-form-slot .plan-section .plan-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:end}
-:host #plan-pick-route{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;width:100%;
-  margin:8px 0 0;padding:4px 6px;height:auto;white-space:normal;word-break:keep-all;line-height:1.4;
-  color:var(--adt-color-accent);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
-  background:transparent;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium)}
-:host #plan-pick-route:enabled:is(:hover,:focus-visible){background:var(--adt-color-accent-soft);border-color:currentColor}
-:host #plan-pick-route:disabled{color:var(--adt-color-text-3)}
-:host #plan-reverse{display:grid;place-items:center;margin:0;padding:0;width:32px;height:36px;min-height:32px;color:var(--adt-color-accent);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);cursor:pointer}
-:host #plan-reverse:enabled:hover{background:var(--adt-color-accent-soft)}
-:host #plan-reverse:disabled{cursor:default;color:var(--adt-color-text-3);background:transparent;opacity:.65}
-:host .plan-specs{font-size:var(--adt-text-small);line-height:1.45;overflow-wrap:anywhere}
-:host .plan-specs summary{cursor:pointer;color:var(--adt-color-accent);font-weight:var(--adt-weight-medium)}
-:host .plan-specs small{font:inherit;color:var(--adt-color-text-2)}
-:host #plan-guidance{margin:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2);line-height:1.45}
-:host #plan-review-slot:not(:empty){margin-bottom:4px}
-:host #plan-progress:not(:empty)+#plan-review-slot .plan-review{margin-top:0}
-:host #plan-form-slot:has(#plan-progress:not(:empty)) #plan-guidance{display:none}
-:host #plan-form-slot>.sim-actions{display:flex;gap:var(--adt-space-2);margin:var(--adt-space-1) 0 0}
-:host #plan-form-slot>.sim-actions button{flex:1 1 0;padding:0 14px}
-:host #plan-form-slot>.sim-actions button[hidden]{display:none}
-:host #plan-build{width:auto;padding:0 14px}
-:host .plan-clear-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2);margin:var(--adt-space-2) 0 0}
-:host .plan-clear{width:auto;min-height:var(--adt-control-s);padding:0 10px;font-size:var(--adt-text-small)}
-:host .plan-clear:disabled{opacity:.5}
-:host #plan-form-slot>.plan-section{padding-block:var(--adt-space-3)}
-:host #plan-form-slot>.plan-section:first-child{padding-top:0}
-:host #plan-form-slot .plan-model-preview{padding:0;margin-top:var(--adt-space-2)}
-:host #plan-form-slot .plan-model-preview img{width:102px;height:68px;background:var(--adt-color-surface-raised-hover)}
-:host #plan-form-slot .plan-loading{display:flex;align-items:center;gap:10px;min-height:76px;margin:0;color:var(--adt-color-text-2)}
-:host #plan-form-slot .plan-loading::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--adt-color-border);border-top-color:var(--adt-color-accent)}
-@media(prefers-reduced-motion:no-preference){:host .plan-loading::before{animation:plan-wait .85s linear infinite}}
 @keyframes plan-wait{to{transform:rotate(1turn)}}
-:host #plan-form-slot>.sim-actions{padding-top:var(--adt-space-2)}
-:host #plan-form-slot>.sim-actions button{min-height:38px}
-:host #plan-progress:empty,:host #plan-history:empty,:host .plan-history-rows:empty{display:none}
-:host #plan-progress{margin:0;padding:8px 0;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-:host #plan-history{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 0;padding-top:10px;border-top:1px solid var(--adt-color-border)}
-:host #plan-history .plan-history-rows{flex-basis:100%;max-height:220px;overflow:auto;display:grid;gap:4px}
-:host #plan-history .plan-history-rows button{display:grid;text-align:left;gap:4px;padding:8px;min-height:48px;height:auto}
-:host #plan-history small{font:var(--adt-text-meta) var(--adt-font);font-variant-numeric:tabular-nums;color:var(--adt-color-text-2)}
-:host #plan-history .plan-history-rows:empty{display:none}
-:host #plan-history button[aria-expanded=true]{color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
 @container flight-plan (max-width:295px){
-  :host #plan-form-slot .plan-model-preview{gap:8px}
-  :host #plan-form-slot .plan-model-preview img{width:34%;height:auto;aspect-ratio:3/2}
-  :host #plan-form-slot .plan-model-preview :is(p,summary){word-break:keep-all;text-wrap:pretty}
-  :host #plan-form-slot .plan-steps li{justify-content:flex-start}
-  :host #plan-pick-route{word-break:keep-all;text-wrap:balance}
-  :host #plan-form-slot .plan-section .sim-row{grid-template-columns:minmax(0,1fr)}
-  :host #plan-form-slot #plan-reverse{justify-self:center;transform:rotate(90deg)}
-  :host #plan-form-slot .plan-steps li{flex-direction:column;text-align:center}
-  :host #plan-form-slot>.sim-actions{flex-wrap:wrap}
-  :host #plan-form-slot>.sim-actions button{flex-basis:100%;height:auto;padding:6px}
 }
-:host #plan-form-slot[data-reviewing=true] #plan-prepare{background:var(--adt-color-surface-raised);border-color:var(--adt-color-border);color:var(--adt-color-text-1)}
-:host #plan-form-slot[data-reviewing=false] #plan-prepare:enabled,
-:host #plan-form-slot[data-reviewing=true] #plan-build:enabled{background:var(--adt-color-accent);border-color:transparent;color:var(--adt-color-on-accent);font-weight:var(--adt-weight-semibold)}
-:host #plan-form-slot[data-reviewing=false] #plan-prepare:hover:enabled,
-:host #plan-form-slot[data-reviewing=true] #plan-build:hover:enabled{background:var(--adt-color-accent-hover)}
-:host .plan-clear-actions:has(.plan-clear:disabled):has(#plan-clear-note:empty){display:none}
 :host .plan-review{display:grid;gap:var(--adt-space-1);margin-top:var(--adt-space-3)}
-:host #plan-form-slot[data-reviewing=true]>.plan-section{display:none}
 :host .plan-review:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
 :host .plan-review .plan-review-ends,:host .plan-review .plan-review-vehicle{
   display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);min-width:0}
@@ -244,7 +164,6 @@
 :host .plan-itinerary polyline{stroke:currentColor;stroke-width:2.5}
 :host .plan-itinerary text{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-bold)}
 :host .plan-itinerary .plan-pin circle{fill:currentColor}
-:host .plan-itinerary .plan-pin-B{color:var(--adt-color-role)}
 :host .plan-itinerary .plan-pin text{fill:var(--adt-color-on-accent)}
 :host .plan-itinerary .plan-north{fill:var(--adt-color-text-2)}
 :host .plan-review-measures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-1);margin:var(--adt-space-1) 0;line-height:1.45}
@@ -267,7 +186,6 @@
 :host .plan-review strong{font-size:var(--adt-text-body)}
 :host .plan-review p{margin:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 :host .plan-source{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
-:host #plan-multi>.sim-heading{display:none}
 
 /* 다중 비행: readiness, then the steps */
 :host .dm{gap:var(--adt-space-2)}
@@ -277,19 +195,13 @@
 :host .sim-readiness>summary::after{content:"";width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-2px) rotate(45deg)}
 :host .sim-readiness[open]>summary::after{transform:translateY(2px) rotate(225deg)}
 :host .sim-readiness>summary span{color:var(--adt-color-text-2)}
-:host .sim-readiness>summary progress{width:clamp(38px,18%,92px);height:6px;margin-left:auto;border:none;border-radius:4px;appearance:none;overflow:hidden;background:var(--adt-color-border);accent-color:var(--adt-color-accent)}
+:host .sim-readiness>summary progress{width:clamp(38px,18%,92px);height:6px;margin-left:auto;border:none;border-radius:var(--adt-radius-tag);appearance:none;overflow:hidden;background:var(--adt-color-border);accent-color:var(--adt-color-accent)}
 :host .sim-readiness>summary progress::-webkit-progress-bar{background:var(--adt-color-border)}
 :host .sim-readiness>summary progress::-webkit-progress-value{background:var(--adt-color-accent)}
 :host .sim-readiness[data-ready=true] summary span{color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold)}
 :host .sim-readiness>summary small{font-size:inherit;font-variant-numeric:tabular-nums}
 :host .sim-readiness[open]>summary{margin-bottom:6px}
-:host .sim-readiness-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-1) var(--adt-space-2)}
-:host .sim-readiness-item{min-height:var(--adt-control-m);padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
-  background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font-size:var(--adt-text-small);text-align:left}
-:host .sim-readiness-item:hover{background:var(--adt-color-surface-raised-hover)}
-:host .sim-readiness-item[data-ready=false]{border-color:var(--adt-color-border-strong);color:var(--adt-color-text-2)}
-:host .sim-readiness-item[data-ready=true]>span{color:var(--adt-color-text-1)}
-:host .sim-readiness-item small{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+
 /* The steps are sections of one column, as the single flight's form is: a hairline between them, not a box around
    each inside the window's own. A step's head folds as the library's do: a chevron at its end, down when shut. */
 :host .dm-step{border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:transparent;overflow:visible}
@@ -300,71 +212,43 @@
 :host .dm-head::after{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 4px;border-right:1.5px solid var(--adt-color-text-2);border-bottom:1.5px solid var(--adt-color-text-2);
   transform:translateY(-2px) rotate(45deg);transition:transform var(--adt-motion-hover) var(--adt-ease)}
 :host .dm-head[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
-:host .dm-num{width:auto;min-width:16px;height:auto;border-radius:0;background:none;color:var(--adt-color-text-3);
-  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);line-height:1.3;text-align:left}
-:host .dm-title{font-weight:var(--adt-weight-semibold)}
+
 :host .dm-sum{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 :host .dm-body{gap:var(--adt-space-2);padding:var(--adt-space-1) var(--adt-space-2) var(--adt-space-4)}
-:host .dm-field{gap:4px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-:host .dm-choice{gap:var(--adt-space-2);font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-:host .dm-inline{gap:var(--adt-space-2)}
-:host .dm-indent{padding-left:24px}
-:host .dm-tools{flex-wrap:wrap;gap:var(--adt-space-1)}
-:host .dm-tools button{flex:0 1 auto}
+
 :host .dm-figure{padding:var(--adt-space-2) 10px;border:0;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);
   font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 :host .dm-figure strong{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-:host .dm-sub{margin:var(--adt-space-2) 0 0}
-:host .dm-key{gap:var(--adt-space-3);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-:host .dm-key-on{color:var(--adt-color-accent)}
-:host .dm-key-off{color:var(--adt-color-status-danger)}
-:host .dm-table{border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:transparent}
-:host .dm-row{gap:var(--adt-space-2);padding:6px 10px;border-bottom:1px solid var(--adt-color-border)}
-:host .dm-scope-filter{display:flex;align-items:center;gap:var(--adt-space-2)}
-:host .dm-scope-filter input{flex:1 1 0;min-width:0}
+
 /* The search and the button beside it are one row, in the list's compact height (2026-12-17: a 28 px field beside a
    36 px button; the list's other buttons are 28). */
-:host .dm-scope-filter button{flex:none;min-height:var(--adt-control-s);font-size:var(--adt-text-small)}
-:host .dm-scope-filter button[aria-pressed=true]{color:var(--adt-color-accent);background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
-:host #demand-scope-table .dm-row[hidden],:host #demand-scope-result[hidden]{display:none}
+
+:host #demand-scope-result[hidden]{display:none}
 :host #demand-scope-result{margin:0}
 :host #demand-scope-table label.dm-row-name{cursor:pointer}
-:host #demand-scope-table .dm-row input[type=checkbox]{width:28px;height:28px;min-height:28px;cursor:pointer;box-sizing:border-box}
+
 @media(forced-colors:none){
-  :host #demand-scope-table .dm-row input[type=checkbox]{appearance:none;display:grid;place-items:center;padding:0;background:transparent;border:0}
-  :host #demand-scope-table input[type=checkbox]::before{content:"";grid-area:1/1;width:16px;height:16px;border:1px solid var(--adt-color-border-strong);border-radius:4px}
+  
+  :host #demand-scope-table input[type=checkbox]::before{content:"";grid-area:1/1;width:16px;height:16px;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-tag)}
   :host #demand-scope-table input[type=checkbox]:checked::before{background:var(--adt-color-accent);border-color:var(--adt-color-accent)}
   /* Keep the tick intact when work windows copy the CSS through CSSRule.cssText. */
   :host #demand-scope-table input[type=checkbox]:checked::after{content:"";grid-area:1/1;width:4px;height:9px;border-right:2px solid var(--adt-color-on-accent);border-bottom:2px solid var(--adt-color-on-accent);transform:translateY(-1px) rotate(45deg)}
 }
-:host .dm-row[aria-selected=true]{background:var(--adt-color-accent-soft)}
-:host .dm-row-empty{padding:10px;font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+
 :host .dm-row-group{background:var(--adt-color-surface-overlay-solid);border-bottom:1px solid var(--adt-color-border)}
 :host .dm-row-group .dm-row-name strong,:host .dm-row-group[data-state] .dm-row-name strong{font-size:var(--adt-text-small);letter-spacing:0;color:var(--adt-color-text-2)}
 :host .dm-row-name strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1)}
-:host .dm-row-name small,:host .dm-row[data-state] .dm-row-name small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
-:host .dm-row[data-state=off] .dm-row-name strong{color:var(--adt-color-text-2)}
+:host .dm-row-name small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+
 :host .dm-row-note{font-size:var(--adt-text-meta);color:var(--adt-color-status-danger)}
 :host .dm-row-head{background:var(--adt-color-surface-overlay-solid);font-size:var(--adt-text-meta);letter-spacing:0;color:var(--adt-color-text-2)}
-:host .dm-row-fleet{grid-template-columns:minmax(0,1fr) 52px 52px 52px}
-:host .dm-row-fleet input{padding:0 4px;text-align:center}
-:host .dm-row[data-state=on],:host .dm-row-fleet[data-state=full]{box-shadow:inset 2px 0 0 var(--adt-color-accent)}
-:host .dm-row[data-state=off]:not(.dm-row-fleet){box-shadow:inset 2px 0 0 var(--adt-color-status-danger);background:transparent}
-:host .dm-confirm{align-self:flex-end;min-height:32px;color:var(--adt-color-accent);background:var(--adt-color-accent-soft);border-color:transparent}
-:host .dm-head .dm-num{display:grid;place-items:center;width:20px;height:20px;text-align:center;border-radius:50%;background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-2)}
-:host .dm-head[aria-expanded=true] .dm-num{color:var(--adt-color-on-accent);background:var(--adt-color-accent)}
-:host .dm-head[aria-expanded=true] .dm-title{color:var(--adt-color-accent)}
-:host .dm-head .dm-title{flex-shrink:0}
+
 :host .dm-head .dm-sum{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.45}
 :host .dm-head{scroll-margin-top:var(--adt-space-3)}
-:host .dm-actions{gap:var(--adt-space-2);margin-top:var(--adt-space-3)}
-:host .dm-manual-want{font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-:host .dm-manual-field{flex:1 1 160px;min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-:host .dm-manual-field>span{flex:none;white-space:nowrap}
-:host .dm-manual-field select{flex:1;min-width:0}
+
 /* 고급 설정 is the last section of the column: a fold between hairlines, not a box. */
 :host .sim-advanced-settings{margin:0;border:0;border-top:1px solid var(--adt-color-border);border-bottom:1px solid var(--adt-color-border);border-radius:0;background:transparent}
-:host .sim-advanced-settings>summary,:host .dm-planning-advanced>summary{padding:0 var(--adt-space-2);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1)}
+:host .sim-advanced-settings>summary{padding:0 var(--adt-space-2);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1)}
 :host .sim-advanced-body{gap:var(--adt-space-2);padding:0 var(--adt-space-2) var(--adt-space-3)}
 :host :is(.ds-key){border-radius:var(--adt-radius-tag)}
 
@@ -376,7 +260,7 @@
 :host .vp-editor-identity>div{display:none}
 :host .vp-editor-header>select{order:-1;flex:1 1 auto;width:auto;min-height:var(--adt-control-s);height:var(--adt-control-s)}
 :host .sim-form{gap:var(--adt-space-3)}
-:host .sim-thumb{max-width:300px;justify-self:center;align-self:center;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
+:host .sim-thumb{max-width:300px;justify-self:center;align-self:center;border:0;border-radius:var(--adt-radius-panel);
   background:var(--adt-color-surface-raised)}
 :host .sim-thumb-empty{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
 :host .sim-dimensions{margin:-4px 0 0;text-align:center;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
@@ -420,7 +304,7 @@
 :host #route-slot>:not(.route-status,.route-tools){flex:1 0 100%}
 /* The mode is a state, drawn as .adt-chip is (a dot before the word), so 보기 does not read as one more button
    beside the tools: a ring while only looking, a filled dot while editing. */
-:host .route-status{display:inline-flex;align-items:center;gap:6px;min-height:24px;margin:0;padding:0 10px;border:1px solid var(--adt-color-border);
+:host .route-status{display:inline-flex;align-items:center;gap:6px;min-height:var(--adt-control-s);margin:0;padding:0 10px;border:0;
   border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-raised);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap;cursor:help}
 :host .route-status::before{content:"";flex:none;box-sizing:border-box;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;background:transparent}
 :host .route-status .route-tag,:host .route-status[data-mode] .route-tag{padding:0;border-radius:0;background:none;box-shadow:none;
@@ -430,7 +314,7 @@
 :host .route-status:not([data-mode=idle])::before{border-color:var(--adt-color-accent);background:var(--adt-color-accent)}
 :host .route-tools{display:inline-flex;gap:var(--adt-space-2);margin:0;vertical-align:top}
 :host .route-tools button{flex:0 0 auto}
-:host .route-tools button[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+:host .route-tools button[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
 :host .route-tools-check{margin-top:0}
 :host .route-summary{margin:var(--adt-space-1) 0 0;color:var(--adt-color-text-2)}
 
@@ -466,8 +350,8 @@
   border-bottom:1px solid var(--adt-color-border);flex-wrap:wrap}
 :host .stakeholder-role-content>[data-embedded=true]>.stakeholder-console-header>div:first-child{display:none}
 :host .stakeholder-role-content>[data-embedded=true]>.stakeholder-console-header>select{flex:0 1 240px;max-width:240px}
-:host :is(.stakeholder-clock,.vp-console-clock,.stakeholder-console-header .psu-clock,.stakeholder-console-header>span){display:inline-flex;align-items:center;min-height:24px;
-  padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-raised);
+:host :is(.stakeholder-clock,.vp-console-clock,.stakeholder-console-header .psu-clock,.stakeholder-console-header>span){display:inline-flex;align-items:center;min-height:var(--adt-control-s);
+  padding:0 10px;border:0;border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-raised);
   color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap;font-variant-numeric:tabular-nums}
 :host .stakeholder-console-header>button.stakeholder-size-button{margin-left:auto}
 :host .stakeholder-role-content>.stakeholder-console[data-embedded=true]>.pilot-console-body{gap:var(--adt-space-6);padding:var(--adt-space-4) 0 0}
@@ -519,63 +403,39 @@
 
 /* 버티포트 운영 */
 :host .vp-console{font-size:var(--adt-text-body)}
-:host .vp-scope{gap:var(--adt-space-2);margin-top:0;font-size:var(--adt-text-small)}
-:host .vp-scope>strong{font-size:var(--adt-text-body)}
-:host .vp-scope>span{padding:2px 8px;border-color:var(--adt-color-border);border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-raised);color:var(--adt-color-status-caution);font-size:var(--adt-text-meta)}
-:host .vp-scope label{gap:6px;font-size:var(--adt-text-small);color:var(--adt-color-text-1)}
-/* Name, state tag and the 예시 일정 switch wrap as whole words in a narrow column instead of breaking inside them. */
-:host .vp-scope{flex-wrap:wrap;row-gap:var(--adt-space-1)}
-:host .vp-scope>*{white-space:nowrap;word-break:keep-all}
-:host .vp-scope>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 :host .vp-card{margin:var(--adt-space-3) 0;padding:var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:transparent}
 :host .vp-card-head strong{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);letter-spacing:0;color:var(--adt-color-text-2)}
 :host .vp-card-head :is(button,span,small){font-size:var(--adt-text-meta)}
-:host .vp-card-head button{min-height:24px;padding:0 8px;border-radius:var(--adt-radius-control)}
+:host .vp-card-head button{min-height:var(--adt-control-s);padding:0 8px;border-radius:var(--adt-radius-control)}
 :host .vp-layout{border-radius:var(--adt-radius-control)}
 :host .vp-legend{gap:var(--adt-space-1) 10px;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-:host .vp-counts span,:host .vp-counts small{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-:host .vp-counts strong{font-size:var(--adt-text-strong)}
 :host .vp-board{font-size:var(--adt-text-small)}
 :host .vp-board th{background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
 /* At 11 px the assignment and state columns need a little more of the fixed table than they had at 9 px. */
 :host .vp-board:not(.vp-board-live) th:nth-child(4){width:50px}
 :host .vp-board:not(.vp-board-live) th:last-child{width:60px}
-:host .vp-weather strong{font-size:var(--adt-text-body)}
-:host .vp-temperature{font-size:var(--adt-text-page)}
 :host :is(.vp-wind span,.vp-wind small){font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
 :host .vp-route-monitor{padding:10px var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:transparent}
 :host .vp-route-heading strong{font-size:var(--adt-text-small);letter-spacing:0;color:var(--adt-color-text-2)}
 :host :is(.vp-route-count,.vp-route-key,.vp-route-empty){font-size:var(--adt-text-small)}
 :host :is(.vp-route-key small,.vp-route-note){font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-:host .vp-route-monitor .vp-route-motion{min-height:24px;padding:0 8px;border-color:var(--adt-color-border);border-radius:var(--adt-radius-control);
+:host .vp-route-monitor .vp-route-motion{min-height:var(--adt-control-s);padding:0 8px;border-color:var(--adt-color-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-raised);color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
-:host .vp-route-monitor .vp-route-motion[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+:host .vp-route-monitor .vp-route-motion[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
 /* The legend's words read in the text colour; the line in front of each keeps its route colour. */
 :host .vp-route-key span{color:var(--adt-color-text-1)}
-/* A resource's state: the word in the text colour, its colour in a dot beside it. */
-:host .vp-resource-status{color:var(--adt-color-text-2)}
-:host .vp-resource-status::before{content:"";display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--resource,currentColor);vertical-align:middle}
-:host .vp-booking{border-radius:var(--adt-radius-tag)}
 /* A ground move's path reads in the text colour; the words beside it say which way it goes. */
 :host .vp-move-path,:host .vp-move[data-direction=arrival] .vp-move-path,:host .vp-route-row span{color:var(--adt-color-text-1)}
-/* The monitor's footnote (what the moves are drawn from) is an explanation, not a state: out of sight. */
-:host .vp-route-note{display:none}
-/* So is the disclaimer under the PSU report form (drafts stay on this screen): each draft already says 미전송. */
-:host .vp-report-form+.vp-note{display:none}
-/* The legacy sheet pins the resource names of the timeline at 10 px with !important. */
-:host .vp-time-row>button{font-size:var(--adt-text-meta)!important}
 :host .vp-move{border-radius:var(--adt-radius-tag);font-size:var(--adt-text-small)}
 :host .vp-move strong{font-size:var(--adt-text-small)}
-:host .vp-timeline{border-color:var(--adt-color-border);border-radius:var(--adt-radius-control)}
-:host .vp-time-row>button{font-size:var(--adt-text-meta)}
 :host .vp-actions{gap:var(--adt-space-2)}
-:host .vp-console-right>details,:host .vp-console-body details{border-top:1px solid var(--adt-color-border)}
+:host .vp-console-body details{border-top:1px solid var(--adt-color-border)}
 :host .vp-console-body details>summary{padding:10px 0;font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
 :host .vp-label{font-size:var(--adt-text-small);letter-spacing:0;color:var(--adt-color-text-2)}
 
 /* PSU */
 :host .psu-control .psu-workspace-nav{gap:var(--adt-space-2);margin:var(--adt-space-3) 0 0;border:0}
-:host .psu-control .psu-workspace-tabs{flex:0 1 auto;margin:0;padding:2px}
+:host .psu-control .psu-workspace-tabs{flex:0 1 auto;margin:0;padding:3px}
 :host .psu-control .psu-workspace-tabs button{box-shadow:none}
 :host .psu-control .psu-workspace-tabs button[aria-selected=true]{box-shadow:var(--adt-shadow-thumb)}
 :host .psu-control .psu-chart-link{margin:0 0 0 auto}
@@ -596,7 +456,7 @@
 :host .psu-section-label{padding:0}
 :host .psu-control .psu-all-ports{min-height:var(--adt-control-s);padding:0 10px;border-color:var(--adt-color-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font-size:var(--adt-text-small)}
-:host .psu-control .psu-all-ports[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+:host .psu-control .psu-all-ports[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
 :host .psu-control .psu-port-row{padding:6px var(--adt-space-2);border-color:var(--adt-color-border);border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-1)}
 :host .psu-control .psu-port-row[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);box-shadow:none}
 :host .psu-port-name strong{font-size:var(--adt-text-small)}
@@ -604,8 +464,8 @@
 :host .psu-scope>strong{font-size:var(--adt-text-body)}
 :host .psu-control .psu-view-tabs{margin:0}
 :host .psu-flow-tools{gap:var(--adt-space-2)}
-:host .psu-status-filters{gap:2px;padding:2px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
-:host .psu-control .psu-status-filters button{min-height:24px;padding:0 10px;border:0;border-radius:var(--adt-radius-tag);background:transparent;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
+:host .psu-status-filters{gap:2px;padding:3px;border:0;border-radius:11px;background:var(--adt-color-track)}
+:host .psu-control .psu-status-filters button{min-height:var(--adt-control-s);padding:0 10px;border:0;border-radius:var(--adt-radius-tag);background:transparent;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
 :host .psu-control .psu-status-filters [aria-pressed=true]{background:var(--adt-color-thumb);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);box-shadow:var(--adt-shadow-thumb)}
 :host .psu-timeline-disclosure>summary{padding:var(--adt-space-1) 0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 :host .psu-timeline{border-color:var(--adt-color-border);border-radius:var(--adt-radius-control);background:transparent}
@@ -637,7 +497,7 @@
 :host .psu-instruction[data-state=hold]{color:var(--adt-color-text-1);background:var(--adt-color-surface-raised);border-left-color:var(--adt-color-status-caution)}
 :host .ops-console textarea{width:100%}
 :host :is(.ops-heading strong,.ops-tag){font-size:var(--adt-text-small)}
-:host .ops-session,:host .ops-card{border-color:var(--adt-color-border);border-radius:var(--adt-radius-panel);background:transparent}
+:host .ops-session{border-color:var(--adt-color-border);border-radius:var(--adt-radius-panel);background:transparent}
 
 /* ---- 운항 분석 ----------------------------------------------------------------------------- */
 /* In the work window the frame names the page: the analysis keeps its tool bar, not a second title */
@@ -646,11 +506,11 @@
 :host .oa-window{--oa-accent:var(--adt-color-accent);--oa-muted:var(--adt-color-text-2);--oa-line:var(--adt-color-border)}
 :host .oa-toolbar{gap:var(--adt-space-2);padding:0 0 var(--adt-space-3)}
 :host .oa-window select,:host .oa-window input{border-radius:var(--adt-radius-control)}
-:host .oa-export{display:inline-flex;align-items:center;min-height:var(--adt-control-m);padding:0 14px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
+:host .oa-export{display:inline-flex;align-items:center;min-height:var(--adt-control-m);padding:0 14px;border:0;border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font-size:var(--adt-text-body);text-decoration:none}
 :host .oa-status{margin:0 0 var(--adt-space-2);font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 :host .oa-error{border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);border-color:var(--adt-color-status-caution);color:var(--adt-color-status-caution)}
-:host .oa-window .oa-tabs{display:inline-flex;gap:2px;margin:0 0 var(--adt-space-2);padding:2px}
+:host .oa-window .oa-tabs{display:inline-flex;gap:2px;margin:0 0 var(--adt-space-2);padding:3px}
 :host .oa-window .oa-tabs button{width:auto;min-height:var(--adt-control-s);padding:0 12px}
 /* The window is a column: the switches keep their own width instead of stretching across it. */
 :host .oa-window :is(.oa-tabs,.oa-subtabs){align-self:flex-start}
@@ -660,7 +520,7 @@
 :host .oa-context{padding:0;min-height:0;margin:0 0 var(--adt-space-2);font-size:var(--adt-text-small)}
 :host .oa-content{padding:0}
 :host .oa-export[hidden]{display:none}
-:host .oa-start{padding:var(--adt-space-4);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-raised);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+:host .oa-start{padding:var(--adt-space-4);border:0;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-raised);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
 :host .oa-start h3{margin:0;color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
 :host .oa-start p{margin:var(--adt-space-1) 0 0;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
 :host .oa-start-actions{display:flex;flex-wrap:wrap;gap:var(--adt-space-2);margin-top:var(--adt-space-3)}
@@ -736,116 +596,25 @@
 :host .model-item{border-radius:var(--adt-radius-control)}
 :host .model-item-name{font-size:var(--adt-text-body)}
 :host :is(.model-photo figcaption,.model-licence,.model-rights){font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-
-/* ---- Narrow windows ------------------------------------------------------------------------ */
-@media(max-width:540px){
-  :host(:not([data-context-visible=true])) .stakeholder-roles+.stakeholder-workspace-heading{margin-top:0}
-  :host .sim-readiness-list{grid-template-columns:minmax(0,1fr)}
-}
-@media(prefers-reduced-motion:reduce){:host *{transition:none!important}}
-
-
-:host #plan-monitor-slot:not(:empty){margin-block:var(--adt-space-2)}
-:host .plan-playback-actions #plan-monitor-slot:empty{display:none}
-:host .plan-playback-actions:has(button){display:flex;flex-wrap:wrap;gap:var(--adt-space-2);margin-top:var(--adt-space-2)}
-:host .plan-playback-actions :is(#plan-monitor-slot,#plan-history):not(:empty){
-  flex:1 1 140px;min-width:0;margin:0;padding:0;border:0}
-:host .plan-playback-actions button{width:100%;min-height:var(--adt-control-m);height:auto;
-  padding:var(--adt-space-1) var(--adt-space-2);white-space:normal;line-height:1.35}
-/* Flight setup. The selected page and table fill the room below the tabs.
-   Short viewports can scroll the page without squeezing the controls. */
-:host #drawer-body[data-flight-setup=multi] .sim-flow-detail{padding-block:var(--adt-space-3);scrollbar-gutter:auto}
 :host #drawer-body[data-flight-setup=multi] :is(#plan-slot,#plan-multi,#demand-slot){height:100%;min-height:0;box-sizing:border-box}
-:host #demand-slot:has(.dm-guided){display:flex;flex-direction:column;gap:var(--adt-space-2);container:setup/inline-size}
+
 /* Its empty lines hide themselves (.sim-error, .dm-note above). A rule that goes on after :has() must end in a class, an id
    or a tag: one ending in a bare :empty here made the browser restyle every element of the page (814, for 4.4 ms instead
    of 1.1 on a fast desktop, 36 ms on a phone) whenever anything on it was shown, hidden, added or emptied
    (has_selectors.test.mjs). */
-:host .dm-guided{flex:1 1 auto;min-height:0;gap:var(--adt-space-3);overflow-y:auto;overscroll-behavior:contain}
-:host .dm-wizard{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto 1fr;flex:1 0 auto;min-width:0}
-:host .dm-wizard>.dm-step{display:contents}
-:host .dm-wizard .dm-head{
-  grid-row:1;display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;min-height:58px;
-  padding:2px 0 8px;border:0;border-radius:0;border-bottom:2px solid var(--adt-color-border);
-  font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-:host .dm-wizard .dm-head[aria-expanded=true]{border-bottom-color:var(--adt-color-accent)}
-:host .dm-wizard .dm-head::after{display:none}
-:host .dm-wizard .dm-head .dm-title{white-space:normal;line-height:1.25;text-align:center;overflow-wrap:anywhere}
-:host .dm-wizard .dm-body{grid-column:1/-1;grid-row:2;padding:0;min-width:0;min-height:0;border:0;background:none}
-:host .dm-wizard .dm-body:not([hidden]){display:flex;flex-direction:column}
-:host .dm-wizard .dm-body>*{flex-shrink:0}
-:host .dm-step-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;margin-top:6px}
-:host .dm-step-title strong{font-size:var(--adt-text-strong)}
-:host .dm-step-title .dm-sum{color:var(--adt-color-text-2);margin-left:auto;font-size:var(--adt-text-body)}
-:host .dm-wizard .dm-table{flex:1 1 0;height:0;min-height:132px;max-height:none;overscroll-behavior:contain;scrollbar-gutter:stable}
-:host .dm-wizard .dm-row{padding:5px var(--adt-space-2)}
-:host .dm-wizard .dm-row-head{position:sticky;top:0;z-index:1}
-:host .dm-wizard .dm-row[data-state=on] .dm-row-note{color:var(--adt-color-accent)}
-:host .dm-wizard .dm-confirm{margin:0;align-self:flex-end}
-:host .dm-more{display:grid;flex:none;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:var(--adt-space-2)}
-:host .dm-more .sim-readiness{margin:0}
-:host .dm-more .sim-advanced-settings{border:0}
-:host .dm-more .sim-advanced-body .dm-body{padding-top:var(--adt-space-2)}
-:host .dm-more .sim-advanced-settings>summary{min-height:36px}
-:host .dm-more:has(details[open]){grid-template-columns:1fr}
-:host .dm-guided~.dm-actions{display:flex;flex:none;align-items:stretch;flex-wrap:wrap;margin:0}
-:host .dm-guided~.dm-actions #demand-summary{order:2;flex:1 0 auto}
-:host .dm-range{display:flex;gap:var(--adt-space-2);align-items:flex-end}
-:host .dm-range button{flex:none}
-:host .dm-wizard [data-error=true]{color:var(--adt-color-status-danger)}
-:host .dm-target{display:grid;gap:var(--adt-space-3);padding:var(--adt-space-4);background:var(--adt-color-surface-raised);
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel)}
+
 :host .dm-target-value{display:flex;gap:var(--adt-space-2);align-items:center;font-weight:var(--adt-weight-semibold)}
 :host .dm-target-value label{flex:1}
-:host #demand-capacity-percent{width:82px;text-align:center;font-weight:var(--adt-weight-bold);font-size:var(--adt-text-title)}
-:host .dm-target #demand-capacity-slider{width:100%;height:22px;min-height:0;accent-color:var(--adt-color-accent);cursor:pointer;padding:0}
-:host .dm-target .dm-presets{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--adt-space-1)}
-:host .dm-target .dm-presets button{min-width:0;padding:0}
-@container setup (max-width:410px){
-  :host .dm-wizard .dm-head{font-size:var(--adt-text-meta)}
-  :host .dm-wizard .dm-inline{flex-wrap:wrap}
-  :host .dm-wizard .dm-inline>.dm-field{flex-basis:100px}
-  :host .dm-wizard .dm-row-fleet{grid-template-columns:minmax(0,1fr) repeat(3,46px)}
-  :host .dm-target{padding:var(--adt-space-2)}
-}
 
-:host .dm-wizard .dm-row:not(.dm-row-fleet) .dm-row-name{
-  display:flex;gap:var(--adt-space-3);align-items:center;justify-content:flex-start;flex-wrap:wrap;row-gap:0}
-:host .dm-wizard .dm-row:not(.dm-row-fleet) .dm-row-name small{margin-left:auto}
-:host .dm-wizard .dm-row-name strong{min-width:0}
-:host .dm-wizard .dm-row:not(.dm-row-fleet){padding-block:4px}
-:host .dm-wizard .dm-row-group .dm-row-name small{margin-right:var(--adt-space-2)}
-:host .dm-wizard .dm-row-note{cursor:pointer}
-:host .dm-wizard .dm-row-name:hover strong{color:var(--adt-color-accent)}
-:host .dm-guided .dm-more:has(details[open]){scroll-margin-top:8px}
-:host .dm-guided~.dm-actions #demand-reset{order:0}
-:host .dm-guided~.dm-actions #demand-review-open{order:1}
-:host .dm-guided~.dm-actions button{min-width:0}
 @media(max-height:820px){
   :host #drawer-body[data-flight-setup=multi] .sim-flow-detail{padding-block:var(--adt-space-2)}
-  :host #demand-slot .dm-guided,:host .dm-wizard .dm-body{gap:var(--adt-space-1)}
-  :host .dm-wizard .dm-head{min-height:46px;gap:3px;padding-bottom:4px}
-  :host .dm-wizard .dm-step-title{min-height:24px;margin-top:4px}
-  :host .dm-wizard .dm-row:not(.dm-row-fleet){padding-block:2px}
-  :host .dm-wizard .dm-confirm{min-height:28px}
-  :host .dm-target{padding:var(--adt-space-2);gap:var(--adt-space-2)}
-  :host .dm-wizard .dm-scope-filter button{min-height:28px}
-  :host .dm-more .sim-readiness>summary,:host .dm-more .sim-advanced-settings>summary{min-height:30px}
+  
+  
+  
+  
+  
+  
+  
+  
 }
-@media(max-height:660px){
-  :host .dm-wizard .dm-head .dm-num{display:none}
-  :host .dm-wizard .dm-head{min-height:32px}
-}
-@container setup (max-width:410px){
-  :host .dm-wizard .dm-row:not(.dm-row-fleet) .dm-row-name{display:block}
-  :host .dm-more .sim-readiness summary progress{display:none}
-  :host .dm-more .sim-readiness summary{gap:var(--adt-space-1)}
-  :host .dm-more .sim-readiness summary small{margin-left:auto}
-  :host .dm-wizard .dm-range button{padding-inline:var(--adt-space-1)}
-}
-@media(max-height:660px) and (min-width:610px){
-  :host .dm-wizard .dm-body:has(.dm-confirm){position:relative}
-  :host .dm-wizard .dm-body:has(.dm-confirm) .dm-step-title{padding-inline-end:42%}
-  :host .dm-wizard .dm-confirm{position:absolute;top:2px;right:0;max-width:42%}
-  :host .dm-wizard .dm-table{min-height:120px}
-}
+

@@ -13,6 +13,10 @@ export const LEVER = Object.freeze({
   wing: .9, wing_least: .65, wing_step: .03,
   idle: .102,          // on the deck the rotors idle up to here (manual_bridge.cpp)
   rise_m: 15,          // the wing is taken from this height over the place of departure (manual_bridge.cpp)
+  slowed_mps: 3,       // back from the wing the aircraft brakes by itself down to here, at brake_mps2
+                       // from first to last (seen 2026-12-30: 2 km from 60 m/s, the tilt included)
+  brake_mps2: .9,
+  lifted_m: 20,        // a take-off by one press ends here, high enough for the wing
 });
 export function liftLever(want, climb) {
   if (!want && !(Math.abs(climb) > LEVER.still_mps)) return LEVER.hold;
@@ -50,9 +54,23 @@ export class ManualFlightInput {
   turnWing(){
     if(!this.wingReady)return false;
     const wing=this.mode!=='fixed_wing';
-    this.setMode(wing?'fixed_wing':'multirotor');
+    this.setMode(wing?'fixed_wing':'multirotor');this.assist=null;this.braking=!wing;
     // The keys have no lever to leave standing: the wing begins at cruising speed, vertical flight at its hold.
     if(this.source==='keyboard'||this.lifting)this.throttle=wing?LEVER.wing**2:LEVER.hold;
+    return true;
+  }
+  // The way to a standstill from the wing, at the speed it has now.
+  get brakeWay(){const speed=this.motion?.speed||0;return speed*speed/2/LEVER.brake_mps2;}
+  // 이륙 and 착륙 by one press: the lever is moved as a held W or S would, up to a height or down to the deck, while the
+  // other hand steers. Any key or push for up and down takes the lever back. A stick on the table has its own lever.
+  begin(assist){
+    if(!this.active||this.source==='joystick'||this.mode==='fixed_wing')return false;
+    this.assist=assist;this.lifting=true;return true;
+  }
+  flyAssist(seconds){
+    const now=this.motion??{},up=this.assist==='takeoff';
+    if(['KeyW','KeyS','KeyZ','KeyX'].some(code=>this.keys.has(code))||this.lift||(up?now.airborne&&!(now.rise<LEVER.lifted_m):now.airborne===false)){this.assist=null;return false;}
+    this.moveLever(up?1:now.tilt>5?0:-1,1,seconds);
     return true;
   }
   // The keys for up and down, turned into the lever for this step.
@@ -74,7 +92,7 @@ export class ManualFlightInput {
     this.throttle=liftLever(want,Number.isFinite(now.climb)?now.climb:0);
   }
   setMode(mode){if(!['fixed_wing','multirotor'].includes(mode))throw new Error('Invalid flight mode');this.mode=mode;}
-  setSource(source){if(!SOURCES.includes(source))throw new Error('Invalid input source');this.keys.clear();this.stick={x:0,y:0};this.padState=null;this.yaw=0;this.throttleRate=0;this.lift=0;this.lifting=false;this.sendLook(0,0);this.source=source;this.groundIdleSeconds=0;this.groundIdleActive=false;}
+  setSource(source){if(!SOURCES.includes(source))throw new Error('Invalid input source');this.keys.clear();this.assist=null;this.stick={x:0,y:0};this.padState=null;this.yaw=0;this.throttleRate=0;this.lift=0;this.lifting=false;this.sendLook(0,0);this.source=source;this.groundIdleSeconds=0;this.groundIdleActive=false;}
   // A sprung touch stick sets lever travel per second, not an absolute
   // throttle. Releasing it leaves the lever where the pilot put it.
   setThrottleRate(value){this.throttleRate=Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;}
@@ -82,7 +100,7 @@ export class ManualFlightInput {
   // The left hand of the touch sticks does what W and S do: let go, the aircraft holds its height. The lever of the
   // cockpit, dragged, stays where it is left.
   setLift(value){this.lift=Number.isFinite(value)?clamp(value,-1,1):0;if(this.lift)this.lifting=true;}
-  setThrottle(value){this.lifting=false;if(Number.isFinite(value))this.throttle=Math.max(0,Math.min(1,value));}
+  setThrottle(value){this.lifting=false;this.assist=null;if(Number.isFinite(value))this.throttle=Math.max(0,Math.min(1,value));}
   setStick(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return;const radius=Math.hypot(x,y),amount=Math.pow(Math.max(0,(Math.min(1,radius)-.04)/.96),1.5);this.stick=radius?{x:x/radius*amount,y:y/radius*amount}:{x:0,y:0};}
   // Idle jitter is a ground-only input condition, not a flight deadzone.
   // Require fresh stationary contact and a short stable interval; a deliberate
@@ -187,8 +205,10 @@ export class ManualFlightInput {
       const command={throttle:this.throttle,roll:roll*precision,pitch:pitch*precision,yaw:yaw*precision,flight_mode:this.mode,input_source:'joystick'};
       this.onChange(command);return command;
     }
-    if(this.source==='keyboard')this.leverByKeys(dt);
-    if(this.source==='screen'&&this.lifting)this.moveLever(this.lift,1,dt);
+    if(this.braking&&(this.mode==='fixed_wing'||!(this.motion?.speed>=LEVER.slowed_mps)))this.braking=false;
+    if(this.assist&&this.flyAssist(dt)){/* the lever is moved for the hand */}
+    else if(this.source==='keyboard')this.leverByKeys(dt);
+    else if(this.source==='screen'&&this.lifting)this.moveLever(this.lift,1,dt);
     else if(this.source==='screen'&&this.throttleRate)this.setThrottle(this.throttle+dt*.35*this.throttleRate);
     const x=this.source==='keyboard'?Number(this.keys.has('ArrowRight'))-Number(this.keys.has('ArrowLeft')):(this.stick?.x??0);
     // On the wing Z and X climb and descend as the arrows do; in vertical flight they are the lever's.

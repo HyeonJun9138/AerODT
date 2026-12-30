@@ -96,11 +96,11 @@ test("a page whose bar runs out of line moves its views and tools into the bar's
   const menu=bar.children.find(node=>node.className==='studio-tools-popover');
   assert.ok(menu,'the menu stands in the bar');
   assert.deepEqual([barViews.parent,barTools.parent],[menu,menu]);
-  assert.equal(barTools.children[0].children[0],chip,'the same controls, not copies');
+  assert.ok(barTools.children[0].children.includes(chip),'the same controls, not copies');
   Object.assign(bar,{clientWidth:500});fire();
   assert.equal(barTools.parent,menu,'still short of what the line needed');
   Object.assign(bar,{clientWidth:600,scrollWidth:600});fire();
-  assert.deepEqual(bar.children,[title,barViews,spacer,barTools],'wide again, everything is back in the line');
+  assert.deepEqual(bar.children.filter(node=>node!==shell.note),[title,barViews,spacer,barTools],'wide again, everything is back in the line');
   shell.destroy();
 });
 
@@ -163,15 +163,13 @@ test('on a touch screen a finger held on a control shows its name, and that hold
 });
 
 test('the phone frame: the sidebar steps off as a drawer, the bars leave its button room, the panels form one sheet',()=>{
-  const sidebar=read('shell/app_sidebar.css'),studio=read('design_system/studio.css'),base=read('design_system/base.css');
-  const phone=sidebar.slice(sidebar.indexOf('@media (max-width:640px),(max-height:500px) and (pointer:coarse){'));
+  const sidebar=read('shell/frame.css'),studio=read('design_system/studio.css'),base=read('design_system/base.css');
+  const phone=sidebar.slice(sidebar.indexOf('@media(max-width:640px),(max-height:500px) and (pointer:coarse){'));
   assert.ok(phone.length>0,'a phone block in the sidebar sheet');
   assert.match(phone,/--app-sidebar-width:0px;--app-menu-width:44px/);
-  assert.match(phone,/\.app-sidebar\[data-collapsed="true"\]\{width:0;overflow:visible;align-items:flex-start;/,'folded it has no width of its own');
-  assert.match(phone,/>:not\(\.app-sidebar__head,\.app-sidebar__credit\)\{display:none\}/,'only the menu button and the credit line stay');
-  assert.match(phone,/\[data-app-sidebar="expanded"\]::after\{[^}]*background:var\(--adt-color-scrim\)/,'unfolded over a scrim');
-  assert.match(phone,/:is\(\.app-topbar,#studio-shell \.studio-shell__bar\)\{padding-left:var\(--app-menu-width\)\}/);
-  assert.match(phone,/--app-credit-room:34px/);
+  assert.match(phone,/\.adt-nav\[data-collapsed="true"\]\{transform:translateX\(-102%\);visibility:hidden/,'closed it is off the screen');
+  assert.match(phone,/\[data-app-sidebar="expanded"\]::after\{[^}]*background:var\(--adt-color-scrim\)/,'open over a scrim');
+  assert.match(phone,/\.adt-nav-open:not\(\[hidden\]\)\{[^}]*width:44px;height:44px/,'its button has the first place of the bar');
   const sheet=studio.slice(studio.indexOf('@media (max-width:640px){'));
   assert.match(sheet,/\.adt-docks\{inset:auto 8px calc\(8px \+ var\(--app-credit-room,0px\)\);display:flex;flex-direction:column;justify-content:flex-end;/);
   assert.match(sheet,/max-height:min\(62%,calc\(100% - 72px - var\(--app-credit-room,0px\)\)\)/,'the top of the scene stays in sight');

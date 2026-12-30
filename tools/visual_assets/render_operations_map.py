@@ -1,41 +1,37 @@
-"""Draw the map in the head of the page 운용: the land around Seoul, its river and sea, the vertiports and the routes.
+"""Draw the maps of 임무 생성: the land round Seoul and Ulsan, the river and the sea, in both themes.
 
-    python tools/visual_assets/render_operations_map.py [--terrain FOLDER] [--network FOLDER]
+    python tools/visual_assets/render_operations_map.py [--terrain FOLDER]
 
-The land is drawn from the program's own terrain (SRTM, `data/workspace/terrain`), the network from the example
-`data/simulation/examples/seoul_uam`. No picture of a map provider is used, so the drawing may be kept and shown.
-Green is steep ground, which around Seoul is wooded; it is not a map of the land's use.
-Written into platform/web/shell/branding/domains:
-
-    operations_map_light.webp, operations_map_dark.webp   the land, one for each theme
-    operations_routes.svg                                 the routes, laid over it in the colour of the theme
-and platform/web/shell/operations_ports.js                where the vertiports stand in the drawing, with their names
-
-Run it again when the example network changes. Needs numpy, scipy and Pillow.
+The land is drawn from the program's own terrain (SRTM, `data/workspace/terrain`; Ulsan from FABDEM V1-2 there). No
+picture of a map provider is used, so the drawing may be kept and shown. Green is steep ground, which around Seoul is
+wooded; it is not a map of the land's use. The land only: pins and routes are drawn by the page from the network of the day.
+Written into solutions/aam/flight_simulation/ui/mission/maps, seoul_light.webp and so on; areas.js there says their bounds.
+Needs numpy, scipy and Pillow.
 """
 
 import argparse
-import ast
 import json
 import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFont
+from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[2]
-ART = ROOT / "platform/web/shell/branding/domains"
-PORTS = ROOT / "platform/web/shell/operations_ports.js"
-# The piece of land: degrees west, east, south, north. The page lays it at its right side, with the title at the left.
-WEST, EAST, SOUTH, NORTH = 126.30, 127.20, 37.375, 37.715
-WIDTH = 1600
-HEIGHT = round(WIDTH * (NORTH - SOUTH) / ((EAST - WEST) * math.cos(math.radians((NORTH + SOUTH) / 2))))
-# How wide the page shows it, in CSS pixels: on a phone, on a low screen, on a desk, on a large screen
-# (operations_map.css). The names that find room come in this order.
-STEPS = (340, 600, 840, 960)
-FIRST = ("인천", "광화문", "잠실", "마곡", "강남", "여의도", "천호", "연신내", "수서", "상암", "망우", "가산", "사당", "성수", "미아",
-         "용산", "목동", "봉천")
+
+
+class Area:
+    """A piece of land and the size it is drawn at. `river`: whether the Han runs through it. `terrain`: its own heights."""
+
+    def __init__(self, west, east, south, north, width, river=False, terrain=None):
+        self.west, self.east, self.south, self.north, self.width, self.river = west, east, south, north, width, river
+        self.terrain = terrain
+        self.height = round(width * (north - south) / ((east - west) * math.cos(math.radians((north + south) / 2))))
+
+
+MISSION = ROOT / "solutions/aam/flight_simulation/ui/mission/maps"
+MISSION_AREAS = {"seoul": Area(126.30, 127.35, 37.32, 37.78, 2400, river=True), "ulsan": Area(128.95, 129.55, 35.35, 35.72, 2000, terrain=ROOT / "data/workspace/terrain/fabdem_v1_2/package")}
 # Flat ground, wooded slopes, the light and the dark side of a slope, water and its edge.
 THEMES = {
     "light": {"flat": (229, 234, 236), "wood": (150, 184, 156), "sun": (252, 254, 250), "shade": (72, 104, 96),
@@ -45,28 +41,30 @@ THEMES = {
 }
 
 
-def heights(folder):
-    tiles = {(int(t["west"]), round(t["north"])): t for t in json.loads((folder / "manifest.json").read_text("utf-8"))["tiles"]}
-    parts = []
-    for west in range(math.floor(WEST), math.ceil(EAST)):
-        tile = tiles[(west, 38)]
+def heights(folder, area):
+    tiles = {(round(t["west"]), round(t["north"])): t for t in json.loads((folder / "manifest.json").read_text("utf-8"))["tiles"]}
+    parts, top, left = [], math.ceil(area.north), math.floor(area.west)
+    for west in range(left, math.ceil(area.east)):
+        tile = tiles[(west, top)]
         parts.append(np.memmap(folder / tile["file"], dtype="<f4", mode="r", shape=(tile["height"], tile["width"]))[:, :3600])
     whole = np.concatenate(parts, axis=1)
-    west = math.floor(WEST)
-    piece = whole[round((38 - NORTH) * 3600):round((38 - SOUTH) * 3600), round((WEST - west) * 3600):round((EAST - west) * 3600)]
+    piece = whole[round((top - area.north) * 3600):round((top - area.south) * 3600),
+                  round((area.west - left) * 3600):round((area.east - left) * 3600)]
     return np.where(np.isfinite(piece) & (piece > -100), piece, 0).astype("f4")
 
 
-def water(z):
+def water(z, area):
     """The sea and the river: flat and low, joined to the sea or to the river's mouth. The river climbs slowly to the east."""
     flat = ndimage.maximum_filter(z, 5) - ndimage.minimum_filter(z, 5) <= 0.02
     names, _ = ndimage.label(flat & (z < 1.5))
     sizes = np.bincount(names.ravel())
     sizes[0] = 0
     sea = ndimage.binary_dilation(sizes[names] > 1500, iterations=2)
+    if not area.river:
+        return sea
     # The level of the river at each step east: the low ground round its bed, never above a place further upstream.
-    lon = np.linspace(WEST, EAST, z.shape[1])
-    lat = np.linspace(NORTH, SOUTH, z.shape[0])[:, None]
+    lon = np.linspace(area.west, area.east, z.shape[1])
+    lat = np.linspace(area.north, area.south, z.shape[0])[:, None]
     bed = np.interp(lon, [126.66, 126.76, 126.83, 126.89, 126.94, 126.985, 127.02, 127.05, 127.10, 127.16, 127.20, 127.255],
                     [37.72, 37.635, 37.593, 37.552, 37.525, 37.507, 37.532, 37.528, 37.524, 37.565, 37.572, 37.548])
     near = (abs(lat - bed) < np.where(lon < 126.82, 0.042, 0.03)) & (lon > 126.66)
@@ -81,14 +79,14 @@ def water(z):
     return sea | (sizes[names] > 2500)
 
 
-def fitted(field, order=1):
-    return ndimage.zoom(field, (HEIGHT / field.shape[0], WIDTH / field.shape[1]), order=order)[:HEIGHT, :WIDTH]
+def fitted(field, area, order=1):
+    return ndimage.zoom(field, (area.height / field.shape[0], area.width / field.shape[1]), order=order)[:area.height, :area.width]
 
 
-def land(z, wet, theme):
+def land(z, wet, theme, area, calm=0.0):
     colour = {key: np.array(value, "f4") for key, value in THEMES[theme].items() if key != "depth"}
     # Metres to the pixel in the drawing, and the slopes two and a half times as steep as they are.
-    step = (NORTH - SOUTH) * 111200 / HEIGHT
+    step = (area.north - area.south) * 111200 / area.height
     down, right = np.gradient(ndimage.gaussian_filter(z, 0.6) * 2.5 / step)
     light = (-right * -0.55 + down * -0.55 * -1 + 0.63) / np.sqrt(right ** 2 + down ** 2 + 1)
     tilt = np.clip((light - 0.63) / 0.42, -1, 1)[..., None] * THEMES[theme]["depth"]
@@ -96,100 +94,35 @@ def land(z, wet, theme):
     wood = np.clip((rise - 24) / 46, 0, 1)[..., None]
     picture = colour["flat"] * (1 - wood) + colour["wood"] * wood
     picture = np.where(tilt > 0, picture + (colour["sun"] - picture) * tilt * 0.7, picture + (colour["shade"] - picture) * -tilt)
+    # A map that carries names and routes is drawn paler than a picture.
+    picture = picture * (1 - calm) + colour["flat"] * calm
     edge = np.clip(ndimage.gaussian_filter(wet, 1.1) * 4 * (1 - wet), 0, 1)[..., None]
     wet = np.clip(wet, 0, 1)[..., None]
     picture = picture * (1 - wet) + colour["water"] * wet
     return picture * (1 - edge * 0.55) + colour["shore"] * edge * 0.55
 
 
-def english_names():
-    """The names the shelf of flying places uses, read from its table without starting the program."""
-    source = (ROOT / "solutions/aam/flight_simulation/mission/vertiport_sites.py").read_text("utf-8")
-    table = next(node for node in ast.parse(source).body
-                 if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "ENGLISH")
-    return ast.literal_eval(table.value)
-
-
-def boxes(point, letters, wide):
-    """Where the name of a vertiport may stand: right, left, above, below, on a drawing `wide` pixels across."""
-    x, y, half, up, off = point[0] * wide, point[1] * wide * HEIGHT / WIDTH, letters / 2 + 5, 9.5, 7
-    return {"e": (x + off, y - up, x + off + 2 * half, y + up), "w": (x - off - 2 * half, y - up, x - off, y + up),
-            "n": (x - half, y - off - 2 * up, x + half, y - off), "s": (x - half, y + off, x + half, y + off + 2 * up)}
-
-
-def placed(points, lengths):
-    """The side each name stands on, and the narrowest step of the page that has room for it (4: none has)."""
-    def over(a, b):
-        return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
-
-    def free(name, side, wide, others):
-        mine = boxes(points[name], lengths[name], wide)[side]
-        tall = wide * HEIGHT / WIDTH
-        marks = [(x * wide - 5, y * tall - 5, x * wide + 5, y * tall + 5) for key, (x, y) in points.items() if key != name]
-        return mine[2] < wide - 6 and mine[0] > 0 and not any(over(mine, mark) for mark in marks) and not any(
-            over(mine, boxes(points[key], lengths[key], wide)[other]) for key, other in others.items())
-
-    sides, steps = {}, {}
-    for number, wide in enumerate(STEPS):
-        for name in FIRST:
-            if name in sides or name not in points:
-                continue
-            # A name put on an earlier step keeps its side on the wider ones, where there is more room round it.
-            side = next((side for side in "ewns" if all(free(name, side, later, sides) for later in STEPS[number:])), None)
-            if side:
-                sides[name], steps[name] = side, number
-    return sides, steps
-
-
 def main():
     options = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     options.add_argument("--terrain", type=Path, default=ROOT / "data/workspace/terrain/conditioned_urban_riverside_20260921/package")
-    options.add_argument("--network", type=Path, default=ROOT / "data/simulation/examples/seoul_uam")
-    options = options.parse_args()
-    z = heights(options.terrain)
-    wet = fitted(ndimage.gaussian_filter(water(z).astype("f4"), 1.2))
-    small = fitted(ndimage.gaussian_filter(z, 1.0))
-    for theme in THEMES:
-        picture = Image.fromarray(np.clip(land(small, wet, theme), 0, 255).astype("uint8"))
-        path = ART / f"operations_map_{theme}.webp"
-        picture.save(path, "WEBP", quality=74, method=6)
-        print(path.name, picture.size, path.stat().st_size, "bytes")
-
-    network = {name: json.loads((options.network / f"{name}.json").read_text("utf-8")) for name in ("vertiports", "routes")}
-
-    def at(item):
-        return ((item["longitude"] - WEST) / (EAST - WEST), (NORTH - item["latitude"]) / (NORTH - SOUTH))
-
-    ports = [port for port in network["vertiports"]["vertiports"] if 0 < at(port)[0] < 1 and 0 < at(port)[1] < 1]
-    points = {item["id"]: at(item) for item in [*network["routes"]["nodes"], *network["vertiports"]["vertiports"]]}
-
-    def end(name):
-        # A leg that begins or ends on a deck names it (fato:VP015:F1): in the drawing that is the vertiport.
-        return name.split(":")[1] if name.startswith("fato:") else name
-
-    legs = sorted({tuple(sorted((end(link["from"]), end(link["to"])))) for link in network["routes"]["links"]
-                   if end(link["from"]) in points and end(link["to"]) in points})
-    inside = [leg for leg in legs if all(0 < value < 1 for end in leg for value in points[end])]
-    path = "".join(f"M{points[a][0] * WIDTH:.1f} {points[a][1] * HEIGHT:.1f}L{points[b][0] * WIDTH:.1f} {points[b][1] * HEIGHT:.1f}"
-                   for a, b in inside)
-    svg = ART / "operations_routes.svg"
-    svg.write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" fill="none" stroke-linecap="round" '
-        f'preserveAspectRatio="none">\n<path stroke="#000" stroke-width="1.5" vector-effect="non-scaling-stroke" d="{path}"/>\n</svg>\n', encoding="utf-8", newline="\n")
-    print(svg.name, len(inside), "legs", svg.stat().st_size, "bytes")
-    english = english_names()
-    where = {port["name"]: at(port) for port in ports}
-    letters = ImageFont.truetype("malgunbd.ttf", 12)
-    sides, steps = placed(where, {name: max(letters.getlength(name), letters.getlength(english[name])) for name in where})
-    rows = [json.dumps({"ko": name, "en": english[name], "x": round(x * 100, 2), "y": round(y * 100, 2),
-                        "side": sides.get(name, "e"), "step": steps.get(name, 4)}, ensure_ascii=False)
-            for name, (x, y) in where.items()]
-    PORTS.write_text(
-        "// Written by tools/visual_assets/render_operations_map.py: the vertiports of the example network in the drawing.\n"
-        "// Per cent from the left and from the top, the side the name stands on, and the step of width that shows it\n"
-        "// (operations_map.css: 0 always, 4 never).\n"
-        "export const PORTS=Object.freeze([\n" + "".join(f"  {row},\n" for row in rows) + "]);\n", encoding="utf-8", newline="\n")
-    print(PORTS.name, len(rows), "vertiports, names by step", [sum(step <= n for step in steps.values()) for n in range(4)])
+    terrain = options.parse_args().terrain
+    MISSION.mkdir(parents=True, exist_ok=True)
+    for name, area in MISSION_AREAS.items():
+        z = heights(area.terrain or terrain, area)
+        wet = fitted(ndimage.gaussian_filter(water(z, area).astype("f4"), 1.2), area)
+        small = fitted(ndimage.gaussian_filter(z, 1.0), area)
+        for theme in THEMES:
+            # Names and routes are written on it: paler than a picture.
+            picture = Image.fromarray(np.clip(land(small, wet, theme, area, calm=0.3), 0, 255).astype("uint8"))
+            path = MISSION / f"{name}_{theme}.webp"
+            picture.save(path, "WEBP", quality=62, method=6)
+            print(path.name, picture.size, path.stat().st_size, "bytes")
+    rows = [f"  {name}: Object.freeze({{west: {a.west}, east: {a.east}, south: {a.south}, north: {a.north}, width: {a.width}, height: {a.height}}}),\n"
+            for name, a in MISSION_AREAS.items()]
+    (MISSION / "areas.js").write_text(
+        "// Written by tools/visual_assets/render_operations_map.py: the pieces of land the maps of 임무 생성 show, in\n"
+        "// degrees, and the size of the pictures beside this file.\n"
+        "export const AREAS = Object.freeze({\n" + "".join(rows) + "});\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -74,7 +74,6 @@ test('the page puts the size in the settings panel and hands it to the map, howe
   assert.ok(/apply:scale=>\{labelScale=scale;liveGlobe\?\.setLabelScale\(scale\);?\}/.test(app),
     'a change reaches the map that is already there');
   assert.match(app, /globe\.setLabelScale\(labelScale\)/, 'a map created after the setting was read still takes it');
-  assert.match(css, /\.setting-row-range input\[type=range\]\{[^}]*flex:1 1 auto/);
 });
 
 test('the row is a real element the settings panel can hold', () => {

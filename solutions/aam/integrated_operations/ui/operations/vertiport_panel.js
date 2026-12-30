@@ -1,5 +1,6 @@
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
+import {busy,button,enable} from '../../../../../platform/web/design_system/parts.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {layoutView} from '../../../../../platform/web/vertiport_layout_view.js';
 import {groundRouteLegend,routeMotionEnabled} from '../../../../../platform/web/vertiport_ground_routes.js';
@@ -167,11 +168,14 @@ export class VertiportPanel {
         this.updateLive();
       }});
   }
+  // Into the terminal building, the same button as on the card of a vertiport (port_board.js).
   terminalButton(port){
     if(!this.api.visitTerminal||!port?.layout?.terminal?.plan)return null;
-    const text=this.document.documentElement?.lang==='en'?'Enter terminal':'실내 보기';
-    return iconLabel(this.document,this.button('',()=>void this.api.visitTerminal(port.id),
-      {class:'vp-enter-terminal','aria-haspopup':'dialog'}),'building',text);
+    const node=button(this.document,{label:'실내 보기',icon:'building',kind:'soft',press:async()=>{
+      busy(node,true);try{await this.api.visitTerminal(port.id);}finally{busy(node,false);}
+    }}),held=this.api.terminalHeld?.();
+    if(held)enable(node,false,held);
+    return node;
   }
   mountMonitor(host){
     const e=this.el.bind(this),port=this.record;

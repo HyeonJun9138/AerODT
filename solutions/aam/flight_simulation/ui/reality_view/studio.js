@@ -8,6 +8,8 @@ import {DroneCameraRig} from '/visualization/drone_camera_rig.js';
 import {WIND_SPEEDS} from '/visualization/drone_windsock.js';
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 import {hideCredits, showCredits} from '../../../../../platform/web/shell/scene_credits.js';
+import {openMenu} from '../../../../../platform/web/design_system/parts.js';
+import {moreRows, stageTools} from '../../../../../platform/web/shell/stage_tools.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {FlightKeyboard, movementKey} from '../drone_controls.js';
 import {DroneScene} from '../drone_scene.js';
@@ -27,10 +29,14 @@ export const WEATHER = Object.freeze(['day', 'overcast', 'dusk']);
 // What stands under the bar: the flight, or one of the pages that go with it. All of them open in this frame.
 const VIEWS = Object.freeze([
   ['flight', '비행', 'Flight'],
-  ['recordings', '기록 재생', 'Recordings'],
-  ['sample', '샘플 재생', 'Sample'],
+  ['recordings', '기록', 'Recordings'],
+  ['material', '자료', 'Material'],
+]);
+// What the view 자료 holds: one at a time, chosen beside the page's name.
+const MATERIAL = Object.freeze([
+  ['sample', '인식 샘플', 'Recognition sample'],
   ['photos', '현장 사진', 'Site photos'],
-  ['training', '학습 현황', 'Training'],
+  ['training', '학습 결과', 'Training results'],
 ]);
 const sessionId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
 
@@ -82,24 +88,11 @@ export class RealityViewStudio {
     this.routeId = ROUTES.includes(params.get('course')) ? params.get('course') : 'campus_lakeside';
     this.weather = WEATHER.includes(params.get('weather')) ? params.get('weather') : 'day';
     this.view = 'flight';
-    // What the page shows is chosen beside its name, as in every studio: nothing opens in a tab or a window of its own.
-    const views = this.views = doc.createElement('div');
-    views.className = 'adt-seg';
-    views.setAttribute('role', 'group');
-    views.setAttribute('aria-label', this.text('보기', 'View'));
-    for (const [id, ko, en] of VIEWS) {
-      const button = doc.createElement('button');
-      button.type = 'button';
-      button.dataset.view = id;
-      button.textContent = this.text(ko, en);
-      button.setAttribute('aria-pressed', String(id === this.view));
-      button.onclick = () => this.show(id);
-      views.append(button);
-    }
-    this.note = doc.createElement('span');
-    this.note.className = 'adt-bar-meta reality-note';
-    this.note.setAttribute('role', 'status');
-    frame.views.append(views, this.note);
+    this.material = 'sample';
+    this.bar = frame.bar;
+    frame.title?.(this.text('드론 리얼리티 뷰', 'Drone reality view'));
+    // A word about the page (a scene that is loading, a link that is lost) stands beside its name.
+    this.note = {get textContent() {return this.said ?? '';}, set textContent(text) {this.said = text; frame.note?.(text);}, remove() {frame.note?.('');}};
     this.stage = doc.createElement('div');
     this.stage.className = 'reality-stage';
     this.stage.tabIndex = 0;
@@ -125,12 +118,37 @@ export class RealityViewStudio {
     this.feedCredits = doc.createElement('div');
   }
 
+  // The bar: the page's three views, what is shown in 자료, and over a flight the viewpoint, what is drawn and the panel.
   // A flight under way is not left by accident: the other views open once it has ended.
-  buttons(flying) {
-    for (const button of this.views.children) {
-      button.disabled = flying && button.dataset.view !== 'flight';
-      button.title = button.disabled ? this.text('비행 종료 후 전환', 'Available after the flight') : '';
-    }
+  paintBar(flying = Boolean(this.flight)) {
+    if (!this.bar) return;
+    const t = (ko, en) => this.text(ko, en), {block, view} = this, flight = view === 'flight';
+    const map = flight && block?.map && !block.solo ? block.mapView() : null;
+    const views = {top: t('위', 'Top'), orbit: t('입체', '3D')};
+    this.bar.set({
+      doc: view === 'material' ? {label: t(...MATERIAL.find(([id]) => id === this.material).slice(1)), title: t('자료', 'Material'),
+        open: node => openMenu(node, MATERIAL.map(([id, ko, en]) => ({label: t(ko, en), checked: id === this.material, press: () => this.show('material', id)})), {label: t('자료', 'Material')})} : null,
+      views: {kind: 'tabs', label: t('보기', 'View'), value: view,
+        items: VIEWS.map(([id, ko, en]) => ({id, label: t(ko, en), disabled: flying && id !== 'flight', reason: t('비행 종료 후 전환', 'Available after the flight')})),
+        onChange: id => this.show(id)},
+      tools: !flight || !block ? [] : stageTools({say: t,
+        view: map ? {value: views[map.now] ?? views.orbit, menu: () => [...Object.entries(views).map(([id, label]) => ({label, checked: map.now === id, press: () => {block.mapView().look(id); this.paintBar();}})),
+          'rule', {icon: 'focus', label: t('전체 보기', 'Show all'), press: map.whole}]} : null,
+        display: block.map ? {menu: () => this.displayRows()} : null,
+        panel: {label: t('비행 조건', 'Flight settings'), pressed: block.panel.isOpen, press: () => {block.panel.toggle(); this.panelKept = Boolean(this.flight) && block.panel.isOpen;}}}),
+      menu: () => moreRows({say: t, document: this.doc}),
+    });
+  }
+
+  displayRows() {
+    const t = (ko, en) => this.text(ko, en), {block} = this, look = this.block.mapView();
+    const layout = block.dialog.dataset.layout, choose = id => () => {this[block.solo ? 'soloLayout' : 'blockLayout'] = id; block.arrange(id);};
+    const switches = block.mapSwitches();
+    return [{title: t('화면', 'Pictures')},
+      {label: t('나란히', 'Side by side'), checked: layout === 'split', press: choose('split')},
+      {label: block.solo ? t('카메라 크게', 'Cameras only') : t('재구성 크게', 'Rebuilt picture large'), checked: layout === 'inset', press: choose('inset')},
+      ...(switches.length ? [{title: t('재구성 화면', 'Rebuilt picture')}, ...switches.map(row => ({...row, keep: true})),
+        'rule', {icon: 'camera', label: t('카메라 영상', 'Camera pictures'), press: look.cameras}, {icon: 'list', label: t('인식 객체', 'Recognised objects'), press: look.objects}] : [])];
   }
 
   address(view) {
@@ -143,10 +161,11 @@ export class RealityViewStudio {
     return url;
   }
 
-  show(view) {
-    if (view === this.view || (this.flight && view !== 'flight') || !VIEWS.some(([id]) => id === view)) return;
+  show(view, material = this.material) {
+    if ((view === this.view && material === this.material) || (this.flight && view !== 'flight') || !VIEWS.some(([id]) => id === view)) return;
     this.view = view;
-    for (const button of this.views.children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    this.material = material;
+    this.paintBar();
     const flight = view === 'flight';
     this.sheetTheme?.disconnect();
     this.sheetTheme = null;
@@ -158,7 +177,8 @@ export class RealityViewStudio {
     this.sound.setHidden(!flight || this.doc.hidden);
     if (flight) return;
     const frame = this.doc.createElement('iframe');
-    frame.title = this.text(...VIEWS.find(([id]) => id === view).slice(1));
+    const page = view === 'material' ? material : view;
+    frame.title = this.text(...[...VIEWS, ...MATERIAL].find(([id]) => id === page).slice(1));
     // The page follows the frame's theme, also when it is changed while the page is open. Inside the frame it
     // drops its own title and its links to the other pages (reality_view.css `[data-embedded]`): the bar has them.
     const root = this.doc.documentElement;
@@ -181,7 +201,7 @@ export class RealityViewStudio {
     });
     this.sheetTheme = new this.win.MutationObserver(follow);
     this.sheetTheme.observe(root, {attributes: true, attributeFilter: ['data-theme']});
-    frame.src = this.address(view).href;
+    frame.src = this.address(page).href;
     this.sheet.append(frame);
   }
 
@@ -311,7 +331,7 @@ export class RealityViewStudio {
       if(!this.events)return;
       this.block=new BlockComparison(this);
       this.block.reveal(this.view==='flight');
-      this.buttons(false);
+      this.paintBar(false);
       // In these windows the aircraft is flown along its own axes with one hand (drone_controls.js).
       this.keyboard.setProfile('direct');
       if(start&&(this.urban||this.scene))this.begin();
@@ -369,7 +389,7 @@ export class RealityViewStudio {
     this.session = sessionId();
     this.note.textContent = '';
     this.openReceiver();
-    this.buttons(true);
+    this.paintBar(true);
     const paired = !this.block.solo;
     this.lastCapture = -Infinity;
     this.takeoffExposure = null;
@@ -576,7 +596,7 @@ export class RealityViewStudio {
     flight?.close();
     this.sound.resetFlight();
     this.scene?.clearFlight();
-    this.buttons(false);
+    this.paintBar(false);
     if (message) this.note.textContent = message;
   }
 
@@ -601,6 +621,6 @@ export class RealityViewStudio {
     this.deactivate();
     this.sound.destroy();
     this.css?.remove();
-    for (const node of [this.stage, this.sheet, this.note, this.views]) node?.remove();
+    for (const node of [this.stage, this.sheet, this.note]) node?.remove();
   }
 }

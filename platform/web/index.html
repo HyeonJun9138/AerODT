@@ -1,15 +1,14 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AERODT</title>
+<title>AerODT</title>
 <link rel="stylesheet" href="/static/shell/server_notice.css">
 <script id="theme-early">/* Theme before first paint; same rule as design_system/theme.js. */(function(){var s=null;try{s=localStorage.getItem('aerodt.theme.v1');}catch(e){}var t=(s==='light'||s==='dark')?s:((window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');document.documentElement.dataset.theme=t;})();</script>
 <!-- three.js for Library / 3D 모델: the version the asset tools check models with. Fetched only when that page opens. -->
 <script type="importmap">{"imports":{"/platform/web/":"/static/","three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","mp4-muxer":"https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.mjs"}}</script>
 <link rel="stylesheet" href="/static/design_system/tokens.css?v=20261123-unify-1">
-<link rel="stylesheet" href="/static/design_system/light_legacy.css?v=20261118-shell-1">
-<link rel="stylesheet" href="/static/design_system/legacy_overrides.css?v=20261118-shell-1">
 <link rel="stylesheet" href="/static/styles.css?v=20261119-surfaces">
 <link rel="stylesheet" href="/static/design_system/base.css?v=20261123-unify-1">
+<link rel="stylesheet" href="/static/design_system/parts.css">
 <link rel="stylesheet" href="/static/design_system/studio.css?v=20261123-unify-1">
 <link rel="stylesheet" href="/static/design_system/panels.css?v=20261123-unify-1">
 <template id="globe-preloads"><link rel="preconnect" href="https://cesium.com">
@@ -21,7 +20,7 @@
 <script>
 if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   document.documentElement.dataset.startStudio='comm';
-}else if(/^#\/(?:uam\/)?(?:flight_lab(?:\/(?:tunnel|thrust))?|flight_design(?:\/(?:shape|model|control|check))?)\/?$/.test(location.hash)){
+}else if(/^#\/(?:uam\/)?(?:flight_lab\/(?:tunnel|thrust)|flight_design(?:\/(?:shape|model|control|check))?)\/?$/.test(location.hash)){
   document.documentElement.dataset.startStudio='flight_lab';
   if(location.hash.includes('flight_design'))document.documentElement.dataset.designRoom='true';
 }else{
@@ -48,20 +47,23 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/cockpit_panel.css?v=20261226-settings">
 <link rel="stylesheet" href="/static/window_workspace.css?v=20260929-uam-gui-repair-1">
 <link rel="stylesheet" href="/static/main_workspace.css?v=20261123-sheet-1">
+<link rel="stylesheet" href="/static/day_page.css">
 <link rel="stylesheet" href="/static/selection_windows.css?v=20260916-actions">
-<link rel="stylesheet" href="/static/aircraft_dashboard.css?v=20260917-mfd-focus-idle">
 <!-- Hide a template's own window, never a live window containing a nested template. -->
 <style>.ww-shell:has(> .ww-content > [data-workspace-source="true"]){display:none!important}</style>
 <link rel="stylesheet" href="/static/aircraft_camera_panel.css?v=20260914-camera">
 <link rel="stylesheet" href="/static/manual_flight_panel.css?v=20260917-cockpit-reveal">
 <link rel="stylesheet" href="/static/shell/touch_sticks.css">
+<link rel="stylesheet" href="/static/flight_views.css">
 <link rel="stylesheet" href="/static/joystick_setup_panel.css?v=20260917-joystick">
 <link rel="stylesheet" href="/static/cockpit_entry.css?v=20261226-cover"><link rel="stylesheet" href="/static/domains/domain_shell.css?v=20261118-shell-1">
 <link rel="stylesheet" href="/static/shell/shell.css?v=20261213-rotors">
-<link rel="stylesheet" href="/static/shell/task_directory.css">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/integrated_operations/workspace_tools.css?v=20261123-sidebar-1">
 <link rel="stylesheet" href="/static/shell/app_sidebar.css?v=20261212-screen-1">
+<link rel="stylesheet" href="/static/shell/frame.css">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css?v=20261118-replay-1">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/design_page.css?v=20261230-page-1">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/planning/map_cards.css?v=20261230-cards-1">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/route_studio.css?v=20261118-traffic-1">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/traffic_editor.css?v=20261118-traffic-1">
 <link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/comm_studio/comm_studio.css">
@@ -69,6 +71,8 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 </head><body data-domain="unselected">
 <button id="domain-badge" class="glass" hidden type="button" title="솔루션 선택 화면으로 돌아가기"></button>
 <main id="globe" tabindex="-1" aria-label="위성 및 항공기 실시간 지구"></main>
+<!-- What a page puts over the map: its panel, its strip, its floating choice (design_system/parts.js). -->
+<div id="map-stage" class="adt-stage"></div>
 <div id="domain-reveal" data-phase="idle" hidden aria-hidden="true"></div>
 <nav id="rail" class="glass" aria-label="작업 영역">
   <ul class="rail-nav">
@@ -106,7 +110,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
     </section>
   </div>
 </div>
-<div id="clock" class="glass"><span id="clock-mode" hidden>SIMULATION</span><time id="state-time" aria-label="현재 UTC 시간">시계 준비 중</time><button id="focus-exit" aria-pressed="false" aria-label="시야 집중 모드" title="시야 집중 모드: 지도와 시계만 남기고 패널 숨김"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.6"/></svg></button></div>
+<div id="clock" class="glass"><span id="clock-mode" hidden>SIMULATION</span><time id="state-time" aria-label="현재 UTC 시간">시계 준비 중</time></div>
 <div id="role-badge" class="glass" role="status" aria-label="이해관계자 모드" hidden></div>
 <!-- Internal status targets remain for the existing stream callbacks; no guide panel is rendered. -->
 <div id="runtime-status" hidden aria-hidden="true">
@@ -161,21 +165,15 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   </div>
   <div class="actions"><button id="focus">기체 찾기</button><button id="track" aria-pressed="false">추적</button><button id="cockpit-view" data-domain-only="uam" aria-pressed="false" disabled title="기종별 모델 준비 후 조종석 시야 전환">조종석</button><button id="camera-live" data-domain-only="uam" class="camera-live" hidden title="이 기체 카메라의 실시간 영상 열기">기체 영상</button><button id="radar-live" data-domain-only="uam" class="radar-live" hidden title="이 기체 주변 교통 레이더 열기">주변 교통 레이더</button></div>
 </section>
-<nav id="camera" class="glass" aria-label="카메라 조작">
-  <button id="north" aria-label="북쪽 정렬">N</button><button id="top" aria-label="수직 시점"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><path d="M12 7.5v9M8.5 13l3.5 3.5 3.5-3.5"/></svg></button><button id="scene-mode" aria-label="2D 지도 보기" aria-pressed="false">2D</button><span></span><button id="zoom-in" aria-label="확대"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button><input id="zoom" type="range" min="0" max="100" value="58" aria-label="카메라 거리"><button id="zoom-out" aria-label="축소"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></button><span></span><button id="reset" aria-label="서울 기본 시야"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 11.2 12 4.5l8 6.7V20h-5v-5.5H9V20H4z"/></svg></button></nav>
+<nav id="camera" class="glass" aria-label="지도 도구">
+  <button id="north" aria-label="북쪽 위">N</button><button id="top" aria-label="수직"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><path d="M12 7.5v9M8.5 13l3.5 3.5 3.5-3.5"/></svg></button><button id="scene-mode" aria-label="2D 지도 보기" aria-pressed="false">2D</button><span></span><button id="zoom-in" aria-label="확대"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button><input id="zoom" type="range" min="0" max="100" value="58" aria-label="카메라 거리"><button id="zoom-out" aria-label="축소"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/></svg></button><span></span><button id="reset" aria-label="전체 보기"><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.4"/></svg></button></nav>
 <div id="attribution" class="glass" aria-label="제작 및 지도 출처"><details class="attribution-details"><summary><img class="attribution-ion" src="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Assets/Images/ion-credit.png" alt="Cesium ion" width="138" height="28" loading="lazy" decoding="async"><span>출처</span></summary><div class="attribution-popover"><div id="map-credits" aria-label="지도 엔진 및 데이터 출처"></div><p data-domain-only="uam">시군 경계: <a href="https://sgis.kostat.go.kr" target="_blank" rel="noopener">통계청 SGIS</a> (공공누리 제1유형), <a href="https://github.com/vuski/admdongkor" target="_blank" rel="noopener">vuski/admdongkor</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), 2026-07-01. AeroDT 통합, 단순화.</p><span class="maker" title="Developed by KADA"><picture class="brand-light"><source srcset="/static/branding/aerodt-1520.webp" type="image/webp"><img class="brand-mark" src="/static/branding/aerodt.png" alt="AERODT" width="1520" height="508" decoding="async"></picture><picture class="brand-dark"><source srcset="/static/branding/aerodt-on-dark-1520.webp" type="image/webp"><img class="brand-mark" src="/static/branding/aerodt-on-dark.png" alt="" aria-hidden="true" width="1520" height="508" decoding="async"></picture><span>© <span id="copyright-year">2026</span> KADA</span></span></div></details><div id="preview-credits" hidden aria-hidden="true"></div></div>
 <section id="loading" aria-label="AeroDT 준비" aria-busy="true" data-phase="loading">
   <div class="loading-content">
     <h1 id="loading-title"><picture class="loading-logo-light"><source srcset="/static/branding/aerodt-1520.webp" type="image/webp"><img id="loading-logo" class="loading-logo" src="/static/branding/aerodt.png" alt="AERODT" width="1520" height="508" fetchpriority="high" decoding="async"></picture><picture class="loading-logo-dark"><source srcset="/static/branding/aerodt-on-dark-1520.webp" type="image/webp"><img id="loading-logo-dark" class="loading-logo" src="/static/branding/aerodt-on-dark.png" alt="" aria-hidden="true" width="1520" height="508" fetchpriority="high" decoding="async"></picture></h1>
-    <div id="loading-progress" role="progressbar" aria-label="시작 준비 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="loading-step">
-      <svg class="loading-aircraft" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
-        <path d="M2 7h2l3 3h5L9 1h3l6 9h6q3 0 3 2t-3 2h-6l-6 9H9l3-9H7l-3 3H2l1-5z" fill="currentColor"/>
-      </svg>
-    </div>
-    <div class="loading-status">
-      <p id="loading-step" role="status" aria-live="polite">첫 화면 준비 중…</p>
-      <button id="retry" hidden>다시 시도</button>
-    </div>
+    <div id="loading-progress" role="progressbar" aria-label="시작 준비 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="loading-step"></div>
+    <p id="loading-step" role="status" aria-live="polite">첫 화면 준비 중</p>
+    <div class="loading-actions"><button id="retry" class="adt-btn adt-btn--primary" hidden>다시 시도</button></div>
   </div>
 </section>
 <!-- Use the drawing's paths directly. The host animates each instance independently. -->
@@ -186,7 +184,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   </svg>
 </template>
 <script id="domain-arrival">
-/* A change of domain opens the page again (shell/domain_carousel.js, depart). The page that
+/* A change of domain opens the page again (shell/home.js). The page that
    was left drew the domain's arrival screen; this draws the same one before anything else is
    painted, so the change of page is not seen as one (shell/home_transitions.js takes it from
    here). Only a fresh note this tab left is read, and only the shapes it may hold. */
@@ -236,90 +234,19 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
     <button type="button" class="adt-btn adt-btn--quiet adt-btn--s studio-shell__back" data-studio-back><svg class="adt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span></span></button>
     <h1 class="studio-shell__title" data-studio-title tabindex="-1"></h1>
     <span class="studio-shell__spacer"></span>
-    <button type="button" class="adt-btn adt-btn--quiet adt-icon-btn" data-studio-theme aria-label="밝은 화면으로"></button>
   </div>
   <div class="studio-shell__body" data-studio-body></div>
 </div>
-<dialog id="home" class="adt-ambient" aria-labelledby="home-title" closedby="none">
-  <div class="home-shell">
-    <div class="home-top">
-      <img class="home-logo home-logo--light" src="/static/branding/aerodt-1520.webp" alt="AERODT" width="156" height="52">
-      <img class="home-logo home-logo--dark" src="/static/branding/aerodt-on-dark-1520.webp" alt="AERODT" width="156" height="52">
-      <span class="home-top__spacer"></span>
-      <div class="adt-seg" role="group" aria-label="언어" data-home-languages>
-        <button type="button" data-home-language="ko" lang="ko" aria-pressed="true">한국어</button>
-        <button type="button" data-home-language="en" lang="en" aria-pressed="false">English</button>
-      </div>
-      <button type="button" class="adt-btn adt-btn--quiet adt-icon-btn" data-home-theme aria-pressed="false" aria-label="밝은 화면으로" title="밝은 화면으로"></button>
-      <button type="button" class="adt-btn adt-btn--quiet home-close" data-home-close>작업으로 돌아가기</button>
-    </div>
-    <div class="home-main">
-      <div class="home-picker">
-        <div class="home-browse" data-task-browse hidden></div>
-        <div class="home-heading">
-          <button type="button" class="adt-btn home-back" data-home-back aria-label="메인 화면으로 돌아가기" hidden>
-            <svg class="home-back__arrow" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-            <span data-home-back-label>메인 화면</span>
-          </button>
-          <h2 id="home-title" class="home-title">Solution 선택</h2>
-          <p class="home-line" data-home-line hidden></p>
-          <div class="task-actions" data-task-actions hidden></div>
-        </div>
-        <div class="home-directory">
-          <h3 class="home-directory__title" data-home-workspaces hidden>작업 선택</h3>
-          <div class="home-cards" data-home-cards></div>
-        </div>
-      </div>
-      <p class="home-status" data-home-status role="status"></p>
-    </div>
-    <p class="home-foot">
-      <span>AERODT / KADA</span>
-      <button type="button" class="adt-btn adt-btn--quiet" id="home-updates" aria-haspopup="dialog" aria-controls="release-history" disabled>
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
-        <span data-server-version></span><span data-updates-label>업데이트 내역</span>
-      </button>
-    </p>
-  </div>
-</dialog>
-<dialog id="release-history" class="adt-ambient" aria-labelledby="release-title">
-  <div class="release-heading">
-    <h2 id="release-title">업데이트 내역</h2>
-    <button type="button" class="adt-btn adt-btn--quiet adt-icon-btn" aria-label="닫기" autofocus>
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M6 18 18 6"/></svg>
-    </button>
-  </div>
-  <div class="release-list" tabindex="0"></div>
-</dialog>
-<dialog id="operations-loading" class="adt-ambient" aria-labelledby="operations-loading-title" aria-describedby="operations-loading-label" closedby="none">
-  <div class="workspace-approach" aria-hidden="true">
-  <div id="operations-loading-aircraft"></div>
-  </div>
-  <div class="operations-loading-heading">
-  <svg class="operations-loading-mark" viewBox="-40 -15 128 78" width="160" height="98" aria-hidden="true" focusable="false">
-    <g class="mark-flight mark-flight-upper">
-      <path class="mark-trail" d="M-10 12H2"/><use href="/static/shell/branding/integrated_operations.svg?v=2#upper-wing"/>
-    </g>
-    <g class="mark-flight mark-flight-lower">
-      <path class="mark-trail" d="M-10 36H2"/><use href="/static/shell/branding/integrated_operations.svg?v=2#lower-wing"/>
-    </g>
-    <g class="mark-flight mark-flight-center">
-      <path class="mark-trail" d="M-1 24H12"/><use href="/static/shell/branding/integrated_operations.svg?v=2#center-wing"/>
-    </g>
-  </svg>
-    <h2 id="operations-loading-title">AAM 통합 시뮬레이션</h2>
-  </div>
-  <div id="operations-loading-detail" hidden></div>
-  <div class="operations-loading-status">
-    <p id="operations-loading-label" role="status">지도 준비 중…</p>
-    <strong id="operations-loading-percent" aria-hidden="true" hidden></strong>
-  </div>
+<!-- Home and what it holds: shell/home.js. -->
+<dialog id="home" aria-label="AerODT" closedby="none"></dialog>
+<dialog id="operations-loading" aria-labelledby="operations-loading-title" aria-describedby="operations-loading-label" closedby="none">
+  <div id="operations-loading-aircraft" aria-hidden="true"></div>
+  <h2 id="operations-loading-title">다중 운용</h2>
   <span class="operations-loading-bar" role="progressbar" aria-labelledby="operations-loading-label"></span>
-  <div id="operations-loading-stages" hidden aria-hidden="true">
-    <span id="loading-aircraft"></span><span id="loading-site"></span><span id="loading-map"></span>
-  </div>
+  <p id="operations-loading-label" role="status">지도 준비 중</p>
   <div class="operations-loading-actions">
+    <button id="operations-loading-return" type="button" class="adt-btn" hidden>취소</button>
     <button id="operations-loading-retry" type="button" class="adt-btn adt-btn--primary" hidden>다시 시도</button>
-    <button id="operations-loading-return" type="button" class="adt-btn adt-btn--quiet" hidden>작업 목록으로</button>
   </div>
 </dialog>
 <script id="brand-reveal">

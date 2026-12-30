@@ -1,6 +1,6 @@
 /* VehicleTwin · 동기화 설정. The airframe on its empty ground fills the page; what is asked of the receiver stands in
    the studio's bar, and the link, the instruments, the streams heard and the last minute float over the ground as
-   panels (shell/scene_panels.js, DESIGN.md "바깥과 안"). Tokens only; the instrument's own colours are --lts-* below. */
+   one panel. Tokens only; the instrument's own colours are --lts-* below. */
 .lts-root{--lts-series-0:#61d8d3;--lts-series-1:#f4c879;--lts-series-2:#a99cff;--lts-sky:#2c5f80;--lts-earth:#6b523a;--lts-horizon-line:#e6f1f5;--lts-symbol:#ffd45c;
   --lts-ground:#0b0f13;--lts-leader:rgba(233,241,245,.42);
   position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;color:var(--adt-color-text-1);outline:none;container:lts/inline-size;
@@ -23,24 +23,9 @@
 .lts-root h3>span[data-status=stale]{color:var(--adt-color-status-caution)}
 .lts-root h3 small{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
 
-/* What is asked of the receiver, in the studio's bar (or, without the studio, a bar of the page's own): the airframe
-   beside the title; 시험 모드, where the receiver stands and the one action at the end. */
-.lts-bar{flex:none;position:relative;z-index:30;display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2) var(--adt-space-3);
-  min-height:var(--adt-toolbar-height);padding:var(--adt-space-2) var(--adt-space-3);border-bottom:1px solid var(--adt-color-border)}
-.lts-bar__spacer{flex:1}
-.lts-bar__views{display:flex;align-items:center;min-width:0}
-.lts-asset{width:clamp(136px,20cqw,240px);min-width:0}
-.lts-bar__end{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0}
-/* Start while the receiver is off, stop while it is on: one action at the end. */
-.lts-bar__end [hidden]{display:none!important}
-.lts-mode{font-weight:var(--adt-weight-medium);white-space:nowrap}
-.lts-status{font-weight:var(--adt-weight-semibold)}
-
 /* The ground fills the page. The airframe and its readings keep to the part of it the open panels leave free. */
-.lts-body{position:relative;flex:1;min-height:0;overflow:hidden;--adt-dock-left:clamp(260px,24cqi,320px);--adt-dock-right:clamp(280px,26cqi,340px);
-  --lts-left:0px;--lts-right:0px}
-.lts-body:has(>.adt-docks[data-left=open]){--lts-left:calc(var(--adt-dock-left) + 24px)}
-.lts-body:has(>.adt-docks[data-right=open]){--lts-right:calc(var(--adt-dock-right) + 24px)}
+.lts-body{position:relative;flex:1;min-height:0;overflow:hidden;--lts-left:0px;--lts-right:0px}
+.lts-body[data-panel=open]{--lts-right:calc(var(--adt-panel-width) + 32px)}
 .lts-stage{position:absolute;inset:0;background:var(--lts-ground)}
 .lts-view{position:absolute;top:0;bottom:0;left:var(--lts-left);right:var(--lts-right);container:lts-view/inline-size}
 /* The airframe is drawn between the columns of its readings, not under them, and in a landscape frame: the 3D view fits
@@ -51,11 +36,9 @@
 .lts-preview{--lts-inset:0px;position:absolute;top:0;bottom:0;left:var(--lts-inset);right:var(--lts-inset);margin:auto 0;
   height:min(100%,calc((100cqi - 2*var(--lts-inset))*.8))}
 .lts-view:has(>.lts-callouts[data-columns=true]:not([data-narrow=true])) .lts-preview{--lts-inset:max(0px,calc((var(--lts-column) + 40px - 15cqi)/.7))}
-/* The ground's own tools at its top left: back to the first view, the senders to follow, the model while it loads. */
+/* At the ground's top left: the senders to follow, and the model while it loads. */
 .lts-tools{position:absolute;top:12px;left:12px;right:12px;z-index:25;display:flex;align-items:center;flex-wrap:wrap;gap:8px;pointer-events:none}
 .lts-tools>*{pointer-events:auto}
-.lts-tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
-.lts-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
 .lts-tools__state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-float);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
 .lts-tools__state:empty{display:none}
@@ -228,11 +211,5 @@
   .lts-callout strong{font-size:var(--adt-text-strong)}
   .lts-column .lts-callout small,.lts-whole .lts-callout small{display:none}
 }
-/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the panels are one sheet along the foot of the
-   page (design_system/studio.css), not columns at its sides. While they are, link_test_studio.js watchSheet marks the
-   ground (data-sheet) with how much the sheet covers (--lts-sheet): the airframe takes the whole width and what the
-   sheet leaves above it, and its readings' columns fold away there (NARROW). */
-.lts-body[data-sheet=true],.lts-body[data-sheet=true]:has(>.adt-docks[data-left=open]),.lts-body[data-sheet=true]:has(>.adt-docks[data-right=open]){
-  --lts-left:0px;--lts-right:0px}
-.lts-body[data-sheet=true] .lts-view{bottom:var(--lts-sheet,0px)}
-/* A phone on its side: the frame ends the left panels above the credit line (design_system/studio.css). */
+/* A phone: the panel is a sheet over the ground, which keeps its whole width. */
+@media (max-width:640px){.lts-body[data-panel=open]{--lts-right:0px}.lts-body[data-panel=open] .lts-view{bottom:min(62%,520px)}}

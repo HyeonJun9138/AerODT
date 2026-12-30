@@ -41,16 +41,16 @@ test('every route the studio flies can be chosen in the flight window, and only 
 });
 
 test('the pages that go with the flight are views in the bar, shown inside the frame', () => {
-  const views = [...studio.match(/const VIEWS = Object\.freeze\(\[([\s\S]*?)\]\);/)[1].matchAll(/\['([a-z]+)', '([^']+)', '([^']+)'\]/g)].map(row => row[1]);
-  assert.deepEqual(views, ['flight', 'recordings', 'sample', 'photos', 'training']);
-  assert.ok(views.length <= 5, 'a segmented choice holds five at most');
+  const rows = name => [...studio.match(new RegExp(`const ${name} = Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\);`))[1].matchAll(/\['([a-z]+)', '([^']+)', '([^']+)'\]/g)].map(row => row[1]);
+  assert.deepEqual(rows('VIEWS'), ['flight', 'recordings', 'material']);
+  assert.deepEqual(rows('MATERIAL'), ['sample', 'photos', 'training'], 'one view, its page chosen beside the title');
   for (const page of ['receiver.html', 'street.html', 'field_photo.html', 'urban_report.html']) assert.ok(studio.includes(`'${page}'`), page);
   assert.match(studio, /frame\.contentDocument\.body\.dataset\.embedded = 'true'/, 'the page is told it stands in the frame');
   assert.match(css, /\.reality-sheet \{ position:absolute; inset:0;/);
   assert.match(css, /body\[data-embedded\] :is\(#last-recording,#replay-link,#open-field-photos,a\[href="\.\/urban_report\.html"\],\.street-live-link\) \{ display:none; \}/);
   // A flight under way is not left by a view: the other views wait for its end.
-  assert.match(studio, /button\.disabled = flying && button\.dataset\.view !== 'flight';/);
-  assert.match(studio, /if \(view === this\.view \|\| \(this\.flight && view !== 'flight'\)/);
+  assert.match(studio, /disabled: flying && id !== 'flight', reason: t\('비행 종료 후 전환'/);
+  assert.match(studio, /\(this\.flight && view !== 'flight'\)/);
 });
 
 // The windows without their page: the parts a flight report touches.
@@ -208,8 +208,7 @@ test('a short screen keeps the flight windows on it and the camera window clear 
     'in flight the settings read as values, a short line each');
   assert.match(css, /:is\(#studio-shell,\.mw-root,#home,\.ww-shell\) \.block-settings select:disabled:not\(\[multiple\]\):not\(\[size\]\) \{ padding-right:0!important; background-image:none!important; \}/,
     'the shared caret, set with weight, goes too');
-  assert.match(css, /\.block-comparison \.adt-float\[data-panel=picture\] \{ flex:0 1 auto; min-height:120px; \}/);
-  assert.match(css, /\.block-picture \{ flex:0 1 auto; min-height:0; aspect-ratio:16 \/ 10;/, 'the picture gets lower rather than running off');
+  assert.match(css, /\.block-picture \{ position:absolute; z-index:3; left:12px; bottom:12px; width:clamp\(220px,22vw,340px\); aspect-ratio:16 \/ 10;/, 'the small picture stands in its corner');
   const street = read('street_view.css');
   assert.match(street, /body\[data-comparison=true\] \.street-inspect \{\n  inset:0 0 82px; width:min\(850px,calc\(100vw - 24px\),calc\(\(min\(660px,100dvh - 106px\) - 139px\) \* 1\.5 \+ 26px\)\); height:min\(660px,calc\(100dvh - 106px\)\);/,
     'above the readings strip, as wide as its lenses need');

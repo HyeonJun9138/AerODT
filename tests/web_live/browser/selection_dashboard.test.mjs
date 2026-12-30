@@ -146,7 +146,7 @@ test('dashboard reuses nodes on telemetry ticks, retains folded state, and clear
     assert.equal(nodes['selected-detail'].children,details);assert.equal(nodes['selection-data'].open,true);
     assert.equal(panel.readoutNodes.get('altitude').value.textContent,'400');
     assert.equal(nodes['mission-passengers'].textContent,'3 / 4명');
-    assert.equal(nodes['selected-name'].textContent,'UAM7');assert.equal(nodes['mission-percent'].textContent,'42%');
+    assert.equal(nodes['selected-name'].textContent,'FPL42','under way it is called by its flight');assert.equal(nodes['mission-percent'].textContent,'42%');
     assert.equal(nodes['mission-steps'].children[3].getAttribute('aria-current'),'step');
     panel.show({...entity,entity_id:'scenario:UAM8'});
     assert.equal(nodes.mission.hidden,true);assert.equal(nodes['mission-empty'].hidden,true);

@@ -35,6 +35,15 @@ function write(storage,on){
   try{if(on)storage?.setItem?.(FULL_SCREEN_KEY,'on');else storage?.removeItem?.(FULL_SCREEN_KEY);}catch{}
 }
 
+// The one of the page: made with the menu (account_menu.js), so that the first press can take the screen again.
+const pages=new WeakMap();
+export function fullScreenOf(document=globalThis.document){
+  const window=document?.defaultView;
+  if(!window)return null;
+  if(!pages.has(document)){let storage=null;try{storage=window.localStorage;}catch{}pages.set(document,new FullScreen({window,document,storage}));}
+  return pages.get(document);
+}
+
 export class FullScreen{
   // onChange(): the page took the whole screen or gave it back, by the row or by the phone's own gesture.
   constructor({window=globalThis.window,document=globalThis.document,storage=null,onChange=()=>{}}={}){

@@ -32,6 +32,8 @@ export class WatchClock{
     const time=this.live?(now+this.offset)/1000+KST:this.anchor+(now-this.since)*this.speed/1000;
     return this.live?serviceTime(time,this.start):this.start+wrap(time-this.start,this.playbackSeconds);
   }
+  // Now, whatever time is being shown.
+  present(now){return serviceTime((now+this.offset)/1000+KST,this.start);}
   move(seconds,speed,now){
     this.live=false;this.anchor=seconds;this.since=now;this.speed=speed;
   }
@@ -243,6 +245,8 @@ export class WatchSlices{
     });
     return slot;
   }
+  // The rows of a slice for whoever looks back or ahead of the clock: what is at hand, or read without being kept.
+  async peek(key,signal=new AbortController().signal){return this.slots.get(key)?.rows??await this.read(key,signal);}
   // Out of sight: what is still on its way is dropped, what has come stays for the return.
   rest(){for(const [key,slot] of this.slots)if(!slot.rows){slot.controller.abort();this.slots.delete(key);}}
   close(){for(const slot of this.slots.values())slot.controller.abort();this.slots.clear();}

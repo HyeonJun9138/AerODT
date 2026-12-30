@@ -144,6 +144,7 @@ function alignFlightName(C,scene,label,position,offset,scratch,active) {
   }
 }
 
+const HAND_MODES={multirotor:'수직 비행',transition:'전환 중',fixed_wing:'순항'};
 export class FlightLayer {
   // `chargerCabinet(connection)` answers where a charging station stands (VertiportLayer.chargerCabinet).
   constructor(C, viewer, {assets = () => null, onWarning = () => {}, deferLabelLayout = false, chargerCabinet = () => null,
@@ -461,8 +462,8 @@ export class FlightLayer {
     const boarding=leg?.active?walkersAt(leg.schedule,leg.elapsed_s):null;
     const status=boarding?.active
       ? `${leg.phase==='alighting'?'하차, 시설 이동':'탑승'} ${boarding.boarded}/${boarding.total}명`
-      // The words of a day of many aircraft; a flight by hand has no stage and says that it is one.
-      : (this.sample?.manual?'':uamPhaseName(this.sample?.stage))||this.sample?.stage_label;
+      // The words of a day of many aircraft; a flight by hand has no stage and says how it flies.
+      : (this.sample?.manual?(this.sample.airborne?HAND_MODES[this.sample.mode]:''):uamPhaseName(this.sample?.stage))||this.sample?.stage_label;
     const base=composeAircraftLabel(this.callsign,status,this.display);
     label.text=this.sample?.manual?`내 조종 ${base||this.callsign}`:base;
     this.labelHasText=Boolean(label.text);

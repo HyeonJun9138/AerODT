@@ -294,7 +294,13 @@ export function weatherDialog({document, control, home=null, language='ko', wind
     else home.append(lent);
     from=null;
   });
-  return {dialog,open(){
+  // anchor: the card that opened it. The window then grows from under it, its right edge on the card's; a phone keeps its sheet.
+  return {dialog,open(anchor=null){
+    // Without one, the card on the page: the window never lies over a panel beside it.
+    anchor??=[...document.querySelectorAll?.('.weather-card')??[]].find(card=>card.getClientRects?.().length);
+    const box=anchor?.getBoundingClientRect?.(),view=document.defaultView??globalThis;
+    if(box?.width&&view.innerWidth>740){dialog.style.top=Math.round(box.bottom+8)+'px';dialog.style.right=Math.max(8,Math.round(view.innerWidth-box.right))+'px';dialog.style.maxHeight='calc(100dvh - '+Math.round(box.bottom+20)+'px)';}
+    else if(dialog.style)dialog.style.top=dialog.style.right=dialog.style.maxHeight='';
     if(home){from={parent:lent.parentNode??null,next:lent.nextSibling??null};if(note)dialog.insertBefore(lent,note);else dialog.append(lent);}
     dialog.showModal();
     // The window itself takes focus: a ring on its chosen time of day read as a second mark beside the raised one

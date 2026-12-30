@@ -75,11 +75,11 @@ export class ManualAssignmentPanel {
         await this.assign();
       } else if (!this.assignment && this.request.want && !this.waiting) {
         this.waiting = true;
-        this.notify('warning', `수동 배정 대기: ${this.describe()} 조건의 출발 예정편 없음, 기체와 출발지 확인 또는 시간 진행 대기`);
+        this.notify('warning', `직접 조종 배정 대기: ${this.describe()} 조건의 출발 예정편 없음, 기체와 출발지 확인 또는 시간 진행 대기`);
       }
     } catch (error) {
       const reason=error?.message||'배정 후보 읽기 실패';
-      if(this.refused!==reason){this.refused=reason;this.notify('warning',`수동 배정 확인 실패: ${reason}`);}
+      if(this.refused!==reason){this.refused=reason;this.notify('warning',`직접 조종 배정 확인 실패: ${reason}`);}
       this.offers = {models: [], flights: []};
     } finally {
       this.busy = false;
@@ -98,7 +98,7 @@ export class ManualAssignmentPanel {
       const flight = answer.flight ?? {};
       // Dropping the day to real time is done for the operator rather than
       // asked about, so it is at least said out loud.
-      this.notify('ready', `수동 비행 배정: ${answer.aircraft_id}, ${flight.origin ? this.place(flight.origin) : '—'} 출발, ${flight.destination ? this.place(flight.destination) : '—'} 도착`
+      this.notify('ready', `직접 조종 배정: ${answer.aircraft_id}, ${flight.origin ? this.place(flight.origin) : '—'} 출발, ${flight.destination ? this.place(flight.destination) : '—'} 도착`
         + (answer.restored_speed ? `, 배속 ×1 (종료 시 ×${answer.restored_speed} 복구)` : ''));
       await this.onAssigned(answer);
       return answer;
@@ -106,7 +106,7 @@ export class ManualAssignmentPanel {
       // Said once. The next beat will try again, and a message a second is not
       // information, it is noise.
       const reason = error.message || '사유 미제공';
-      if (this.refused !== reason) {this.refused = reason; this.notify('warning', `수동 비행 배정 실패: ${reason}`);}
+      if (this.refused !== reason) {this.refused = reason; this.notify('warning', `직접 조종 배정 실패: ${reason}`);}
       return null;
     }
   }

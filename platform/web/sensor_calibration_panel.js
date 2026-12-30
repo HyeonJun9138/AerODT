@@ -45,7 +45,7 @@ function plot(points,altitude=false){
 export class CalibrationMonitor {
   mount(parent){
     this.close();this.aircraft=[];this.box=el('section',undefined,'cal-card');
-    const row=el('div',undefined,'cal-card-title');row.append(el('span','PHYSICAL → LIVE TWIN','physical-eyebrow'),el('h3','오차 보정 과정'));
+    const row=el('div',undefined,'cal-card-title');row.append(el('h3','오차 보정 과정'));
     this.note=el('p','고정 편향 → 수신부 역보정 → 상태 추정','physical-note');
     const open=this.openButton=el('button','보정 과정 보기');open.type='button';open.onclick=()=>this.open();
     this.box.append(row,this.note,open);parent.append(this.box);
@@ -59,8 +59,8 @@ export class CalibrationMonitor {
   closeDialog(){this.generation=(this.generation||0)+1;clearTimeout(this.timer);this.abort?.abort();this.dialog?.close?.();this.dialog?.remove();this.dialog=null;this.openButton?.focus?.();}
   async open(){
     this.closeDialog();const generation=this.generation;
-    const dialog=this.dialog=el('dialog',undefined,'cal-dialog');dialog.setAttribute('aria-label','Live Twinning 센서 보정 과정');
-    const header=el('header'),title=el('div');title.append(el('small','Live Twinning'),el('h2','센서 보정 과정'));
+    const dialog=this.dialog=el('dialog',undefined,'cal-dialog');dialog.setAttribute('aria-label','센서 보정 과정');
+    const header=el('header'),title=el('div');title.append(el('h2','센서 보정 과정'));
     const close=el('button','닫기');close.type='button';close.onclick=()=>this.closeDialog();header.append(title,close);
     const toolbar=el('div',undefined,'cal-toolbar'),label=el('label','관측 대상'),select=this.select=el('select');select.setAttribute('aria-label','보정 관측 대상');
     const example=el('option','원리 시연 (예시 데이터)');example.value='example';select.append(example);
@@ -71,7 +71,7 @@ export class CalibrationMonitor {
     const scrub=this.scrub=el('label','예시 관측 시점');scrub.className='cal-scrub';scrub.append(this.slider);
     this.slider.oninput=()=>this.renderExample();
     select.onchange=()=>{this.generation++;clearTimeout(this.timer);this.abort?.abort();this.points=[];this.context=null;this.scrub.hidden=select.value!=='example';this.content.replaceChildren(el('p','보정 데이터 불러오는 중'));void this.load();};
-    dialog.append(header,toolbar,this.content,scrub,el('p','보정 결과는 각 센서의 관측 시점 기준, 이후의 시각 정렬과 상태 추정, 통신 지연은 별도','cal-footer'));
+    dialog.append(header,toolbar,this.content,scrub);
     dialog.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();this.closeDialog();});
     dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.closeDialog();}});
     document.body.append(dialog);dialog.showModal();close.focus();
@@ -114,7 +114,7 @@ export class CalibrationMonitor {
     const legend=el('div',undefined,'cal-legend');for(const [key,label] of [['raw','오차 포함 관측'],['corrected','역보정 결과'],...(example?[['reference','예시 참조 경로']]:[])])legend.append(el('span',label,key));
     visual.append(el('h3','평면 위치 (보정 전후)'),legend,plot(points),el('h4','고도 (같은 관측 시점)'),plot(points,true),el('small',example?'예시 경로, 선택한 관측 시점까지':'최근 최대 40개 관측, 2초 초과 누락은 선으로 잇지 않음'));
     const side=el('section',undefined,'cal-explain'),flow=el('ol',undefined,'cal-steps');
-    for(const [title,body] of [['Physical 관측','정해진 편향을 센서 값에 추가'],['Live Twinning 역보정','알려진 보정 계수로 편향 제거'],['상태 추정으로 전달','시각 정렬과 기존 추정 필터로 연결']]){const li=el('li');li.append(el('strong',title),el('span',body));flow.append(li);}
+    for(const [title,body] of [['실제 기체 관측','정해진 편향을 센서 값에 추가'],['역보정','알려진 보정 계수로 편향 제거'],['상태 추정으로 전달','시각 정렬과 기존 추정 필터로 연결']]){const li=el('li');li.append(el('strong',title),el('span',body));flow.append(li);}
     const rule=c.rule,coeff=el('div',undefined,'cal-coeff');
     for(const [label,value,unit] of [['북쪽',rule.north_m,'m'],['동쪽',rule.east_m,'m'],['고도',rule.height_m,'m'],['방위',rule.heading_deg,'°']]){const row=el('div');row.append(el('span',label),el('strong',`${value>0?'+':''}${value}${unit} → ${value>0?'−':'+'}${Math.abs(value)}${unit}`));coeff.append(row);}
     const metric=el('div',undefined,'cal-result');metric.append(el('small','제거한 기지 위치 편향'),el('strong',num(c.removed_position_bias_m)+' m'));

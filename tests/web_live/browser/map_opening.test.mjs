@@ -65,7 +65,7 @@ test('the map opens at the view it is made ready for: no flight, no far Earth, a
   const globe=read('visualization/web/globe.js'),app=read('platform/web/app.js');
   assert.match(globe,/this\.opening=new MapOpening\(C,v\);\s*v\.camera\.setView\(this\.overviewPose\(\)\);/);
   assert.doesNotMatch(globe,/entry_flight|ENTRY\./);
-  const mode=app.slice(app.indexOf('const openMode=async'),app.indexOf('const selectDronePlace='));
+  const mode=app.slice(app.indexOf('const openMode=async'),app.indexOf('const workBehind='));
   assert.match(mode,/opening=!entered/);
   assert.match(mode,/if\(region\)await globe\.stageOpening\(\{show:opening&&!reducedMotion/);
   assert.match(mode,/finally\{hourLook=null;cover\.close\(\);globe\.coverMap\(-1\);globe\.playOpening\(\);releaseMap\(\);\}/);

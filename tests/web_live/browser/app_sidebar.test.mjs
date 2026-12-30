@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
-import {AppSidebar,rowInSight,readCollapsed,SIDEBAR_DOMAINS,SIDEBAR_KEY} from '../../../platform/web/shell/app_sidebar.js';
+import {readCollapsed,solutionOf,SIDEBAR_KEY} from '../../../platform/web/shell/app_sidebar.js';
 import {AppTopbar} from '../../../platform/web/shell/app_topbar.js';
-import {workspaceSections} from '../../../platform/web/domains/workspace_tasks.js';
+import {pageBack,sidebarPlace,sidebarSections} from '../../../platform/web/domains/workspace_tasks.js';
 import {solutionCatalog} from './solution_profiles.mjs';
 
 const web=new URL('../../../platform/web/',import.meta.url);
@@ -16,41 +16,52 @@ function railButton(id,label){
   const span=new FakeElement('span');span.textContent=label;button.append(span);return button;
 }
 
-test('the sidebar names the page in sight, whichever way it was opened',()=>{
-  const rows=workspaceSections(catalog,'uam','ko').flatMap(section=>section.rows);
-  const label=(id,item,panel,domain='uam')=>{
-    const solution=catalog.solutions.find(s=>s.id===id&&s.domain===domain);
-    const key=rowInSight(rows,{solution,item:solution.stages.flatMap(stage=>stage.items).find(i=>i.id===item),panel});
-    return rows.find(row=>row.key===key)?.label;
-  };
-  assert.equal(label('flight_design','control'),'제어기 튜닝');
-  assert.equal(label('flight_sim','fly',null,'drone'),'자유 비행');
-  assert.equal(label('flight_sim','conventional',null,'drone'),'자유 비행');
-  assert.equal(label('flight_test_twin','vdt'),'자유 비행');
-  assert.equal(label('flight_test_twin','vdt','together'),'동시 접속 비행');
-  assert.equal(label('design_analysis','operations','multi'),'다수 비행');
-  assert.equal(label('design_analysis','operations','analysis'),'운항 결과 조회');
-  assert.equal(label('design_analysis','operations_watch'),'실시간 모니터링');
-  assert.equal(label('flight_map','records'),'비행 기록');
+
+
+const pageOf=(id,item,domain='uam')=>{
+  const solution=catalog.solutions.find(entry=>entry.id===id&&entry.domain===domain);
+  return {solution,item:solution.stages.flatMap(stage=>stage.items).find(entry=>entry.id===item)};
+};
+
+test('AAM has one list: every page once, under four headings, and one row for all of 연구실',()=>{
+  const names=language=>sidebarSections(catalog,'aam',language).map(({title,rows})=>[title,...rows.map(row=>row.label)]);
+  assert.deepEqual(names('ko'),[['비행 시뮬레이션','임무 생성','비행 기록'],['운용','실시간 모니터링','다중 운용','운항 결과'],
+    ['설계','기체','버티포트','항로','통신 범위','관제 규칙'],['연구실','시험 화면']]);
+  assert.deepEqual(names('en')[0],['Flight simulation','New flight','Flight records']);
+  // 연구실 has its row only where this browser has opened it before, or while one of its rooms is open.
+  assert.ok(!sidebarSections(catalog,'aam','ko',{lab:false}).some(({id})=>id==='lab'));
+  assert.equal(sidebarSections(catalog,'aam','ko',{lab:false,...pageOf('flight_lab','tunnel')}).at(-1).rows[0].label,'가상 풍동');
+  assert.deepEqual(sidebarSections(null,'aam'),[]);assert.deepEqual(sidebarSections(catalog,'cinema'),[]);
 });
 
-test('the original credit button belongs below Home on a phone map and returns when the surface changes',()=>{
- const root=new FakeElement('nav'),camera=new FakeElement('nav'),home=new FakeElement('button');
- const button=new FakeElement('button'),body=new FakeElement('body');
- Object.defineProperty(button,'parentNode',{get:()=>button.parent});
- root.append(button);camera.append(home);body.dataset.workspaceMode='operations';
- const document={body,getElementById:id=>({camera,reset:home})[id]};
- const s=Object.assign(Object.create(AppSidebar.prototype),{root,document,creditButton:button,
-   context:{surface:'map'},collapsed:true,phoneCredits:{matches:true}});
- s.dockCredits();s.dockCredits();assert.deepEqual(camera.children,[home,button]);
- s.collapsed=false;s.dockCredits();assert.equal(button.parentNode,root);
- s.collapsed=true;s.dockCredits();assert.equal(button.parentNode,camera);
- s.phoneCredits.matches=false;s.dockCredits();assert.equal(button.parentNode,root);
- document.fullscreenElement=document.documentElement={};
- s.dockCredits();assert.equal(button.parentNode,root,'fullscreen uses the same desktop sidebar');
- s.phoneCredits.matches=true;s.dockCredits();assert.equal(button.parentNode,camera);
- s.context.surface='studio';s.dockCredits();assert.equal(button.parentNode,root);
- s.context.surface='map';camera.hidden=true;s.dockCredits();assert.equal(button.parentNode,root);
+test('the open page has its row, whichever way it was opened, and only an inner page has a way back',()=>{
+  const rows=sidebarSections(catalog,'aam','ko').flatMap(section=>section.rows);
+  const at=(id,item,panel=null,domain='uam')=>{
+    const page=pageOf(id,item,domain),key=sidebarPlace(rows,{...page,panel});
+    return [rows.find(row=>row.key===key)?.label,pageBack('ko',page.solution,page.item)?.label??null];
+  };
+  assert.deepEqual(at('flight_map','plan'),['임무 생성',null]);
+  assert.deepEqual(at('flight_sim','fly',null,'drone'),['임무 생성','임무 생성']);
+  assert.deepEqual(at('flight_test_twin','vdt','together'),['임무 생성','임무 생성']);
+  assert.deepEqual(at('flight_map','records'),['비행 기록',null]);
+  assert.deepEqual(at('flight_design','control'),['기체',null]);
+  assert.deepEqual(at('design_analysis','operations','multi'),['다중 운용',null]);
+  assert.deepEqual(at('design_analysis','operations','analysis'),['운항 결과',null]);
+  assert.deepEqual(at('design_analysis','operations_watch'),['실시간 모니터링',null]);
+  assert.deepEqual(at('flight_lab','tunnel'),['시험 화면','연구실']);
+  assert.equal(solutionOf(pageOf('flight_design','shape').solution),'aam');
+});
+
+test('every page carries the sidebar, also one opened by its address alone, and the scene is never clipped for its corner',()=>{
+  const app=read('app.js'),css=read('shell/frame.css'),html=read('index.html');
+  assert.match(app,/onOpen:\(solution,item,panel\)=>appSidebar\?\.show\(\{surface:'studio',solution,item,panel\}\)/);
+  assert.match(app,/appSidebar\?\.show\(mapContext\)/);
+  for(const entry of ['aircraft_analysis/ui/entry.js','integrated_operations/ui/comm_studio/entry.js'])
+    assert.match(readFileSync(new URL('../../solutions/aam/'+entry,web),'utf8'),/lonePage\(\{/,entry);
+  assert.match(css,/\.adt-nav::after\{[^}]*radial-gradient/,'the corner is drawn over the stage');
+  assert.match(css,/body\[data-app-sidebar\] #studio-shell\{left:var\(--app-sidebar-width\)\}/);
+  assert.ok(html.indexOf('shell/frame.css')>html.indexOf('shell/app_sidebar.css'));
+  assert.doesNotMatch(css,/backdrop-filter|transition:left/);
 });
 
 test('the browser can fill the screen without a second toolbar, playback gutter or flight layout',()=>{
@@ -60,23 +71,6 @@ test('the browser can fill the screen without a second toolbar, playback gutter 
  assert.match(read('scenario_control.css'),/@container day-console \(max-width:241px\)\{[^@]*\.sc-summary\{display:none\}/);
 });
 
-test('flight credits follow touch controls independently of browser fullscreen',()=>{
- const root=new FakeElement('nav'),bar=new FakeElement('header');
- const button=new FakeElement('button'),body=new FakeElement('body');
- Object.defineProperty(button,'parentNode',{get:()=>button.parent});
- root.append(button);
- let sticks=true;
- const studio={hidden:false,querySelector:sel=>sel.includes('data-touch')?(sticks?{}:null):bar};
- const document={body,getElementById:id=>id==='studio-shell'?studio:null};
- const s=Object.assign(Object.create(AppSidebar.prototype),{root,document,creditButton:button,
-   context:{surface:'studio'},flightCredits:{matches:true}});
- s.dockCredits();assert.equal(button.parentNode,bar);
- sticks=false;s.dockCredits();assert.equal(button.parentNode,root);
- document.fullscreenElement=document.documentElement={};
- s.dockCredits();assert.equal(button.parentNode,root);
- sticks=true;s.dockCredits();assert.equal(button.parentNode,bar);
- studio.hidden=true;s.dockCredits();assert.equal(button.parentNode,root);
-});
 
 test('the fold is a browser-local preference, folded at first only on narrow screens',()=>{
   const storage=value=>({getItem:key=>key===SIDEBAR_KEY?value:null});
@@ -88,9 +82,6 @@ test('the fold is a browser-local preference, folded at first only on narrow scr
   assert.equal(readCollapsed({getItem(){throw new Error('blocked');}},1280),true,'blocked storage still decides');
 });
 
-test('every part of AAM and Satellite carry the sidebar',()=>{
-  assert.deepEqual([...SIDEBAR_DOMAINS],['uam','drone','flight_design','flight_lab','satellite']);
-});
 
 // On a map the rail's tools stand in the map's bar (shell/app_topbar.js), no longer as rows under the workspace's row.
 test('a bar button on a map presses the rail button it stands for, so the rail keeps its handlers and open marks',()=>{
@@ -105,18 +96,6 @@ test('a bar button on a map presses the rail button it stands for, so the rail k
   node.click();assert.equal(pressed,1);
 });
 
-test('the app shows the sidebar beside studios and map workspaces, in place of the rail',()=>{
-  const app=read('app.js'),css=read('shell/app_sidebar.css'),html=read('index.html'),shell=read('shell/studio_shell.js');
-  assert.match(app,/new AppSidebar\(/);
-  assert.match(app,/onOpen:\(solution,item,panel\)=>\{?[^\n]*appSidebar\?\.show\(\{surface:'studio',solution,item,panel\}\)/,'a studio carries it');
-  assert.match(app,/appSidebar\?\.show\(mapContext\)/,'a map workspace carries it');
-  assert.match(app,/mainWorkspace\.rail=\{getBoundingClientRect:/,'the work page is laid out beside it');
-  assert.match(shell,/this\.onOpen\?\.\(solution,item,[^)]*\)/);
-  assert.match(css,/body\[data-app-sidebar\]\[data-app-surface="map"\] #rail\{display:none\}/,'the rail it stands in for is hidden');
-  assert.match(css,/body\[data-app-sidebar\] #studio-shell\{left:var\(--app-sidebar-width\)/,'studios start beside it');
-  assert.ok(html.indexOf('shell/app_sidebar.css')>html.indexOf('workspace_tools.css'),'its rules follow the map-workspace rules');
-  assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b(?![\w-])|rgba?\(/,'tokens only');
-});
 
 const displayModule=()=>import('../../../platform/web/shell/simulation_display.js');
 function screenHarness(reject=false){
@@ -226,18 +205,3 @@ test('a local flyout gets the first Escape while the simulation fills the screen
 });
 
 
-test('a folded row keeps its icon and name, one of 자유 비행 leads to its page and the rest open their screen',()=>{
-  const lists=[],opened=[];
-  const bar=new AppSidebar({document:fakeDocument,window:{},storage:null,onOpenList:(field,pick)=>lists.push([field,pick?.way]),
-    onOpenMode:(solution,item,panel)=>opened.push([solution.id,item.id,panel??null])});
-  const icons=[];bar.icon=name=>{icons.push(name);return new FakeElement('svg');};
-  const sections=workspaceSections(catalog,'uam','ko'),rows=sections.flatMap(section=>section.rows);
-  const press=label=>{
-    const row=bar.row(rows.find(task=>task.label===label),'drone'),button=row.querySelector('button');
-    assert.equal(button.getAttribute('title'),label);button.click();
-  };
-  press('자유 비행');press('동시 접속 비행');press('비행 기록');press('다수 비행');
-  assert.deepEqual(lists,[['drone','free'],['drone','together']]);
-  assert.deepEqual(opened,[['flight_map','records',null],['design_analysis','operations','multi']]);
-  assert.equal(icons.length,4);
-});

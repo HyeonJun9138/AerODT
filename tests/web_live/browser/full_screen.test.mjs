@@ -168,15 +168,7 @@ test("the scene button reflects page fullscreen immediately and exits it in a si
   assert.equal(left,0);assert.equal(document.fullscreenElement,document.documentElement);
 });
 
-test('the sidebar carries the row above 홈 화면에 추가, and a display leaves only its own full screen',()=>{
-  const sidebar=read('platform/web/shell/app_sidebar.js');
-  assert.match(sidebar,/import \{FullScreen\} from '\.\/full_screen\.js';/);
-  // Made with the sidebar: a choice kept from an earlier visit is taken up at the first press, wherever that is.
-  assert.match(sidebar,/this\.fullScreen=fullScreen\?\?new FullScreen\(\{window,document,storage,onChange:\(\)=>this\.paintFoot\(\)\}\);/);
-  assert.match(sidebar,/class:'app-sidebar__row app-sidebar__row--quiet app-sidebar__full','aria-pressed':'false',\s+onclick:\(\)=>void this\.fullScreen\.toggle\(\)/);
-  assert.match(sidebar,/this\.fullScreen\.available\?this\.fullButton:null,this\.install\.kind\?this\.installButton:null/);
-  assert.match(sidebar,/this\.fullButton\.replaceChildren\(this\.icon\(on\?'contract':'expand',18\),this\.h\('span',\{class:'app-sidebar__label',text:label\}\)\);/);
-  assert.match(sidebar,/this\.install\?\.destroy\?\.\(\);this\.fullScreen\?\.destroy\?\.\(\);/);
+test('a display leaves only its own full screen',()=>{
   // The landing display: its button leaves only its own full screen, and is not answered with the page's.
   const landing=read('solutions/aam/integrated_operations/ui/landing_assist/landing_assist_studio.js');
   assert.match(landing,/if\(doc\.fullscreenElement===screen\)\{void doc\.exitFullscreen\(\);return;\}\s+void screen\.requestFullscreen\?\.\(\)\.catch\(\(\)=>\{\}\);/);

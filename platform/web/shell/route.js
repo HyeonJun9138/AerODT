@@ -1,3 +1,5 @@
+import {leavePage} from './leave_guard.js';
+
 // Address of a screen: #/<domain>/<solution>, or #/<domain>/<solution>/<mode> for a mode of a solution. An address naming a solution is
 // an explicit choice, so a reload returns to the same workspace. Nothing in
 // browser storage ever chooses for the user.
@@ -34,7 +36,7 @@ const moved=new Map([
   ['uam/design_analysis/operations/single',{view:'home',domain:'drone'}],
   ['uam/design_analysis/operations/records',page('flight_map','records')],
   // 설계 and 연구실 were also opened without the field before their name.
-  ['flight_lab',page('flight_lab','tunnel')],
+  ['flight_lab',page('flight_lab')],
   ...['tunnel','thrust'].map(item=>['flight_lab/'+item,page('flight_lab',item)]),
   ['flight_design',page('flight_design','shape')],
   ...['shape','model','control','check'].map(item=>['flight_design/'+item,page('flight_design',item)]),
@@ -73,10 +75,48 @@ export function formatRoute({view='home',domain,solution,item,panel}={}){
   }
   return domain?`#/${domain}`:'#/home';
 }
-// Writes the address without adding a history step for every switch.
+// Going to another page adds one history step, so the browser's back is the page before; everything else that writes the
+// address (a step inside a page, a correction, an old address that says the new one) replaces it. The step is taken by the
+// first write after beginStep(): a page that was refused or did not open leaves no trace.
+let step=false,at=null,last=null;
+export function beginStep(on=true){step=on;}
 export function writeRoute(route,{location=globalThis.location,history=globalThis.history}={}){
   const hash=formatRoute(route);
-  if(location?.hash===hash)return hash;
-  try{history?.replaceState?.(null,'',hash);}catch{if(location)location.hash=hash;}
+  last=hash;
+  if(location?.hash===hash){step=false;return hash;}
+  at??=history?.state?.at??0;
+  if(step)at++;
+  try{history?.[step&&history.pushState?'pushState':'replaceState']?.({at},'',hash);}catch{if(location)location.hash=hash;}
+  step=false;
   return hash;
+}
+
+// Going somewhere from any page: go('#/uam/flight_map/plan',{…}). `handed` reaches the page as its initialModel. The
+// program says how a page is opened (setNavigator, app.js); a page that runs without it loads the program at that address.
+let navigator=null;
+export function setNavigator(open){navigator=open;}
+export function go(address,handed){
+  const route=parseRoute(address);
+  return leavePage(()=>{
+    if(navigator){beginStep();return navigator(route,handed);}
+    globalThis.history?.pushState?.(null,'',formatRoute(route));
+    globalThis.location?.reload();
+    return undefined;
+  });
+}
+// The browser's back and forward: the address has changed already, the page follows. Where the page may not be left, the
+// address goes back to it.
+export function followHistory(open,{window=globalThis.window}={}){
+  const {history,location}=window;let returning=false;
+  const follow=()=>{
+    if(returning){returning=false;return undefined;}
+    const now=history.state?.at??0,before=at??now;
+    // A flight that was left stands in the history as the page it went back to: twice the same page is one step.
+    if(now!==before&&last&&location.hash===last){at=now;history.go(now<before?-1:1);return undefined;}
+    beginStep(false);
+    return leavePage(()=>{at=now;last=location.hash;return open(parseRoute(location.hash));},
+      {document:window.document,refused:()=>{if(before!==now){returning=true;history.go(before-now);}}});
+  };
+  window.addEventListener('popstate',follow);
+  return ()=>window.removeEventListener('popstate',follow);
 }

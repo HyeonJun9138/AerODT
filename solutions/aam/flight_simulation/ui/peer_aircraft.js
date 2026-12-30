@@ -30,7 +30,7 @@ const GROUND_WORDS = {
 };
 const CARRIER_WORDS = {
   approach: 'KADA 장비 접근', engage: '스키드 결합', secured: '스키드 체결', lift: '기체 인양', loaded: 'KADA 지상 이송',
-  lower: '기체 내림', release: '스키드 분리', clear: 'KADA 장비 복귀',
+  lower: '기체 내림', release: '스키드 분리', clear: '장비 복귀',
 };
 
 // What a pilot is doing, in the words the operations map uses for an aircraft.

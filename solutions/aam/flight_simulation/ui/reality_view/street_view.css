@@ -461,3 +461,12 @@ body:not([data-comparison=true]) .street-map:has(.street-landing) .street-locato
 .street-tag[data-kind=fix]::before { background:var(--street-fix); }
 .street-tag.street-fix-tag[hidden] { display:none; }
 @media (prefers-reduced-motion:reduce) { .street-gps { transition:none; } }
+
+/* Beside the drone's picture only the look of the rebuilt one floats over it (3D 모델 | 실사화). Its viewpoint, what is
+   drawn and its two lists are in the page's bar (studio.js displayRows), and a wheel or two fingers zoom it. */
+body[data-comparison=true] .street-heading { justify-content:center; }
+body[data-comparison=true] .street-heading [data-looks] { margin-inline:auto; }
+body[data-comparison=true] .street-heading > :is([aria-label="지도 시점"],[aria-label="Map view"]) { display:none; }
+body[data-comparison=true] .street-heading .street-tools { position:absolute; opacity:0; pointer-events:none; }
+body[data-comparison=true] .street-zoom { display:none; }
+body[data-comparison=true] #street-detections { inset:12px 12px auto auto; margin:0; position-anchor:none; }

@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {StudioKit} from '../../../solutions/aam/integrated_operations/ui/studio_kit.js';
-import {renderTrafficEditor} from '../../../solutions/aam/integrated_operations/ui/route_studio/traffic_editor.js';
+import {DesignPage} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/design_page.js';
+import {trafficParts} from '../../../solutions/aam/integrated_operations/ui/route_studio/traffic_editor.js';
 import {positionsAt,clockOfDay} from '../../../solutions/aam/integrated_operations/ui/route_studio/traffic_playback.js';
 import {starterNetwork,fixOf,fatoId,pointOnDeck} from '../../../solutions/aam/integrated_operations/ui/route_studio/network_model.js';
 import {fakeDocument,FakeElement} from './fake_dom.mjs';
 
 function editor(patch){
-  const s=new StudioKit(),base={demand_mode:'flights',start_minutes:390,end_minutes:1290,daily_flights:150,daily_passengers:500,
+  const s=new DesignPage(),base={demand_mode:'flights',start_minutes:390,end_minutes:1290,daily_flights:150,daily_passengers:500,
     hourly_weights:Array(24).fill(1),schedule:[],weights:{},altitude_layers:1,layer_spacing_m:120,seed:3,
     cruise_mps:65,terminal_mps:40,takeoff_s:15,landing_s:25,departure_separation_s:60,arrival_separation_s:90,link_separation_m:1200,
     turnaround_s:600,max_hold_s:900,arrival_management:'hold',seats:4,load_factor:.8,on_time_s:300,fleet:null};
-  Object.assign(s,{document:fakeDocument,operatePane:new FakeElement('section'),options:{traffic:base,arrival_management:[]},
+  Object.assign(s,{document:fakeDocument,folds:new Map(),operatePane:new FakeElement('section'),options:{traffic:base,arrival_management:[]},
     network:{vertiports:Array.from({length:14},(_,i)=>({id:'VP'+i,name:'항구'+i,stands:4}))},traffic:{...base,...patch},
-    setTraffic(changes){this.traffic={...this.traffic,...changes};},renderOperate(){renderTrafficEditor(this);},say(){}});
+    setTraffic(changes){this.traffic={...this.traffic,...changes};},renderOperate(){this.operatePane.replaceChildren(...trafficParts(this).filter(Boolean));},say(){}});
   s.renderOperate();return s;
 }
 const field=(s,label)=>s.operatePane.querySelector('[aria-label='+label+']');
@@ -23,28 +23,28 @@ const input=(s,label,value)=>{const f=field(s,label);assert.ok(f,label);f.value=
 test('manual flight rows survive switching demand modes and edits retain sibling rows and fleet fields',()=>{
   const rows=Array.from({length:8},(_,i)=>({origin:'VP'+i,destination:'VP13',departure_minutes:420+i,count:i+1,passengers:10,reference:'keep'}));
   const s=editor({demand_mode:'schedule',schedule:rows});
-  assert.equal(field(s,'7행 편수'),null);
-  const search=field(s,'편성표 출발지와 도착지 검색');search.value='항구7';search.oninput();
-  input(s,'8행 편수',3);input(s,'8행 총 여객',7);
+  assert.equal(field(s,'7번째 편수'),null);
+  const search=field(s,'출발지와 도착지 찾기');search.value='항구7';search.oninput();
+  input(s,'8번째 편수',3);input(s,'8번째 여객',7);
   assert.deepEqual(s.traffic.schedule[7],{...rows[7],count:3,passengers:7});assert.deepEqual(s.traffic.schedule[6],rows[6]);
-  button(s,'여객').click();input(s,'하루 여객 목표',900);button(s,'직접 편성').click();
-  assert.equal(field(s,'8행 편수').value,'3');assert.equal(s.traffic.daily_passengers,900);
-  button(s,'운항 행 추가').click();assert.equal(s.traffic.schedule.length,9);
-  input(s,'9행 출발 시각','13:15');assert.equal(s.traffic.schedule.at(-1).departure_minutes,795);
+  button(s,'여객').click();input(s,'하루 여객',900);button(s,'직접 편성').click();
+  assert.equal(field(s,'8번째 편수').value,'3');assert.equal(s.traffic.daily_passengers,900);
+  button(s,'운항 추가').click();assert.equal(s.traffic.schedule.length,9);
+  input(s,'9번째 출발 시각','13:15');assert.equal(s.traffic.schedule.at(-1).departure_minutes,795);
 });
 
 test('mixed fleet supports a paged initial allocation and preserves each type across edits',()=>{
   const s=editor({fleet:[{id:'e4',name:'E4',count:4,seats:4,initial:{VP1:1},cruise_mps:60}]});
-  const query=field(s,'초기 배치 버티포트 검색');query.value='항구13';query.oninput();
-  input(s,'e4 VP13 초기 대수',2);
+  const query=field(s,'버티포트 찾기');query.value='항구13';query.oninput();
+  input(s,'항구13',2);
   assert.deepEqual(s.traffic.fleet[0].initial,{VP1:1,VP13:2});
-  button(s,'기종 추가').click();input(s,'type_2 순항 속도',82.5);assert.equal(s.traffic.fleet[1].cruise_mps,82.5);
-  button(s,'자동 배치').click();assert.equal(s.traffic.fleet,null);
-  const seg=field(s,'유한 기단 편성');seg.children.find(b=>b.textContent==='직접 편성').click();
+  button(s,'기종 추가').click();{const own=s.operatePane.querySelectorAll('input').filter(n=>n.getAttribute('aria-label')==='순항 속도')[1];own.value='82.5';own.onchange();}assert.equal(s.traffic.fleet[1].cruise_mps,82.5);
+  field(s,'배치').children.find(b=>b.textContent==='자동').click();assert.equal(s.traffic.fleet,null);
+  field(s,'배치').children.find(b=>b.textContent==='직접 편성').click();
   assert.equal(s.traffic.fleet[1].cruise_mps,82.5);
-  input(s,'순항 고도층 수',2);input(s,'층간 높이',180);
+  input(s,'순항 고도층','2');input(s,'층 사이 높이',180);
   assert.deepEqual([s.traffic.altitude_layers,s.traffic.layer_spacing_m],[2,180]);
-  // The taxi speed is typed in the vertiport strip (버티포트 이착륙과 턴어라운드, turnaround_flow.js).
+  // The taxi speed is typed with the turn at a vertiport (버티포트에서, turnaround_flow.js).
   input(s,'지상 이동 속도',2.3);assert.equal(s.traffic.taxi_speed_mps,2.3);
 });
 

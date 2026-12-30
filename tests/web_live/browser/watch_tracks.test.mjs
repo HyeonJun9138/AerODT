@@ -144,7 +144,7 @@ test('the loading cover waits for the first aircraft, for a day that cannot be h
 test('the dots and plates are placed in the frame that moves the map, and only in such a frame',()=>{
   const Matrix4={equals:(a,b)=>!!b&&a.every((v,i)=>v===b[i]),clone:(m,to=[])=>{to.length=0;to.push(...m);return to;}};
   const camera={viewMatrix:[1,2],frustum:{projectionMatrix:[3]}},placed=[];
-  const watch=new OperationsWatch({globe:{C:{Matrix4},viewer:{camera}},panel:{overview:(...args)=>placed.push(args)}});
+  const watch=new OperationsWatch({globe:{C:{Matrix4},viewer:{camera}},overview:{place:(...args)=>placed.push(args)}});
   watch.follow();assert.equal(placed.length,0,'no day yet');
   watch.day={};watch.traffic=[];
   watch.follow();watch.follow();assert.equal(placed.length,1);
@@ -161,14 +161,14 @@ test('the dots and plates are placed in the frame that moves the map, and only i
   assert.match(source('operations_watch.js'),/clearTimeout\(this\.timer\);this\.unfollow\?\.\(\);/);
 });
 test('each city has a line of its own for its dots, those on the ground under those in the air',()=>{
-  const css=source('operations_watch.css'),panel=source('watch_panel.js');
-  assert.match(panel,/\['surface','aloft'\]\.flatMap\(state=>\['seoul','ulsan'\]\.map\(id=>`<path data-dots="\$\{id\}-\$\{state\}"\/>`\)\)/);
-  assert.match(css,/\.aw-overview \[data-dots\$=surface\]\{stroke:var\(--adt-color-status-caution\)\}/);
-  const from=panel.indexOf('  function overview(globe,day,traffic){'),body=panel.slice(from,panel.indexOf('\n  }\n',from)+4);
+  const css=source('operations_watch.css'),panel=source('watch_overview.js');
+  assert.match(panel,/\['surface','aloft'\]\.flatMap\(state=>cityIds\.map\(id=>`<path data-dots="\$\{id\}-\$\{state\}"\/>`\)\)/);
+  assert.match(css,/\.watch-overview \[data-dots\$=surface\]\{stroke:var\(--adt-color-status-caution\)\}/);
+  const from=panel.indexOf('  function place(globe,day,traffic){'),body=panel.slice(from,panel.indexOf('\n  }\n',from)+4);
   const line=key=>({dataset:{dots:key},writes:0,d:null,getAttribute(){return this.d;},setAttribute(_,d){this.d=d;this.writes++;}});
   const lines=['seoul-surface','ulsan-surface','seoul-aloft','ulsan-aloft'].map(line),box={left:0,top:0,width:900,height:600};
-  const overview=new Function('w','root','cities','lines','document','cityLabelPosition',body+';return overview;')(
-    {overview:{hidden:true},drawer:{hidden:true}},{getBoundingClientRect:()=>box},[],lines,{getElementById:()=>null},()=>({}));
+  const overview=new Function('root','cities','lines','document','cityLabelPosition',body+';return place;')(
+    {hidden:true,getBoundingClientRect:()=>box},[],lines,{getElementById:()=>null},()=>({}));
   const globe={is2D:()=>false,C:{Cartesian3:{fromDegrees:(x,y)=>({x,y})},SceneTransforms:{worldToWindowCoordinates:(scene,p)=>p}},
     viewer:{scene:{canvas:{getBoundingClientRect:()=>box}},camera:{positionCartographic:{height:600000}}}};
   const row=(lon,lat,region,ground)=>({lon,lat,ground,flight:{region}});

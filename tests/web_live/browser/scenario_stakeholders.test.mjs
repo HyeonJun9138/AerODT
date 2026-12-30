@@ -138,24 +138,3 @@ test('snapshot-only deck monitor displays ground stop cause and gate reassignmen
  assert.equal(phaseLabel('gate_out',{ground_waiting:false,instruction:{action:'ground_wait'}}),'지상 이동 감속');
 });
 
-test('the page wires the deck monitor into the stakeholders section, and the styles exist', () => {
-  assert.match(app, /new ScenarioVertiportMonitor\(\{api:operatingApi,document,/);
-  assert.match(app, /selected:\(\)=>vertiportPanel\.selectedId/);
-  assert.match(app, /vertiportPanel\.scenarioDeck=scenarioDeck/);
-  assert.match(app, /pilotPanel,onDecisions:/);
-  assert.match(app, /vertiport:id=>getOperatingJSON\(`\/api\/operations\/context\/vertiports\//);
-  // Opening another independent work window no longer closes this one.
-  assert.match(app, /workWindows\.open\(id\)/);
-  assert.match(css, /\.scenario-deck-row\[data-hold=true\]\{/);
-  // The banner is gone from the page and from the styles, not merely hidden.
-  assert.doesNotMatch(app, /ScenarioModeBanner|scenarioBanner/);
-  assert.doesNotMatch(css, /\.scenario-mode/);
-  // Its rule's last line had stayed behind with no selector since the sheet's first commit, and swallowed the deck's
-  // own rule after it, so the deck never had its gap and divider (2026-11-24). Every block has its selector again.
-  const blocks = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(block => block.trim()).filter(Boolean);
-  assert.deepEqual(blocks.filter(block => !block.includes('{')), [], 'no declarations without a selector');
-  assert.match(css, /\}\s*(?:\/\*[\s\S]*?\*\/\s*)*\.scenario-deck\{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:/);
-  // What it used to say is still on screen, on the console the day runs from.
-  assert.match(css, /\.scenario-console\{/);
-  assert.match(readFileSync(platformWebResource('domains/uam/operations/scenario_control.js'), 'utf8'), /class: 'sc-day'/);
-});

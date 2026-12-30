@@ -1,9 +1,5 @@
-/* VehicleTwin · 실시간 모니터링. The map fills the page; the view and where the link stands are in the studio's bar, and
-   the instruments float over the map as panels (shell/scene_panels.js, DESIGN.md "바깥과 안"). The panels follow the
-   theme as the bar does (user request 2026-12-04): in the light theme they are the frame's own light glass, in the dark
-   theme the map's place points the shared tokens at the flight set (tokens.css), so the panels, their heads and their
-   buttons draw dark. The attitude ball keeps the instrument colours in both. No colour of its own: sizes, corners, type,
-   motion and colour are all tokens. */
+/* 기체 감시. The map fills the page and the page's one panel holds the instruments. The attitude ball keeps the
+   instrument colours in both themes. No colour of its own: sizes, corners, type, motion and colour are all tokens. */
 .vm-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:vm/inline-size;
   font-size:var(--adt-text-small);line-height:var(--adt-leading)}
 .vm-root [hidden]{display:none!important}
@@ -11,18 +7,12 @@
 .vm-root h3{margin:0;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-3)}
 .vm-root dl{margin:0}
 
-/* Without the studio (a test's bare host) the view and the link's chip stand in a bar of the page's own. */
-.vm-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:var(--adt-toolbar-height);padding:8px 12px;border-bottom:1px solid var(--adt-color-border)}
-.vm-bar__spacer{flex:1}
-.vm-link{font-weight:var(--adt-weight-semibold);cursor:help}
-
-/* The map's place. Panels at the sides give way to the drive panel along the foot (its height:
-   vehicle_monitor_studio.js). An instrument's marks are --vm-line, its tracks --vm-faint. */
+/* The map's place. An instrument's marks are --vm-line, its tracks --vm-faint. */
 .vm-body{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--adt-flight-ground);
-  --vm-line:color-mix(in srgb,var(--adt-color-text-1) 45%,transparent);--vm-faint:var(--adt-color-border);
-  --adt-dock-left:clamp(304px,26cqi,320px);--adt-dock-right:clamp(288px,24cqi,308px);--vm-left:0px;--vm-right:0px;--vm-drive:212px;
+  --vm-line:color-mix(in srgb,var(--adt-color-text-1) 45%,transparent);--vm-faint:var(--adt-color-border);--vm-left:0px;--vm-right:0px;
   color:var(--adt-color-text-1)}
-/* The dark theme: the flight set, whose glass is dense enough for its words to hold over a bright map. */
+.vm-body[data-panel=open]{--vm-right:416px}
+/* The dark theme: the flight set, whose surface is dense enough for its words to hold over a bright map. */
 :root:not([data-theme=light]) .vm-body{color-scheme:dark;
   --adt-color-surface-overlay:var(--adt-flight-surface);--adt-color-surface-float:var(--adt-flight-surface);--adt-color-surface-overlay-solid:var(--adt-flight-surface-strong);
   --adt-color-frame:var(--adt-flight-surface-strong);
@@ -37,18 +27,11 @@
   --adt-color-track:var(--adt-flight-track);--adt-color-thumb:var(--adt-flight-thumb);
   --adt-shadow-overlay:var(--adt-flight-shadow);--adt-shadow-thumb:var(--adt-flight-shadow-thumb);
   --vm-line:var(--adt-flight-line);--vm-faint:var(--adt-flight-faint)}
-.vm-body:has(>.adt-docks[data-left=open]){--vm-left:calc(var(--adt-dock-left) + 24px)}
-.vm-body:has(>.adt-docks[data-right=open]){--vm-right:calc(var(--adt-dock-right) + 24px)}
-.vm-body .adt-docks[data-bottom] .adt-dock--bottom{left:0;right:0}
-.vm-body .adt-docks[data-bottom=open] :is(.adt-dock--left,.adt-dock--right){bottom:calc(var(--vm-drive) + 12px)}
-.vm-body .adt-float[data-panel=drive]{width:auto;max-width:100%}
 .vm-map{position:absolute;inset:0}
 .vm-stage{position:absolute;inset:0;z-index:15;pointer-events:none}
-/* The map's own tools at its top left: back to the first view, and what of the map is missing. */
+/* At the map's top left: what of the map is missing. */
 .vm-tools{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:8px}
 .vm-tools>*{pointer-events:auto}
-.vm-tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
-.vm-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
 .vm-tools__state{display:inline-flex;align-items:center;min-height:var(--adt-control-s);padding:0 10px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);
   background:var(--adt-color-surface-float);font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap}
 .vm-tools__state:empty{display:none}
@@ -56,7 +39,7 @@
 .vm-heading{position:absolute;top:12px;left:calc(var(--vm-left) + 12px);right:calc(var(--vm-right) + 12px);box-sizing:border-box;
   width:min(384px,calc(100% - var(--vm-left) - var(--vm-right) - 24px));margin:0 auto;display:grid;justify-items:center;padding:4px 12px 6px;overflow:hidden;
   border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+  box-shadow:var(--adt-shadow-overlay)}
 .vm-heading svg{display:block;width:100%;height:42px;overflow:hidden}
 .vm-heading .vm-scale text{text-anchor:middle}
 .vm-heading strong{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
@@ -65,7 +48,7 @@
 .vm-note{position:absolute;top:24%;left:calc(var(--vm-left) + 12px);right:calc(var(--vm-right) + 12px);width:max-content;
   max-width:calc(100% - var(--vm-left) - var(--vm-right) - 24px);margin:0 auto;display:flex;align-items:center;min-height:var(--adt-control-m);padding:0 16px;
   border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
+  box-shadow:var(--adt-shadow-overlay);
   font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);pointer-events:auto;cursor:help}
 
 /* The instruments' drawing: marks in the line colour, figures in the type sizes, the pointer in the accent. */
@@ -82,6 +65,7 @@
 .vm-tape>span,.vm-climb>span{font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:nowrap}
 .vm-tape svg{width:64px;height:220px;overflow:hidden;border-block:1px solid var(--vm-faint)}
 .vm-tape strong,.vm-climb strong{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight);font-variant-numeric:tabular-nums}
+.vm-climb>span{justify-self:end}
 .vm-tape small,.vm-climb small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
 .vm-attitude{display:grid;justify-items:center;gap:8px}
 .vm-attitude svg{width:200px;height:200px;overflow:visible}
@@ -168,26 +152,25 @@
   .vm-rotor__value{transition:stroke-dasharray 110ms linear}
 }
 
-/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the panels are one sheet along the foot of the
-   map (design_system/studio.css), so nothing stands at its sides. While they are, vehicle_monitor_studio.js watchSheet
-   marks the map's place (data-sheet) with how much the sheet covers (--vm-sheet). The heading tape (74 px) takes the row
-   under the map's own tools, and the map, as tall as its place, moves up by half of what the sheet covers past the
-   tape's rows, so the vehicle it keeps at its centre stands between the tape and the sheet at the size it always has;
-   under the sheet's foot is the page's own ground. The quiet line stands just above the sheet, and the drive panel's
-   groups go one under another, the rotors' dials four to a row. */
-.vm-body[data-sheet=true],.vm-body[data-sheet=true]:has(>.adt-docks[data-left=open]),.vm-body[data-sheet=true]:has(>.adt-docks[data-right=open]){
-  --vm-left:0px;--vm-right:0px;--vm-heading-top:calc(12px + var(--adt-control-s) + 8px);background:transparent}
-.vm-body[data-sheet=true] .vm-map{top:min(0px,calc((var(--vm-heading-top) + 74px - var(--vm-sheet,0px)) / 2));bottom:auto;height:100%}
-.vm-body[data-sheet=true] .vm-heading{top:var(--vm-heading-top)}
-.vm-body[data-sheet=true] .vm-note{top:auto;bottom:calc(var(--vm-sheet,0px) + 12px)}
-.vm-body[data-sheet=true] .adt-float[data-panel=drive]{width:100%}
-.vm-body[data-sheet=true] .vm-drive{display:grid;grid-template-columns:minmax(0,1fr)}
-.vm-body[data-sheet=true] :is(.vm-group,.vm-group:first-child,.vm-group:last-child){padding:0}
-.vm-body[data-sheet=true] .vm-group+.vm-group{padding-top:12px;border-left:0;border-top:1px solid var(--vm-faint)}
-.vm-body[data-sheet=true] .vm-rotors{flex-wrap:wrap}
-.vm-body[data-sheet=true] .vm-rotor{width:72px}
 /* A short screen (a phone on its side): the tapes show less of their scale, never smaller type, so the panels fit. */
 @media (max-height:500px){
   .vm-tape svg,.vm-climb svg{height:200px}
 }
-/* A phone on its side: the frame ends the left panel above the credit line (design_system/studio.css). */
+
+/* The panel reads as a flight display: the attitude between the speed at its left and the altitude and climb at its
+   right; under them the position, then the drive's three groups. */
+.vm-instruments{display:grid;grid-template-columns:56px minmax(0,1fr) 56px 36px;gap:12px 8px;align-items:start;min-width:0}
+.vm-instruments[hidden]{display:none}
+.vm-instruments :is(.vm-flight,.vm-height){display:contents}
+.vm-instruments .vm-tape svg{width:56px}
+.vm-instruments .vm-attitude{padding-top:20px}
+.vm-instruments .vm-attitude svg{width:176px;height:176px;margin:0 -6px}
+.vm-instruments .vm-position{grid-column:1/-1;align-self:auto;grid-template-columns:auto 1fr auto 1fr;padding-top:12px;border-top:1px solid var(--vm-faint)}
+.vm-instruments .vm-drive{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.vm-instruments .vm-group,.vm-instruments .vm-group:first-child,.vm-instruments .vm-group:last-child{grid-column:auto;padding:12px 0 0;border-left:0;border-top:1px solid var(--vm-faint)}
+.vm-instruments .vm-rotors{flex-wrap:wrap;justify-content:space-between;gap:4px}
+.vm-instruments .vm-surfaces{grid-template-columns:minmax(0,1fr)}
+.vm-instruments .vm-surface{grid-template-columns:96px minmax(0,1fr) 48px}
+.vm-instruments .vm-surface svg{justify-self:center}
+.vm-instruments .vm-battery{width:auto}
+@media (max-width:640px){.vm-body[data-panel=open]{--vm-right:0px}}

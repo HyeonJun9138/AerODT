@@ -204,25 +204,30 @@ test('late successful API work cannot overwrite a render failure during boot',as
   assert.match(app,/function report\(key, message\) \{phases.complete\(key\);loadingScreen.setStatus\(message\);\}/);
 });
 
-test('loading markup retains the brand and a single progress indicator with a decorative aircraft',()=>{
+test('the start screen has the brand, one line, one word and one button',()=>{
   const html=readFileSync(new URL('../../../platform/web/index.html',import.meta.url),'utf8');
   // The original mark for a light ground, the dark-ground mark for dark; one is announced.
   assert.match(html,/<h1[^>]*id="loading-title"[^>]*><picture class="loading-logo-light">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt="AERODT"[^>]*><\/picture><picture class="loading-logo-dark">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt=""[^>]*aria-hidden="true"[^>]*><\/picture><\/h1>/);
   assert.match(html,/id="loading-progress"[^>]*role="progressbar"/);
   assert.match(html,/id="loading-progress"[^>]*aria-label="시작 준비 진행률"/);
-  assert.match(html,/<svg class="loading-aircraft"[^>]*aria-hidden="true"/);
+  assert.match(html,/<div class="loading-actions"><button id="retry" class="adt-btn adt-btn--primary" hidden>다시 시도<\/button><\/div>/);
   assert.doesNotMatch(html,/TWINNING/);
   assert.doesNotMatch(html,/id="loading-bar"|id="loading-percent"|AERO TWINNING/);
   assert.match(html,/id="loading-step"[^>]*role="status"/);
 });
 
-test('loading accents use teal, sky and lilac while the glint follows real progress',()=>{
+test('the loading line shows work that is done, in one flat colour, the same in every loading screen',()=>{
   const css=readFileSync(new URL('../../../platform/web/loading.css',import.meta.url),'utf8');
-  for(const token of ['--loading-teal','--loading-sky','--loading-lilac'])assert.ok(css.includes(`var(${token})`),token);
-  assert.match(css,/calc\(var\(--loading-progress\) - 1%\)/);
-  // The aircraft on the startup progress track must stay tied to actual work.
-  for(const rule of css.matchAll(/(?:#loading-progress|\.loading-aircraft)[^{]*\{([^}]+)\}/g))
-    assert.doesNotMatch(rule[1],/animation:[^;]*infinite/);
+  assert.match(css,/width:var\(--loading-progress,var\(--arrival-progress,0%\)\)/);
+  assert.doesNotMatch(css,/gradient\(|#[0-9a-f]{3,8}\b(?!["')])/i,'one colour, from the tokens');
+  for(const rule of css.matchAll(/#loading-progress[^{]*\{([^}]+)\}/g))assert.doesNotMatch(rule[1],/animation:[^;]*infinite/);
+  // Name, line and word are each written once for all four.
+  for(const part of [['.domain-arrival__name','#operations-loading-title','.adt-loader__label'],
+    ['#loading-progress','.domain-arrival__progress','.operations-loading-bar','.adt-loader__bar'],
+    ['#loading-step','.domain-arrival__status','#operations-loading-label','.adt-loader__status']]){
+    const rule=[...css.matchAll(/:is\(([^{]*)\)\{/g)].map(found=>found[1]).find(list=>part.every(name=>list.includes(name)));
+    assert.ok(rule,part.join(' '));
+  }
 });
 
 test('loading logo uses the original aspect ratio and no added image backing',()=>{
@@ -236,8 +241,8 @@ test('a studio loader uses the owning field for its scene and keeps the action a
   const {StudioShell}=await import('../../../platform/web/shell/studio_shell.js');
   const {fakeDocument}=await import('./fake_dom.mjs');
   for(const [language,domain,name,preparing] of [
-    ['ko','uam','항로 설계','화면 준비 중…'],
-    ['en','satellite','Orbit design','Preparing workspace…'],
+    ['ko','uam','항로 설계','화면 준비 중'],
+    ['en','satellite','Orbit design','Preparing the page'],
   ]){
     const shell=Object.assign(Object.create(StudioShell.prototype),{
       document:fakeDocument,language,solution:{domain:'library',home_domain:domain},name:()=>name,
@@ -251,29 +256,11 @@ test('a studio loader uses the owning field for its scene and keeps the action a
   }
 });
 
-test('a slow flight cover keeps the local panorama without full-screen radial gradients or the animated shadow',()=>{
-  const css=readFileSync(new URL('../../../platform/web/loading.css',import.meta.url),'utf8');
-  const slow=css.slice(css.indexOf('#operations-loading:is([open],[data-leaving])[data-slow-frames]')).split('@media')[0];
-  assert.match(slow,/airspace\.svg"/);
-  assert.equal(slow.match(/repeat-x/g)?.length,2);
-  assert.doesNotMatch(slow,/radial-gradient|#flow|display:none/);
-  assert.match(slow,/#operations-loading-aircraft\{filter:none\}/);
-});
-
-test('loading scenery moves only with motion enabled and follows the same paths as the still artwork',()=>{
+test('the pictures of the loading screens fly only with motion enabled',()=>{
   const file=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
   const css=file('loading.css'), motion=css.lastIndexOf('@media(prefers-reduced-motion:no-preference)');
   const normal=css.slice(motion);
   assert.ok(motion>0);
-  for(const scene of ['airspace','orbital']){
-    const url='branding/'+scene+'.svg#flow';
-    assert.ok(normal.includes(url),scene);
-    assert.ok(!css.slice(0,motion).includes(url));
-    const svg=file('shell/branding/'+scene+'.svg');
-    assert.match(svg,/#flow:target/);
-    assert.match(svg,/stroke-dashoffset/);
-    for(const [,id] of svg.matchAll(/href="#([^"]+)"/g))assert.ok(svg.includes('id="'+id+'"'),id);
-  }
   assert.match(normal,/\.domain-arrival__art/);
   assert.match(normal,/satellite/);
   assert.match(normal,/#operations-loading-aircraft/);

@@ -55,13 +55,6 @@ export function controlRow(document,{id=null,icon,label,key=null,pressed=null,pr
   if(pressed!==null)node.setAttribute('aria-pressed',String(Boolean(pressed)));
   return node;
 }
-// The words over a part of the rows.
-// A name and what is known, to be read only.
-export function controlFact(document,name,value){
-  const node=document.createElement('div'),label=document.createElement('span'),text=document.createElement('strong');
-  node.className='flight-controls__fact';label.textContent=name;text.textContent=text.title=value;node.append(label,text);
-  return node;
-}
 export function controlLabel(document,label){
   const node=document.createElement('div');node.className='flight-controls__label';node.textContent=label;
   return node;

@@ -260,7 +260,6 @@
     "tests/web_live/browser/drone_controls.test.mjs",
     "tests/web_live/browser/drone_field.test.mjs",
     "tests/web_live/browser/drone_flight_choices.test.mjs",
-    "tests/web_live/browser/flight_shelf.test.mjs",
     "tests/web_live/browser/drone_propellers.test.mjs",
     "tests/web_live/browser/drone_sight.test.mjs",
     "tests/web_live/browser/drone_shadow.test.mjs",

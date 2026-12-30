@@ -1,6 +1,8 @@
 import {PROJECTIONS} from './aircraft_projections.js';
 
-export const AIRCRAFT_VISUALS=PROJECTIONS.map(spec=>Object.freeze({...spec,
+// The names the program says for the aircraft that the meshes name otherwise.
+const NAMES={projectairsim_airtaxi:'에어택시'};
+export const AIRCRAFT_VISUALS=PROJECTIONS.map(spec=>Object.freeze({...spec,name:NAMES[spec.id]??spec.name,
   plan:new URL('./'+spec.prefix+'_plan.png',import.meta.url).href,
   views:new URL('./'+spec.prefix+'_views.png',import.meta.url).href,
   assetRoot:'/visual-assets/aircraft/civilian/'+spec.id+'/',

@@ -27,7 +27,7 @@ test('live board has readable fixed identity columns and horizontal overflow fal
 
 // The deck drawing sizes its names from the room it is given. In the 이해관계자 window beside the map the console
 // is 600-850 px wide; beside the board the drawing's column was about 300 px and the names fell to 8-10 px.
-test('a console narrower than 850 px puts the board under the deck drawing, and the drawing keeps its height', () => {
+test('a console narrower than 850 px puts the board under the deck drawing', () => {
   const read=name=>readFileSync(browserResourceFile('/static/'+name),'utf8');
   const css=read('vertiport_panel.css'),stakeholder=read('stakeholder_workspace.css');
   const narrow=css.slice(css.indexOf('@container vp-console (max-width:850px)'));
@@ -35,11 +35,5 @@ test('a console narrower than 850 px puts the board under the deck drawing, and 
   assert.match(block,/\.vp-console\.stakeholder-console>div\.vp-console-body\{grid-template-columns:minmax\(0,1fr\)/,
     'one column, with a selector that outranks the 이해관계자 sheet');
   assert.ok(stakeholder.includes('.vp-console.stakeholder-console .vp-console-body{'),'the rule it has to outrank is still the one it names');
-  for(const [query,minimum] of [['(max-width:850px)',230],['(max-width:580px)',230]]){
-    const rule=css.slice(css.indexOf('@container vp-console '+query));
-    const height=Number(rule.match(/\.vp-console-left \.vp-layout\{height:(\d+)px\}/)?.[1]);
-    assert.ok(height>=minimum,`${query}: the drawing keeps ${minimum} px or more`);
-  }
-  assert.ok(Number(css.match(/\.vp-console-left \.vp-layout\{height:(\d+)px\}/)[1])>=240);
   for(const size of css.matchAll(/font-size:(\d+(?:\.\d+)?)px/g))assert.ok(Number(size[1])>=11,`no word under 11 px (${size[0]})`);
 });

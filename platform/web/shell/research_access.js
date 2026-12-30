@@ -2,6 +2,9 @@ import {iconNode} from './icons.js';
 
 let pending,closing,until=0;
 export const researchOpen=()=>Date.now()<until;
+// Whether this browser has opened 연구실 before: only then it has a row in the sidebar (otherwise in the menu and the search).
+const KNOWN='aerodt.research.opened';
+export function researchKnown(storage=globalThis.localStorage){try{return researchOpen()||storage?.getItem(KNOWN)==='1';}catch{return researchOpen();}}
 // A room opened by its address is left by loading the program: 연구실 stays open on the way to its list, this once.
 export const carryResearch=(history,address)=>history.replaceState({research:until},'',address);
 export function carriedResearch(history){
@@ -38,9 +41,12 @@ export function requestResearch(document,language){
   pending=new Promise(resolve=>{
     const controller=new AbortController();
     let passed=false;
+    // The browser's back takes the question along with the page it stood on.
+    const left=()=>modal.close(),view=document.defaultView;view?.addEventListener?.('popstate',left);
     modal.onclose=()=>{
+      view?.removeEventListener?.('popstate',left);
       controller.abort();input.value='';modal.remove();pending=null;
-      if(passed)until=Date.now()+30*60*1000;
+      if(passed){until=Date.now()+30*60*1000;try{globalThis.localStorage?.setItem(KNOWN,'1');}catch{/* For this visit only. */}}
       resolve(passed);
     };
     back.onclick=()=>modal.close();

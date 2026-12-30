@@ -1,35 +1,40 @@
 import {workspaceUrl} from '../../../../platform/web/shell/simulation_workspace.js';
 import {updateReadout as write, updateField as writeField} from '../../../../platform/web/dom_builder.js';
-import {iconNode} from '../../../../platform/web/shell/icons.js';
-import {choiceWord, lookWords, sceneLookSetting, storedLook, weatherDialog} from '../../../../platform/web/scene_look_settings.js';
+import {button, dialogWindow, empty, line, picker, segmented, slider, toggle} from '../../../../platform/web/design_system/parts.js';
+import {PageBar} from '../../../../platform/web/shell/page_bar.js';
+import {moreRows, stageTools} from '../../../../platform/web/shell/stage_tools.js';
+import {isStageOnly} from '../../../../platform/web/shell/stage_only.js';
+import {go} from '../../../../platform/web/shell/route.js';
+import {FlightStrip} from '../../../../platform/web/shell/flight_strip.js';
+import {choiceWord, sceneLookSetting, storedLook, weatherDialog} from '../../../../platform/web/scene_look_settings.js';
 import {DEFAULT_SCENE_LOOK, SCENE_SEASONS, SCENE_STYLES, SCENE_TIMES, SCENE_WEATHER, sceneLook, skyConditions} from '/visualization/scene_look.js';
 import {FramePace} from '/visualization/frame_pace.js';
 import {FLIGHT_QUALITY} from './drone_weather.js';
 import {skyReadout, weatherReadout} from '../../../../platform/web/shell/weather_card.js';
 import {readHomeLanguage} from '../../../../platform/web/shell/home_language.js';
 import {interiorText} from '../../../../platform/web/shell/interior_language.js';
-import {ScenePanels} from '../../../../platform/web/shell/scene_panels.js';
-import {SimulationDisplay} from '../../../../platform/web/shell/simulation_display.js';
 import {fadeView, viewCue, viewVeil} from '../../../../platform/web/shell/view_change.js';
 import {hideCredits, showCredits} from '../../../../platform/web/shell/scene_credits.js';
 import {soundCue} from '../../../../platform/web/shell/sound/cue.js';
 import {SOUND_ITEMS, droneLevels, soundSettingsOf} from '../../../../platform/web/shell/sound/sound_settings.js';
 import {viewSettingsOf} from '../../../../platform/web/view_settings.js';
-import {buildingRows, offerViewSettings, openViewSettings} from '../../../../platform/web/view_settings_window.js';
-import {labelSizeSetting} from '../../../../platform/web/label_size.js';
-import {markRows, switchRow} from '../../../../platform/web/map_marks.js';
-import {windOf, windRow, windWords} from '../../../../platform/web/wind_setting.js';
+import {offerViewSettings} from '../../../../platform/web/view_settings_window.js';
+import {displayRows} from '../../../../platform/web/map_marks.js';
+import {windOf, windRow} from '../../../../platform/web/wind_setting.js';
 import {runwayPoint} from '/visualization/drone_campus.js';
-import {FlightMenus} from './flight_menus.js';
-import {arrangeControls, controlRow, openSettings} from '../../../../platform/web/shell/flight_controls_menu.js';
 import {helpWindow} from '../../../../platform/web/shell/flight_help.js';
-import {FLIGHT_SPEEDS, FLIGHT_WORDS, FlightStrip, batteryLevel, flightReadings, massText, speedWord} from '../../../../platform/web/flight_readouts.js';
+import {batteryLevel} from '../../../../platform/web/flight_readouts.js';
 import {paintVdtDisplays} from './vdt_panel_displays.js';
-import {bindFlightTerminal, flightTerminalTools} from './flight_terminal.js';
+import {bindFlightTerminal, terminalRow} from './flight_terminal.js';
 import {FlightKeyboard, canResumeVdtLanding, fineKey, movementKey} from './drone_controls.js';
+import {KeyHints} from './key_hints.js';
+import {rememberFlight} from './mission/flight_log.js';
 import {TouchSticks, prefersTouch, HOVER_MARKS, WING_MARKS} from '../../../../platform/web/shell/touch_sticks.js';
 import {openVdtFlightSocket} from './vdt_flight_socket.js';
-import {gateSetup, gatePanel, gateTakeoff, paintGate} from './vdt_gate_controls.js';
+import {gateTakeoff} from './vdt_gate_controls.js';
+import {RETURN_PHASES, roomStrip} from './room_strip.js';
+import {RoomWindow} from './room_window.js';
+import {RoomPanel} from './room_panel.js';
 import {TogetherLink} from './together_link.js';
 import {PeerAircraft, peerStatus} from './peer_aircraft.js';
 import {OwnName} from './flight_names.js';
@@ -38,9 +43,8 @@ import {PanelAngles, hingePanels} from './panel_angles.js';
 import {DroneScene} from './drone_scene.js';
 import {FlightMedia} from './drone_media.js';
 import {VdtInstruments, TEST_PHASES, TILT_LIMITS} from './vdt_instruments.js';
-import {vdtSolver} from './vdt_telemetry.js';
 import {REASONS, SIGHT_LEVELS} from '/visualization/drone_sight.js';
-import {FLIGHT_KEYS, FLIGHT_STATES, FLIGHT_VIEWS, firstView, flightViews, viewChoices, viewKey} from '/visualization/flight_views.js';
+import {FLIGHT_KEYS, FLIGHT_STATES, FLIGHT_VIEWS, flightViews, viewKey, viewRows} from '/visualization/flight_views.js';
 import {DroneSound} from '/visualization/drone_sound.js';
 import {GROUND_FOV_DEG, GROUND_FOV_MAX, GROUND_FOV_MIN, GROUND_FOV_STEP, ORBIT_LIMIT_DEG, VDT_FOV_MIN, VDT_FOV_MAX,
   clampGroundFov, wheelAngle, wheelPixels, readChaseWay, saveChaseWay} from '/visualization/drone_view_angle.js';
@@ -51,18 +55,11 @@ import {ViewCapture, saveFile} from '/visualization/view_capture.js';
 import {pilotSounds} from '/visualization/neighbour_sounds.js';
 import {doorShare} from '/visualization/cabin_passengers.js';
 
-import {aamPlace, flightCatalogUrl, placeArea, placePreview} from './flight_choices.js';
+import {flightCatalogUrl} from './flight_choices.js';
 // One press of the buttons for the distance, as on the map (app.js zoom-in).
 const ZOOM_STEP = 1.1;
 const FLIGHT = '/api/v1/drone/flight';
 const STYLE = new URL('./drone_studio.css', import.meta.url).href;
-const PHASES = {
-  ready: ['이륙 대기', 'Ready'], takeoff: ['이륙 중', 'Taking off'], flying: ['수동 비행', 'Manual flight'],
-  takeoff_roll: ['지상 이동', 'Ground roll'], landing_roll: ['착륙 후 이동', 'Landing roll'],
-  landing: ['착륙 중', 'Landing'], return_climb: ['복귀 고도 확보', 'Climbing to return'],
-  return_travel: ['이륙점 복귀 중', 'Returning'], return_descend: ['이륙점 착륙 중', 'Landing at home'],
-  collision: ['장애물 충돌', 'Obstacle collision'],
-};
 // Why an air taxi that came from its wing waits in the hover, or lands, of its own accord (drone_flight.cpp, stays_for).
 const STAYS_FOR = {
   high_ground: ['이륙장보다 높은 지면, 착륙 불가', 'The ground here is higher than the pad, no landing'],
@@ -79,7 +76,6 @@ const TRANSITION_STAGES = {
   capture: ['저속 진입', 'Capturing low speed'], hold: ['저속 유지', 'Holding low speed'],
   handover: ['추력과 양력 조절', 'Transferring lift'],
 };
-const LAUNCH_TYPES = [['conventional', '활주 이륙', 'Runway takeoff'], ['multirotor', '수직 이륙', 'Vertical takeoff']];
 const PILOT_HANDS = [['KeyW', 'KeyS', 'KeyA', 'KeyD'], ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']];
 const ARROWS = {ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→'};
 const keyCap = code => ARROWS[code] ?? code.slice(3);
@@ -104,15 +100,12 @@ const PILOT_GUIDES = {
 // hand climbs, descends and turns and the right hand goes four ways. Wingborne or on the runway the left hand's push
 // is power, and pushing the right hand forward puts the nose down.
 const TAXI_MARKS = [HOVER_MARKS[0],HOVER_MARKS[0]];
+const VIEW_KEPT = 'aerodt.room.view';
 const PILOT_MARKS = {taxi:TAXI_MARKS, hover:HOVER_MARKS, cruise:WING_MARKS, vdtCruise:WING_MARKS, fixed:WING_MARKS, runway:WING_MARKS};
 const OTHER_KEYS = [
   ...FLIGHT_KEYS.filter(row => ['height', 'fine', 'pause', 'photo', 'film'].includes(row.id))
     .map(row => [row.keys.join(' '), row.vertical.map(word => word.ko).join(', '), row.vertical.map(word => word.en).join(', ')]),
 ];
-const RUNWAY_KEYS = [
-  ['Space', '활주 이륙 보조와 해제', 'Engage / cancel takeoff assist'],
-];
-const RETURN_PHASES = new Set(['landing', 'return_climb', 'return_travel', 'return_descend']);
 // The minimap's drawing on its glass, one set a theme: rings, the cross, N, buildings, the runway, the planned path,
 // home, the next waypoint and the aircraft with its edge.
 const MINIMAP_INK = {
@@ -122,7 +115,8 @@ const MINIMAP_INK = {
     home: '#0b6fb8', waypoint: '#b07a12', aircraft: '#0b6fb8', aircraftEdge: '#ffffff'}
 };
 const RANGE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Space']);
-const num = (n, digits = 1) => Number.isFinite(n) ? n.toFixed(digits) : '—';
+// Nothing is written as minus nought.
+const num = (n, digits = 1) => Number.isFinite(n) ? n.toFixed(digits).replace(/^-(0(\.0*)?)$/, '$1') : '—';
 const vectorText = (v, digits = 1) => v?.map(x => num(x, digits)).join('  /  ') ?? '—';
 const elapsed = seconds => {
   const whole = Math.max(0, Math.floor(seconds ?? 0));
@@ -212,12 +206,12 @@ export function flightCues(previous, state, once = {}) {
 }
 
 export class DroneStudio {
-  constructor({document = globalThis.document, window = document.defaultView, host, family = 'multirotor', switchLaunch, switchPlace, prepared, initialModel, onConfigure}) {
-    Object.assign(this, {document, window, host, family, switchLaunch, switchPlace, prepared, onConfigure});
+  constructor({document = globalThis.document, window = document.defaultView, host, family = 'multirotor', prepared, initialModel, onConfigure}) {
+    Object.assign(this, {document, window, host, family, prepared, onConfigure});
     this.language = readHomeLanguage(window.localStorage);
     this.panel = {};
     this.keyboard = new FlightKeyboard(window, input => {if (this.scene) this.scene.stick = input; this.send({type: 'input', input});},
-      {family, onChange: () => this.paintPilotKeys()});
+      {family});
     // The aircraft is drawn by the flight's own clock, not by when its reports arrive (flight_timeline.js).
     this.timeline = new FlightTimeline();
     this.modelId = prepared?.setup.model ?? (this.family === 'vdt' ? 'kp2a_v04' : initialModel?.modelId ?? initialModel ?? (this.conventional ? 'kp2_mini' : 'camera'));
@@ -250,16 +244,18 @@ export class DroneStudio {
     try {kept = window.localStorage ?? null;} catch {kept = null;}
     this.soundSet = soundSettingsOf(document, kept);
     this.sound.apply(droneLevels(this.soundSet.value));
-    this.stopSoundWatch = this.soundSet.watch(() => {this.sound.apply(droneLevels(this.soundSet.value)); this.paintSound();});
-    this.buildingStatus = ['model', 'model'];
+    this.stopSoundWatch = this.soundSet.watch(() => {this.sound.apply(droneLevels(this.soundSet.value));});
+    // Who sits in the cabin and what the aircraft is called was said in 임무 생성.
+    this.mission = initialModel?.modelId ? initialModel : prepared?.mission ?? null;
+    this.passengers = this.mission?.passengers ?? null;
+    this.craft = this.mission?.name ? {id: this.modelId, exterior: this.exterior, name: this.mission.name} : null;
     this.lastHud = 0;
     // Thirty pictures a second at most (frame_pace.js); input is still read on every refresh.
     this.pace = new FramePace();
     this.lastWeather = -Infinity;
     this.sight = new ViewCapture({document, window});
     this.media = new FlightMedia(window, () => {
-      this.paintGalleryCount();
-      if (this.panel.galleryDialog.open) this.paintGallery();
+      if (this.gallery?.root.open) this.paintGallery();
     });
   }
 
@@ -272,11 +268,13 @@ export class DroneStudio {
   // Whether this aircraft has a seat to look out of: its catalogue says so, or gives the whole record.
   get seat() { return this.family === 'vdt' ? this.modelId === 'kp2a_v04' : Boolean(this.model?.cockpit); }
   get views() { return new Set(this.seat ? ['pilot', 'chase', 'fpv', 'ground', 'top'] : ['chase', 'fpv', 'ground', 'top']); }
-  // The onboard camera's monitor is drawn while its panel is open (and, in the onboard view, as the scene).
-  get feedOpen() { return this.panels ? this.panels.isOpen('camera') : true; }
+
+  // Whether the aircraft's own camera is drawn beside the flight (and, in its own view, as the scene).
+  get feedOpen() { return this.small ? this.small.kind === 'camera' : true; }
 
   text(ko, en) { return this.language === 'en' ? en : ko; }
-  label(record, key = 'name') { return this.language === 'en' ? record[key + '_en'] ?? record[key] : record[key]; }
+  // The model base writes the aircraft of the KP-2 line without its hyphen.
+  label(record, key = 'name') { return (this.language === 'en' ? record[key + '_en'] ?? record[key] : record[key])?.replace?.(/\bKP2([A-C])\b/g, 'KP-2$1'); }
   // A time of day or a weather of the shared sky table, in the page's language.
   controlId(name) { return (this.conventional ? 'runway-' : 'drone-') + name; }
 
@@ -285,13 +283,6 @@ export class DroneStudio {
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
-  }
-
-  button(label, fn, className = 'adt-btn adt-btn--s') {
-    const button = this.el('button', className, label);
-    button.type = 'button';
-    button.onclick = fn;
-    return button;
   }
 
   // An interface sound (shell/sound), asked of the page this studio stands on.
@@ -399,13 +390,11 @@ export class DroneStudio {
     return this.manualVdt ? '내 조종 ' + name : name + '\n' + peerStatus({grounded: this.state?.grounded ?? true});
   }
 
+  // The pilots in the room, one's own name first, in the panel; how many of them beside the page's name.
   paintTogether() {
-    const row = this.panel?.together;
-    if (!row) return;
-    const count = this.togetherCount;
-    write(row.value, count == null ? this.text('연결 끊김', 'Disconnected') : this.text(count + '명', String(count)));
-    const names = [this.togetherLink?.seat?.nickname, ...(this.togetherNames ?? [])].filter(Boolean);
-    writeField(row.root, 'title', count == null ? '' : names.join(', '));
+    if (!this.side) return;
+    this.side.setPilots([this.togetherLink?.seat?.nickname, ...(this.togetherNames ?? [])].filter(Boolean), this.togetherCount == null);
+    this.paintNote();
   }
 
   // `onProgress(share)`: how much of what the studio will show is in, 0 to 1, for the loading screen.
@@ -420,34 +409,21 @@ export class DroneStudio {
       onPad:ready=>{if(this.manualVdt&&!signal.aborted&&this.panel.map)this.panel.map.dataset.assembling=String(!ready);},
       onProgress:(share,ready)=>{
         if(signal.aborted)return;
-        if(this.manualVdt)this.paintReadiness(share);
         onProgress?.(share,ready);
       }});
     if(signal.aborted)return;
     this.padReady=true;
     if(this.panel.map)delete this.panel.map.dataset.assembling;
     this.paintReadiness();
+    if(this.startAwaited)this.begin();
   }
 
-  paintReadiness(share=0) {
-    if(!this.manualVdt || !this.panel?.connect)return;
-    const p=this.panel;
-    p.connect.disabled=!this.padReady||Boolean(this.socket)||Boolean(this.setupRequest);
-    if(!p.checks)return;
-    const open=this.socket?.readyState===this.window.WebSocket.OPEN;
-    const waiting=this.text('대기','Waiting'),ok=this.text('준비','Ready');
-    const pending=share>0?Math.min(99,Math.round(share*100))+'%':this.text('준비 중','Loading');
-    const values=[this.touchMode ? this.text('터치 스틱','Touch sticks') : this.text('키보드','Keyboard'),this.padReady?ok:pending,
-      open?this.text('연결됨','Connected'):this.socket?this.text('연결 중','Connecting'):waiting,
-      this.state?this.text('수신','Received'):waiting];
-    p.checks.forEach((node,i)=>{
-      write(node,values[i]);node.dataset.ready=String([true,this.padReady,open,Boolean(this.state)][i]);
-    });
-  }
-  // Once the studio is shown: a flight test starts with its first case (flight_sim_studio.js).
-  beginTest() {
-    if (this.test && this.active && !this.socket) this.flyCase(0);
-  }
+  // Until the vertiport stands, the strip says that the flight is being made ready (room_strip.js).
+  paintReadiness() { this.paintStrip(); }
+
+  // Once the picture stands the flight begins by itself: the first case of a flight test, else the flight that was
+  // set up in 임무 생성. Asked twice, it begins once.
+  beginTest() { this.begin(); }
 
   get conventional() { return this.family === 'conventional'; }
   get exerciseRadius() {
@@ -478,7 +454,6 @@ export class DroneStudio {
     if (this.drawn?.base !== base || this.drawn.look !== look) this.drawn = {base, look, model: {...base, ...look}};
     return this.drawn.model;
   }
-  modelKey(id, exterior) { return exterior ? id + ':' + exterior : id; }
   get scenario() {
     // A flight test brings its own course (VehicleTwin): the one the connection said it flies.
     if (this.flightScenario) return this.flightScenario;
@@ -490,18 +465,21 @@ export class DroneStudio {
   get seoulOperation() { return this.scenarioId === 'seoul_route' || this.scenario?.procedure === 'seoul_route'; }
   get running() { return this.padReady && this.socket?.readyState === this.window.WebSocket.OPEN && Boolean(this.state); }
 
-  get manualGate() { return (this.manualVdt || (this.family==='multirotor' && this.model?.aam_practice)) && this.config?.site?.manual_gate; }
+  // With passengers a flight begins on its stand, without them on the FATO; a flight with others always on its stand.
+  get manualGate() {
+    if (!(this.manualVdt || (this.family==='multirotor' && this.model?.aam_practice)) || !this.togetherLink && !this.cabinCount) return null;
+    return this.config?.site?.manual_gate;
+  }
 
-  // Keep flight controls one click away. The frame and standalone host share
-  // the same disclosures and the same scene panel state.
+  // One bar over the scene, one strip under it, the weather card at the upper right and one panel: DESIGN.md v3.
   build() {
-    const p = this.panel, frame = this.host.studioFrame ?? null;
+    const p = this.panel, {document} = this, frame = this.host.studioFrame ?? null, say = this.say2 = (ko, en) => this.text(ko, en);
     const root = this.root = this.el('section', 'drs-studio');
     root.dataset.view = this.view;
     root.dataset.flight = 'setup';
     root.dataset.family = this.family;
-    root.setAttribute('aria-label', this.conventional ? this.text('고정익 비행', 'Fixed-wing flight') : this.text('비행 시뮬레이션', 'Flight simulation'));
-    // The scene: the field, and in the onboard view the camera's own picture over it.
+    root.setAttribute('aria-label', this.conventional ? say('고정익 비행', 'Fixed-wing flight') : say('비행 시뮬레이션', 'Flight simulation'));
+    // The scene: the field, and in the view of the aircraft's camera the camera's own picture over it.
     const stage = p.stage = this.el('div', 'drs-stage');
     p.map = this.el('div', 'drs-world');
     p.map.tabIndex = -1;
@@ -509,294 +487,77 @@ export class DroneStudio {
     // Cesium writes each view's credits here; the boxes are listed in the frame's 출처 (shell/scene_credits.js).
     p.mapCredits = this.el('div', 'drs-cesium-credit drs-ground-credit');
     p.feedCredits = this.el('div', 'drs-cesium-credit drs-feed-credit');
-    const menus = this.flightMenus = new FlightMenus(this);
-    const bar = this.buildBar();
-    p.feedShell = this.buildCamera();
-    p.pilot = this.buildPilot();
-    p.sight = this.buildSight();
-    p.metrics = this.buildMetrics();
-    p.notice = this.el('div', 'drs-notice');
-    p.notice.hidden = true;
-    p.notice.setAttribute('role', 'status');
     p.flash = this.el('div', 'drs-flash');
-    p.viewFade = viewVeil(this.document);
-    p.sensorsDialog = this.buildSensors();
-    p.galleryDialog = this.dialog(this.text('촬영함', 'Media gallery'), true);
-    p.galleryContents = this.el('div', 'drs-gallery');
-    p.galleryDialog.append(p.galleryContents);
-    p.help = this.buildHelp();
-    p.skyDialog = this.buildSky();
-    this.conditions = weatherReadout(this.document, () => p.skyButton.click());
-    p.conditions = this.conditions.button;
+    p.viewFade = viewVeil(document);
     p.sightRing = this.el('div', 'drs-sight-ring');
     p.sightRing.hidden = true;
     p.swap = this.el('div', 'drs-swap');
     p.swap.setAttribute('role', 'status');
     p.swap.hidden = true;
-    p.swapLabel = this.el('span', 'drs-glass');
+    p.swapLabel = this.el('span');
     p.swap.append(p.swapLabel);
     stage.append(p.map, p.sightRing, p.picture, p.viewFade, p.swap);
-    if (!frame) root.prepend(bar.bar);
-    root.append(stage, p.sensorsDialog, p.galleryDialog, p.help);
-    // 날씨와 시간 stands where 설정 does, in the page and not in the room, so that both are the windows of the map in either theme.
-    (this.document.body ?? root).append(p.skyDialog);
+    const bar = this.buildBar(frame);
+    if (!frame) root.append(bar);
+    root.append(stage);
     // Beside the frame's loader, which the frame takes away once the page is ready.
     this.host.append(root);
-    if (frame) {frame.scene(); frame.views.append(bar.views);}
-    const end = frame ? frame.tools : bar.end;
-    const P = this.panels = new ScenePanels({document: this.document, host: stage, toggles: end, page: this.pageKey,
-      label: this.text('패널', 'Panels')});
-    const controls = frame ? menus.collect(P.group, bar.divider, bar.tools) : null;
-    // On a narrow scene the two sides take turns, and the flight is the one to keep: it is added last, its
-    // button put first.
-    this.cameraPanel = P.add({id: 'camera', title: this.cameraLabel, icon: 'camera', dock: 'right',
-      open: false, body: p.feedShell, flush: true, returnFocus: controls ?? menus.capture.button});
-    this.sightPanel = P.add({id: 'sight', title: this.text('육안 시야', 'Naked eye'), icon: 'eye', dock: 'right',
-      open: false, body: p.sight, returnFocus: menus.view.button});
-    this.glassPanel = P.add({id:'instruments', title:this.text('비행 계기','Flight instruments'), icon:'plane',
-      dock:'right', open:false, body:this.buildGlass(), flush:true, returnFocus:menus.view.button});
-    this.glassPanel.toggle.remove();
-    menus.data.body.append(menus.action(this.glassPanel.toggle));
-    p.openFlight = this.iconButton('yoke', this.text('조종 창 열기', 'Open flight controls'), () => {
-      menus.close();
-      P.set('flight', true);
-      this.flightPanel.head.querySelector('.adt-float__close').focus?.({preventScroll:true});
+    frame?.scene?.();
+    p.sight = this.buildSight();
+    p.sensors = this.buildSensors();
+    if (this.instruments) this.buildTransitionControls();
+    const camera = this.buildCamera();
+    this.hints = new KeyHints(document, stage, {say, storage: this.storage});
+    this.small = new RoomWindow(document, stage, {say, storage: this.storage, onChange: kind => this.pictureChanged(kind), kinds: [
+      {id: 'instruments', label: say('계기판', 'Instruments'), node: this.buildGlass()},
+      {id: 'camera', label: say('카메라', 'Camera'), node: p.monitor, foot: camera},
+      {id: 'chart', label: say('지도', 'Chart'), node: this.buildMinimap()}]});
+    this.buildSky();
+    this.conditions = weatherReadout(document, () => this.openWeather());
+    p.conditions = this.conditions.button;
+    p.conditions.classList.add('drs-conditions');
+    stage.append(p.conditions, p.flash);
+    p.help = this.buildHelp();
+    root.append(p.help);
+    this.gallery = dialogWindow(document, {title: say('촬영함', 'Media'), width: '760px', className: 'drs-media'});
+    p.galleryContents = this.gallery.body;
+    this.strip = new FlightStrip(document, stage, {say, id: this.controlId('strip')});
+    // A mouse or touch press gives the keys back to the flight; Tab and Enter keep their place.
+    this.strip.root.addEventListener('click', event => {
+      if (event.detail > 0 && this.running && !event.target.closest('[aria-haspopup]')) p.map.focus({preventScroll: true});
     });
-    p.openFlight.className += ' drs-open-flight drs-glass';
-    this.flightPanel = P.add({id: 'flight', title: this.text('조종', 'Controls'), icon: this.conventional ? 'plane' : 'drone',
-      dock: 'left', open: true, body: p.pilot, flush: true, returnFocus: p.openFlight});
-    p.openFlight.setAttribute('aria-controls', this.flightPanel.panel.id);
-    p.openFlight.hidden = this.flightPanel.open;
-    P.onChange = () => {
-      p.openFlight.hidden = this.flightPanel.open;
-      if (!this.test) this.syncTouch();
-    };
-    // Keep the clock and its pause action in view while the controls scroll.
-    this.flightPanel.head.querySelector('.adt-float__close').before(p.pause);
-    menus.capture.body.prepend(p.sightPhoto, p.sightFilm, menus.action(this.cameraPanel.toggle));
-    this.sightPanel.toggle.remove();
-    menus.view.body.append(menus.action(this.sightPanel.toggle));
-    p.mapInset = this.buildMinimap();
-    stage.append(p.openFlight, p.mapInset, this.buildZoom(), p.conditions, p.flash);
-    if (!this.test) {
-      this.paintInputMode();
-      if (this.touchMode) P.set('flight',true,{save:false});
-    }
-    P.docks.bottom.append(p.notice, p.metrics);
-    end.append(bar.divider, bar.tools);
-    this.frameNodes = frame ? [bar.views, bar.divider, bar.tools] : [];
-    if (controls) {
-      menus.action(this.flightPanel.toggle);
-      end.append(controls);
-      this.frameNodes.push(controls);
-    }
+    this.side = new RoomPanel(this, stage);
+    this.paintInputMode();
+    this.chaseStyle = readChaseWay(this.storage);
     this.chooseView(this.view);
-    this.paintPlace();
     this.updateSetup();
     this.paintLook();
     this.paintWind();
-    this.paintSound();
-    this.paintGalleryCount();
+    this.paintBar();
+    this.paintTogether();
+    this.paintStrip();
   }
 
-  // In the frame's bar: where the flight is (which simulator it is, the title says) and the view switch; at its
-  // end the view's own tools, quiet, an icon and a word (on a narrow bar the icon alone, the word in its
-  // tooltip), and the help.
-  buildBar() {
-    const p = this.panel;
-    const menus = this.flightMenus;
-    const location = this.buildPlace(menus);
-    // All five, each with its own number. An aircraft without one of them leaves its place out (updateSetup).
-    // How the chase view keeps to the aircraft (drone_view_angle.js) is kept in this browser. Choosing a way shows it.
-    const choices = viewChoices(this.document, (ko, en) => this.text(ko, en),
-      {onView: id => this.chooseView(id), onWay: id => this.chooseChaseStyle(id), adjust: this.viewAdjust()});
-    p.paintViews = choices.paint;
-    p.views = choices.views;
-    p.chaseStyles = choices.ways;
-    // Heard in chooseView, where the button and its number key both arrive.
-    for (const button of p.views.values()) button.dataset.sound = 'none';
-    p.views.get('chase').title += this.text(', 왼쪽 드래그로 회전, 오른쪽 드래그로 회전 중심 이동, 휠로 확대와 축소',
-      ', left drag to orbit, right drag to move the orbit centre, scroll to zoom');
-    p.views.get('pilot').title += this.text(', 드래그로 둘러보기, Esc로 나가기', ', drag to look around, Esc to leave');
-    menus.view.body.append(...choices.nodes);
-    flightTerminalTools(this, menus);
-    const views = this.el('div', 'drs-bar-views');
-    this.chaseStyle = readChaseWay(this.storage);
-    this.paintChaseStyle();
-    // What flies, and where. With a page behind it that sets the aircraft up, its name opens the way there.
-    if (this.onConfigure) views.append(location, this.buildAircraftMenu(menus));
-    else {
-      const craft = this.el('span', 'drs-location drs-craft');
-      p.craftName = this.el('span');
-      craft.append(iconNode(this.document, 'plane', {size: 16}), p.craftName);
-      views.append(craft, location);
-    }
-    views.append(menus.view.button, this.buildFilmSign());
-    const tools = this.el('div', 'drs-bar-tools');
-    tools.setAttribute('role', 'toolbar');
-    tools.setAttribute('aria-label', this.text('화면 도구', 'View tools'));
-    p.skyButton = this.tool('sun', () => this.openWeather());
-    p.skyButton.className += ' scene-trigger';
-    p.skyButton.setAttribute('aria-label',this.text('날씨와 시간','Weather and time'));
-    p.soundButton = this.tool('sound', () => this.openSettings('sound'));
-    p.soundButton.id = this.controlId('sound');
-    p.sensorsToggle = this.tool('gauge', () => {
-      p.sensorsDialog.open ? p.sensorsDialog.close() : this.openDialog(p.sensorsDialog);
-    });
-    this.setTool(p.sensorsToggle, this.text('센서', 'Sensors'), this.text('기체 센서', 'Onboard sensors'));
-    p.gallery = this.tool('image', () => {
-      this.paintGallery();
-      this.openDialog(p.galleryDialog);
-    });
-    for (const opener of [p.skyButton, p.soundButton, p.sensorsToggle, p.gallery]) opener.setAttribute('aria-haspopup', 'dialog');
-    if (this.instruments) {
-      p.instruments = this.tool('chart', () => {
-        this.releaseKeys(); this.instruments.open('analysis');
-      });
-      this.setTool(p.instruments, this.text('비행 데이터 분석', 'Analyze flight data'), this.text('비행 데이터 분석 열기', 'Open flight analysis'));
-      p.instruments.id = 'vdt-instruments';
-      menus.data.body.append(menus.action(p.instruments));
-    }
-    menus.data.body.append(menus.action(p.sensorsToggle));
-    // What stands on the picture, each with the same switch as the marks under it.
-    const display = (key, label) => {
-      const toggle = switchRow(this.document, label, () => this.viewSet.set({panes: {[key]: toggle.getAttribute('aria-checked') !== 'true'}}));
-      return toggle;
-    };
-    p.showMetrics = display('metrics', this.text('비행 계기', 'Flight readouts'));
-    p.showMap = display('mapInset', this.text('작은 지도', 'Minimap'));
-    p.showWeather = display('conditions', this.text('날씨와 바람', 'Weather and wind'));
-    menus.display.body.append(this.el('div', 'drs-pop-label', this.text('화면에 표시', 'Show on screen')), p.showMetrics, p.showMap, p.showWeather);
-    // The map's own list, as far as a room can draw it: names of others only where others fly.
-    const marks = ROOM_MARKS.filter(key => key === 'labels' ? this.prepared?.together : key === 'paths' || this.config.site.vertiports?.length);
-    this.marks = markRows({document: this.document, view: this.viewSet, keys: marks, language: this.language});
-    menus.display.body.append(...this.marks.rows);
-    // 설정 opens the application's one settings window (platform/web/view_settings_window.js) at the part that is asked
-    // for; the touch sticks stay with it.
-    p.graphicsButton = this.tool('monitor', () => this.openSettings('graphics'));
-    this.setTool(p.graphicsButton, this.text('그래픽', 'Graphics'), this.text('화질과 건물 표현', 'Quality and buildings'));
-    p.graphicsButton.id = this.controlId('graphics');
-    p.graphicsButton.setAttribute('aria-haspopup', 'dialog');
-    menus.environment.body.append(menus.action(p.soundButton), menus.action(p.graphicsButton));
+  // The bar of the frame, or one of the room's own where there is no frame (a bare host) or a room stands inside
+  // another page (the flight of the KP-2 line, whose page lends it two slots).
+  buildBar(frame) {
+    const views = frame?.views ?? this.el('div', 'drs-bar__views'), tools = frame?.tools ?? this.el('div', 'drs-bar__tools');
+    this.frame = frame;
+    this.ownBar = !frame?.bar || frame.bar.tools !== frame.tools;
+    this.bar = this.ownBar ? new PageBar({document: this.document, views, tools}) : frame.bar;
+    // In the two slots of another page this bar is the one in sight: it gives way when the line runs out (BarFit).
+    if (this.ownBar && frame?.bar) frame.bar.guest = this.bar;
+    const header = this.el('header', 'drs-bar');
+    if (!frame) header.append(views, tools);
+    this.buildFilmSign();
     if (!this.test) {
-      p.touchMenu = switchRow(this.document, this.text('터치 스틱', 'Touch sticks'), () => this.toggleTouch());
-      menus.display.body.append(menus.action(p.touchMenu));
+      frame?.back?.(this.text('임무 생성', 'New flight'), () => this.leave());
+      frame?.guard?.(() => this.leaveQuestion());
+      frame?.title?.(this.prepared?.together ? this.text('동시 접속 비행', 'Flying together') : this.text('자유 비행', 'Free flight'));
     }
-    menus.capture.body.append(...this.captureRows(menus), menus.action(p.gallery));
-    p.helpButton = menus.action(this.helpButton());
-    p.helpButton.append(this.el('span', 'drs-help-label', this.text('도움말', 'Help')));
-    menus.environment.button.onclick = () => openSettings('graphics', () => menus.toggle(menus.environment));
-    tools.append(...arrangeControls([], {capture: menus.capture.button, data: menus.data.button, display: menus.display.button,
-      weather: p.skyButton, settings: menus.environment.button, help: p.helpButton}));
-    const divider = this.el('span', 'adt-bar-divider drs-bar-divider');
-    divider.setAttribute('aria-hidden', 'true');
-    const end = this.el('div', 'drs-bar__end');
-    const bar = this.el('header', 'drs-bar');
-    bar.append(views, this.el('span', 'drs-bar__spacer'), end);
-    return {views, tools, divider, end, bar};
+    return header;
   }
 
-  // Inspect the selected exterior without leaving the flight. Only the
-  // destination button returns to the manual setup or the test conditions.
-  buildAircraftMenu(menus) {
-    const group = menus.aircraft = menus.group('aircraft', 'plane', '기체', 'Aircraft');
-    group.start = true;
-    const action = this.test ? this.text('시험 조건으로 이동', 'Open test conditions')
-      : this.text('기체 설정으로 이동', 'Open aircraft setup');
-    const header = this.el('div', 'drs-aircraft-head');
-    group.preview = this.el('img');
-    group.preview.alt = '';
-    group.name = this.el('strong');
-    const info = this.el('div');
-    info.append(group.name, this.el('span', '', this.test ? this.text('조건별 시험', 'Flight test')
-      : this.prepared?.together ? this.text('동시 접속 비행', 'Flying together') : this.text('자유 비행', 'Free flight')));
-    header.append(group.preview, info, this.iconButton('close', this.text('닫기', 'Close'), () => menus.close(true)));
-    const setup = this.tool('sliders', () => this.onConfigure(this.model.exterior));
-    this.setTool(setup, action);
-    setup.className += ' drs-setup-action';
-    setup.append(iconNode(this.document, 'forward', {size:14}));
-    const notice = this.el('span', 'drs-aircraft-note', this.text('이동 시 비행 화면 닫힘', 'Closes the flight view'));
-    notice.id = group.body.id + '-note';
-    setup.setAttribute('aria-describedby', notice.id);
-    group.body.append(header, menus.action(setup), notice);
-    return group.button;
-  }
-
-  // Where the flight is. With more than one place to fly from (the rotor aircraft), the name opens the list of
-  // them; choosing another loads that place behind the loading screen (selectSite). A flight locks the list.
-  buildPlace(menus) {
-    const p = this.panel, title = this.text('비행 장소', 'Flying site');
-    const sites = this.siteId !== undefined ? this.config.sites ?? [] : [];
-    if (sites.length < 2) {
-      const location = this.el('span', 'drs-location');
-      location.title = title;
-      p.placeName = this.el('span', null, this.label(this.config.site));
-      location.append(iconNode(this.document, 'map', {size: 16}), p.placeName);
-      return location;
-    }
-    const group = menus.place = menus.group('place', 'map', title, title);
-    group.start = true;
-    group.button.classList.add('drs-place');
-    p.placeName = group.button.querySelector('.drs-disclosure__label');
-    p.places = new Map();
-    let section;
-    for (const site of sites) {
-      const label = site.vertiport ? this.text('버티포트','Vertiports') + ' / ' + placeArea(site, this.language === 'en') : this.text('비행장','Flying sites');
-      if (label !== section && this.config.vertiport_sites?.length) {
-        group.body.append(this.el('strong','drs-place-section',label));
-        section = label;
-      }
-      const option = this.button('', () => this.choosePlace(site.id), 'adt-btn adt-btn--quiet adt-btn--s drs-place-option');
-      option.dataset.place = site.id;
-      const preview = placePreview(site);
-      if (preview) {
-        const image = this.el('img', 'drs-place-option__photo');
-        image.alt = '';
-        image.loading = 'lazy';
-        image.decoding = 'async';
-        image.onerror = () => image.remove();
-        image.src = preview;
-        option.append(image);
-      }
-      option.append(this.el('span', 'drs-place-option__name', this.label(site)),
-        this.el('span', 'drs-place-option__area', site.vertiport ?? this.label(site, 'area') ?? ''));
-      option.title = [this.label(site), this.label(site, 'highlight')].filter(Boolean).join(', ');
-      p.places.set(site.id, option);
-      group.body.append(option);
-    }
-    return group.button;
-  }
-
-  // The place's own words on the screen: its name in the bar, its mark in the list, its missions.
-  paintPlace() {
-    const p = this.panel, site = this.config.site;
-    if (p.placeName) write(p.placeName, this.label(site));
-    for (const [id, option] of p.places ?? []) {
-      option.setAttribute('aria-pressed', String(id === site.id));
-      option.dataset.sound = id === site.id ? 'none' : 'ui.tick';
-    }
-    if (!p.scenarioSelect) return;
-    p.scenarioSelect.replaceChildren(...this.config.scenarios.map(item => {
-      const option = this.el('option', null, this.label(item));
-      option.value = item.id;
-      return option;
-    }));
-  }
-
-  // Another place from the list: asked of the page that opened this studio, whose loading screen stays up while
-  // the place loads, or done here where the studio stands alone.
-  choosePlace(id) {
-    this.flightMenus.close(true);
-    if (this.socket || this.placeChange || id === this.config.site.id) return;
-    if (this.switchPlace) {void this.switchPlace(id); return;}
-    this.placeChange = this.selectSite(id).then(moved => moved && this.prepare()).catch(error => {
-      if (this.active) this.fail(error, this.text('장소 불러오기 실패', 'Could not load the place.'));
-    }).finally(() => {this.placeChange = null;});
-  }
-
-  // Fly from another listed place: its catalog (missions, headings) replaces this one's and the scene is made
-  // again there. Nothing changes while a flight is on, or when the place cannot be read. The caller prepares the
-  // new scene (prepare) as it does a new studio's.
   async selectSite(id) {
     if (this.siteId === undefined) return false;
     if (id === this.config.site.id) return true;
@@ -805,47 +566,27 @@ export class DroneStudio {
     if (loaded.site.id !== id) {
       throw setupError(this.text('선택한 장소 없음, 다른 장소 선택', 'That place is no longer available. Choose another.'));
     }
-    if (this.socket) return false;
     const active = this.active;
     if (active) this.deactivate();
+    this.result = null;
     this.config = loaded;
     this.siteId = id;
     savePlace(this.window.localStorage, id);
     if (!loaded.scenarios.some(item => item.id === this.scenarioId)) this.scenarioId = 'free';
     this.minimapBase = null;
-    this.paintPlace();
     this.updateSetup();
     this.paintWind();
     if (active) this.activate();
     return true;
   }
 
-  // Display both instruments on connection. An explicit choice wins, also in the next flight and in the other rooms.
+  // What the list 표시 keeps of the strip. The camera's own view is a picture alone.
   paintFlightDisplays() {
-    const p = this.panel;
-    if (!p?.mapInset) return;
-    const active = this.root.dataset.flight === 'active';
-    p.detailMetrics.hidden = !active;
-    for (const [key, button] of [['metrics', p.showMetrics], ['mapInset', p.showMap], ['conditions',p.showWeather]]) {
-      const show = this.viewSet.value.panes[key] ?? (key==='conditions'||active);
-      p[key].hidden = !show;
-      button.setAttribute('aria-checked', String(show));
-    }
-    p.showMap.hidden = this.view === 'fpv' || (this.view === 'pilot' && Boolean(this.physicalCockpit));
-    this.root.dataset.minimap = String(!p.mapInset.hidden && !p.showMap.hidden);
-  }
-
-  // A tool of the bar: its icon, then its word (setTool), which is its name; the tooltip says what it is for.
-  tool(icon, fn) {
-    const button = this.button('', fn, 'adt-btn adt-btn--quiet adt-btn--s drs-bar-tool');
-    button.append(iconNode(this.document, icon, {size: 16}) ?? '', this.el('span', 'drs-bar-tool__label'));
-    return button;
-  }
-
-  setTool(button, word, title = word) {
-    const label = button.querySelector('.drs-bar-tool__label');
-    if (label) write(label, word);
-    if (button.title !== title) button.title = title;
+    if (!this.strip) return;
+    writeField(this.strip.readBox, 'hidden', this.viewSet.value.panes.metrics === false && !this.result);
+    const seat = this.view === 'pilot' && Boolean(this.physicalCockpit);
+    this.root.dataset.seat = String(seat);
+    if (seat && this.small.kind && this.small.kind !== 'camera' || this.view === 'fpv' && this.small.kind === 'camera') this.small.show(null);
   }
 
   // What is in sight must be credited (shell/scene_credits.js): the providers of the view on screen (the field's
@@ -858,39 +599,21 @@ export class DroneStudio {
       lines: (this.config.site.attribution ?? []).map(item => ({label: item.label, url: item.url}))});
   }
 
-  // ---- sound: the aircraft and the field, synthesised (drone_sound.js)
-  // What a flight has to set, in the application's one settings window (platform/web/view_settings_window.js): the map
-  // hands the window over while the room is in sight. A field with one aircraft has no others to turn down.
+  // What a flight has to set, in the application's one settings window, tab 조종: how quickly the aircraft answers, and the
+  // circles for the thumbs. A field with one aircraft has no others to turn down.
   buildSettings() {
-    const p = this.panel, parts = this.lookControl.parts, {language, document, viewSet: view} = this;
-    const city = this.city = buildingRows({document, view, language, ids: {shown: this.controlId('buildings'), opacity: this.controlId('building-opacity')},
-      preview: opacity => this.scene?.setBuildings({...view.value.buildings, opacity})});
-    p.buildings = city.shown;
-    // Names are written where the site has vertiports round it.
-    this.nameSize = labelSizeSetting({document, view, language, id: this.controlId('label-scale'), apply: () => this.paintMarks()});
-    this.nameSize.row.hidden = !this.config.site.vertiports?.length;
+    const {document} = this, parts = this.lookControl.parts, say = this.say2;
+    const names = {cinema: ['부드럽게', 'Soft'], normal: ['보통', 'Normal'], sport: ['민감하게', 'Quick']};
+    this.modePart = segmented(document, {label: say('조종 감도', 'Response'), value: this.mode,
+      items: Object.keys(this.config.modes ?? {}).map(id => ({id, label: names[id] ? say(...names[id]) : this.label(this.config.modes[id])})),
+      onChange: id => {if (this.running) this.action('mode', id); else this.mode = id;}});
+    this.touchPart = toggle(document, {label: say('터치 스틱', 'Touch sticks'), value: this.touchMode, onChange: () => {this.toggleTouch();}});
     this.settings = offerViewSettings(document, {
-      environment: parts.environment, graphics: [parts.graphics, ...city.rows], details: this.nameSize.row,
+      environment: parts.environment, graphics: [parts.graphics],
+      control: this.test ? [] : [...(this.conventional ? [] : [line(document, say('조종 감도', 'Response'), this.modePart.root)]), this.touchPart.root],
       sound: SOUND_ITEMS.map(([key]) => key).filter(key => key !== 'traffic'),
-      opened: () => {this.releaseKeys();this.settingsOpen = true;}, closed: () => {this.settingsOpen = false;this.discardWindEdit();},
+      opened: () => {this.releaseKeys();},
     });
-    // The click that switches sound on is the one the browser lets it start from.
-    this.settings.sound.switch.addEventListener('click', () => this.sound.arm());
-  }
-
-  openSettings(group) {
-    this.flightMenus.close(true);
-    this.settings.raise();
-    openViewSettings(group, {document: this.document});
-  }
-
-  paintSound() {
-    const p = this.panel, settings = this.soundSet.value;
-    if (!p?.soundButton) return;
-    const state = settings.enabled ? this.text('소리 켬', 'Sound on') : this.text('소리 끔', 'Sound off');
-    this.setTool(p.soundButton, state, this.text('소리 설정: ', 'Sound settings: ') + state);
-    // It opens the settings, so it is no toggle of its own: whether sound is on is drawn (data-on) and said in its name.
-    p.soundButton.dataset.on = String(settings.enabled);
   }
 
   // What was chosen on another page, or in a window of this one, is drawn here.
@@ -898,46 +621,33 @@ export class DroneStudio {
     if (changed.includes('buildings')) this.scene?.setBuildings(this.viewSet.value.buildings);
     if (changed.includes('marks') || changed.includes('names')) this.paintMarks();
     if (changed.includes('panes')) this.paintFlightDisplays();
-    if (changed.includes('wind') && !this.socket && !this.test) {this.windEdit = null;this.paintWind();}
+    if (changed.includes('wind') && !this.socket && !this.test) {this.windEdit = null; this.paintWind();}
   }
 
   paintMarks() {
-    const {marks} = this.viewSet.value;
-    this.scene?.setMarks({...marks, ...(marks.all ? {} : Object.fromEntries(ROOM_MARKS.map(key => [key, false])))}, (this.nameSize?.percent ?? 100) / 100);
+    const {marks, names} = this.viewSet.value;
+    this.scene?.setMarks({...marks, ...(marks.all ? {} : Object.fromEntries(ROOM_MARKS.map(key => [key, false])))}, (names?.percent ?? 100) / 100);
   }
 
   openWeather() {
-    this.flightMenus?.close(true);
     this.releaseKeys();
-    this.weatherPanel.open();
-    this.paintWeather(this.state);
+    this.weatherPanel.open(this.panel.conditions);
+    this.paintWind();
   }
 
-  // ---- the sky: time of day, weather and how the scene is drawn, the rows of every page (scene_look_settings.js)
+  // ---- the sky: time of day, weather and wind, the rows of every page (scene_look_settings.js), behind the weather card
   buildSky() {
     const control = sceneLookSetting({
       document: this.document, settings: this.viewSet, language: this.language,
       choices: {style: SCENE_STYLES, time: SCENE_TIMES, weather: SCENE_WEATHER, season: SCENE_SEASONS, quality: FLIGHT_QUALITY},
       normalize: sceneLook, defaults: DEFAULT_SCENE_LOOK, conditions: skyConditions, apply: look => this.chooseLook(look),
     });
-    this.panel.lookButtons = control.buttons;
-    this.panel.windControls=this.buildWind();
-    this.panel.windStatus=this.el('div','drs-wind-status');
-    this.panel.windStatus.setAttribute('role','status');
-    // The wind belongs with the weather.
     this.lookControl = control;
-    control.parts.environment.append(this.panel.windControls,this.panel.windStatus);
+    // The wind belongs with the weather.
+    control.parts.environment.append(this.buildWind());
     this.buildSettings();
     this.weatherPanel = weatherDialog({document: this.document, control, home: this.settings.groups.environment, language: this.language});
-    this.weatherPanel.dialog.addEventListener('close',()=>this.discardWindEdit());
-    return this.weatherPanel.dialog;
-  }
-
-  openWeather() {
-    this.flightMenus.close(true);
-    this.releaseKeys();
-    this.weatherPanel.open();
-    this.paintWeather(this.state);
+    (this.document.body ?? this.root).append(this.weatherPanel.dialog);
   }
 
   chooseLook(look) {
@@ -952,54 +662,27 @@ export class DroneStudio {
   }
 
   paintLook() {
-    const p = this.panel;
     this.root.dataset.quality = this.look.quality ?? 'auto';
-    if (!p.skyButton) return;
-    this.setTool(p.skyButton, this.text('날씨', 'Weather'), this.text('날씨와 시간: ', 'Weather and time: ') +
-      lookWords(this.look, {time: SCENE_TIMES, weather: SCENE_WEATHER}, this.language));
     this.skyReading=skyReadout(this.look, choiceWord(SCENE_TIMES[this.look.time], this.language) + ', ' +
       choiceWord(SCENE_WEATHER[this.look.weather], this.language), this.language);
     this.paintWeather(this.state);
   }
 
+  // The card at the upper right: the sky, and the wind that blows at the aircraft (before a flight the one it leaves in).
   paintWeather(state) {
     if(!this.conditions||!this.skyReading)return;
-    // Older manual libraries may not advertise a wind input.
-    const calm=Boolean(this.model?.aam_practice&&!this.model?.wind_profiles);
-    const measured=state?.vdt?.wind??state?.wind;
-    const source=measured?this.text('기체 위치의 바람','Simulated local wind'):
-      calm?this.text('무풍 조건','Calm air'):
-      this.text('비행 설정풍','Configured flight wind');
-    const reading=this.conditions.update(measured??this.windSetting(),this.skyReading,source,this.language,!measured);
-    const p=this.panel, editor=p.windEditor, active=Boolean(this.socket);
-    if((p.skyDialog?.open || this.settingsOpen) && measured)write(editor.current,this.text('기체 위치','At aircraft')+'  '+reading);
-    const ended=state?.phase==='collision'||(this.test&&this.caseEnded);
-    const locked=Boolean(calm||ended||((active||this.test)&&!state?.live_wind));
+    const measured=this.showConditions(state);
     const target=state?.wind_target??measured;
     if(this.windPending && target && sameWind(this.windPending,target))this.windPending=null;
-    const dirty=target&&!sameWind(this.windSetting(),target);
-    const show=(node,visible)=>{
-      const hidden=!visible;
-      if(node && node.hidden!==hidden)node.hidden=hidden;
-    };
-    show(p.windControls,!locked);
-    show(editor.current,active&&measured);
-    show(editor.apply,active);
-    show(p.windStatus,locked||active);
-    show(editor.turbulence,state?.wind_turbulence||(!active&&this.prepared));
-    if(!active&&!locked)return;
-    const disabled=Boolean(!dirty||this.windPending||locked);
-    if(editor.apply.disabled!==disabled)editor.apply.disabled=disabled;
-    const status=calm?this.text('풍향과 풍속 변경에 비행 모델 업데이트 필요','Flight model update needed to change the wind'):
-      ended?this.text('종료된 비행','Flight ended'):
-      locked?(state?this.text('이 연결에서는 바람 변경 불가','Fixed wind on this connection'):
-        this.text('기체 연결 중…','Connecting to the aircraft…')):
-      this.windPending?this.text('바람 적용 중…','Applying wind…'):
-      dirty?this.text('바람 적용 전','Not applied yet'):
-      state?.paused?this.text('비행 재개 후 새 바람 반영','New wind after the flight resumes'):
-      this.test?this.text('변경 시각과 바람을 시험에 기록','Changes logged with the test'):
-        this.text('현재 비행에 적용 중','Active on this flight');
-    write(p.windStatus,status);
+    const why=this.windHeld(state);
+    if(why!==this.windWhy){this.windWhy=why;this.paintWind();}
+  }
+
+  showConditions(state) {
+    const measured=state?.vdt?.wind??state?.wind;
+    const source=this.windless?this.text('화면만','Picture only'):this.text('비행에 적용','Used in flight');
+    this.conditions.update(measured??this.windSetting(),this.skyReading,source,this.language,!measured);
+    return measured;
   }
 
   // ---- the wind: what a flight starts in is one choice of every page (platform/web/wind_setting.js). A running flight
@@ -1026,13 +709,17 @@ export class DroneStudio {
     return {speed_mps: this.model?.aam_practice ? 0 : speed_mps, from_deg};
   }
 
-  // Set by a person. Before a flight it is the choice of every page at once; in a flight it is one when it is blown.
+  // Set by a person: it blows at once. Before a flight it is the choice of every page.
   chooseWind(change) {
     const taken = this.windEdit, next = this.windEdit = {...this.wind, ...change};
     // What stands from the last flight is chosen with it; else only what was pressed, so that a direction set over a
     // small drone's own light wind makes no wind for the air taxis.
-    if (!this.socket && !this.test) this.viewSet.set({wind: taken ? {speed: next.speed, from: next.from, kind: next.kind} : change});
+    if (!this.test) this.viewSet.set({wind: taken || this.socket ? {speed: next.speed, from: next.from, kind: next.kind} : change});
     this.paintWind();
+    if (!this.socket || !this.state?.live_wind) return;
+    // A number still being changed is sent once, when the hand rests.
+    this.window.clearTimeout(this.windTimer);
+    this.windTimer = this.window.setTimeout(() => this.applyWind(), 250);
   }
 
   useWind(target) {
@@ -1043,16 +730,12 @@ export class DroneStudio {
   }
 
   applyWind() {
-    if(!this.socket||!this.state?.live_wind||this.windPending||this.panel.windEditor.apply.disabled)return;
-    this.windPending=this.windSetting();
-    if(!this.test){const {speed,from,kind}=this.wind;this.viewSet.set({wind:{speed,from,kind}});}
-    this.action('wind',this.windPending);
-    this.paintWeather(this.state);
-  }
-
-  discardWindEdit() {
-    const target=this.state?.wind_target??this.state?.wind;
-    if(target&&!this.windPending&&!sameWind(this.windSetting(),target))this.useWind(target);
+    this.windTimer=null;
+    if(!this.socket||!this.state?.live_wind)return;
+    const next=this.windSetting(), target=this.state.wind_target??this.state.vdt?.wind??this.state.wind;
+    if(target&&sameWind(next,target))return;
+    this.windPending=next;
+    this.action('wind',next);
   }
 
   // The one row of the wind, under the weather. Only plants with time-varying wind can offer gusts.
@@ -1060,110 +743,61 @@ export class DroneStudio {
     const vdt = this.family === 'vdt', varies = vdt || this.config.models?.some(item => item.wind_profiles?.length);
     const row = windRow({document: this.document, language: this.language, id: name => this.controlId('wind-' + name),
       kinds: varies ? ['steady', 'gust', 'veer', ...(vdt ? ['turbulence'] : [])] : [], intensity: vdt, change: change => this.chooseWind(change)});
-    const current = this.el('span','drs-actual-wind');
-    const apply = this.button(this.text('바람 적용','Apply wind'),()=>this.applyWind(),'adt-btn adt-btn--s adt-btn--primary');
-    const end = this.el('div', 'wind-setting__line');
-    end.append(current, apply);
-    row.row.append(end);
-    this.panel.windEditor = {...row, current, apply, turbulence: row.kind?.children[3]};
-    if (vdt) this.panel.windEditor.turbulence.hidden = !this.prepared;
+    this.windEditor = {...row, turbulence: row.kind?.children[3]};
+    if (vdt) this.windEditor.turbulence.hidden = !this.prepared;
     return row.row;
   }
 
-  // 조종 names the wind the flight leaves in and opens the window it is set in: one control of it on a page.
-  buildWindLine() {
-    const line = this.el('div', 'drs-row drs-wind-line');
-    this.panel.windName = this.button('', () => this.openWeather(), 'adt-btn adt-btn--s');
-    this.panel.windName.setAttribute('aria-haspopup', 'dialog');
-    line.append(this.el('span', null, this.text('바람', 'Wind')), this.panel.windName);
-    return line;
-  }
-
   paintWind() {
-    const p = this.panel;
-    if (p.windEditor) {
-      const {speed_mps: speed, from_deg: from, profile: kind, intensity} = this.windSetting();
-      p.windEditor.paint({speed, from, kind, intensity});
-      if (p.windName) write(p.windName, windWords({speed, from}, this.language));
+    if (this.windEditor) {
+      const {speed_mps: speed, from_deg: from, profile: kind, intensity} = this.windSetting(), why = this.windHeld();
+      this.windEditor.paint({speed, from, kind, intensity}, {held: Boolean(why), why});
+      if (this.windEditor.kind && this.family !== 'vdt') this.windEditor.kind.hidden = !this.model?.wind_profiles;
     }
-    this.paintWeather(this.state);
+    if (this.conditions && this.skyReading) this.showConditions(this.state);
     if(!this.socket)this.scene?.setWind(this.windSetting());
   }
 
-  // ---- what the pilot sees of the drone with the naked eye (drone_sight.js)
+  // ---- what the pilot sees of the drone with the naked eye (drone_sight.js): the panel's own part in the view 지상
   buildSight() {
-    const p = this.panel;
-    // The panel's own head names it; first here is how much of the aircraft the pilot makes out.
-    const card = this.el('div', 'drs-sight');
+    const p = this.panel, card = this.el('div', 'drs-sight');
     p.sightLevel = this.el('strong', 'drs-sight-level adt-chip', '—');
-    // What the pilot needs at a glance: in sight or not, how far, how high. The rest folds under 상세.
-    const grid = this.el('dl', 'adt-kv drs-sight-grid');
+    const grid = this.el('dl', 'adt-kv');
     p.sightVlos = this.el('dd', 'drs-sight-vlos', '—');
     grid.append(this.el('dt', null, this.text('가시권', 'Line of sight')), p.sightVlos);
-    const more = this.el('details', 'drs-more');
-    more.append(this.el('summary', null, this.text('상세', 'Details')));
-    const detail = this.el('dl', 'adt-kv');
     p.sightValues = {};
     for (const [id, ko, en] of [['range', '거리', 'Range'], ['elevation', '고도각', 'Elevation'],
       ['size', '겉보기 크기', 'Apparent size'], ['contrast', '남은 대비', 'Contrast'], ['background', '배경', 'Background'],
       ['sun', '태양과의 각', 'From the sun']]) {
       const value = this.el('dd', null, '—');
-      (id === 'range' || id === 'elevation' ? grid : detail).append(this.el('dt', null, this.text(ko, en)), value);
+      grid.append(this.el('dt', null, this.text(ko, en)), value);
       p.sightValues[id] = value;
     }
-    more.append(detail);
     p.sightReasons = this.el('p', 'drs-sight-reasons');
-    // How wide the pilot's own view is: narrow to read the aircraft, wide to see the rest of the field.
-    const fov = this.el('label', 'drs-fov');
-    p.fov = this.el('input');
-    p.fov.type = 'range';
-    p.fov.min = this.family === 'vdt' ? VDT_FOV_MIN : GROUND_FOV_MIN;
-    p.fov.max = this.family === 'vdt' ? VDT_FOV_MAX : GROUND_FOV_MAX;
-    p.fov.step = GROUND_FOV_STEP;
-    p.fov.value = this.fov;
-    p.fov.id = this.controlId('fov');
-    p.fov.setAttribute('aria-label', this.text('육안 화각', 'Field of view'));
-    p.fovReadout = this.el('output', null, this.fov + '°');
-    p.fov.oninput = () => this.chooseFov(Number(p.fov.value));
-    if (this.family === 'vdt') p.fov.onpointerup = () => p.map.focus({preventScroll:true});
-    fov.title = this.text('마우스 휠로도 조절', 'Also with the mouse wheel');
-    fov.append(this.el('span', null, this.text('화각', 'View angle')), p.fov, p.fovReadout);
-    // What the figures rest on is said on hover, not in a line of its own.
     card.title = this.text('조종자 눈높이 ', 'Pilot eye ') + num(this.config.site.pilot?.height_m ?? 1.6, 1) +
       this.text(' m, 시인성은 추정값', ' m, estimated visibility');
-    card.append(p.sightLevel, grid, p.sightReasons, more, fov);
+    card.append(p.sightLevel, grid, p.sightReasons);
     return card;
   }
 
-  // A detachable repeater for aircraft without an authored cabin, or a small screen.
+  // The displays of the cockpit beside the flight, for an aircraft without a seat of its own and for a small screen.
   buildGlass() {
-    const root=this.el('div','drs-glass-panel'), tabs=this.el('div','adt-seg');
-    const canvas=this.el('canvas');
+    const root=this.el('div','drs-glass-panel'), canvas=this.el('canvas');
     canvas.width=640; canvas.height=500;
     this.glass={canvas, page:'pfd', units:'aviation', next:0};
-    const buttons=[];
-    for (const [page,label] of [['pfd','PFD'],['nav','NAV'],['system','SYS'],['epu','RPM']]) {
-      const button=this.button(label,()=>{
-        this.glass.page=page;
-        this.glass.next=0;
-        for(const other of buttons) other.setAttribute('aria-pressed', String(other===button));
-      },'');
-      button.setAttribute('aria-pressed',String(page==='pfd'));
-      buttons.push(button); tabs.append(button);
-    }
-    const unit=this.button('KT, FT',()=>{
-      this.glass.units=this.glass.units==='si'?'aviation':'si';
-      write(unit,this.glass.units==='si'?'M/S, M':'KT, FT');
-      this.glass.next=0;
-    },'');
-    unit.title=this.text('계기 단위 전환','Switch units');
-    tabs.append(unit); root.append(tabs,canvas);
+    const again=()=>{this.glass.next=0;};
+    const pages=segmented(this.document,{size:'s',label:this.text('계기 화면','Display'),value:'pfd',
+      items:[['pfd','PFD'],['nav','NAV'],['system','SYS'],['epu','RPM']].map(([id,label])=>({id,label})),onChange:id=>{this.glass.page=id;again();}});
+    const units=segmented(this.document,{size:'s',label:this.text('계기 단위','Units'),value:'aviation',
+      items:[{id:'aviation',label:'KT, FT'},{id:'si',label:'M/S, M'}],onChange:id=>{this.glass.units=id;again();}});
+    const tabs=this.el('div','drs-glass-tabs');
+    tabs.append(pages.root,units.root); root.append(canvas,tabs);
     return root;
   }
 
   paintGlass(state,time) {
     const glass=this.glass;
-    if (!glass || !this.glassPanel?.open || time<glass.next) return;
+    if (!glass || this.small?.kind!=='instruments' || time<glass.next) return;
     glass.next=time+1000/12;
     const id=glass.page==='epu'?'system':glass.page;
     const ctx=glass.canvas.getContext('2d');
@@ -1218,7 +852,7 @@ export class DroneStudio {
         }
         const glass = this.view === 'ground' && this.scene?.glass;
         if (glass) return glass.row && {lens: glass.row};
-        if (this.view === 'ground') return {lens: {value: this.fov, min: Number(this.panel.fov.min), max: Number(this.panel.fov.max)}};
+        if (this.view === 'ground') return {lens: {value: this.fov, min: this.family === 'vdt' ? VDT_FOV_MIN : GROUND_FOV_MIN, max: this.family === 'vdt' ? VDT_FOV_MAX : GROUND_FOV_MAX}};
         return null;
       },
       from: side => orbit()?.viewFrom(side),
@@ -1285,7 +919,6 @@ export class DroneStudio {
       this.pilotFov = angle;
       if (persist) saveFov(this.window.localStorage, PILOT_FOV_KEY, this.pilotFov);
       if (this.scene) this.scene.pilotFov = this.pilotFov;
-      this.panel.paintViews?.();
       return;
     }
     const angle = clampGroundFov(degrees, this.family === 'vdt');
@@ -1293,17 +926,13 @@ export class DroneStudio {
     this.fov = angle;
     saveFov(this.window.localStorage, this.groundFovKey, this.fov);
     this.scene?.setGroundFov(this.fov);
-    // The slider follows when the angle came from the wheel.
-    if (Number(this.panel.fov.value) !== this.fov) this.panel.fov.value = this.fov;
-    this.panel.fovReadout.textContent = this.fov + '°';
-    this.panel.paintViews?.();
   }
 
   // Both observer views use their own saved angle. A forward wheel turn narrows the current view; over the aircraft it
   // brings the eye down, as on the map.
   // Left to the browser: Ctrl + wheel (its own zoom), an open dialog, a panel with something to scroll.
   wheel(event) {
-    if (this.flightMenus?.current || event.ctrlKey || (this.view !== 'ground' && this.view !== 'pilot')) return;
+    if (event.ctrlKey || (this.view !== 'ground' && this.view !== 'pilot')) return;
     for (let node = event.target; node && node !== this.root; node = node.parentElement) {
       if (node.localName === 'dialog') return;
       if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(this.window.getComputedStyle(node).overflowY)) return;
@@ -1435,250 +1064,15 @@ export class DroneStudio {
     ring.style.transform = `translate(${sight.screen.x - size / 2}px, ${sight.screen.y - size / 2}px)`;
   }
 
-  // An icon button: the help of the panels and the close of the dialogs.
+  // An icon button: the close of the windows.
   iconButton(icon, label, fn) {
-    const button = this.button('', fn, 'adt-btn adt-btn--s adt-btn--quiet adt-icon-btn');
-    button.append(iconNode(this.document, icon, {size: 16}) ?? (icon === 'close' ? '×' : '?'));
-    button.setAttribute('aria-label', label);
-    button.title = label;
-    return button;
-  }
-
-  helpButton() {
-    const button = this.iconButton('help', this.text('조종 도움말', 'Controls help'), () => this.openDialog(this.panel.help));
-    button.setAttribute('aria-haspopup', 'dialog');
-    return button;
-  }
-
-  // The flight panel: the setup before a flight, the flight while it lasts.
-  buildPilot() {
-    const p = this.panel;
-    p.setup = this.buildSetup();
-    p.flight = this.buildFlight();
-    const pilot = this.el('div', 'drs-pilot');
-    pilot.append(p.setup, p.flight);
-    return pilot;
-  }
-
-  vdtSettings(title) {
-    const group = this.el('details', 'drs-more vdt-dynamics');
-    const summary = this.el('summary', null, title);
-    const value = this.el('span');
-    summary.append(value);
-    group.append(summary);
-    // In a short panel the fields appear below its fold. Reveal them without moving focus off the summary.
-    group.ontoggle = () => {if (group.open) group.scrollIntoView({block:'nearest', inline:'nearest'});};
-    return {group, value};
-  }
-
-  // Keep each list's last selection when pilots switch between the two.
-  buildModelGroups(aircraft) {
-    const p = this.panel;
-    p.modelGroups = [];
-    if (!this.config.models.some(item => item.aam_practice || item.electric_design)) return;
-    const groups = this.el('div', 'adt-seg drs-seg-fill drs-model-groups');
-    groups.setAttribute('role', 'group');
-    groups.setAttribute('aria-label', this.text('기체 종류', 'Aircraft type'));
-    // The names and the order of the shelf before the flight (flight_choices.js).
-    for (const [key, label] of [['lab', this.text('내 설계', 'My designs')], ['aam', 'AAM'], ['drone', this.text('드론', 'Drones')]]) {
-      const items = [...p.models.values()].filter(button => button.dataset.group === key);
-      if (!items.length) continue;
-      const button = this.button(label + ' ' + items.length, () => {
-        if (button.disabled || button.getAttribute('aria-pressed') === 'true') return;
-        const pick = p.models.get(button.dataset.last) ?? items[0];
-        this.selectModel(pick.dataset.model, pick.dataset.exterior);
-      }, null);
-      button.dataset.group = key;
-      groups.append(button);
-      p.modelGroups.push(button);
-    }
-    aircraft.append(groups);
-  }
-
-  buildSetup() {
-    const p = this.panel;
-    const setup = this.el('section', 'drs-setup');
-    setup.setAttribute('aria-label', this.text('비행 준비', 'Flight setup'));
-    p.models = new Map();
-    const single = this.config.models.length === 1 ? this.config.models[0] : null;
-    const appearances = single?.exteriors?.length > 1;
-    const modelLabel = appearances ? this.label(single) + this.text(' 외형 선택', ' appearance') : this.text('기체', 'Aircraft');
-    const models = this.el('div', appearances ? 'drs-models drs-exteriors' : 'drs-models');
-    models.setAttribute('role', 'group');
-    models.setAttribute('aria-label', modelLabel);
-    const mass = item => this.el('span', 'drs-model-mass',
-      massText(item.mass_kg, this.language));
-    // One row for each aircraft, and for each exterior of an aircraft that has more than one (the same flight).
-    const listed = [...this.config.models].sort((a, b) => aamPlace(a.id) - aamPlace(b.id));
-    listed.flatMap(item => (item.exteriors ?? [null]).map(look => [item, look])).forEach(([base, look]) => {
-      const item = look ? {...base, ...look} : base, key = this.modelKey(base.id, look?.exterior);
-      const model = this.button('', () => this.selectModel(base.id, look?.exterior ?? null), 'drs-model');
-      model.dataset.model = base.id;
-      model.dataset.group = base.electric_design ? 'lab' : base.aam_practice ? 'aam' : 'drone';
-      if (look) model.dataset.exterior = look.exterior;
-      model.title = appearances ? this.label(item) + ': ' + this.label(item, 'purpose') : this.label(item, 'purpose');
-      const art = this.el('img');
-      if (item.aam_practice) art.loading = 'lazy';
-      art.src = item.preview_url; art.alt = '';
-      const name = appearances && look.exterior === 'wheels' ? this.text('바퀴형', 'Wheels')
-        : appearances && look.exterior === 'skid' ? this.text('스키드형', 'Skids') : this.label(item);
-      model.append(art, this.el('strong', null, name));
-      if (!appearances) {
-        p.mass = mass(item);
-        model.append(p.mass);
-      }
-      models.append(model);
-      p.models.set(key, model);
-    });
-    const select = this.el('label', 'drs-row');
-    p.scenarioSelect = this.el('select', 'adt-select adt-select--s');
-    p.scenarioSelect.id = this.controlId('scenario');
-    for (const item of this.config.scenarios) {
-      const option = this.el('option', null, this.label(item));
-      option.value = item.id;
-      p.scenarioSelect.append(option);
-    }
-    p.scenarioSelect.onchange = () => {
-      // A list is no button: its choice is heard from here.
-      this.cue('ui.tab');
-      this.scenarioId = p.scenarioSelect.value;
-      this.updateSetup();
-      this.scene?.setScenario(this.scenario);
-    };
-    select.append(this.el('span', null, this.text('비행 임무', 'Mission')), p.scenarioSelect);
-    // With one mission there is nothing to choose.
-    select.hidden = this.config.scenarios.length < 2;
-    p.launch = this.el('div', 'drs-row drs-launch');
-    const launchLabel = this.text('이륙 방식', 'Takeoff type');
-    const options = this.el('div', 'adt-seg');
-    options.setAttribute('role', 'group');
-    options.setAttribute('aria-label', launchLabel);
-    p.launchButtons = LAUNCH_TYPES.map(([family, ko, en]) => {
-      const option = this.button(this.text(ko, en), () => {
-        if (family !== this.family) void this.switchLaunch?.(family);
-      }, null);
-      option.dataset.launchFamily = family;
-      option.setAttribute('aria-pressed', String(family === this.family));
-      options.append(option);
-      return option;
-    });
-    p.launch.append(this.el('span', null, launchLabel), options);
-    const aircraft = this.el('div', 'drs-group');
-    this.buildModelGroups(aircraft);
-    if (appearances) {
-      const heading = this.el('div', 'drs-row drs-exterior-label');
-      p.mass = mass(single);
-      heading.append(this.el('h3', 'drs-section-title', modelLabel), p.mass);
-      aircraft.append(heading);
-    } else if (!p.modelGroups.length) aircraft.append(this.el('h3', 'drs-section-title', modelLabel));
-    aircraft.append(models);
-    const dynamics = this.instruments ? this.vdtSettings(this.text('고급 설정', 'Advanced')) : null;
-    if (this.prepared) {
-      if (this.prepared.setups?.length > 1) aircraft.append(this.buildSetupChoice());
-      p.aeroData = this.el('div', 'drs-row');
-      p.aeroName = this.el('strong');
-      p.aeroData.append(this.el('span', null, 'AeroDB'), p.aeroName);
-      (dynamics?.group ?? aircraft).append(p.aeroData);
-      this.paintReceipt();
-    }
-    p.weather = this.buildWindLine();
-    p.connect = this.button(this.text('비행 시작', 'Start flight'), () => this.connect(), 'adt-btn adt-btn--primary');
-    p.connect.id = this.controlId('start');
-    // The choices scroll when the window is short; 비행 시작 stays in view.
-    const body = this.el('div', 'drs-side-body');
-    body.append(p.launch, aircraft, select);
-    if (this.family==='multirotor') {
-      p.practiceGate = this.el('div');
-      body.append(p.practiceGate);
-    } else if (this.manualGate) body.append(gateSetup(this,this.manualGate));
-    if (this.instruments) {
-      p.aeroField = this.el('label', 'drs-row');
-      p.aero = this.el('select', 'adt-select adt-select--s');
-      for (const [id,ko,en] of [['flight_trim','추정 트림 보정','Estimated flight trim'],
-                                ['source','원본 모멘트표','Source moment table']]) {
-        const option = this.el('option', null, this.text(ko,en)); option.value = id; p.aero.append(option);
-      }
-      p.aero.onchange = () => {this.aeroSetup = p.aero.value;};
-      p.aeroField.append(this.el('span', null, this.text('KP-2A 공력','KP-2A aerodynamics')), p.aero);
-      const driveField = this.el('label', 'drs-row');
-      p.drive = this.el('select', 'adt-select adt-select--s');
-      for (const id of ['python', 'kfds', 'vdt_dynamic']) {
-        if (id === 'vdt_dynamic' && !this.config.vdt_dynamic_available) continue;
-        const opt = this.el('option', null, vdtSolver(id));
-        opt.value = id;
-        if (id === 'kfds' && !this.config.kfds_available) {
-          opt.disabled = true;
-          opt.textContent += this.text(' (설치 필요)', ' (installation required)');
-        }
-        p.drive.append(opt);
-        if (id === this.powertrain) dynamics.value.textContent = opt.textContent;
-      }
-      p.drive.value = this.powertrain;
-      p.solverInfo = this.el('small', 'drs-pilot-hint');
-      p.drive.onchange = () => {
-        this.powertrain = p.drive.value;
-        dynamics.value.textContent = vdtSolver(this.powertrain);
-        this.paintSolver();
-      };
-      driveField.append(this.el('span', null, this.text('계산 방식', 'Solver')), p.drive);
-      dynamics.group.append(driveField, p.aeroField, p.solverInfo);
-    }
-    if (!this.conventional) body.append(this.modeGroup());
-    body.append(p.weather);
-    if (dynamics) body.append(dynamics.group);
-    const foot = this.el('div', 'drs-side-foot');
-    if(this.manualVdt){
-      const list=this.el('dl','drs-readiness');
-      p.checks=[['입력','Input'],['이륙장과 기체','Takeoff area and aircraft'],['비행 서버','Flight server'],['비행 데이터','Flight data']].map(pair=>{
-        const item=this.el('div'),value=this.el('dd');
-        item.append(this.el('dt',null,this.text(...pair)),value);list.append(item);return value;
-      });
-      dynamics.group.append(this.el('h4', 'drs-section-title', this.text('연결 상태', 'Connection status')), list);
-    }
-    p.setupGuide = this.el('small', 'drs-pilot-hint');
-    p.connectionError = this.el('p', 'drs-connection-error');
-    p.connectionError.hidden = true;
-    p.connectionError.setAttribute('role', 'alert');
-    foot.append(p.setupGuide, p.connectionError);
-    if (this.test) foot.append(p.connect);
-    else {
-      p.touchToggle = this.button(this.text('터치 스틱', 'Touch sticks'), () => this.toggleTouch(), 'adt-btn drs-touch-toggle');
-      const launch = this.el('div', 'drs-touch-launch');
-      launch.append(p.touchToggle,p.connect);
-      foot.append(launch);
-    }
-    setup.append(body, foot);
-    return setup;
-  }
-
-  modeLabel(id) {
-    const names = {cinema:['부드럽게','Soft'], normal:['보통','Normal'], sport:['민감하게','Quick']};
-    return names[id] ? this.text(...names[id]) : this.label(this.config.modes[id]);
-  }
-
-  modeGroup() {
-    const group = this.el('div', 'drs-row');
-    group.append(this.el('span', null, this.text('조종 감도', 'Response')));
-    const options = this.el('div', 'adt-seg');
-    options.setAttribute('role', 'group');
-    options.setAttribute('aria-label', this.text('조종 감도', 'Response'));
-    for (const id of Object.keys(this.config.modes)) {
-      const button = this.button(this.modeLabel(id), () => {
-        if (this.running) this.action('mode', id);
-        else {this.mode = id; this.updateSetup();}
-      }, null);
-      button.dataset.flightMode = id;
-      options.append(button);
-    }
-    group.append(options);
-    return group;
+    return button(this.document, {label, icon, kind: 'bare', size: 's', iconOnly: true, press: fn});
   }
 
   paintInputMode() {
     this.root.dataset.touch = String(this.touchMode);
     if (this.root.dataset.flight === 'active') this.paintCredits();
-    this.panel.touchMenu?.setAttribute('aria-checked', String(this.touchMode));
-    this.panel.touchToggle?.setAttribute('aria-pressed', String(this.touchMode));
+    this.touchPart?.set(this.touchMode);
   }
 
   toggleTouch() {
@@ -1686,55 +1080,34 @@ export class DroneStudio {
     this.releaseKeys();
     this.touchMode = !this.touchMode;
     this.paintInputMode();
-    this.paintReadiness();
-    if (this.root.dataset.flight === 'active') {
-      this.panels.set('flight', !this.touchMode, {save:false});
-      this.syncTouch();
-    } else this.updateSetup();
+    this.syncTouch();
   }
 
+  // The two circles for the thumbs, laid out as a drone's controller; what a push does is drawn in them. Every other
+  // function of the flight is in the strip.
   buildTouch() {
-    const p = this.panel;
     this.sticks = new TouchSticks({document:this.document, target:this.window,
       label:this.text('터치 조종', 'Touch controls'),
-      canMove:()=>this.canPilot && this.touchMode && !this.flightMenus.current && !this.document.hidden,
+      canMove:()=>this.canPilot && this.touchMode && !this.menuOpen && !this.document.hidden,
       onChange:value=>this.keyboard.setSticks(value)});
-    p.touchBar = this.el('div', 'drs-touch-actions');
-    p.touchState = this.el('span','drs-touch-state');
-    // Keep the actual controls authoritative, including runway restrictions,
-    // the landing interlock, and the switch back from automatic flight.
-    const action = (button,primary=false) => {
-      const proxy = this.button('',()=>{
-        if (this.running && !button.disabled && !button.hidden) button.click();
-      },'adt-btn'+(primary ? ' adt-btn--primary' : ''));
-      // Only the touch press is trusted. Keep the owner's cue, including
-      // silence for actions that already sound in their keyboard handler.
-      if (button.dataset.sound) proxy.dataset.sound = button.dataset.sound;
-      return proxy;
-    };
-    p.touchTakeoff = action(p.takeoff,true);
-    p.touchReturn = action(p.return);
-    p.touchCruise = action(p.cruise);
-    p.touchPause = action(p.pause);
-    if (p.gate) {
-      p.touchGround = action(p.gate.main,true);
-      p.touchSecondary = action(p.gate.second);
-      p.touchBar.append(p.touchGround,p.touchSecondary);
-    }
-    p.touchBar.append(p.touchTakeoff,p.touchReturn,p.touchCruise,p.touchPause);
-    p.touchFlight = this.el('div','drs-touch-flight');
-    p.touchFlight.append(this.sticks.root,p.touchState,p.touchBar);
-    p.stage.append(p.touchFlight);
+    const layer = this.panel.touchFlight = this.el('div','drs-touch-flight');
+    layer.append(this.sticks.root);
+    this.panel.stage.append(layer);
   }
 
   syncTouch() {
     const p = this.panel;
-    const shown = Boolean(this.touchMode && this.running && !this.flightPanel?.open &&
-      !this.cameraPanel?.open && !this.sightPanel?.open);
+    const shown = Boolean(this.touchMode && this.running && !this.result && !this.test && !this.side?.isOpen);
+    // Small in the cockpit, beside the thumbs, and wherever the picture is too narrow for it.
+    if (this.strip) {this.strip.compact(shown || this.root.dataset.seat === 'true'); this.strip.strip.keep(Boolean(this.running && !this.test));}
+    this.hints?.show(Boolean(!this.touchMode && this.canPilot && !this.result && !this.test && !this.small?.kind && this.root.dataset.seat !== 'true'), PILOT_MARKS[this.pilotGuide]);
     if (!shown && !this.sticks) return;
     if (!this.sticks) this.buildTouch();
     if (p.touchFlight.hidden === shown) p.touchFlight.hidden = !shown;
-    writeField(this.root.dataset, 'sticks', String(shown));
+    // On its stand the aircraft is not flown: the circles come with the taxiway.
+    const idle = shown && !this.canPilot && Boolean(this.manualGate && this.state.ground_service && this.state.phase === 'ready' && !this.state.ground_service.drive);
+    writeField(p.touchFlight.dataset, 'ground', String(idle));
+    writeField(this.root.dataset, 'sticks', String(shown && !idle));
     this.sticks.enable(shown && this.canPilot);
     if (!shown) return;
     const guide = this.pilotGuide;
@@ -1747,41 +1120,6 @@ export class DroneStudio {
       this.sticks.describe(...labels);
       this.sticks.mark(...PILOT_MARKS[guide]);
     }
-  }
-
-  paintTouch(state) {
-    const p = this.panel;
-    if (!this.sticks || p.touchFlight.hidden) return;
-    const copy = (node,owner,text,hidden=false) => {
-      if (node.hidden !== hidden) node.hidden = hidden;
-      if (node.disabled !== owner.disabled) node.disabled = owner.disabled;
-      write(node,text);
-    };
-    write(p.touchState, p.phase.textContent + '  ' + elapsed(state.time_s));
-    if (p.touchGround) {
-      writeField(p.touchFlight.dataset,'ground',String(!p.gate.root.hidden && !state.ground_service?.drive));
-      for (const [node,owner] of [[p.touchGround,p.gate.main],[p.touchSecondary,p.gate.second]]) {
-        copy(node,owner,owner.textContent,p.gate.root.hidden || owner.hidden);
-      }
-      if (!p.gate.root.hidden && !state.paused) {
-        const g = state.ground_service;
-        const left = Math.ceil(Math.max(0,g.duration_s - (state.time_s - g.start_s)));
-        const status = g.duration_s ? left+' s' : g.stage==='departure' || g.stage==='arrival' ? g.fato :
-          ['charged','charging','service'].includes(g.stage) ? p.gate.load.textContent : g.gate;
-        write(p.touchState,g.drive ? p.gate.detail.textContent : p.phase.textContent + ', ' + status);
-      }
-    }
-    const assist = this.conventional && state.phase !== 'collision';
-    const takeoff = !assist ? p.takeoff.textContent : state.departure_assist
-      ? this.text('보조 해제','Cancel assist') : this.text('이륙 보조','Takeoff assist');
-    copy(p.touchTakeoff,p.takeoff,takeoff,p.takeoff.hidden);
-    const resume = this.automaticTest || RETURN_PHASES.has(state.phase);
-    copy(p.touchReturn,p.return,resume ? this.text('수동','Manual') : this.text('복귀','Home'),
-      this.conventional || state.grounded || state.phase==='collision');
-    const cruise = this.pendingCruise ?? state.cruise_requested;
-    copy(p.touchCruise,p.cruise,cruise ? this.text('수직','Hover') : this.text('순항','Cruise'),
-      p.vtolControls.hidden || state.phase!=='flying' || this.automaticTest);
-    copy(p.touchPause,p.pause,state.paused ? this.text('재개','Resume') : this.text('일시정지','Pause'));
   }
 
   get canPilot() {
@@ -1811,302 +1149,18 @@ export class DroneStudio {
     return control && !Object.hasOwn(control, 'sideslip_ref_deg') ? 'cruise' : 'vdtCruise';
   }
 
-  pilotShortcuts(code) {
-    return this.keyboard.axes.yaw.find(([primary]) => primary === code) ?? [code];
-  }
-
-  buildPilotPad() {
-    const p = this.panel;
-    const pad = this.el('fieldset', 'drs-pilot-pad');
-    pad.disabled = true;
-    // Holding a stick is flying, not a press of the interface.
-    pad.dataset.sound = 'none';
-    const legend = this.el('legend', 'drs-section-title');
-    p.pilotRegime = this.el('span');
-    legend.append(p.pilotRegime, this.el('small', null, this.text('길게 눌러 조종', 'Hold a key or button')));
-    pad.append(legend);
-    p.pilotButtons = new Map();
-    p.handLabels = [];
-    for (const [hand, codes] of PILOT_HANDS.entries()) {
-      const row = this.el('div', 'drs-pilot-hand');
-      const name = hand === 0 ? this.text('왼손: 출력과 회전', 'Left hand: power and yaw') : this.text('오른손: 이동과 자세', 'Right hand: pitch and roll');
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', name);
-      const label=this.el('span','drs-hand-name',name);
-      p.handLabels.push({row,label,name});
-      row.append(label);
-      for (const code of codes) {
-        const shortcuts = this.pilotShortcuts(code);
-        const button = this.el('button', 'adt-btn adt-btn--s drs-pilot-key');
-        button.type = 'button';
-        button.dataset.pilotKey = code;
-        button.setAttribute('aria-keyshortcuts', shortcuts.map(k => ARROWS[k] ? k : keyCap(k)).join(' '));
-        button.setAttribute('aria-pressed', 'false');
-        button.append(this.el('kbd', shortcuts.length > 1 ? 'drs-alternate-keys' : null, shortcuts.map(keyCap).join('/')), this.el('span'));
-        button.onpointerdown = event => {
-          if (event.button !== 0 || !this.canPilot) return;
-          event.preventDefault();
-          button.setPointerCapture(event.pointerId);
-          this.keyboard.press(code, event.pointerId);
-        };
-        button.onpointerup = button.onpointercancel = button.onlostpointercapture =
-          event => this.keyboard.release(code, event.pointerId);
-        // Native Space/Enter activation follows the same press/hold/release path as a pointer.
-        button.onkeydown = button.onkeyup = event => {
-          if (event.code !== 'Space' && event.code !== 'Enter') return;
-          event.preventDefault();
-          if (event.type === 'keyup') this.keyboard.release(code, event.code);
-          else if (!event.repeat && this.canPilot) this.keyboard.press(code, event.code);
-        };
-        button.onblur = () => {
-          this.keyboard.release(code, 'Space');
-          this.keyboard.release(code, 'Enter');
-        };
-        button.onclick = event => {
-          if (event.detail !== 0 || !this.canPilot) return;
-          // Assistive activation may arrive as a click without key or pointer events.
-          this.keyboard.press(code, 'click');
-          this.keyboard.release(code, 'click');
-        };
-        p.pilotButtons.set(code, button);
-        row.append(button);
-      }
-      pad.append(row);
-    }
-    p.pilotHint = this.el('small', 'drs-pilot-hint');
-    pad.append(p.pilotHint);
-    return pad;
-  }
-
-  paintPilotKeys() {
-    if (!this.panel.pilotButtons) return;
-    for (const pair of Object.values(this.keyboard.axes)) {
-      for (const codes of pair) {
-        const button = this.panel.pilotButtons.get(codes[0]);
-        const pressed = String(codes.some(code => this.keyboard.keys.has(code)));
-        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
-      }
-    }
-  }
-
+  // What the hands do now, in 도움말.
   paintPilotGuide() {
     const p = this.panel, guide = this.pilotGuide;
-    if (!p.pilotPad) return;
-    if (p.pilotPad.dataset.guide !== guide) {
-      p.pilotPad.dataset.guide = guide;
-      const names = {taxi:['직접 지상 조종','Manual taxi'], hover:['수직 비행 조종','Multirotor controls'], cruise:['순항 조종','Cruise controls'],
-        vdtCruise:['순항 조종','Cruise controls'], runway:['고정익 지상 조종','Runway controls'],
-        fixed:['고정익 비행 조종','Fixed-wing controls']};
-      write(p.pilotRegime, this.text(...names[guide]));
-      for (const [hand, codes] of PILOT_HANDS.entries()) {
-        const {row,label,name}=p.handLabels[hand];
-        const title=guide==='taxi' ? this.text(hand?'방향키':'키보드',hand?'Arrow keys':'Keyboard') : name;
-        write(label,title);
-        row.setAttribute('aria-label',title);
-        for (const [index, code] of codes.entries()) {
-          const button = p.pilotButtons.get(code), word = this.text(...PILOT_GUIDES[guide][hand][index]);
-          write(button.querySelector('span'), word);
-          button.setAttribute('aria-label', button.querySelector('kbd').textContent + ' ' + word);
-        }
-      }
-      p.helpAxes?.forEach((label, index) => {
-        const hand = Math.floor(index / 2), start = (index % 2) * 2;
-        write(label, PILOT_GUIDES[guide][hand].slice(start, start + 2).map(word => this.text(...word)).join(' / '));
-      });
-    }
-    const disabled = !this.canPilot;
-    if (p.pilotPad.disabled !== disabled) p.pilotPad.disabled = disabled;
-    if (this.state) write(p.pilotHint, this.pilotHint(this.state));
-  }
-
-  pilotHint(state) {
-    if (state.paused) return this.text('P로 재개 후 조종', 'Press P to resume and fly');
-    if (this.driving) {
-      const radius = state.ground_service.drive.dock_radius_m ?? 2;
-      return this.text('↑↓ 전후진, ←→ 제자리 회전, 목표 중심 '+radius+' m 안에서 정지',
-        '↑↓ drive, ←→ turn in place, stop within '+radius+' m of the center');
-    }
-    if (state.phase === 'collision') return this.text('다시 시작으로 비행 준비', 'Start over to prepare another flight');
-    if (this.family === 'vdt' && state.phase === 'landing' && state.battery_pct <= 4) return this.text('배터리 부족, 자동 착륙 중', 'Battery low, landing automatically');
-    if (this.automaticTest) return state.grounded ? this.text('자동 임무 대기 중', 'Automatic mission on standby')
-      : this.text('자동 임무 중, 수동 전환으로 직접 조종', 'Automatic mission, Resume manual to take control');
-    if (state.departure_assist) return this.text('활주 이륙 보조 중, 조종키로 수동 전환', 'Takeoff assist is flying, a flight key takes over');
-    if (this.conventional) {
-      if (!state.grounded) return this.text('A/D 기수, ←/→ 기울기, W/S를 놓으면 출력 유지',
-        'A/D turn the nose, ←/→ bank, release W/S to hold power');
-      if (state.departure_assist_block === 'battery') return this.text('배터리 부족, 비행 종료 후 다시 시작',
-        'Battery too low for takeoff assist, end the flight and start again');
-      if (state.departure_assist_block === 'short_runway') return this.text('남은 활주로 부족, 비행 종료 후 출발점에서 다시 시작',
-        'Too little runway left for assist, end the flight and start again');
-      if (state.departure_assist_block === 'heading') return this.text('이륙 보조는 A/D로 활주로 방향에 맞춘 뒤 사용',
-        'Line up with the runway with A/D for takeoff assist');
-      if (state.departure_assist_block === 'off_runway' || state.on_runway === false) return this.text(
-        '이륙 보조는 활주로 안에서 사용, A/D로 방향 전환', 'Return to the runway for takeoff assist, steer with A/D');
-      return this.text('A/D 또는 ←/→ 방향 전환, W/S를 놓으면 출력 유지',
-        'Steer with A/D or ←/→, release W/S to hold power');
-    }
-    if (this.family === 'vdt' && canResumeVdtLanding(state)) return this.text('조종키나 T로 착륙 취소', 'A flight key or T resumes manual hover');
-    if (RETURN_PHASES.has(state.phase)) return this.text('수동 전환 후 조종', 'Resume manual flight to use these controls');
-    if (state.phase !== 'flying') return this.text('이륙 후 수동 조종', 'Manual controls after takeoff');
-    if (this.pilotGuide === 'vdtCruise') {
-      if (state.flight_regime && state.flight_regime !== 'cruise') return this.text('순항으로 전환 중, Q/E 회전은 로터에서 V꼬리로',
-        'Converting to cruise, Q/E yaw moves from the rotors to the V-tail');
-      return this.text('Q/E 기수, ←/→ 기울기, 함께 사용 가능',
-        'Q/E yaw with the V-tail, ←/→ roll with the ailerons, both together');
-    }
-    if (this.pilotGuide === 'cruise') {
-      if (this.family === 'vdt') return this.text('회전할 때 기체도 함께 기울어짐, 서버 재시작 뒤 따로 조종',
-        'This connection banks with yaw input. Restart the server to use independent yaw and roll.');
-      if (state.climbs_over) return this.text('전방 지형과 건물 위로 상승 중', 'Climbing over the ground and roofs ahead');
-      return this.text('키를 놓으면 고도와 속도 유지', 'Release the keys to hold height and speed');
-    }
-    return this.text('키를 놓으면 제자리 유지', 'Release the keys to brake and hover');
-  }
-
-  buildFlight() {
-    const p = this.panel;
-    const flight = this.el('section', 'drs-flight');
-    flight.setAttribute('aria-label', this.text('비행', 'Flight'));
-    // The aircraft flown and its size; the time flown is in the panel's head.
-    const heading = this.el('header', 'drs-flight-model');
-    p.flightName = this.el('strong');
-    p.flightSub = this.el('span', 'drs-model-line');
-    heading.append(p.flightName, p.flightSub);
-    p.phase = this.el('strong', 'drs-phase', this.text(...PHASES.ready));
-    p.phase.dataset.phase = 'ready';
-    p.phase.setAttribute('role', 'status');
-    p.mission = this.el('div', 'drs-mission');
-    p.missionTitle = this.el('strong');
-    p.missionTask = this.el('p');
-    p.missionBearing = this.el('p', 'drs-mission-bearing');
-    p.progress = this.el('div', 'drs-progress');
-    p.progressFill = this.el('span');
-    p.progress.append(p.progressFill);
-    p.mission.append(p.missionTitle, p.missionTask, p.missionBearing, p.progress);
-    p.takeoff = this.button(this.text('이륙', 'Take off'), () => this.takeoffOrLand(), 'adt-btn adt-btn--primary');
-    p.takeoff.id = this.controlId('takeoff');
-    p.takeoff.setAttribute('aria-keyshortcuts', 'Space');
-    p.return = this.button(this.text('이륙점 복귀', 'Return to home'), () => this.returnOrManual(), 'adt-btn');
-    p.return.dataset.sound = 'ui.tab';
-    p.pause = this.button(this.text('일시정지', 'Pause'), event => {
-      this.togglePause();
-      if (event?.detail > 0 && this.running) p.map.focus({preventScroll:true});
-    }, 'adt-btn adt-btn--s drs-pause');
-    p.pause.id = this.controlId('pause');
-    p.pause.setAttribute('aria-keyshortcuts', 'P');
-    p.cruise = this.button(this.text('순항으로 전환', 'Switch to cruise'), () => this.toggleCruise(), 'adt-btn');
-    p.cruise.id = this.controlId('cruise');
-    p.cruise.setAttribute('aria-keyshortcuts', 'T');
-    // What Space, P and T do is heard where the key and its button meet (takeoffOrLand, togglePause, toggleCruise),
-    // so the buttons make no sound of their own.
-    for (const keyed of [p.takeoff, p.pause, p.cruise]) keyed.dataset.sound = 'none';
-    p.regime = this.el('span', 'drs-regime');
-    p.vtolControls = this.el('div', 'drs-vtol-controls');
-    p.vtolControls.hidden = true;
-    p.wingLine = this.el('span', 'drs-wing-line');
-    p.wingLine.hidden = true;
-    p.cruise.dataset.shortcut = 'T';
-    p.vtolControls.append(p.regime, p.cruise, p.wingLine);
-    if (this.instruments) {
-      const tilt = this.button(this.text('틸트 각도 설정', 'Tilt settings'), () => {
-        this.releaseKeys(); this.instruments.open('control');
-      }, 'adt-btn adt-btn--s adt-btn--quiet');
-      tilt.dataset.tiltSettings = '';
-      const transition = this.buildTransitionControls();
-      p.vtolControls.append(tilt, this.manualVdt ? p.transitionStatus : transition);
-    }
-    const end = this.button(this.text('비행 종료', 'End flight'), () => this.endFlight(), 'adt-btn adt-btn--s adt-btn--quiet');
-    if(this.manualVdt)end.title=this.text('연결을 끊고 지상 설정으로 돌아갑니다.','Disconnect and return to ground setup.');
-    end.id = this.controlId('end');
-    end.dataset.sound = 'ntf.end';
-    let settings = flight;
-    if (this.manualVdt) {
-      heading.replaceChildren(p.flightName, p.phase);
-      flight.append(heading);
-      if (this.manualGate) {
-        p.gate = gatePanel(this);
-        flight.append(p.gate.root);
-      }
-      if (this.togetherLink) {
-        const root = this.el('div', 'drs-row drs-together');
-        p.together = {root, value: this.el('span', 'drs-together__count')};
-        root.append(this.el('strong', null, this.text('동시 접속', 'Pilots online')), p.together.value);
-        flight.append(root);
-        this.paintTogether();
-      }
-      const options = this.vdtSettings(this.text('비행 설정', 'Flight settings'));
-      settings = options.group;
-      p.settingsSummary = options.value;
-      settings.append(p.flightSub, p.transitionControls);
-    } else if (this.conventional) {
-      const status = this.el('div', 'drs-runway-status');
-      p.runwayRemaining = this.el('span', 'drs-model-line');
-      p.runwayRemaining.hidden = true;
-      status.append(p.phase, p.runwayRemaining);
-      flight.append(heading, status);
-    } else {
-      flight.append(heading, p.phase);
-      if (this.family==='multirotor') {
-        p.gate = gatePanel(this);
-        flight.append(p.gate.root);
-      }
-    }
-    if (this.test) {
-      // The test under way: which case, and the two ways out of watching the rest.
-      p.testInfo = this.el('div', 'drs-test');
-      p.testCount = this.el('strong'); p.testLabel = this.el('span');
-      const rest = this.button(this.text('남은 시험 데이터만 계산', 'Compute the rest for data'), () => this.test.compute(), 'adt-btn adt-btn--s');
-      rest.title = this.text('화면 비행을 끝내고 남은 시험을 빠르게 계산', 'Leave the screen flights and compute what is left');
-      const stop = this.button(this.text('시험 종료', 'End test'), () => this.test.finished(), 'adt-btn adt-btn--s adt-btn--quiet');
-      stop.title=this.text('화면 비행을 종료하고 완료한 비행의 결과를 엽니다.','End on-screen flights and open completed results.');
-      const actions = this.el('div', 'drs-2-col'); actions.append(rest, stop);
-      p.testInfo.append(p.testCount, p.testLabel, actions);
-      flight.append(p.testInfo);
-    }
-    p.takeoff.dataset.shortcut = this.text('스페이스', 'Space');
-    if (this.conventional) flight.append(p.takeoff);
-    else {
-      const actions = p.mainActions = this.el('div', 'drs-2-col drs-main-actions');
-      actions.append(p.takeoff, p.return);
-      flight.append(actions, p.vtolControls);
-    }
-    p.pilotPad = this.buildPilotPad();
-    if (this.conventional) {
-      p.pilotHint.id = this.controlId('pilot-hint');
-      p.takeoff.setAttribute('aria-describedby', p.pilotHint.id);
-    }
-    flight.append(p.pilotPad);
-    if (!this.conventional) settings.append(this.modeGroup());
-    {
-      const row = this.el('div', 'drs-row drs-playback');
-      p.playback = this.el('div', 'adt-seg');
-      p.playback.id = this.family === 'vdt' ? 'vdt-playback-speed' : 'drone-playback-speed';
-      p.playback.setAttribute('role','group');
-      p.playback.setAttribute('aria-label',this.text(...FLIGHT_WORDS.speed));
-      p.rates = new Map();
-      for (const speed of FLIGHT_SPEEDS) {
-        const button = this.button(speedWord(speed), () => this.action('playback_speed', speed), null);
-        button.dataset.playbackSpeed = String(speed);
-        button.dataset.sound = 'ui.step';
-        button.setAttribute('aria-pressed', String(speed === 1));
-        p.rates.set(speed, button); p.playback.append(button);
-      }
-      p.playbackRate = this.el('output');
-      row.append(this.el('span',null,this.text(...FLIGHT_WORDS.speed)),p.playback,p.playbackRate);
-      settings.append(row);
-    }
-    if (this.manualVdt) flight.append(settings);
-    flight.append(p.mission);
-    if(!this.test)flight.append(end);
-    flight.addEventListener('click', event => {
-      // A mouse/touch setting is complete after the click. Typed Space and Enter still work on a tabbed-to button.
-      if (event.detail > 0 && this.running && event.target.closest('[data-playback-speed],[data-flight-mode],[aria-keyshortcuts="T"],[data-shortcut],.drs-2-col button')) {
-        p.map.focus({preventScroll:true});
-      }
+    if (!p.helpAxes || p.helpGuide === guide) return;
+    p.helpGuide = guide;
+    p.helpAxes.forEach((label, index) => {
+      const hand = Math.floor(index / 2), start = (index % 2) * 2;
+      write(label, PILOT_GUIDES[guide][hand].slice(start, start + 2).map(word => this.text(...word)).join(', '));
     });
-    return flight;
   }
 
+  // The tilt schedule of each way of the transition, a choice of the flight itself: in the panel, under 고급.
   buildTransitionControls() {
     const p = this.panel;
     const group = p.transitionControls = this.el('div', 'drs-transition-controls');
@@ -2115,28 +1169,19 @@ export class DroneStudio {
     group.hidden = true;
     p.transitionModes = new Map();
     p.transitionPending = new Map();
-    for (const [direction, label] of [['forward', ['출발 틸트', 'Departure tilt']], ['reverse', ['복귀 틸트', 'Return tilt']]]) {
-      const field = this.el('label', 'drs-transition-field');
-      const select = this.el('select', 'adt-select');
-      select.dataset.transitionDirection = direction;
-      let pointerSelection = false;
-      select.addEventListener('focus', () => this.releaseKeys());
-      select.addEventListener('pointerdown', () => { pointerSelection = true; });
-      select.addEventListener('keydown', () => { pointerSelection = false; });
-      select.addEventListener('blur', () => { pointerSelection = false; });
-      select.addEventListener('change', () => {
+    for (const [direction, label] of [['forward', ['천이 틸트', 'Tilt to cruise']], ['reverse', ['역천이 틸트', 'Tilt to hover']]]) {
+      const field = picker(this.document, {label: this.text(...label), onChange: mode => {
         if (!this.running) return;
-        p.transitionPending.set(direction, select.value);
-        this.action('transition_mode', {direction, mode: select.value});
+        p.transitionPending.set(direction, mode);
+        this.action('transition_mode', {direction, mode});
         this.paintTransition(this.state);
-        if (pointerSelection) p.map.focus({preventScroll: true});
-      });
+      }}), select = field.input;
+      select.dataset.transitionDirection = direction;
+      select.addEventListener('focus', () => this.releaseKeys());
       p.transitionModes.set(direction, select);
-      field.append(this.el('span', null, this.text(...label)), select);
-      group.append(field);
+      group.append(field.root);
     }
     p.transitionStatus = this.el('output', 'drs-transition-status');
-    group.append(p.transitionStatus);
     return group;
   }
 
@@ -2168,18 +1213,15 @@ export class DroneStudio {
       const select = p.transitionModes.get(transition.direction);
       const name = Array.from(select?.options ?? []).find(option => option.value === transition.active)?.textContent;
       const stage = TRANSITION_STAGES[transition.stage];
-      status = [name, stage && this.text(...stage)].filter(Boolean).join(' / ');
-      if (transition.active !== transition[transition.direction]) status += this.text(' (새 선택은 다음 전환에 적용)', ' (new choice on next transition)');
+      status = [name, stage && this.text(...stage)].filter(Boolean).join(', ');
+      if (transition.active !== transition[transition.direction]) status += this.text(' (새 선택은 다음 전환부터)', ' (new choice on the next transition)');
     }
-    if (p.transitionPending.size) status = this.text('시나리오 적용 중', 'Applying scenario');
     write(p.transitionStatus, status);
   }
 
-  // The onboard camera panel: the monitor (the camera's picture at 16:9) over its controls. In the onboard view the
-  // picture is the scene itself (placePicture) and the panel keeps the controls.
+  // The aircraft's camera: its picture (at 16:9, in the small window or as the scene, placePicture), and its tilt.
   buildCamera() {
     const p = this.panel;
-    const wrap = this.el('div', 'drs-feed');
     p.monitor = this.el('div', 'drs-monitor');
     p.viewport = this.el('div', 'drs-camera-viewport');
     p.feed = this.el('div', 'drs-camera');
@@ -2187,60 +1229,9 @@ export class DroneStudio {
     p.recMark.hidden = true;
     p.viewport.append(p.feed, this.el('div', 'drs-reticle'), p.recMark);
     p.monitor.append(p.viewport);
-    const actions = this.el('div', 'drs-camera-actions');
-    const gimbal = this.el('label', 'drs-gimbal');
-    const caption = this.el('span', null, this.text('상하 각도', 'Tilt'));
-    p.pitch = this.el('input');
-    p.pitch.type = 'range'; p.pitch.min = this.conventional ? -30 : -90; p.pitch.max = 20;
-    p.pitch.value = this.conventional ? 0 : -12;
-    p.pitch.id = this.controlId('gimbal');
-    p.pitch.setAttribute('aria-label', this.text('카메라 상하 각도', 'Camera tilt'));
-    p.pitch.title = this.text('0°는 수평, 음수는 아래, 양수는 위를 향합니다.', '0° is level. Negative angles look down and positive angles look up.');
-    p.gimbalReadout = this.el('output');
-    this.paintCameraAngle(p.pitch.value);
-    p.pitch.oninput = () => {
-      this.paintCameraAngle(p.pitch.value);
-      if (this.running) this.action('gimbal', Number(p.pitch.value));
-      else this.previewPitch = Number(p.pitch.value);
-    };
-    gimbal.append(caption, p.pitch, p.gimbalReadout);
-    p.photo = this.button(this.text('사진', 'Photo'), () => void this.takePhoto(true), 'adt-btn adt-btn--s');
-    p.photo.id = this.controlId('photo'); p.photo.title = this.text('기체 카메라 사진', 'Photo of the aircraft camera');
-    p.video = this.button(this.text('녹화', 'Record'), () => this.toggleRecording(true), 'adt-btn adt-btn--s drs-record');
-    p.video.id = this.controlId('video'); p.video.title = this.text('기체 카메라 녹화', 'Record the aircraft camera');
-    actions.append(gimbal, p.photo, p.video);
-    wrap.append(p.monitor, actions);
-    return wrap;
-  }
-
-  paintCameraAngle(angle) {
-    const p = this.panel, value = angle + '°';
-    if (p.gimbalReadout.textContent === value) return;
-    p.gimbalReadout.textContent = value;
-    p.pitch.setAttribute('aria-valuetext', value);
-  }
-
-  // Height, speed and battery stand on the picture, in the strip every flight has (platform/web/flight_readouts.js);
-  // the rest is under 데이터.
-  buildMetrics() {
-    this.strip = new FlightStrip(this.document, {say: (ko, en) => this.text(ko, en), className: 'drs-metrics drs-glass'});
-    const details = this.panel.detailMetrics = this.el('div', 'drs-detail-metrics');
-    this.flightMenus.data.body.prepend(details);
-    this.panel.values = {};
-    for (const [id, ko, en, unit] of [
-      ...this.conventional ? [['speed', '지상 속도', 'Ground speed', 'm/s'], ['throttle', '출력 설정', 'Throttle', '%']] : [],
-      ['heading', '기수 방향', 'Heading', '°'],
-      ...this.conventional ? [] : [['distance', '이륙점 거리', 'Home distance', 'm']],
-    ]) {
-      const metric = this.el('div', 'drs-metric'), reading = this.el('div'), value = this.el('strong', null, '0.0');
-      value.dataset.metric = id;
-      reading.append(value, this.el('small', null, unit));
-      metric.append(this.el('span', null, this.text(ko, en)), reading);
-      this.panel.values[id] = value;
-      details.append(metric);
-    }
-    this.paintStrip({altitude_m: 0, grounded: true, north_mps: 0, east_mps: 0, airspeed_mps: 0});
-    return this.strip.root;
+    this.gimbal = slider(this.document, {label: this.text('상하 각도', 'Tilt'), id: this.controlId('gimbal'), min: this.conventional ? -30 : -90, max: 20, step: 1, unit: '°',
+      value: this.conventional ? 0 : -12, onInput: angle => {if (this.running) this.action('gimbal', angle); else this.previewPitch = angle;}});
+    return this.gimbal.root;
   }
 
   // The air taxis read in km/h, the small drones in m/s.
@@ -2249,112 +1240,61 @@ export class DroneStudio {
     return Number.isFinite(span) ? span < 5 : this.family !== 'vdt';
   }
 
-  // Nearer and further, in the corner the map has its own (nav#camera), for a hand without a wheel. Beside the sticks a
-  // finger has the picture itself.
-  buildZoom() {
-    const nav = this.el('div', 'drs-zoom drs-glass');
-    nav.setAttribute('role', 'group');
-    nav.setAttribute('aria-label', this.text('확대와 축소', 'Zoom'));
-    for (const [icon, label, factor] of [['plus', this.text('확대', 'Zoom in'), 1 / ZOOM_STEP], ['minus', this.text('축소', 'Zoom out'), ZOOM_STEP]]) {
-      const button = this.button('', () => this.zoomView(factor), 'adt-btn adt-btn--quiet adt-icon-btn');
-      button.append(iconNode(this.document, icon, {size: 16}));
-      button.title = label; button.setAttribute('aria-label', label); button.dataset.sound = 'ui.step';
-      nav.append(button);
-    }
-    return nav;
-  }
-
   buildMinimap() {
-    const map = this.el('div', 'drs-minimap drs-glass');
-    this.panel.minimap = this.el('canvas');
-    this.panel.minimap.width = 172;
-    this.panel.minimap.height = 172;
-    this.panel.minimap.setAttribute('aria-label', this.text('이륙점과 기체 위치', 'Aircraft and home positions'));
-    map.append(this.panel.minimap);
-    return map;
-  }
-
-  dialog(title, wide = false) {
-    const dialog = this.el('dialog', wide ? 'drs-dialog drs-dialog--wide' : 'drs-dialog');
-    dialog.setAttribute('aria-label', title);
-    dialog.addEventListener('cancel', event => {event.preventDefault(); dialog.close();});
-    // The scene is not darkened behind it (drone_studio.css .drs-dialog): a click outside it closes it, as the weather's.
-    dialog.addEventListener('click', event => {
-      if (event.target !== dialog) return;
-      const box = dialog.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
-    });
-    const header = this.el('header', 'drs-side-heading');
-    header.append(this.el('h2', null, title), this.iconButton('close', this.text('닫기', 'Close'), () => dialog.close()));
-    dialog.append(header);
-    return dialog;
-  }
-
-  openDialog(dialog) {
-    this.releaseKeys();
-    dialog.showModal();
-    // The window itself takes focus, not its close button (whose ring stood out as the window opened); Tab goes on.
-    dialog.tabIndex = -1;
-    dialog.focus?.({preventScroll: true});
+    const canvas = this.panel.minimap = this.el('canvas', 'drs-chart');
+    canvas.width = canvas.height = 320;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', this.text('출발점과 기체 위치', 'Aircraft and home positions'));
+    return canvas;
   }
 
   buildSensors() {
-    const p = this.panel;
-    const dialog = this.dialog(this.text('기체 센서', 'Onboard sensors'));
-    const list = this.el('div', 'drs-sensors');
+    const p = this.panel, list = this.el('section');
     p.sensorValues = {};
     // A sensor by its Korean name; IMU and GNSS are the acronyms everyone reads.
     const sensors = [
       ['imu', 'IMU', '가속도, 각속도', 'Acceleration, angular rate'],
       ['gps', 'GNSS', '위도, 경도, 고도', 'Latitude, longitude, altitude'],
-      ['barometer', ['기압계', 'BARO'], '기압, 표준대기 고도', 'Pressure, standard altitude'],
-      ['magnetometer', ['자력계', 'MAG'], '기체축 자속, 방위', 'Body-frame field, heading'],
-      ['rangefinder', ['거리계', 'RANGE'], '하향 지면 거리', 'Downward ground range'],
-      ['rotor', ['모터', 'MOTOR'], '프로펠러별 회전수', 'Individual propeller speeds'],
+      ['barometer', ['기압계', 'Barometer'], '기압, 표준대기 고도', 'Pressure, standard altitude'],
+      ['magnetometer', ['자력계', 'Magnetometer'], '기체축 자속, 방위', 'Body-frame field, heading'],
+      ['rangefinder', ['거리계', 'Rangefinder'], '하향 지면 거리', 'Downward ground range'],
+      ['rotor', ['모터', 'Motors'], '프로펠러별 회전수', 'Individual propeller speeds'],
     ];
     if (this.conventional) sensors.push(
-      ['surfaces', ['조종면', 'Surfaces'], '보조익 / 승강타 / 방향타', 'Aileron / elevator / rudder'],
-      ['forces', ['하중', 'Forces'], '추력 / 지면 수직항력', 'Thrust / wheel normal load'],
-      ['wheels', ['타이어', 'Tires'], '마찰력 / 접지 한계', 'Friction / grip limit'],
+      ['surfaces', ['조종면', 'Surfaces'], '보조익, 승강타, 방향타', 'Aileron, elevator, rudder'],
+      ['forces', ['하중', 'Forces'], '추력, 지면 수직항력', 'Thrust, wheel normal load'],
+      ['wheels', ['타이어', 'Tires'], '마찰력, 접지 한계', 'Friction, grip limit'],
     );
     for (const [id, name, ko, en] of sensors) {
-      const row = this.el('section', 'drs-sensor');
-      const label = this.el('div');
-      label.append(this.el('strong', null, Array.isArray(name) ? this.text(...name) : name), this.el('small', null, this.text(ko, en)));
-      const value = this.el('output', null, '—');
+      const value = this.el('output', null, '—'), row = line(this.document, Array.isArray(name) ? this.text(...name) : name, value);
+      row.classList.add('drs-sensor'); row.title = this.text(ko, en);
       value.dataset.sensor = id;
       p.sensorValues[id] = value;
-      row.append(label, value);
       list.append(row);
     }
-    dialog.append(list);
-    return dialog;
+    return list;
   }
 
   // Help also follows the active flight controls when the aircraft converts. The window is every flight's
   // (platform/web/shell/flight_help.js); the hands, the mission and the wing's keys are this room's.
   buildHelp() {
     const p = this.panel, help = p.helpWindow = helpWindow(this.document, {say: (ko, en) => this.text(ko, en)});
-    p.helpMission = this.el('section', 'drs-help-mission');
-    p.helpMission.setAttribute('aria-label', this.text('비행 임무', 'Mission'));
-    p.helpMissionName = this.el('strong');
-    p.helpMissionText = this.el('p');
-    p.helpMission.append(p.helpMissionName, p.helpMissionText);
-    help.lead.append(p.helpMission);
     p.helpAxes = [];
     for (const [hand, codes] of PILOT_HANDS.entries()) {
       for (const start of [0, 2]) {
-        const keys = codes.slice(start, start + 2).map(code => this.pilotShortcuts(code).map(keyCap).join('/')).join(' ');
+        const keys = codes.slice(start, start + 2).map(code => (this.keyboard.axes.yaw.find(([primary]) => primary === code) ?? [code]).map(keyCap).join('/')).join(' ');
         const words = PILOT_GUIDES[this.pilotGuide][hand].slice(start, start + 2).map(word => this.text(...word));
-        p.helpAxes.push(help.add(keys, words.join(' / ')).label);
+        p.helpAxes.push(help.add(keys, words.join(', ')).label);
       }
     }
-    const actions = this.conventional ? RUNWAY_KEYS : [['Space', '이륙 / 자동 착륙', 'Take off / auto land']];
-    for (const [keys, ko, en] of [...actions, ...OTHER_KEYS]) help.add(keys, this.text(ko, en));
-    p.helpCruise = help.add('T', this.text('순항으로 전환, 수직 비행으로 전환', 'Change to cruise, to vertical flight')).row;
+    help.add('Space', this.text('다음 단계 (이륙, 착륙, 지상 이동)', 'Next step (take off, land, taxi)'));
+    p.helpCruise = help.add('T', this.text('순항 전환, 착륙 전환', 'To cruise, to landing')).row;
+    for (const [keys, ko, en] of OTHER_KEYS) help.add(keys, this.text(ko, en));
     p.helpViews = help.add('1 2 3 4 5', '');
+    help.add('+ −', this.text('가까이, 멀리', 'Nearer, further'));
     help.add('Home', this.text('기수 정면', 'Look ahead'));
-    p.helpSeat = help.add('Esc', this.text('조종석 나가기', 'Leave the cockpit')).row;
+    help.add('?', this.text('도움말', 'Help'));
+    help.add('Esc', this.text('열린 창 닫기, 조종석 나가기', 'Close what is open, leave the cockpit'));
     help.hand(this.touchMode);
     return help.dialog;
   }
@@ -2367,18 +1307,14 @@ export class DroneStudio {
       this.scene.chaseStyle = this.chaseStyle;
       this.scene.chaseOrbit?.setStyle?.(this.chaseStyle);
     }
-    this.paintChaseStyle();
     if (this.view !== 'chase') this.chooseView('chase');
-  }
-
-  paintChaseStyle() {
-    for (const [style, button] of this.panel.chaseStyles ?? []) button.setAttribute('aria-pressed', String(style === this.chaseStyle));
   }
 
   // Flying by hand begins in the seat where there is one, else behind the aircraft. The seat is taken as soon as its
   // cabin has come (a slow line): until then the flight is seen from behind.
   showFirstView() {
-    const first = firstView({seat: this.seat, automatic: Boolean(this.test)});
+    let kept = null; try {kept = this.test ? null : this.storage?.getItem(VIEW_KEPT);} catch { /* the first view of all */ }
+    const first = this.views.has(kept) && (kept !== 'pilot' || this.seat) ? kept : 'chase';
     this.seatAwaited = first === 'pilot' && !this.scene?.hasCabin;
     this.chooseView(this.seatAwaited ? 'chase' : first, {await: this.seatAwaited});
   }
@@ -2390,6 +1326,7 @@ export class DroneStudio {
 
   chooseView(id, {await: awaited = false} = {}) {
     if (!this.views.has(id)) return;
+    if (this.running && !this.test && !awaited) try {this.storage?.setItem(VIEW_KEPT, id);} catch { /* not kept */ }
     this.seatAwaited = awaited;
     if (this.view !== id) {
       this.releaseViewInput?.(); this.wheelRest = 0;
@@ -2399,25 +1336,15 @@ export class DroneStudio {
     }
     this.view = id;
     this.root.dataset.view = id;
-    this.panel.paintViews?.();
-    for (const [name, button] of this.panel.views) button.setAttribute('aria-pressed', String(name === id));
-    const menu = this.flightMenus?.view;
-    if (menu) {
-      const label = this.panel.views.get(id)?.textContent ?? '';
-      write(menu.value, label);
-      menu.button.title = menu.label + ': ' + label;
-      menu.button.setAttribute('aria-label', menu.button.title);
-      this.flightMenus.position();
-    }
     this.paintFlightDisplays();
+    this.syncTouch();
     this.placePicture();
-    this.paintPanels();
+    this.paintBar();
     this.scene?.setView(id, this.window.performance.now());
-    this.paintBuildingStatus();
     this.paintCredits();
   }
 
-  // In the onboard view the camera's picture is the scene; in the others it is the monitor in its panel. With the panel
+  // In the view of the aircraft's camera its picture is the scene; in the others it is in the small window. With that
   // closed it waits unseen at the size of the scene, where it is kept ready (DroneScene.readyFeed).
   placePicture() {
     const p = this.panel, place = this.view === 'fpv' ? 'scene' : !this.feedOpen && this.scene?.readiesFeed ? 'waiting' : 'monitor';
@@ -2431,205 +1358,52 @@ export class DroneStudio {
     p.picture.dataset.waiting = String(place === 'waiting');
   }
 
-  // What the panels' buttons allow just now. A recording needs the camera's picture: its panel stays open while
-  // one runs. The naked-eye sight is the pilot's own view's.
-  paintPanels() {
-    if (!this.cameraPanel) return;
-    // An air taxi is watched through a glass (watch_view.js): the panel weighs a small drone at its true size.
-    const recording = Boolean(this.media.recorder), ground = this.view === 'ground' && this.family !== 'vdt';
-    this.cameraPanel.toggle.disabled = recording;
-    const close = this.cameraPanel.head.querySelector('.adt-float__close');
-    if (close) close.disabled = recording;
-    this.sightPanel.toggle.disabled = !ground;
-    this.sightPanel.toggle.hidden = !ground;
-    this.sightPanel.toggle.title = ground ? this.text('육안 시야', 'Naked eye') : this.text('육안 시야 (육안 시점에서만)', 'Naked eye (pilot view only)');
-  }
-
-  // The camera panel is opened for what needs the camera's picture (a photo, a recording).
+  // The camera's window is opened for what needs the camera's picture (a photo, a recording).
   showFeed() {
-    if (!this.feedOpen) this.panels.set('camera', true);
+    if (!this.feedOpen) this.small.show('camera');
   }
 
-  // The switch says on hover where the city comes from just now.
-  paintBuildingStatus() {
-    const status = this.buildingStatus[this.view === 'fpv' ? 1 : 0], button = this.panel.buildings;
-    if (!button) return;
-    button.dataset.source = status;
-    button.title = {
-      photo: this.text('실사 3D 건물 (브이월드)', 'Photo-textured 3D buildings (V-World)'),
-      loading: this.text('실사 건물 로딩 중', 'Loading photo-textured buildings'),
-      fallback: this.text('기본 건물 표시, 껐다 켜면 실사 다시 연결', 'Using modeled buildings, switch off and on to retry'),
-      model: this.text('기본 3D 건물', 'Modeled 3D buildings'),
-      off: this.text('3D 건물 숨김', '3D buildings hidden'),
-    }[status];
-  }
-
-  // KP-2: the aircraft as the program knows it (the set-up without a name), or with the values kept under a name. The page that
-  // opened this room hands over both and the way the server reads one (`prepared.setups` [{name, setup}], `prepared.preview`).
-  buildSetupChoice() {
-    const p = this.panel, row = this.el('label', 'drs-row');
-    p.setupSelect = this.el('select', 'adt-select adt-select--s');
-    for (const {name} of this.prepared.setups) {
-      const option = this.el('option', null, name || this.text('기본', 'Default'));
-      option.value = name;
-      p.setupSelect.append(option);
-    }
-    p.setupSelect.value = this.prepared.setupName ?? '';
-    p.setupSelect.onchange = () => {this.cue('ui.tab'); void this.chooseSetup(p.setupSelect.value);};
-    row.append(this.el('span', null, this.text('설정', 'Setup')), p.setupSelect);
-    return row;
-  }
-
-  paintReceipt() {
-    const {aero_name, revision} = this.prepared.receipt, p = this.panel;
-    write(p.aeroName, aero_name);
-    p.aeroData.title = this.text('적용 구성 ', 'Configuration ') + revision;
-  }
-
+  // KP-2 with the values kept under a name. The page that opened this room hands them over and the way the server reads
+  // one (`prepared.setups` [{name, setup}], `prepared.preview`).
   async chooseSetup(name) {
-    const p = this.panel, {setup} = this.prepared.setups.find(item => item.name === name);
+    const {setup} = this.prepared.setups.find(item => item.name === name);
     const request = this.setupRequest = {};
-    this.paintReadiness();
-    p.connectionError.hidden = true;
     try {
       const receipt = await this.prepared.preview(setup);
       if (this.setupRequest !== request) return;
       this.prepared = {...this.prepared, setup, receipt, setupName: name};
       this.config.models[0].mass_kg = receipt.mass_kg;
-      write(p.mass, massText(receipt.mass_kg, this.language));
-      this.paintReceipt();
+      this.paintNote();
+      this.applyNext(() => {});
     } catch (error) {
       if (this.setupRequest !== request) return;
-      p.setupSelect.value = this.prepared.setupName ?? '';
-      p.connectionError.textContent = error?.message || this.text('설정 불러오기 실패', 'Setup not loaded.');
-      p.connectionError.hidden = false;
+      this.side.setup?.set(this.prepared.setupName ?? '');
+      this.fail(error, this.text('설정 불러오기 실패', 'Setup not loaded.'));
     } finally {
       if (this.setupRequest === request) this.setupRequest = null;
-      this.paintReadiness();
     }
   }
 
   updateSetup() {
-    const p = this.panel;
-    if (p.practiceGate && (p.previewGate !== this.manualGate || p.previewModel !== this.modelId)) {
-      p.previewGate = this.manualGate;
-      p.previewModel = this.modelId;
-      p.passengers = null;
-      p.practiceGate.hidden = !this.manualGate;
-      p.practiceGate.replaceChildren(...(this.manualGate ? [gateSetup(this,this.manualGate)] : []));
-    }
-    const aircraft = this.flightMenus.aircraft;
-    if (p.craftName) write(p.craftName, this.label(this.model));
-    if (aircraft) {
-      const model = this.model, name = this.label(model);
-      write(aircraft.value, name); write(aircraft.name, name);
-      aircraft.button.title = aircraft.label + ' ' + name;
-      aircraft.button.setAttribute('aria-label', aircraft.button.title);
-      aircraft.preview.hidden = !model.preview_url;
-      if (model.preview_url && aircraft.preview.getAttribute('src') !== model.preview_url) {
-        aircraft.preview.setAttribute('src', model.preview_url);
-      }
-    }
-    const practice = !!this.model.aam_practice;
-    const views = this.views;
-    for (const [id, button] of p.views) button.hidden = !views.has(id);
+    const p = this.panel, views = this.views;
     if (!views.has(this.view)) this.chooseView('chase');
     if (p.helpViews) {
       const here = flightViews(views);
       write(p.helpViews.keys, here.map(view => view.key).join(' '));
       write(p.helpViews.label, here.map(view => this.text(view.ko, view.en)).join(', '));
-      p.helpSeat.hidden = !this.seat;
-    }
-    const chosen = this.modelKey(this.modelId, this.model.exterior);
-    const group = this.model.electric_design ? 'lab' : practice ? 'aam' : 'drone';
-    const windy = Boolean(this.model.wind_profiles);
-    if (this.family !== 'vdt') {
-      if (p.windEditor?.kind) p.windEditor.kind.hidden = !windy;
-    }
-    if (p.modelGroups.length) {
-      p.weather.hidden = practice && !windy;
-      p.sensorsToggle.hidden = practice;
-      if (practice && p.sensorsDialog.open) p.sensorsDialog.close();
-      for (const button of p.modelGroups) {
-        const active = button.dataset.group === group;
-        button.setAttribute('aria-pressed', String(active));
-        if (active) button.dataset.last = chosen;
-      }
+      p.helpCruise.hidden = !this.model.cruise_supported;
     }
     // The practice battery is an estimate, except where the plant computes it (the VoloCity).
-    this.batteryEstimated = practice && this.model.energy_estimated !== false;
-    for (const [key, button] of p.models) {
-      button.hidden = button.dataset.group !== group;
-      button.setAttribute('aria-pressed', String(key === chosen));
-      // Choosing an aircraft is heard; pressing the one already chosen changes nothing and says nothing.
-      button.dataset.sound = key === chosen ? 'none' : 'ui.tick';
+    this.batteryEstimated = Boolean(this.model.aam_practice) && this.model.energy_estimated !== false;
+    // Another aircraft has other figures: the panel is made anew for it.
+    if (this.side && this.sideModel !== this.modelId) {
+      this.side.destroy();
+      this.side = new RoomPanel(this, p.stage);
     }
-    // In a window as low as a lying phone's the chosen aircraft is scrolled into the list once.
-    const row = p.models.get(chosen);
-    if (this.shownModel !== chosen && row?.clientHeight) {
-      this.shownModel = chosen;
-      row.scrollIntoView?.({block: 'center'});
-    }
-    p.scenarioSelect.value = this.scenarioId;
-    // What the mission asks is said on hover and in the help, not in a line under the choice.
-    const radius = this.exerciseRadius;
-    const boundary = !radius ? '' : this.scenarioId === 'free'
-      ? this.text('비행장 밖 비행 가능, 외곽의 지형과 건물 충돌 자료는 일부 지역만',
-                  'Flight beyond the field possible, terrain and building collision data there for some areas only')
-      : this.text(`이륙점에서 훈련 반경 ${radius} m, 더 먼 비행은 자유 비행 임무`,
-                  `Training radius ${radius} m from takeoff, farther with the Free flight mission`);
-    const description = [this.label(this.scenario, 'description'), boundary].filter(Boolean).join(', ');
-    p.scenarioSelect.title = description;
-    p.mission.title = description;
-    p.helpMissionName.textContent = this.label(this.scenario);
-    p.helpMissionText.textContent = description;
-    // The flight panel opens on the mission as chosen; the flight fills in the rest (paintMission).
-    p.missionTitle.textContent = this.label(this.scenario);
-    p.missionTask.hidden = p.missionBearing.hidden = true;
-    p.mission.hidden = this.scenario.id === 'free';
-    p.progress.hidden = !this.scenario.waypoints.length;
-    p.progressFill.style.width = '0%';
-    // The camera's horizontal angle of view, in the panel's head.
-    this.panels?.setMeta('camera', this.text('화각 ', 'HFOV ') + this.model.camera_hfov_deg + '°');
-    if (this.cameraPanel) this.cameraPanel.meta.title = this.text('카메라의 가로 화각', 'Horizontal field of view of the camera.');
-    p.flightName.textContent = this.label(this.model);
-    const span = this.model.wingspan_m ?? (this.model.tilt ? this.model.span_m : this.model.rotor_span_m);
-    p.flightSub.textContent = massText(this.model.mass_kg, this.language)
-      + ', ' + num(span, span < 1 ? 2 : 1) + ' m';
-    if (this.conventional) p.flightSub.textContent += ', ' + this.text('이륙 ', 'Rotate ') + num(this.model.rotation_speed_mps) + ' m/s';
-    p.vtolControls.hidden = !this.model.cruise_supported;
-    p.helpCruise.hidden = !this.model.cruise_supported;
-    write(p.setupGuide, this.manualGate && (this.model.exterior === 'skid' || this.model.on_skids) ?
-      this.text('장비 호출 후 FATO까지 직접 조종','Call the carrier and drive to the FATO') :
-      this.manualGate ? this.text('게이트 출발, 유도로 따라 FATO까지 이동',
-      'Start at the gate, taxi to the FATO') : this.touchMode ? (this.conventional
-      ? this.text('왼쪽 스틱 출력과 회전, 오른쪽 스틱 피치와 조향', 'Left stick power and yaw, right stick pitch and steering')
-      : this.text('왼쪽 스틱 높이와 방향, 오른쪽 스틱 이동', 'Left stick height and yaw, right stick move'))
-      : this.manualVdt ? this.text('비행 시작 후 스페이스로 이륙', 'Start the flight, then Space to take off')
-      : this.conventional ? this.text('비행 시작 후 스페이스로 활주 이륙 보조', 'Start the flight, then Space for takeoff assist')
-      : this.model.cruise_supported ? this.text(`스페이스 이륙, 고도 ${this.cruiseHeight} m부터 T 순항`,
-        `Space to take off, T for cruise from ${this.cruiseHeight} m`)
-      : this.text('스페이스 이륙, W 상승, S 하강', 'Space to take off, W climb, S descend'));
+    this.sideModel = this.modelId;
+    this.paintNote();
     this.paintPilotGuide();
-    p.launch.hidden = !this.model.tilt || !this.switchLaunch || Boolean(this.config.site.deck);
-    this.paintSolver();
-    this.paintModes(this.mode);
-  }
-
-  paintModes(mode) {
-    for (const button of this.root.querySelectorAll('[data-flight-mode]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.flightMode === mode));
-      const id = button.dataset.flightMode;
-      const profile = this.config.modes[id];
-      const handling = this.model.handling?.[id];
-      if (handling) {
-        button.title = this.text('순항 상승 ', 'Cruise climb ') + num(handling.climb_angle_deg, 0) +
-          '°, ' + this.text('하강 ', 'descent ') + num(handling.descent_angle_deg, 0) +
-          '°, ' + this.text('틸트 속도 ', 'tilt slew ') + num(handling.tilt_rate_factor, 2) + '×';
-      } else {
-        button.title = this.text('수평 최대 ', 'Horizontal limit ') + num(this.model.speed_mps * profile.horizontal) + ' m/s';
-      }
-    }
+    this.paintPanel();
   }
 
   async previewAircraft() {
@@ -2638,8 +1412,7 @@ export class DroneStudio {
     const request = this.swap = new AbortController();
     this.previewFailed = false;
     this.padReady = false;
-    p.connect.disabled = true;
-    p.connectionError.hidden = true;
+    this.failure = null;
     p.swap.hidden = false;
     p.swapLabel.textContent = this.label(this.model) + this.text(' 준비 중', ', loading');
     p.map.setAttribute('aria-busy', 'true');
@@ -2647,21 +1420,20 @@ export class DroneStudio {
       await scene.waitForAircraft(request.signal);
       if (request.signal.aborted) return;
       this.padReady = true;
-      p.connect.disabled = !!this.socket;
     } catch {
       if (request.signal.aborted) return;
       this.previewFailed = true;
       if (this.modelRequestedAt!=null) this.window.aerodtFrameProbe?.model(0,true);
       this.modelRequestedAt=null;
-      p.connectionError.textContent = this.text('기체 불러오기 실패, 다시 선택',
-        'Could not load the aircraft. Select it to retry.');
-      p.connectionError.hidden = false;
+      this.failure = this.text('기체 불러오기 실패', 'Could not load the aircraft');
     } finally {
       if (this.swap === request) {
         this.swap = null;
         p.swap.hidden = true;
         p.map.removeAttribute('aria-busy');
+        if (this.padReady && this.startAwaited) this.begin();
       }
+      this.paintStrip();
     }
   }
 
@@ -2694,14 +1466,8 @@ export class DroneStudio {
     if (this.active) return;
     this.active = true;
     this.settings?.raise();
-    // A VDT flight inherits its screen button from the test room.
-    const displayHost = this.host.studioFrame?.displayHost;
-    if (this.family !== 'vdt' && displayHost) {
-      this.display = new SimulationDisplay(this.document, displayHost);
-    }
     this.events = new this.window.AbortController();
     const signal = this.events.signal;
-    this.flightMenus?.listen(signal);
     this.lastViewInput = this.window.performance.now();
     const wake = () => {
       if (this.state?.paused) this.lastViewInput=this.window.performance.now();
@@ -2725,11 +1491,8 @@ export class DroneStudio {
     if (this.window.ResizeObserver) {
       const docks = new this.window.ResizeObserver(([entry]) => {
         this.sticks?.cancel();
-        this.narrowStage = entry.contentRect.width <= 680;
-        if (this.narrowStage && this.panels.isOpen('flight') &&
-          (this.panels.isOpen('camera') || this.panels.isOpen('sight'))) {
-          this.panels.set('flight', true, {save:false});
-        }
+        this.stageWidth = entry.contentRect.width;
+        this.syncTouch();
       });
       docks.observe(this.panel.stage);
       signal.addEventListener('abort', () => docks.disconnect(), {once:true});
@@ -2742,7 +1505,6 @@ export class DroneStudio {
         reducedMotion: this.window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         // The names of places stand where the operations map shows them.
         placeNames: this.viewSet.value.marks.places !== false,
-        onSeat: () => this.panel.paintViews?.(),
         onCabin: displays => {
           const ready = displays.length > 0;
           this.root.classList.toggle('drs-physical-cockpit', ready);
@@ -2750,12 +1512,9 @@ export class DroneStudio {
           if (ready) this.cabinReady();
           this.paintFlightDisplays();
           this.cabinDisplays = displays;
-          this.panel.paintViews?.();
         },
         onBuildings: (view, status) => {
-          this.buildingStatus[view] = status;
           this.root.dataset[view === 0 ? 'groundBuildings' : 'cameraBuildings'] = status;
-          this.paintBuildingStatus();
         },
       });
       this.scene.instrumentUnits = this.instrumentUnits;
@@ -2770,7 +1529,7 @@ export class DroneStudio {
       this.scene.setLook(this.look);
       this.scene.setWind(this.windSetting());
       this.scene.setGroundFov(this.fov);
-      if (this.panel.views.has('pilot')) this.scene.pilotFov = this.pilotFov;
+      if (this.views.has('pilot')) this.scene.pilotFov = this.pilotFov;
       this.sound.setModel(this.model, this.family);
       this.chooseView(this.view);
       this.scene.setBuildings(this.viewSet.value.buildings);
@@ -2785,39 +1544,41 @@ export class DroneStudio {
   connect(ticket = null) {
     if (this.socket || !this.padReady) return;
     const p = this.panel;
-    if (p.connectionError) p.connectionError.hidden = true;
+    this.failure = null; this.result = null; this.trip = null;
+    // What went wrong stays over the strip until the flight begins again.
     const reportFailure = (fallback, message) => {
-      if (p.connectionError && !p.connectionError.hidden) return;
+      if (this.failure) return;
       this.fail({message}, fallback);
-      if (p.connectionError) {
-        p.connectionError.textContent = p.notice.textContent;
-        p.connectionError.title = p.notice.title || '';
-        if (p.notice.title) p.connectionError.textContent += this.text(', 서버 로그 확인', ', check the server log');
-        p.connectionError.hidden = false;
-      }
+      this.failure = this.notice?.text ?? fallback;
+      this.paintStrip();
     };
     // A flight test's case is flown as the test stored it; the server needs only which one.
     const selection = ticket ? {type: 'start', family: this.family, test: ticket} : {type: 'start', model: this.modelId, scenario: this.scenarioId,
       family: this.family, mode: this.mode, wind: this.windSetting(),
       ...(this.siteId ? {site: this.siteId} : {}),
       ...(this.prepared ? {setup:this.prepared.setup} : {}),
-      ...(this.manualGate ? {ground_service:{passengers:Number(p.passengers?.value ?? 0), exterior:this.model.exterior,
+      ...(this.manualGate ? {ground_service:{passengers:this.cabinCount, exterior:this.model.exterior,
         ...(this.togetherLink?.ticket ? {seat:this.togetherLink.ticket} : {})}} : {}),
       ...(this.prepared?.controller ? {controller: this.prepared.controller} : {}),
       ...(this.instruments ? {powertrain:this.powertrain, aero_setup:this.canTrim ? this.aeroSetup : 'source'} : {})};
-    this.lockSetup(true);
-    p.connect.textContent = this.text('기체 준비 중…', 'Starting aircraft…');
     const endpoint = new this.window.URL(this.prepared?.flightUrl ?? FLIGHT, this.window.location.href);
     workspaceUrl(endpoint, this.window);
     endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = this.socket = this.family === 'vdt' ? openVdtFlightSocket(this.window, endpoint) :
       new this.window.WebSocket(endpoint);
     this.paintReadiness();
-    if(this.manualVdt)this.connectionTimer=this.window.setTimeout(()=>{
+    // Twenty-five looks a second apart, not one long wait: a page that was busy with its picture has not heard yet.
+    let looks=25;
+    const look=()=>{
       if(this.socket!==socket||this.state)return;
+      if(--looks>0){this.connectionTimer=this.window.setTimeout(look,1000);return;}
       this.endFlight();
-      reportFailure(this.text('기체 응답 없음, 재연결 필요','No telemetry, reconnect'));
-    },15000);
+      // A busy server is asked once more before it is said.
+      if(!this.askedAgain){this.askedAgain=true;this.connect(ticket);return;}
+      this.askedAgain=false;
+      reportFailure(this.text('비행 서버 응답 없음','No answer from the flight server'));
+    };
+    if(this.manualVdt)this.connectionTimer=this.window.setTimeout(look,1000);
     socket.onopen = () => {if (this.socket === socket) {this.paintReadiness();this.send(selection);}};
     socket.onmessage = event => {
       if (this.socket !== socket) return;
@@ -2832,8 +1593,6 @@ export class DroneStudio {
         this.sound.resetFlight();
         this.root.dataset.flight = 'active';
         if (this.touchMode) this.paintCredits();
-        if (this.touchMode) this.panels.set('flight',false,{save:false});
-        this.panel.flight.scrollTop = 0;
         this.paintFlightDisplays();
         this.scene.clearFlight();
         // A page can update while a pilot is still connected to a server with timed towing.
@@ -2852,7 +1611,7 @@ export class DroneStudio {
         this.scene.setScenario(this.scenario);
         if (Number.isFinite(this.previewPitch)) this.action('gimbal', this.previewPitch);
         this.onApplied?.();
-        if(!this.manualVdt && !this.manualGate && !this.touchMode)this.panel.takeoff.focus({preventScroll: true});
+        this.panel.map.focus({preventScroll: true});
         if (ticket) {
           // A test flies itself: it takes off at once, at the speed the last case was watched at.
           this.updateSetup();
@@ -2871,6 +1630,8 @@ export class DroneStudio {
         this.instruments?.sample(packet.state);
         this.previousState = this.state;
         this.state = packet.state;
+        this.followTrip(this.state, this.previousState);
+        // The walk through a terminal waits for the pause, and is over once the flight goes on.
         if (this.state.paused) this.terminalPaused?.();
         else if (this.terminalWalk?.active) this.terminalWalk.close();
         this.panelAngles?.observe(this.state);
@@ -2879,6 +1640,7 @@ export class DroneStudio {
           this.paintWeather(this.state);
           if(this.connectionTimer)this.window.clearTimeout(this.connectionTimer);
           this.connectionTimer=null;
+          this.askedAgain=false;
           this.paintReadiness();
         }
         this.syncPilot();
@@ -2893,7 +1655,10 @@ export class DroneStudio {
         }
         if (this.state.phase === 'collision' && this.previousState?.phase !== 'collision') {
           this.releaseKeys();
-          this.say(this.text('충돌: ', 'Collision: ') + this.state.obstacle, true);
+          this.notice = null;
+          if (!this.test) this.result = this.flown({text: this.text('충돌', 'Collision') + (this.state.obstacle ? ', ' + this.obstacleName(this.state.obstacle) : ''), tone: 'danger'});
+          this.remember('crashed');
+          this.syncTouch();
         } else if (this.state.stays_for && !this.previousState?.stays_for) {
           this.cue('ntf.error');
           this.say(this.text(...STAYS_FOR[this.state.stays_for]), true);
@@ -2944,7 +1709,7 @@ export class DroneStudio {
     if (index >= test.cases.length) {test.finished(); return;}
     this.caseIndex = index; this.caseEnded = false;
     this.useWind(test.cases[index].wind);
-    this.paintTest();
+    this.paintStrip();
     this.connect({id: test.id, case: test.cases[index].index});
   }
 
@@ -2963,14 +1728,6 @@ export class DroneStudio {
       this.endFlight();
       this.flyCase(index + 1);
     }, 2500);
-  }
-
-  paintTest() {
-    const p = this.panel, test = this.test;
-    if (!test || !p.testInfo) return;
-    const item = test.cases[this.caseIndex ?? 0];
-    write(p.testCount, this.text('시험 ', 'Test ') + ((this.caseIndex ?? 0) + 1) + ' / ' + test.cases.length);
-    write(p.testLabel, item?.label ?? '');
   }
 
   send(packet) {
@@ -2992,7 +1749,6 @@ export class DroneStudio {
     }
   }
 
-  // Pause and resume, from the button and from P: heard as a switch going off and coming on again.
   togglePause() {
     if (this.running) this.cue(this.state.paused ? 'ui.on' : 'ui.off');
     this.action('pause');
@@ -3012,33 +1768,10 @@ export class DroneStudio {
     this.syncTouch();
     this.paintPilotGuide();
     this.paintTransition(state);
-    if (this.panel.cruise) {
-      const disabled = !this.canConvert;
-      if (this.panel.cruise.disabled !== disabled) this.panel.cruise.disabled = disabled;
-    }
-    if (this.panel.rates && this.previousState?.playback_requested !== state.playback_requested) {
-      for (const [rate, button] of this.panel.rates) button.setAttribute('aria-pressed', String(rate === state.playback_requested));
-    }
     if (state.mode && state.mode !== this.mode) {
       this.mode = state.mode;
-      this.paintModes(state.mode);
+      this.modePart?.set(state.mode);
     }
-    if (this.panel.settingsSummary && (!this.previousState || this.previousState.mode !== state.mode ||
-        this.previousState.playback_requested !== state.playback_requested)) {
-      write(this.panel.settingsSummary, this.modeLabel(this.mode) + ' / ' + speedWord(state.playback_requested || 1));
-    }
-  }
-
-  lockSetup(locked) {
-    const p = this.panel;
-    const controls = [p.connect, p.scenarioSelect, ...p.modelGroups, ...p.models.values(), ...p.launchButtons,
-      ...p.setup.querySelectorAll('[data-flight-mode]')];
-    for (const control of controls) control.disabled = locked;
-    for (const option of p.places?.values() ?? []) option.disabled = locked;
-    if (p.setupSelect) p.setupSelect.disabled = locked;
-    if (p.aero) p.aero.disabled = locked;
-    if (p.drive) p.drive.disabled = locked;
-    if (p.passengers) p.passengers.disabled = locked;
   }
 
   releaseKeys() {
@@ -3047,7 +1780,9 @@ export class DroneStudio {
   }
 
   endFlight() {
-    this.discardWindEdit();
+    this.remember('left');
+    this.window.clearTimeout(this.windTimer);
+    this.windTimer=null;
     if(this.connectionTimer)this.window.clearTimeout(this.connectionTimer);
     this.connectionTimer=null;
     this.caseEpoch=(this.caseEpoch??0)+1;
@@ -3058,35 +1793,31 @@ export class DroneStudio {
     this.media.stop();
     const socket = this.socket;
     this.flightScenario = null;
+    this.trip = null;
     this.socket = this.state = this.previousState = null;
     this.timeline.reset();
     this.windPending=null;
     this.pendingCruise = this.queuedCruise = undefined;
     this.keyboard.setProfile(this.family);
     if (socket) socket.close();
-    this.lockSetup(false);
     this.sound.resetFlight();
-    this.panel.connect.textContent = this.text('비행 시작', 'Start flight');
-    this.paintReadiness();
     this.root.dataset.flight = 'setup';
     if (this.touchMode) this.paintCredits();
     this.paintFlightDisplays();
     this.syncTouch();
-    if (this.touchMode && this.active) this.panels?.set('flight',true,{save:false});
-    this.panels?.setMeta('flight', '');
     this.scene?.clearFlight();
     this.paintWind();
     this.updateSetup();
   }
 
+  get cabinCount() { return Math.min(this.passengers ?? (this.togetherLink ? 2 : 0), this.model?.passenger_seats ?? 0); }
   get canStartRunwayAssist() {
     return this.state?.grounded && this.state.on_runway && !this.state.departure_assist_block;
   }
 
   takeoffOrLand() {
-    if (!this.running || this.state.paused) return;
+    if (!this.running || this.state.paused || this.state.phase === 'collision') return;
     // Space and its button are heard here, and only when the press does something.
-    if (this.state.phase === 'collision' || this.seoulFlightEnded(this.state)) {this.cue('ui.tick'); this.endFlight(); return;}
     if (this.conventional) {
       if (this.state.departure_assist) {this.cue('ui.tick'); this.action('cancel_assist');}
       else if (this.canStartRunwayAssist) {this.cue('ui.tick'); this.action('takeoff');}
@@ -3103,23 +1834,7 @@ export class DroneStudio {
     this.action(ready ? 'takeoff' : 'land');
   }
 
-  seoulFlightEnded(state) {
-    return this.seoulOperation && state.grounded && state.phase === 'ready' &&
-      ['complete', 'failed'].includes(state.mission?.test_phase);
-  }
-
   get canTrim() {return this.modelId === 'kp2a_v04' && this.powertrain !== 'vdt_dynamic';}
-
-  paintSolver() {
-    const p = this.panel;
-    if (!p.aeroField) return;
-    p.aeroField.hidden = !this.canTrim;
-    const binding = this.model.dynamics_options?.[this.powertrain];
-    const info = binding ? binding.model + ' / ' + binding.step_s * 1000 + ' ms' : '';
-    const note = this.powertrain === 'vdt_dynamic' ? this.text('납품 DB의 공력표 사용', 'Uses the delivery aerodynamic tables') : '';
-    p.solverInfo.textContent = [info,note].filter(Boolean).join(' / ');
-    p.solverInfo.hidden = !p.solverInfo.textContent;
-  }
 
   get canConvert() {
     if (!this.running || !this.model.cruise_supported || this.state.paused || this.automaticTest) return false;
@@ -3134,63 +1849,6 @@ export class DroneStudio {
   // Why this aircraft stays in vertical flight here, or ''.
   get cruiseRefused() {
     return this.model.hand_cruise && this.scenarioId !== 'free' ? this.text('자유 비행 전용', 'Free flight only') : '';
-  }
-
-  paintConversion(state) {
-    const p = this.panel;
-    const [left, right] = state.vdt?.tilt_from_vertical_deg ?? state.nacelles?.tilt_from_vertical_deg ?? [];
-    const measuredPair = Number.isFinite(left) && Number.isFinite(right);
-    const angle = measuredPair ? (left + right) / 2 :
-      (Number.isFinite(state.front_tilt_deg) ? 90 - state.front_tilt_deg : left ?? state.tilt_deg);
-    const manual = state.vdt?.control?.manual_tilt_deg;
-    const where = FLIGHT_STATES[STATE_OF[state.flight_regime] ?? 'vertical'];
-    let regime = this.text(where.ko, where.en);
-    if (Number.isFinite(manual)) {
-      // A partial manual tilt is not a request to return to hover. A nacelle
-      // can also be stationary because the commanded angle was limited.
-      const limit = state.vdt.control.tilt_limit;
-      const reason = limit !== 'none' && TILT_LIMITS[limit];
-      const rates = state.vdt.tilt_rate_deg_s;
-      const moving = rates?.some(rate => Number.isFinite(rate) && Math.abs(rate) >= .1);
-      const atTarget = measuredPair && Math.max(Math.abs(left - manual), Math.abs(right - manual)) < .5;
-      regime = reason ? this.text(reason[0] + ' 제한', reason[1] + ' limit')
-        : moving ? this.text('수동 틸트 이동', 'Manual tilt moving')
-        : atTarget ? this.text('수동 틸트 유지', 'Manual tilt held')
-        : this.text('수동 틸트', 'Manual tilt');
-      regime += this.text(', 수동 목표 ', ', Manual target ') + num(manual, 0) + '°';
-    }
-    if (measuredPair && Math.abs(left - right) >= 1) {
-      regime += ', ' + this.text('실제 틸트 좌 ', 'Tilt L ') + num(left, 0) + '°' +
-        this.text(' / 우 ', ' / R ') + num(right, 0) + '°';
-    } else if (angle != null) {
-      regime += ', ' + this.text('틸트 ', 'Tilt ') + num(angle, 0) + '°';
-    }
-    const reference = angle == null ? '' : this.text('로터 수직 0°, 전방 90°',
-      'The rotors point up at 0° and forward at 90°.');
-    if (p.regime.title !== reference) p.regime.title = reference;
-    write(p.regime, regime);
-    // On the wing: the air speed it holds with the keys let go, and the way it needs to stand still again.
-    const held = state.speed_goal_mps, way = state.stopping_way_m;
-    const wing = Number.isFinite(way) && way >= 10 && state.flight_regime !== 'hover';
-    writeField(p.wingLine, 'hidden', !wing);
-    if (wing) {
-      const metres = Math.round(way / 10) * 10, stop = this.text(`정지 거리 ${metres} m`, `Stops in ${metres} m`);
-      const speed = Number.isFinite(held) && state.cruise_requested;
-      write(p.wingLine, speed ? this.text(`유지 속도 ${num(held, 0)} m/s, `, `Holds ${num(held, 0)} m/s, `) + stop : stop);
-    }
-    let command;
-    const landing = this.family === 'vdt' && state.phase === 'landing';
-    if (this.cruiseRefused) command = this.cruiseRefused;
-    else if (landing && !canResumeVdtLanding(state)) command = this.text('자동 착륙 중', 'Auto landing');
-    else if (this.automaticTest) command = this.text('수동 전환 후 조작', 'Resume manual to convert');
-    else if (landing) command = this.text('착륙 취소', 'Cancel landing');
-    else if (this.queuedCruise !== undefined) command = this.queuedCruise ? this.text('순항 전환 대기', 'Cruise queued') : this.text('수직 비행 전환 대기', 'Hover queued');
-    else if (this.pendingCruise ?? state.cruise_requested) command = this.text('수직 비행으로 전환', 'Return to hover');
-    else if (this.tooLowToCruise(state)) command = this.text(`고도 ${this.cruiseHeight} m부터`, `From ${this.cruiseHeight} m`);
-    else command = this.text('순항으로 전환', 'Switch to cruise');
-    write(p.cruise, command);
-    const pressed = String(Boolean(state.cruise_requested));
-    if (p.cruise.getAttribute('aria-pressed') !== pressed) p.cruise.setAttribute('aria-pressed', pressed);
   }
 
   toggleCruise() {
@@ -3214,21 +1872,39 @@ export class DroneStudio {
 
   keydown(event) {
     if (this.terminalWalk?.active || this.enteringTerminal) return;
-    if (this.flightMenus?.handles(event)) return;
+    // An open menu holds the keys, and a window over the room keeps its own.
+    if (this.document.querySelector('.adt-menu:not([data-leaving])')) return;
     const target = event.composedPath?.()[0]??event.target;
-    if (this.instruments?.root?.contains?.(target)) return;
+    if (this.instruments?.root?.contains?.(target) && !(event.code === 'Space' && target.matches?.('button'))) return;
     if (event.metaKey || event.altKey || event.ctrlKey) return;
     const movement = movementKey(event.code);
+    if (movement) this.hints?.used(event.code);
     if (target?.isContentEditable || target?.closest?.('select,textarea,[contenteditable=true]')) return;
     if (target?.matches?.('input') && (target.type !== 'range' || RANGE_KEYS.has(event.code) || event.code==='Space')) return;
     if (this.document.querySelector('dialog[open]:modal')) return;
-    const consume = () => {event.preventDefault(); event.stopPropagation();};
+    // A key of the flight takes the keyboard back from the button that was pressed last, whose ring would light up.
+    const consume = () => {
+      event.preventDefault(); event.stopPropagation();
+      if (this.running && target?.matches?.('button') && !target.closest?.('.adt-panel,.room-window')) this.panel.map.focus({preventScroll: true});
+    };
     const view = this.config && viewKey(event.code, this.views);
     if (view) {consume(); this.chooseView(view); return;}
     if (event.code === 'Home' && ['pilot', 'chase', 'top', 'ground'].includes(this.view)) {consume(); this.lookAhead(); return;}
-    if (event.code === 'Escape' && this.view === 'pilot') {consume(); this.chooseView('chase'); return;}
+    if (event.code === 'Escape' && !isStageOnly(this.document)) {
+      if (this.side.isOpen) {consume(); this.side.close(); return;}
+      if (this.view === 'pilot') {consume(); this.chooseView('chase'); return;}
+    }
+    if (event.key === '?') {consume(); this.openHelp(); return;}
+    if (event.key === '+' || event.key === '=' || event.key === '-') {consume(); this.zoomView(event.key === '-' ? ZOOM_STEP : 1 / ZOOM_STEP); return;}
     if (!event.repeat && event.code === 'KeyC') {consume(); void this.takePhoto(); return;}
     if (!event.repeat && event.code === 'KeyV') {consume(); void this.toggleRecording(); return;}
+    if (event.code === 'Space') {
+      // The next step of the flight, whatever was pressed last; a button that has the focus is pressed with Enter.
+      if (target?.closest?.('summary') || !this.running && target?.matches?.('button') && target !== this.strip.button('next')) return;
+      consume();
+      if (!event.repeat) this.pressNext();
+      return;
+    }
     if (!this.running) return;
     if (fineKey(event.code)) {
       if (!event.repeat && this.canPilot) this.keyboard.press(event.code);
@@ -3240,12 +1916,6 @@ export class DroneStudio {
       return;
     }
     if (event.repeat) return;
-    if (event.code === 'Space') {
-      if (this.manualVdt && target?.closest?.('summary')) return;
-      if (target?.matches?.('button') && target !== this.panel.takeoff) return;
-      consume();
-      this.takeoffOrLand();
-    }
     if (event.code === 'KeyP') {consume(); this.togglePause();}
     if (event.code === 'KeyT' && this.model.cruise_supported) {consume(); this.toggleCruise();}
   }
@@ -3285,6 +1955,7 @@ export class DroneStudio {
 
   draw(time) {
     if (!this.active) return;
+    // The walk through a terminal draws the picture itself (terminal_walk/visit.js).
     if (this.terminalWalk?.active) {
       this.animation = this.window.requestAnimationFrame(next => this.draw(next));
       return;
@@ -3313,33 +1984,7 @@ export class DroneStudio {
     }
     if((this.view==='chase'||this.view==='pilot') &&
         time-this.lastHud>80 && this.panel.stage?.getBoundingClientRect){
-      const stage=this.panel.stage,origin=stage.getBoundingClientRect();
-      const compact=origin.width<960 && this.view==='chase';
-      if(compact && this.flightPanel?.open && this.cameraPanel?.open)this.panels.set('camera',false,{save:false});
-      // What lies over the middle of the picture along its top and bottom, as the map measures it: the aircraft
-      // sits low in what they leave open (chase_follow.js uncoveredBelow).
-      const across=origin.left+origin.width/2,half=origin.top+origin.height/2;
-      let top=0,bottom=0;
-      const windows=[];
-      this.scene.overlayBounds=[];
-      // Reserve each hand separately so a deck label can still fit between them.
-      const overlays='.adt-float:not([hidden],[data-leaving]),.drs-glass,.weather-card,.drs-notice';
-      const reserveTouch=this.family==='vdt' && this.sticks && !this.panel.touchFlight.hidden;
-      for(const control of stage.querySelectorAll(reserveTouch
-        ? overlays+',.touch-stick,.drs-touch-state,.drs-touch-actions' : overlays)){
-        const b=control.getBoundingClientRect();
-        if(!b.width || !b.height)continue;
-        if(b.left<=across && b.right>=across){
-          if(b.top>=half)bottom=Math.max(bottom,origin.bottom-b.top);
-          else if(b.bottom<=half)top=Math.max(top,b.bottom-origin.top);
-        }
-        const bounds={left:b.left-origin.left,right:b.right-origin.left,top:b.top-origin.top,bottom:b.bottom-origin.top};
-        this.scene.overlayBounds.push(bounds);
-        if(control.classList.contains('adt-float'))windows.push(bounds);
-      }
-      if(this.view==='pilot')this.scene.seatMiddle=freeMiddle(windows,origin.width,origin.height,
-        this.scene.pilotHead?.reach,this.scene.map?.camera.frustum);
-      this.scene.chaseCover=this.view==='chase'?{width:origin.width,height:origin.height,top,bottom}:null;
+      this.measureCover();
     }
     this.placePicture();
     // The map waits while the flight's reports are late: the line, the page or the server is busy.
@@ -3377,165 +2022,38 @@ export class DroneStudio {
     this.animation = this.window.requestAnimationFrame(next => this.draw(next));
   }
 
-  paintStrip(state) {
-    const measured = Number.isFinite(state.terrain_rise_m);
-    const relative = this.family === 'multirotor' && !measured && state.distance_m > this.config.site.range_m;
-    // The flight's altitude has the pad as its datum. As a low aircraft
-    // settles onto ground below that datum, include the visible landing blend.
-    const rise = state.terrain_rise_m;
-    const shown = rise < 0 ? this.scene?.pose?.altitude_m ?? state.altitude_m : state.altitude_m;
-    const height = measured ? state.grounded ? 0 : Math.max(0, shown - rise) : state.altitude_m;
-    const low = measured && rise > 5 && height < 10 && !state.grounded && state.phase === 'flying';
-    const field = this.config?.site?.origin?.height_m;
-    this.strip.paint(flightReadings({height_m: height, altitude_m: Number.isFinite(field) ? field + state.altitude_m : null,
-      speed_mps: this.conventional ? state.airspeed_mps : Math.hypot(state.north_mps, state.east_mps), airspeed: this.conventional,
-      battery_pct: state.battery_pct, estimated: this.batteryEstimated, small: this.smallAircraft,
-      relative, low, slow: Boolean(this.conventional && state.stalled)}, (ko, en) => this.text(ko, en)));
+  // The strip under the scene (room_strip.js says what it holds). `shown`: the aircraft as it is drawn just now.
+  paintStrip(shown = this.state) {
+    const {strip} = this;
+    if (!strip) return;
+    const view = this.stripView = roomStrip(this, this.state, this.state ? shown : null);
+    strip.readings(view.reads.list);
+    for (const [id, {text, level = null}] of Object.entries(view.reads.values)) strip.set(id, text, {level});
+    strip.word(view.word?.text ?? null, {tone: view.word?.tone ?? 'info', share: view.word?.share ?? null, action: view.word?.action ?? null});
+    strip.next(view.next); strip.steps(view.steps); strip.play(view.play); strip.speed(view.speed); strip.end(view.end);
+    if (this.stripResult !== Boolean(view.result)) {
+      this.stripResult = Boolean(view.result);
+      this.root.dataset.result = String(this.stripResult);
+      this.paintFlightDisplays();
+      this.syncTouch();
+    }
   }
 
   paintHud(state) {
-    const p = this.panel, values = p.values;
+    const p = this.panel;
     // Gusts change the wind's numbers on every repaint, too fast to read: they hold a quarter of a second. The arrow
     // goes on turning.
     if (this.lastHud - this.lastWeather < 250) this.conditions?.turn(state.vdt?.wind ?? state.wind ?? this.windSetting());
     else {
       this.lastWeather = this.lastHud;
-      this.paintWeather(state);
+      this.paintWeather(this.state);
     }
-    if (this.flightMenus?.view.body.hidden === false) p.paintViews?.();
     this.paintSight();
     this.paintStrip(state);
-    write(values.heading, num(state.heading_deg, 0).padStart(3, '0'));
-    if (this.conventional) {
-      write(values.speed, num(Math.hypot(state.north_mps, state.east_mps)));
-      write(values.throttle, num(state.throttle * 100, 0));
-    } else write(values.distance, num(state.distance_m));
-    writeField(p.photo,'disabled',!this.running);
-    writeField(p.video,'disabled',!this.running);
-    if (this.view !== 'fpv' && !p.mapInset?.hidden) this.paintMinimap(state);
+    if (this.small.kind === 'chart') this.paintMinimap(state);
+    if (this.side.isOpen) this.paintPanel(state);
     if (!this.state) return;
-    this.panels.setMeta('flight', elapsed(state.time_s));
-    writeField(p.phase.dataset,'phase',state.phase);
-    const routePhase = this.seoulOperation ? state.mission?.test_phase : null;
-    if (state.paused) write(p.phase, this.text('일시정지', 'Paused'));
-    else if (state.stalled && !state.grounded) write(p.phase, this.text('실속', 'Stall'));
-    else if (state.departure_assist) write(p.phase, state.grounded ? this.text('이륙 활주', 'Takeoff roll') : this.text('출발 보조', 'Departure assist'));
-    else if (this.conventional && state.phase === 'ready' && !this.canStartRunwayAssist) write(p.phase, this.text('지상 정지', 'Parked'));
-    else if (routePhase === 'complete') write(p.phase, this.text('도착 패드 대기', 'Parked at destination'));
-    else if (['depart_wait', 'arrive_wait', 'failed'].includes(routePhase)) write(p.phase, this.text(...TEST_PHASES[routePhase]));
-    else if (this.automaticTest && state.phase === 'flying') write(p.phase, this.text('자동 운항', 'Automatic flight'));
-    else write(p.phase, this.text(...PHASES[state.phase]));
-    const collided = state.phase === 'collision';
-    if (this.conventional) {
-      writeField(p.takeoff,'hidden',!(state.grounded || state.departure_assist || collided));
-      write(p.takeoff, collided ? this.text('다시 시작', 'Start over') : state.departure_assist
-        ? this.text('이륙 보조 해제', 'Cancel assist') : this.text('활주 이륙 보조', 'Takeoff assist'));
-      writeField(p.takeoff,'disabled',!collided && (state.paused || (!state.departure_assist && !this.canStartRunwayAssist)));
-      const length = this.config.site.runway?.length_m;
-      const remaining = length - state.along_runway_m;
-      writeField(p.runwayRemaining,'hidden',collided || !state.grounded || !state.on_runway || !Number.isFinite(remaining));
-      if (!p.runwayRemaining.hidden) {
-        const meters = Math.round(Math.max(0, Math.min(length, remaining)));
-        write(p.runwayRemaining, this.text('활주로 ' + meters + ' m 남음', meters + ' m left'));
-      }
-    } else {
-      const ready = this.family === 'vdt' ? state.phase === 'ready' : state.grounded;
-      const vdtLanding = this.family === 'vdt' && state.phase === 'landing';
-      write(p.takeoff, collided ? this.text('다시 시작', 'Start over') :
-        this.seoulFlightEnded(state) ? this.text('새 비행 준비', 'Set up a new flight') :
-        ready ? this.text('이륙', 'Take off') : this.family === 'vdt' ? this.text('자동 착륙', 'Auto land') : this.text('착륙', 'Land'));
-      writeField(p.takeoff,'disabled',state.paused || state.phase === 'takeoff' || vdtLanding);
-      writeField(p.return,'disabled',state.grounded || state.paused || collided || (vdtLanding && !canResumeVdtLanding(state)));
-      write(p.return, this.automaticTest || RETURN_PHASES.has(state.phase) ? this.text('수동 전환', 'Resume manual') : this.text('이륙점 복귀', 'Return to home'));
-      if (this.model.cruise_supported) this.paintConversion(this.state);
-    }
-    const paused = String(Boolean(state.paused));
-    if (p.pause.dataset.paused !== paused) p.pause.dataset.paused = paused;
-    write(p.pause, this.text(...(state.paused ? FLIGHT_WORDS.resume : FLIGHT_WORDS.pause)) + ' (P)');
-    paintGate(this,this.state);
-    this.paintTouch(this.manualGate ? this.state : state);
-    if (p.playback && state.playback_requested) {
-      write(p.playbackRate, state.playback_requested>1 && !state.paused && this.timeline.measuredRate!=null ?
-        this.text('실제 ','Actual ')+speedWord(this.timeline.measuredRate.toFixed(1)) : '');
-    }
-    if (this.document.activeElement !== p.pitch) {
-      p.pitch.value = state.gimbal_deg;
-      this.paintCameraAngle(num(state.gimbal_deg, 0));
-    }
-    this.paintMission(state);
-    if (p.sensorsDialog.open) this.paintSensors(state);
-  }
-
-  paintMission(state) {
-    const p = this.panel, scenario = this.scenario, mission = state.mission;
-    if (!mission) return;
-    write(p.missionTitle, this.label(scenario));
-    writeField(p.mission.dataset,'complete',String(mission.complete));
-    const count = scenario.waypoints.length;
-    writeField(p.progress,'hidden',!count);
-    p.progressFill.style.width = (100 * mission.index / Math.max(1, count)) + '%';
-    // Only what changes in flight is written here; what the mission asks is on hover and in the help.
-    let task = '';
-    const target = scenario.waypoints[mission.index];
-    writeField(p.missionBearing,'hidden',!(target && !mission.complete && scenario.id !== 'precision'));
-    if (mission.complete) task = this.text('임무 완료', 'Mission complete');
-    else if (mission.test_phase === 'failed' && mission.failure_reason) {
-      const reasons = {collision:['충돌','Collision'], unexpected_ground:['예기치 않은 접지','Unexpected ground contact'],
-        pad_miss:['정차 위치 오차 1 m 초과','Parking error exceeds 1 m'], low_battery:['배터리 부족','Battery reserve reached'],
-        insufficient_range:['출발 보류, 착륙 예비량 포함 항속 부족','Held at departure, insufficient range with landing reserve'],
-        departure_unstable:['출발 패드 대기 조건 이탈','Departure standby outside limits'],
-        attitude_limit:['롤 또는 피치 90° 도달','Roll or pitch reached 90°'],
-        phase_timeout:['단계 시간 초과','Phase timed out']};
-      const reason = reasons[mission.failure_reason] ?? ['원인 미상','Unknown cause'];
-      const failedAt = TEST_PHASES[mission.failed_stage];
-      task = [failedAt && this.text(...failedAt), this.text(...TEST_PHASES.failed), this.text(...reason)].filter(Boolean).join(', ');
-      const {required_ah, available_ah} = mission.metrics ?? {};
-      if (mission.failure_reason === 'insufficient_range' && [required_ah, available_ah].every(Number.isFinite)) {
-        task = this.text(`출발 보류, 예비량 포함 ${required_ah.toFixed(2)} Ah 필요, 잔량 ${available_ah.toFixed(2)} Ah`,
-          `Departure held, ${required_ah.toFixed(2)} Ah required with reserve, ${available_ah.toFixed(2)} Ah available`);
-      }
-    } else if (TEST_PHASES[mission.test_phase]) {
-      task = this.text(...TEST_PHASES[mission.test_phase]);
-      if (mission.departure_guidance === 'into_wind') task += ', ' + this.text('바람을 향해 기수 정렬', 'Aligning into wind');
-      if (mission.departure_guidance === 'join_route') task += ', ' + this.text('전진하며 항로 합류', 'Joining the route in forward flight');
-      if (this.seoulOperation && target && mission.test_phase === 'route_cruise') {
-        task += ', ' + this.text(target.label, target.label_en);
-        if (target.arc) {
-          const radialError = Math.hypot(state.north_m - target.arc.north_m, state.east_m - target.arc.east_m) - target.arc.radius_m;
-          task += ', ' + (target.arc.sweep_deg > 0 ? this.text('우선회', 'Right') : this.text('좌선회', 'Left')) +
-            ' ' + Math.abs(target.arc.sweep_deg) + '°, R ' + Math.round(target.arc.radius_m) + ' m, ' +
-            this.text('반경 오차 ', 'Radius error ') + num(radialError, 1) + ' m';
-        }
-      }
-    }
-    else if (state.departure_assist_end_reason === 'missed_gate') task = this.text(
-      '경유점 놓침, 수동 비행', 'Waypoint missed, manual flight');
-    else if (mission.photo_ready) task = this.text('촬영 구도 확보, C 촬영', 'Framing ready, C for photo');
-    else if (scenario.id === 'precision' && mission.precision_outbound) task = this.text('이륙점 복귀 후 착륙', 'Return to home and land');
-    else if (target && scenario.id !== 'precision') {
-      const distance = Math.hypot(target.north_m - state.north_m, target.east_m - state.east_m);
-      task = this.text('지점 ', 'Point ') + (mission.index + 1) + ' / ' + count + ', ' +
-        num(distance, 0) + ' m, ' + this.text('목표 고도 ', 'Target altitude ') + target.altitude_m + ' m';
-    }
-    if (!task && scenario.id === 'free') task = this.fieldNotice(state);
-    write(p.missionTask, task);
-    writeField(p.missionTask,'hidden',!task);
-    // A free flight asks for nothing: its card stands there only while it has something to say.
-    writeField(p.mission,'hidden',scenario.id === 'free' && !task);
-    if (!p.missionBearing.hidden) {
-      const inPhotoArea = scenario.id === 'photo' &&
-        Math.hypot(target.north_m - state.north_m, target.east_m - state.east_m) < 18;
-      const point = inPhotoArea ? scenario.subject : target;
-      const dx = point.north_m - state.north_m, dy = point.east_m - state.east_m;
-      const bearing = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
-      let guidance = this.text('경유점 방위 ', 'Waypoint bearing ') + num(bearing, 0) + '°';
-      if (inPhotoArea) {
-        const elevation = Math.atan2(point.height_m - state.altitude_m, Math.hypot(dx, dy)) * 180 / Math.PI;
-        guidance = this.text('촬영 방향 ', 'Camera heading ') + num(bearing, 0) + '°, ' +
-          this.text('카메라 각도 ', 'Camera tilt ') + num(elevation, 0) + '°';
-      }
-      write(p.missionBearing, guidance);
-    }
+    if (this.small.kind === 'camera' && this.document.activeElement !== this.gimbal.input) this.gimbal.set(Math.round(state.gimbal_deg));
   }
 
   paintSensors(state) {
@@ -3641,31 +2159,30 @@ export class DroneStudio {
   // own when it is that picture, and always in the photo mission, which judges the camera's.
   get cameraInSight() { return this.view === 'fpv' || this.scenarioId === 'photo'; }
 
-  captureRows(menus) {
-    const p = this.panel, row = (id, icon, ko, en, key, press) => controlRow(this.document, {id: this.controlId(id), icon,
-      label: this.text(ko, en), key, press: () => {menus.close(true); press();}});
-    p.sightPhoto = row('sight-photo', 'camera', '사진', 'Photo', 'C', () => void this.takePhoto());
-    p.sightFilm = row('sight-film', 'record', '녹화', 'Record', 'V', () => void this.toggleRecording());
-    return [p.sightPhoto, p.sightFilm];
+  // 촬영: the picture in sight, as on the map; the aircraft's camera as well while its window is open.
+  captureRows() {
+    const say = this.say2, filming = this.sight.filmed !== null || Boolean(this.media.recorder);
+    const film = {icon: filming ? 'stop' : 'record', label: filming ? say('녹화 종료', 'Stop recording') : say('녹화', 'Record'), hint: 'V', press: () => void this.toggleRecording()};
+    return [{icon: 'camera', label: say('사진', 'Photo'), hint: 'C', press: () => void this.takePhoto()}, film,
+      ...(this.feedOpen && !this.cameraInSight && this.running ? [{title: this.cameraLabel}, {icon: 'camera', label: say('카메라 사진', 'Camera photo'), press: () => void this.takePhoto(true)},
+        ...(filming ? [] : [{icon: 'record', label: say('카메라 녹화', 'Camera recording'), press: () => void this.toggleRecording(true)}])] : []),
+      'rule', {icon: 'image', label: say('촬영함', 'Media') + ' ' + this.media.items.length, press: () => this.openGallery()}];
   }
 
-  // Filmed, the bar says so for as long as it lasts, and a press there ends it, as on the map (single_flight_bar.js).
+  // A picture that is being filmed: the bar says so with the time it has run, and a press there ends it.
   buildFilmSign() {
-    const p = this.panel, sign = p.filmSign = this.button('', () => this.filmSight(), 'adt-btn adt-btn--quiet adt-btn--s app-topbar__flight-film');
-    sign.title = this.text('녹화 종료 (V)', 'Stop recording (V)');
-    sign.hidden = true;
+    const p = this.panel, sign = p.filmSign = button(this.document, {label: this.text('녹화 중', 'Recording'), icon: 'stop', kind: 'soft', title: this.text('녹화 종료 (V)', 'Stop recording (V)'), press: () => void this.toggleRecording()});
+    sign.classList.add('drs-film');
     p.filmTime = this.el('strong');
-    sign.append(iconNode(this.document, 'stop', {size: 16}), this.el('span', null, this.text('녹화 중', 'Recording')), p.filmTime);
-    return sign;
+    sign.append(p.filmTime);
   }
 
-  // The film of the picture in sight: its row in the menu and its sign in the bar, with the time it has run.
+  // Filmed, the bar says so for as long as it lasts, and a press there ends it.
   paintFilm() {
     const p = this.panel, seconds = this.sight.filmed, on = seconds !== null;
     if (!p?.filmSign) return;
-    writeField(p.filmSign, 'hidden', !on);
     if (on) write(p.filmTime, elapsed(seconds));
-    write(p.sightFilm.querySelector('span'), on ? this.text('녹화 종료', 'Stop recording') : this.text('녹화', 'Record'));
+    if (this.filmShown !== on) {this.filmShown = on; this.paintBar();}
   }
 
   flash() {
@@ -3724,7 +2241,8 @@ export class DroneStudio {
       const frame = this.frameId;
       const {blob, width, height} = await this.scene.photograph(state, Boolean(this.media.recorder));
       if (!this.active) return;
-      this.media.save(blob, 'photo', state, {width, height});
+      const item = this.media.save(blob, 'photo', state, {width, height});
+      if (item) saveFile(item.url, item.name, this.document);
       if (this.socket === socket) this.action('photo', frame);
       this.flash();
       this.say(this.text('촬영함에 사진 저장', 'Photo saved to Media'));
@@ -3739,8 +2257,8 @@ export class DroneStudio {
     if (this.sight.recorder || !camera && !this.media.recorder) return this.filmSight();
     if (!this.running || !this.scene.pose) return;
     if (this.media.recorder) {this.cue('ui.off'); this.media.stop(); return;}
-    // The picture is recorded from the camera, and its stop button is in the camera's panel.
-    this.showFeed();
+    // The picture is recorded from the camera: its window stands open for as long as that lasts.
+    if (this.view !== 'fpv') this.showFeed();
     if (this.scene.feed.canvas.clientWidth === 0) {
       await this.scene.feedShown();
       if (!this.running || this.media.recorder) return;
@@ -3752,24 +2270,27 @@ export class DroneStudio {
       else viewer.resolutionScale = scale;
       viewer.forceResize();
     };
+    const hold = on => {
+      p.recMark.hidden = !on;
+      this.root.dataset.recording = String(on);
+      this.small.hold(on, this.text('녹화 중', 'Recording'));
+      write(p.filmTime, '');
+      this.paintBar();
+    };
     try {
       if (display) display.setCapture(960, 4);
       else viewer.resolutionScale = Math.min(4, Math.max(scale, 960 / Math.max(1, viewer.canvas.clientWidth)));
       this.media.start(this.scene.cameraCanvas(), this.state, saved => {
         if (this.active && this.scene?.feed === viewer) {
           restorePreview();
-          p.recMark.hidden = true;
-          p.video.textContent = this.text('녹화', 'Record');
-          this.root.dataset.recording = 'false';
+          hold(false);
           this.chooseView(this.view);
           this.action('record', false);
           this.say(saved ? this.text('촬영함에 영상 저장', 'Video saved to Media') :
             this.text('녹화 파일 저장 실패', 'Video not saved'), !saved);
         }
       });
-      p.recMark.hidden = false;
-      p.video.textContent = this.text('녹화 정지', 'Stop recording');
-      this.root.dataset.recording = 'true';
+      hold(true);
       this.chooseView(this.view);
       this.action('record', true);
       this.cue('ui.on');
@@ -3779,41 +2300,46 @@ export class DroneStudio {
     }
   }
 
-  // The count beside the gallery's button.
-  paintGalleryCount() {
-    if (this.panel.gallery) this.setTool(this.panel.gallery, this.text('촬영함', 'Media') + ' ' + this.media.items.length, this.text('촬영함', 'Media gallery'));
-  }
-
   paintGallery() {
     const list = this.panel.galleryContents;
     if (!this.media.items.length) {
-      list.replaceChildren(this.el('p', 'drs-empty', this.text('사진과 영상 없음', 'No photos or videos')));
+      list.replaceChildren(empty(this.document, this.text('사진과 영상 없음', 'No photos or videos')));
       return;
     }
-    const items = this.media.items.map(item => {
+    const box = this.el('div', 'drs-gallery');
+    box.append(...this.media.items.map(item => {
       const card = this.el('article', 'drs-media-item');
       const media = this.el(item.kind === 'photo' ? 'img' : 'video');
       media.src = item.url;
       if (item.kind === 'video') media.controls = true;
-      else media.alt = this.text((this.family === 'vdt' ? '기체' : '드론') + ' 카메라 사진', 'Onboard camera photo');
-      const download = this.el('a', 'adt-btn adt-btn--s', this.text('다운로드', 'Download'));
+      else media.alt = this.text('비행 사진', 'Flight photo');
+      const download = this.el('a', 'adt-btn adt-btn--s', this.text('내려받기', 'Download'));
       download.href = item.url; download.download = item.name;
       const caption = this.el('div', 'drs-media-caption');
       caption.append(this.el('span', null, elapsed(item.time) + ', ' + num(item.altitude) + ' m, ' +
         item.width + ' × ' + item.height), download);
       card.append(media, caption);
       return card;
-    });
-    list.replaceChildren(...items);
+    }));
+    list.replaceChildren(box);
   }
 
-  say(message, error = false, detail = '') {
-    clearTimeout(this.noticeTimer);
-    this.panel.notice.hidden = false;
-    this.panel.notice.textContent = message;
-    this.panel.notice.title = detail;
-    this.panel.notice.dataset.error = String(error);
-    this.noticeTimer = this.window.setTimeout(() => {this.panel.notice.hidden = true;}, 3600);
+  // A few words over the strip for a moment.
+  say(message, error = false, detail = '') {this.notify({text: message, error, detail}, 3600);}
+
+  // The same with one button, {label, icon, press}, a little longer. Returns the way to take it back.
+  offer(message, {press, ...action}) {
+    const own = {text: message, action: {...action, press: () => {withdraw(); press();}}};
+    const withdraw = () => {if (this.notice === own) this.notify(null);};
+    this.notify(own, 8000);
+    return withdraw;
+  }
+
+  notify(notice, milliseconds) {
+    this.window.clearTimeout(this.noticeTimer);
+    this.notice = notice;
+    this.paintStrip();
+    if (notice) this.noticeTimer = this.window.setTimeout(() => this.notify(null), milliseconds);
   }
 
   // A failure is said in one short line of the page's language; a script's own words go to the tooltip.
@@ -3827,14 +2353,381 @@ export class DroneStudio {
     this.say(own ? message : fallback, true, own ? '' : message);
   }
 
+  // What was set up in 임무 생성. A room kept from the last flight takes all of it before its aircraft is shown: whether it
+  // stands on its stand or on the FATO, and no task of the flight before.
+  takeMission(mission) {
+    if (!mission || this.socket) return;
+    const {modelId: id = this.modelId, exterior = this.exterior} = mission;
+    this.mission = mission; this.result = null;
+    if (mission.name) this.craft = {id, exterior: exterior ?? null, name: mission.name};
+    if (Number.isInteger(mission.passengers)) this.passengers = mission.passengers;
+    const known = this.config.scenarios?.some(item => item.id === mission.scenario), task = known ? mission.scenario : this.conventional ? 'departure' : 'free';
+    if (task !== this.scenarioId) {this.scenarioId = task; this.scene?.setScenario(this.scenario); this.side?.mission?.set(task);}
+    if (this.scene) this.scene.gatePreview = this.manualGate;
+  }
+
+  begin(mission = null) {
+    if (!this.active || this.socket) return;
+    this.takeMission(mission);
+    if (this.test) {this.flyCase(0); return;}
+    // The picture still comes: the flight begins as soon as it stands.
+    this.startAwaited = !this.padReady;
+    if (this.startAwaited) {this.paintStrip(); return;}
+    this.connect();
+    this.paintStrip();
+  }
+
+  // 다시 비행: the same flight from its start.
+  restart() {
+    this.result = this.failure = null;
+    if (this.socket) this.endFlight();
+    this.begin();
+    this.paintStrip();
+  }
+
+  // 비행 종료: what was flown stands in the strip.
+  finish() {
+    // Ended on the ground, after its way to the stand too, it is a flight that landed.
+    const landed = Boolean(this.trip?.airborne && this.state?.grounded);
+    this.result = this.flown(landed ? {text: this.text('착륙 완료', 'Landed')} : null);
+    this.remember(landed ? 'landed' : 'left');
+    this.endFlight();
+    this.paintStrip();
+  }
+
+  leave() {go('#/uam/flight_map/plan');}
+  records() {go('#/uam/flight_map/records');}
+
+  // Once for each flight, where its result is known: a row of 비행 기록.
+  remember(end) {
+    const trip = this.trip, mission = this.mission ?? {};
+    if (!trip?.airborne || trip.kept || this.test) return;
+    trip.kept = true;
+    rememberFlight({way: this.togetherLink ? 'together' : 'free', control: this.togetherLink ? 'together' : 'manual', modelId: mission.modelId ?? this.modelId,
+      name: this.craftName, exterior: mission.exterior ?? this.exterior, from: mission.site ?? this.siteId ?? this.config?.site?.id ?? null, to: null,
+      passengers: this.cabinCount, seconds: trip.time_s, metres: trip.distance_m, battery: trip.battery_pct, end, runId: this.runId ?? null}, this.window);
+  }
+
+  // Leaving a flight by hand in the air: it waits, and one question decides.
+  leaveQuestion() {
+    if (!this.active || !this.running || this.test || this.result || !this.trip?.airborne || this.state.grounded) return null;
+    const held = !this.state.paused;
+    if (held) this.togglePause();
+    return {title: this.text('비행을 종료할까요?', 'End this flight?'), detail: '', action: this.text('비행 종료', 'End flight'), cancel: this.text('취소', 'Cancel'),
+      stay: () => {if (held && this.running && this.state.paused) this.togglePause();}};
+  }
+
+  // The flight from its first lift-off: the time, the way over the ground and what the battery has left.
+  flown(word = null) {
+    const trip = this.trip ?? {};
+    return {word, time_s: trip.time_s ?? 0, distance_m: trip.distance_m ?? 0, battery_pct: trip.battery_pct ?? this.state?.battery_pct ?? 100};
+  }
+
+  followTrip(state, before) {
+    const trip = this.trip ??= {airborne: false, distance_m: 0, time_s: 0};
+    trip.battery_pct = state.battery_pct;
+    const rolling = this.conventional && state.departure_assist;
+    // What a collision ended stays ended, though the aircraft hangs where it struck.
+    if (state.phase === 'collision' && this.result) return;
+    if (!state.grounded && (state.altitude_m > .5 || trip.airborne) || rolling) {
+      trip.airborne ||= !state.grounded; trip.wing ||= Boolean(state.cruise_requested);
+      trip.start_s ??= state.time_s;
+      if (before) trip.distance_m += Math.hypot(state.north_m - before.north_m, state.east_m - before.east_m);
+      trip.time_s = state.time_s - trip.start_s;
+      if (this.result && !state.grounded) this.result = null;
+      return;
+    }
+    if (this.test || this.result || !trip.airborne || !state.grounded || state.paused) return;
+    // At a vertiport the flight goes on over the ground to its stand; elsewhere it ends where it stands still.
+    const stage = this.manualGate && state.ground_service?.stage;
+    if (stage && stage !== 'away') return;
+    if (state.phase === 'ready' && Math.hypot(state.north_mps, state.east_mps) < .3) this.result = this.flown({text: this.text('착륙 완료', 'Landed')});
+    if (this.result) this.remember('landed');
+  }
+
+  // The name it was chosen under in 임무 생성.
+  get craftName() {
+    const {craft} = this;
+    return craft && craft.id === this.modelId && craft.exterior === this.exterior ? craft.name : this.label(this.model);
+  }
+  // What flies and where, beside the page's name.
+  paintNote() {
+    if (this.test || !this.frame?.note) return;
+    const own = this.togetherLink?.seat?.nickname, count = this.togetherCount;
+    // A phone's bar has room for the name alone.
+    if (this.window.innerWidth <= 640) {this.frame.note(this.craftName); return;}
+    this.frame.note([own, this.craftName, this.prepared?.setupName, this.label(this.config.site), own && count ? this.text(count + '명', count + ' pilots') : null].filter(Boolean).join(', '));
+  }
+
+  paintBar() {
+    if (!this.bar) return;
+    const say = this.say2, filming = this.sight.filmed !== null || Boolean(this.media.recorder);
+    this.bar.set({
+      state: filming ? this.panel.filmSign : null,
+      tools: stageTools({say,
+        view: {value: this.viewWord(this.view), menu: () => this.viewList()},
+        display: {menu: () => displayRows({document: this.document, view: this.viewSet, say, has: this.roomMarks, rows: this.windowRows()})},
+        capture: {menu: () => this.captureRows()},
+        panel: {label: say('비행 정보', 'Flight info'), pressed: Boolean(this.side?.isOpen), press: () => {this.releaseKeys(); this.side.toggle();}}}),
+      // F lowers the aircraft here, so the full screen has no key of its own.
+      menu: () => moreRows({say, document: this.document, rows: [{icon: 'sun', label: say('날씨와 시간', 'Weather and time'), press: () => this.openWeather()}], help: () => this.openHelp()}).map(row => row.hint === 'F' ? {...row, hint: undefined} : row),
+    });
+  }
+
+  // 시점: the five views, then only what belongs to the one in sight. Nearer and further stand there for a hand without a wheel.
+  viewList() {
+    const say = this.say2, rows = viewRows(this.document, say, {current: this.view, available: [...this.views], way: this.chaseStyle,
+      onView: id => this.chooseView(id), onWay: id => this.chooseChaseStyle(id), adjust: this.viewAdjust()});
+    if (this.view === 'chase' || this.view === 'top') rows.push('rule',
+      {icon: 'plus', label: say('가까이', 'Nearer'), hint: '+', keep: true, press: () => this.zoomView(1 / ZOOM_STEP)},
+      {icon: 'minus', label: say('멀리', 'Further'), hint: '−', keep: true, press: () => this.zoomView(ZOOM_STEP)});
+    const inside = terminalRow(this);
+    if (inside) rows.push('rule', inside);
+    return rows;
+  }
+
+  // The marks of the map's list a flight room can draw; names of others only where others fly.
+  get roomMarks() {
+    const ports = this.config.site.vertiports?.length;
+    return ['paths', 'places', 'buildings', ...(ports ? ['portLabels', 'lights', 'routes', 'routeLabels'] : []), ...(this.prepared?.together ? ['labels'] : [])];
+  }
+
+  windowRows() {
+    const say = this.say2, {metrics} = this.viewSet.value.panes;
+    const seat = this.view === 'pilot' && this.physicalCockpit, own = (id, ko, en, off = false) => ({label: say(ko, en), checked: this.small.kind === id, keep: true, disabled: off, press: () => this.small.toggle(id)});
+    return [{label: say('비행 수치', 'Flight figures'), checked: metrics !== false, keep: true, press: () => this.viewSet.set({panes: {metrics: metrics === false}})},
+      ...(seat ? [] : [own('instruments', '계기판 창', 'Instrument window')]), own('camera', '카메라 창', 'Camera window', this.view === 'fpv'), ...(seat ? [] : [own('chart', '지도 창', 'Chart window')])];
+  }
+
+  pictureChanged(kind) {
+    if (!this.strip) return;
+    this.placePicture();
+    this.syncTouch();
+    if (kind === 'instruments') this.glass.next = 0;
+    if (kind === 'chart') this.paintMinimap(this.pose(this.window.performance.now()));
+  }
+
+  panelToggled(open) {
+    this.paintBar();
+    if (open) this.paintPanel();
+    this.syncTouch();
+  }
+
+  get windless() { return Boolean(this.model?.aam_practice && !this.model?.wind_profiles); }
+
+  // Why the wind cannot be chosen now, or ''.
+  windHeld(state=this.state) {
+    if(this.windless)return this.text('무풍 비행 전용','Calm air only');
+    if(this.socket&&state&&!state.live_wind)return this.text('운항 중','In flight');
+    if(this.test&&!state?.live_wind)return this.text('시험 조건의 바람','Wind of the test');
+    return '';
+  }
+
+  openHelp() {
+    this.releaseKeys();
+    this.panel.help.showModal();
+    this.panel.help.tabIndex = -1;
+    this.panel.help.focus?.({preventScroll: true});
+  }
+
+  // A choice that only a new flight can take: an aircraft that has not left its stand starts again with it at once.
+  applyNext(change) {
+    change();
+    if (this.socket && this.trip?.airborne && !this.result) {this.say(this.text('다음 비행부터 적용', 'From the next flight on')); return;}
+    if (this.socket) this.restart();
+  }
+
+  chooseScenario(id) {
+    this.applyNext(() => {
+      this.scenarioId = id;
+      if (!this.socket || !this.trip?.airborne) this.scene?.setScenario(this.scenario);
+    });
+    this.updateSetup();
+  }
+
+  get caseLabel() { return this.test?.cases[this.caseIndex ?? 0]?.label ?? ''; }
+
+  // The tilt of the rotors, measured, and the word of a transition while one runs. A tilt set by hand says its aim.
+  tiltOf(state) {
+    const [left, right] = state.vdt?.tilt_from_vertical_deg ?? state.nacelles?.tilt_from_vertical_deg ?? [];
+    const pair = Number.isFinite(left) && Number.isFinite(right);
+    const angle = pair ? (left + right) / 2 : Number.isFinite(state.front_tilt_deg) ? 90 - state.front_tilt_deg : left ?? state.tilt_deg;
+    return {angle, left, right, pair, uneven: pair && Math.abs(left - right) >= 1};
+  }
+
+  tiltWords(state) {
+    const {angle, left, right, uneven} = this.tiltOf(state), manual = state.vdt?.control?.manual_tilt_deg;
+    const now = uneven ? this.text('좌 ', 'L ') + num(left, 0) + '°, ' + this.text('우 ', 'R ') + num(right, 0) + '°' : angle == null ? null : num(angle, 0) + '°';
+    return Number.isFinite(manual) ? [now, this.text('목표 ', 'target ') + num(manual, 0) + '°'].filter(Boolean).join(', ') : now;
+  }
+
+  conversionWord(state) {
+    const manual = state.vdt?.control?.manual_tilt_deg;
+    if (Number.isFinite(manual)) {
+      // A partial manual tilt is not a request to return to hover. A nacelle can also stand because its angle was limited.
+      const limit = state.vdt.control.tilt_limit, reason = limit !== 'none' && TILT_LIMITS[limit];
+      return {text: this.text('수동 틸트 ', 'Manual tilt ') + this.tiltWords(state) + (reason ? ', ' + this.text(reason[0] + ' 제한', reason[1] + ' limit') : ''), tone: reason ? 'caution' : 'info'};
+    }
+    if (STATE_OF[state.flight_regime] !== 'transition') return null;
+    const {angle} = this.tiltOf(state), forward = state.flight_regime === 'transition_to_cruise';
+    return {text: (forward ? this.text('순항 전환 중', 'Changing to cruise') : this.text('착륙 전환 중', 'Changing to landing')) + (angle == null ? '' : ', ' + this.text('틸트 ', 'tilt ') + num(angle, 0) + '°'),
+      share: angle == null ? null : (forward ? angle : 90 - angle) / 90};
+  }
+
+  // The flight's own reading of height and speed for the strip (platform/web/flight_readouts.js).
+  readout(state) {
+    const measured = Number.isFinite(state.terrain_rise_m);
+    const relative = this.family === 'multirotor' && !measured && state.distance_m > this.config.site.range_m;
+    // The flight's altitude has the pad as its datum. As a low aircraft
+    // settles onto ground below that datum, include the visible landing blend.
+    const rise = state.terrain_rise_m;
+    const shown = rise < 0 ? this.scene?.pose?.altitude_m ?? state.altitude_m : state.altitude_m;
+    const height = measured ? state.grounded ? 0 : Math.max(0, shown - rise) : state.altitude_m;
+    const low = measured && rise > 5 && height < 10 && !state.grounded && state.phase === 'flying';
+    const field = this.config?.site?.origin?.height_m;
+    return {height_m: height, altitude_m: Number.isFinite(field) ? field + state.altitude_m : null,
+      speed_mps: this.conventional ? state.airspeed_mps : Math.hypot(state.north_mps, state.east_mps), airspeed: this.conventional,
+      battery_pct: state.battery_pct, estimated: this.batteryEstimated, small: this.smallAircraft,
+      relative, low, slow: Boolean(this.conventional && state.stalled)};
+  }
+
+  runwayLeft(state) {
+    const length = this.config.site.runway?.length_m;
+    if (!state.grounded || !state.on_runway || !Number.isFinite(length - state.along_runway_m)) return null;
+    return Math.round(Math.max(0, Math.min(length, length - state.along_runway_m)));
+  }
+
+  obstacleName(name) { return this.language === 'en' ? interiorText(name) : name; }
+
+  pressNext() {
+    const step = this.stripView?.next;
+    if (!step || step.disabled) return;
+    if (step.sound && step.sound !== 'none') this.cue(step.sound);
+    step.press();
+  }
+
+  // The figures of the panel, while it is open.
+  paintPanel(state = this.state) {
+    const {side} = this;
+    if (!side) return;
+    if (side.tab === 'data') {if (state && !this.instruments && side.isOpen) this.paintSensors(state); return;}
+    const say = this.say2, mission = state ? this.missionWord(this.state) : null;
+    side.missionBox.hidden = !side.mission && !mission;
+    side.put('task', mission?.text ?? null);
+    // The line above says the way to the next point; only the camera's heading is not in it.
+    const bearing = state ? this.missionBearing(this.state) : null;
+    side.put('bearing', bearing && !mission?.text.includes(bearing) ? bearing : null);
+    const at = state ? this.readout(state) : {};
+    side.put('height', state ? num(at.height_m, at.small ? 1 : 0) + ' m' : '—');
+    side.put('altitude', Number.isFinite(at.altitude_m) ? num(at.altitude_m, 0) + ' m' : null);
+    side.put('climb', state ? num(state.climb_mps ?? 0) + ' m/s' : '—');
+    side.put('ground', this.conventional ? state ? num(Math.hypot(state.north_mps, state.east_mps)) + ' m/s' : '—' : null);
+    side.put('home', this.conventional ? null : state ? num(state.distance_m, 0) + ' m' : '—');
+    side.put('throttle', this.conventional ? state ? num(state.throttle * 100, 0) + ' %' : '—' : null);
+    const left = this.conventional && state ? this.runwayLeft(state) : null;
+    side.put('runway', left === null ? null : left + ' m');
+    if (this.model.cruise_supported) {
+      const where = FLIGHT_STATES[STATE_OF[state?.flight_regime] ?? 'vertical'];
+      side.put('regime', say(where.ko, where.en));
+      side.put('tilt', state ? this.tiltWords(state) : null);
+      // On the wing: the air speed it holds with the keys let go, and the way it needs to stand still again.
+      const wing = state && state.flight_regime !== 'hover', way = state?.stopping_way_m, held = state?.speed_goal_mps;
+      side.put('hold', wing && state.cruise_requested && Number.isFinite(held) ? num(held * 3.6, 0) + ' km/h' : null);
+      side.put('stop', wing && Number.isFinite(way) && way >= 10 ? Math.round(way / 10) * 10 + ' m' : null);
+    }
+    side.sight.hidden = this.view !== 'ground' || this.family === 'vdt';
+  }
+
+  // What the mission asks for now: {text, tone, share}, or null.
+  missionWord(state) {
+    const {scenario} = this, mission = state?.mission;
+    if (!mission || !scenario) return null;
+    const count = scenario.waypoints.length, target = scenario.waypoints[mission.index], share = count ? mission.index / count : null;
+    if (mission.test_phase === 'failed' && mission.failure_reason) {
+      const reasons = {collision:['충돌','Collision'], unexpected_ground:['예기치 않은 접지','Unexpected ground contact'],
+        pad_miss:['정차 위치 오차 1 m 초과','Parking error exceeds 1 m'], low_battery:['배터리 부족','Battery reserve reached'],
+        insufficient_range:['출발 보류, 착륙 예비량 포함 항속 부족','Held at departure, insufficient range with landing reserve'],
+        departure_unstable:['출발 FATO 대기 조건 이탈','Departure standby outside limits'],
+        attitude_limit:['롤 또는 피치 90° 도달','Roll or pitch reached 90°'],
+        phase_timeout:['단계 시간 초과','Phase timed out']};
+      const failedAt = TEST_PHASES[mission.failed_stage], {required_ah, available_ah} = mission.metrics ?? {};
+      if (mission.failure_reason === 'insufficient_range' && [required_ah, available_ah].every(Number.isFinite)) {
+        return {tone: 'danger', text: this.text(`출발 보류, 예비량 포함 ${required_ah.toFixed(2)} Ah 필요, 잔량 ${available_ah.toFixed(2)} Ah`,
+          `Departure held, ${required_ah.toFixed(2)} Ah required with reserve, ${available_ah.toFixed(2)} Ah available`)};
+      }
+      return {tone: 'danger', text: [failedAt && this.text(...failedAt), this.text(...TEST_PHASES.failed), this.text(...(reasons[mission.failure_reason] ?? ['원인 미상','Unknown cause']))].filter(Boolean).join(', ')};
+    }
+    if (mission.complete) return {text: this.text('임무 완료', 'Mission complete'), share: 1};
+    if (TEST_PHASES[mission.test_phase]) {
+      let task = this.text(...TEST_PHASES[mission.test_phase]);
+      if (mission.departure_guidance === 'into_wind') task += ', ' + this.text('바람을 향해 기수 정렬', 'Aligning into wind');
+      if (mission.departure_guidance === 'join_route') task += ', ' + this.text('전진하며 항로 합류', 'Joining the route in forward flight');
+      if (this.seoulOperation && target && mission.test_phase === 'route_cruise') {
+        task += ', ' + this.text(target.label, target.label_en);
+        if (target.arc) task += ', ' + (target.arc.sweep_deg > 0 ? this.text('우선회', 'Right') : this.text('좌선회', 'Left')) + ' ' + Math.abs(target.arc.sweep_deg) + '°';
+      }
+      return {text: task, share};
+    }
+    if (state.departure_assist_end_reason === 'missed_gate') return {text: this.text('경유점 놓침, 직접 조종', 'Waypoint missed, manual flight'), tone: 'caution'};
+    if (state.grounded && scenario.id === 'free') return null;
+    if (mission.photo_ready) return {text: this.text('촬영 구도 확보, C 촬영', 'Framing ready, C for photo')};
+    if (scenario.id === 'precision') return mission.precision_outbound ? {text: this.text('출발점 복귀 뒤 착륙', 'Return to home and land')} : null;
+    if (target) {
+      const distance = Math.hypot(target.north_m - state.north_m, target.east_m - state.east_m);
+      return {share, text: this.text('지점 ', 'Point ') + (mission.index + 1) + ' / ' + count + ', ' + num(distance, 0) + ' m, ' + this.missionBearing(state)};
+    }
+    return null;
+  }
+
+  // Where the next point of the mission lies, or where the camera should look.
+  missionBearing(state) {
+    const {scenario} = this, mission = state?.mission, target = scenario?.waypoints[mission?.index];
+    if (!target || mission.complete || scenario.id === 'precision') return null;
+    const inPhotoArea = scenario.id === 'photo' && Math.hypot(target.north_m - state.north_m, target.east_m - state.east_m) < 18;
+    const point = inPhotoArea ? scenario.subject : target, dx = point.north_m - state.north_m, dy = point.east_m - state.east_m;
+    const bearing = Math.round(Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360 + '°';
+    if (!inPhotoArea) return this.text('방위 ', 'bearing ') + bearing + ', ' + this.text('목표 고도 ', 'altitude ') + target.altitude_m + ' m';
+    return this.text('촬영 방향 ', 'camera heading ') + bearing + ', ' + this.text('카메라 각도 ', 'camera tilt ') + num(Math.atan2(point.height_m - state.altitude_m, Math.hypot(dx, dy)) * 180 / Math.PI, 0) + '°';
+  }
+
+  openGallery() {
+    this.releaseKeys();
+    this.paintGallery();
+    this.gallery.open();
+  }
+
+  // The figures over the picture along its top and bottom, as the map measures it: the aircraft sits low in what they
+  // leave open (chase_follow.js uncoveredBelow), and in the seat the eye looks through the free middle.
+  measureCover() {
+    const stage=this.panel.stage,origin=stage.getBoundingClientRect();
+    const across=origin.left+origin.width/2,half=origin.top+origin.height/2;
+    let top=0,bottom=0;
+    const windows=[];
+    this.scene.overlayBounds=[];
+    for(const control of stage.querySelectorAll('.adt-strip,.adt-panel:not([hidden]),.weather-card,.room-window:not([hidden]),.touch-stick')){
+      const b=control.getBoundingClientRect();
+      if(!b.width || !b.height)continue;
+      if(b.left<=across && b.right>=across){
+        if(b.top>=half)bottom=Math.max(bottom,origin.bottom-b.top);
+        else if(b.bottom<=half)top=Math.max(top,b.bottom-origin.top);
+      }
+      const bounds={left:b.left-origin.left,right:b.right-origin.left,top:b.top-origin.top,bottom:b.bottom-origin.top};
+      this.scene.overlayBounds.push(bounds);
+      if(control.matches('.adt-panel,.room-window'))windows.push(bounds);
+    }
+    if(this.view==='pilot')this.scene.seatMiddle=freeMiddle(windows,origin.width,origin.height,
+      this.scene.pilotHead?.reach,this.scene.map?.camera.frustum);
+    this.scene.chaseCover=this.view==='chase'?{width:origin.width,height:origin.height,top,bottom}:null;
+  }
+
   deactivate() {
     if (!this.active) return;
+    if (this.socket && this.state && !this.test) this.result ??= this.flown();
     this.active = false;
     this.settings?.rest();
     this.window.aerodtFrameProbe?.idle();
-    this.display?.destroy();
-    this.display = null;
     this.instruments?.close();
+    this.side?.close();
     this.events.abort();
     this.swap?.abort();
     this.swap = null;
@@ -3842,25 +2735,24 @@ export class DroneStudio {
     this.panel.swap.hidden = true;
     this.panel.map.removeAttribute('aria-busy');
     this.window.cancelAnimationFrame(this.animation);
-    clearTimeout(this.noticeTimer);
+    this.window.clearTimeout(this.noticeTimer);
+    this.notice = null;
     if (this.caseTimer) {this.window.clearTimeout(this.caseTimer); this.caseTimer = null;}
     for (const dialog of this.root.querySelectorAll('dialog[open]')) dialog.close();
-    if (this.panel.skyDialog?.open) this.panel.skyDialog.close();
+    if (this.weatherPanel?.dialog.open) this.weatherPanel.dialog.close();
+    this.gallery?.close();
     this.endFlight();
     this.sound.close();
     // A 동시 접속 seat stays while the room is only put aside; the others are drawn again when it comes back.
     this.scene?.destroy();
     this.scene = null;
     hideCredits(this.document, this.pageKey);
-    this.panel.notice.hidden = true;
     this.panel.recMark.hidden = true;
-    this.panel.video.textContent = this.text('녹화', 'Record');
     this.root.dataset.recording = 'false';
-    this.paintPanels();
+    this.small.hold(false);
   }
 
   destroy() {
-    this.flightMenus?.close();
     this.deactivate();
     this.togetherLink?.close();
     this.sticks?.destroy();
@@ -3868,18 +2760,20 @@ export class DroneStudio {
     this.stopSoundWatch?.();
     this.stopViewWatch?.();
     this.lookControl?.release?.();
-    this.city?.release();
-    this.nameSize?.release();
-    this.marks?.release();
     this.settings?.release();
     this.instruments?.close();
     this.sight?.stopFilm();
     this.media.destroy();
-    this.panels?.destroy();
-    this.panels = null;
-    for (const node of this.frameNodes ?? []) node.remove();
-    this.frameNodes = [];
-    this.panel?.skyDialog?.remove();
+    this.side?.destroy();
+    this.small?.destroy();
+    this.strip?.destroy();
+    this.gallery?.root.remove();
+    if (this.bar) {
+      this.bar.set({state: null, tools: [], menu: null});
+      if (this.ownBar) {if (this.frame?.bar?.guest === this.bar) this.frame.bar.guest = null; this.bar.destroy?.();}
+      this.bar = null;
+    }
+    this.weatherPanel?.dialog.remove();
     this.root?.remove();
   }
 }

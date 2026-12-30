@@ -1,59 +1,45 @@
-// The one sound control: a switch for all sound and a level for each kind of it, the same rows in the
-// same order wherever it is shown (shell/sound/sound_settings.js). It only draws the set and changes
-// it; who plays what is the engines' business, and they watch the same set.
+// The one sound control (settings, 소리): the switch, how loud, and folded under 세부 how loud each kind of sound is beside
+// the others. It only draws the set (sound_settings.js) and changes it; who plays what is the engines' business, and
+// they watch the same set.
+import {buildElement} from '../../dom_builder.js';
+import {slider, toggle} from '../../design_system/parts.js';
 import {SOUND_ITEMS, SOUND_WORDS} from './sound_settings.js';
 
+const LOUDNESS = {ko: '크기', en: 'Volume'}, PARTS = {ko: '세부', en: 'Details'};
+
 export class SoundPanel {
-  // settings: the page's SoundSettings. items: which rows (all of them unless told).
+  // settings: the page's SoundSettings. items: which levels (all of them unless told).
   constructor({document = globalThis.document, settings, language = 'ko', items = SOUND_ITEMS.map(([key]) => key)} = {}) {
-    Object.assign(this, {document, settings, language: language === 'en' ? 'en' : 'ko'});
-    const make = (tag, className) => {const node = document.createElement(tag); if (className) node.className = className; return node;};
-    this.node = make('div', 'adt-sound');
-    this.switchLabel = make('span');
-    this.switch = make('button', 'adt-switch adt-sound__switch');
-    this.switch.type = 'button';
-    this.switch.setAttribute('role', 'switch');
-    this.switch.append(this.switchLabel, make('i'));
-    this.switch.onclick = () => this.settings.set({enabled: !this.settings.value.enabled});
-    this.node.append(this.switch);
-    this.rows = new Map();
-    for (const [key] of SOUND_ITEMS.filter(([key]) => items.includes(key))) {
-      const row = make('label', 'adt-sound__row'), name = make('span'), input = make('input'), readout = make('output');
-      input.type = 'range'; input.min = '0'; input.max = '100'; input.step = '5';
-      input.oninput = () => this.settings.set({[key]: Number(input.value) / 100});
-      row.append(name, input, readout);
-      this.rows.set(key, {row, name, input, readout});
-      this.node.append(row);
-    }
+    Object.assign(this, {document, settings, items, language: language === 'en' ? 'en' : 'ko'});
+    this.node = buildElement(document, 'div', {class: 'set-rows'});
+    this.build();
     this.stop = settings.watch(() => this.paint());
+  }
+  build() {
+    const {document, settings, language} = this, english = language === 'en';
+    this.power = toggle(document, {label: SOUND_WORDS[language].sound, onChange: on => { settings.set({enabled: on}); }});
+    this.switch = this.power.root;
+    this.rows = new Map();
+    for (const [key, ko, en] of SOUND_ITEMS.filter(([key]) => this.items.includes(key))) {
+      this.rows.set(key, slider(document, {label: key === 'master' ? LOUDNESS[language] : english ? en : ko, max: 100, step: 5, unit: '%', onInput: value => settings.set({[key]: value / 100})}));
+    }
+    const kinds = [...this.rows].filter(([key]) => key !== 'master').map(([, part]) => part.root);
+    this.fold = kinds.length ? buildElement(document, 'details', {class: 'set-fold', open: this.fold?.open || null}, buildElement(document, 'summary', {text: PARTS[language]}), buildElement(document, 'div', {class: 'set-rows'}, ...kinds)) : null;
+    this.node.replaceChildren(...[this.switch, this.rows.get('master')?.root, this.fold].filter(Boolean));
     this.paint();
   }
-
   setLanguage(language) {
-    this.language = language === 'en' ? 'en' : 'ko';
-    this.paint();
+    if ((language === 'en' ? 'en' : 'ko') === this.language) return;
+    this.language = language === 'en' ? 'en' : 'ko'; this.build();
   }
-
   paint() {
-    const settings = this.settings.value, english = this.language === 'en', words = SOUND_WORDS[this.language];
-    if (this.switchLabel.textContent !== words.sound) this.switchLabel.textContent = words.sound;
-    this.switch.setAttribute('aria-checked', String(settings.enabled));
-    for (const [key, ko, en] of SOUND_ITEMS) {
-      const entry = this.rows.get(key);
-      if (!entry) continue;
-      const label = english ? en : ko, percent = String(Math.round(settings[key] * 100));
-      if (entry.name.textContent !== label) {entry.name.textContent = label; entry.input.setAttribute('aria-label', label);}
-      // A level being dragged is the hand's; it is not written under it.
-      if (this.document.activeElement !== entry.input && entry.input.value !== percent) entry.input.value = percent;
-      entry.input.disabled = !settings.enabled;
-      entry.readout.textContent = percent + '%';
+    const settings = this.settings.value;
+    this.power.set(settings.enabled);
+    for (const [key, part] of this.rows) {
+      const percent = Math.round(settings[key] * 100);
+      if (part.value !== percent) part.set(percent);
+      part.enable(settings.enabled);
     }
   }
-
-  destroy() {
-    this.stop?.();
-    this.switch.onclick = null;
-    for (const {input} of this.rows.values()) input.oninput = null;
-    this.node.remove?.();
-  }
+  destroy() { this.stop?.(); this.node.remove?.(); }
 }

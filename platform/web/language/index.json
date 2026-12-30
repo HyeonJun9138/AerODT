@@ -9,7 +9,19 @@
       "/static/language/en/visualization.json",
       "/static/language/en/uam_server_b.json",
       "/static/language/en/aam_frame.json",
-      "/static/language/en/aam_room.json"
+      "/static/language/en/aam_room.json",
+      "/static/language/en/v3_frame.json",
+      "/static/language/en/v3_home.json",
+      "/static/language/en/v3_mission.json",
+      "/static/language/en/v3_flight.json",
+      "/static/language/en/v3_map_flight.json",
+      "/static/language/en/v3_watch.json",
+      "/static/language/en/v3_day.json",
+      "/static/language/en/v3_design.json",
+      "/static/language/en/v3_port_route.json",
+      "/static/language/en/v3_comm_rules.json",
+      "/static/language/en/v3_cinema.json",
+      "/static/language/en/v3_lab.json"
     ],
     "uam": [
       "/static/language/en/uam_operations.json",

@@ -1,0 +1,15 @@
+/* What can be set in the view in sight, in the menu 시점 of every flight (visualization/web/flight_views.js): a name, then
+   its choices or its steps. */
+.view-set{display:grid;gap:6px;width:min(336px,calc(100vw - 48px));padding:4px 8px 6px 10px;box-sizing:border-box}
+.view-set[hidden],.view-set__row[hidden],.view-set button[hidden]{display:none}
+.view-set__row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;min-height:var(--adt-control-m)}
+.view-set__row>span{font-size:var(--adt-text-small);color:var(--adt-color-text-2);word-break:keep-all}
+.view-set .adt-seg{display:flex;width:100%;box-sizing:border-box}
+.view-set .adt-seg>button{flex:1 1 auto;min-width:0;padding-inline:6px;font-size:var(--adt-text-small);white-space:nowrap}
+.view-set .adt-select{width:100%;min-height:var(--adt-control-m)}
+.view-set__steps{display:grid;grid-template-columns:var(--adt-control-m) minmax(5ch,1fr) var(--adt-control-m) auto;align-items:center;gap:4px}
+.view-set .adt-btn{justify-self:start;min-height:var(--adt-control-m)}
+.view-set__steps .adt-btn{min-width:var(--adt-control-m);padding-inline:8px;justify-self:stretch}
+.view-set__steps output{text-align:center;font-size:var(--adt-text-body);font-variant-numeric:tabular-nums;color:var(--adt-color-text-1)}
+.view-set .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+@media(hover:none) and (pointer:coarse){.view-set .adt-btn,.view-set .adt-seg>button,.view-set .adt-select{min-height:44px}.view-set__steps{grid-template-columns:44px minmax(5ch,1fr) 44px auto}}

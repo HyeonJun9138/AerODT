@@ -179,20 +179,19 @@ test('the page asks for it where the plan says: the model, its rotors, a seat, t
   assert.deepEqual(calls.splice(0).map(([name, a, b]) => [name, a?.id ?? a, b === facts]),
     [['setModel', null, false], ['setModel', 'kp2a', true]], 'silent while the model is fetched, its voice once it stands');
   // The rotor button sets the hover; the slider and the tilt are told as they move; the look is not sound's business.
-  studio.rotorButton.onclick();
+  studio.panel.rotor.root.onclick();
   assert.deepEqual(calls.splice(0), [['show', {rpm: HOVER_SHARE, tilt: 0}]]);
   studio.setMotion({tilt: 45});
   studio.apply({exposure: 1});
   assert.deepEqual(calls.splice(0), [['show', {rpm: HOVER_SHARE, tilt: 45}]]);
   // A seat taken is the cabin wall; a fitted view steps out again.
-  studio.seatSelect.value = 'pilot';
   studio.setSeat('pilot');
   assert.deepEqual(calls.splice(0), [['show', {inside: true}]]);
   studio.view('front');
   assert.deepEqual(calls.splice(0), [['show', {inside: false}]]);
-  // 착지: the press opens the device and lifts the model; the sound is the wheels coming down, said by the stage.
-  studio.touchdownButton.onclick();
-  assert.deepEqual(calls.splice(0), [['arm'], ['stage.touchdown']]);
+  // 착지: the press opens the device, turns the rotors upright and lifts the model; the sound is the wheels coming down, said by the stage.
+  studio.states().find(state => state.label === '착지').press();
+  assert.deepEqual(calls.splice(0), [['arm'], ['show', {rpm: HOVER_SHARE, tilt: 0}], ['stage.touchdown']]);
   stage.onTouchdown(.9);
   assert.deepEqual(calls.splice(0), [['touchdown', .9]]);
   // Off screen nothing lands aloud, and the device is let go.

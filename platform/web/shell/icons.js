@@ -1,5 +1,6 @@
-// One line-icon set for the shell: 24px grid, 1.6 stroke, round caps. Names
-// come from the solution manifests, so an unknown name falls back to a dot.
+// One line-icon set for the whole program: 24 px grid, 1.6 stroke, round caps, one meaning a picture (DESIGN.md 아이콘).
+// Names also come from the solution manifests, so an unknown name falls back to a dot. Two names that mean the same are
+// drawn the same: play and start, focus and fit (전체 보기).
 const PATHS=Object.freeze({
   chart:'<path d="M4 4v16h16"/><path d="M7.5 15l3.5-4.5 3 3 4.5-6.5"/>',
   drone:'<circle cx="5.8" cy="5.8" r="2.8"/><circle cx="18.2" cy="5.8" r="2.8"/><circle cx="5.8" cy="18.2" r="2.8"/><circle cx="18.2" cy="18.2" r="2.8"/><path d="m7.8 7.8 8.4 8.4m0-8.4-8.4 8.4"/>',
@@ -12,7 +13,7 @@ const PATHS=Object.freeze({
   network:'<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M12 7.5v4.5l-5 4.3M12 12l5 4.3"/>',
   satellite:'<path d="m7 13 4-4 4 4-4 4zM2.5 7.5l3-3 3 3-3 3zM13.5 18.5l3-3 3 3-3 3zM7 9l2 2M13 15l2 2M15 7a3 3 0 0 1 2 2M15 3a7 7 0 0 1 6 6"/>',
   map:'<path d="m3 6 6-2.5 6 2.5 6-2.5V18l-6 2.5-6-2.5-6 2.5zM9 3.5V18M15 6v14.5"/>',
-  play:'<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10 8.5v7l5.5-3.5z"/>',
+  play:'<path d="M8 5.5v13l10.5-6.5z"/>',
   people:'<circle cx="9" cy="8.2" r="3"/><path d="M3.6 19.2c.4-3.4 2.6-5.3 5.4-5.3s5 1.9 5.4 5.3"/><circle cx="16.6" cy="9.4" r="2.4"/><path d="M15.4 13.6c2.7 0 4.6 1.6 5 4.6"/>',
   forecast:'<path d="M3 19h18M3.5 14.5 9 9l4 4 2-2M17.5 8.5 21 5m-5 0h5v5"/>',
   compare:'<rect x="3.5" y="5" width="7" height="14" rx="1.5"/><rect x="13.5" y="5" width="7" height="14" rx="1.5"/><path d="M6 15l2-3 1.5 1.5M16 14l1.5-3 2 2"/>',
@@ -22,13 +23,16 @@ const PATHS=Object.freeze({
   branch:'<circle cx="6" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><path d="M6 8v8m.6 0C9 11 17 15 18 8"/>',
   send:'<path d="M4 12 20 4l-5 16-3.5-6.5z"/><path d="m11.5 13.5 3.5-3.5"/>',
   database:'<ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/>',
-  check:'<circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.7 2.7L16.2 9"/>',
+  check:'<path d="m5 12.8 4.6 4.6L19 7.6"/>',
   library:'<path d="M4 4h4v16H4zM11.5 4v16M14.5 5.5l3.6-.9 3.3 14-3.6.9z"/>',
   layers:'<path d="M4 8.2 12 4l8 4.2-8 4.2zM4 12.2l8 4.2 8-4.2M4 16.2l8 4.2 8-4.2"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   home:'<path d="M4 11.2 12 4.5l8 6.7V20h-5v-5.5H9V20H4z"/>',
   sun:'<circle cx="12" cy="12" r="3.6"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>',
   moon:'<path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/>',
+  cloud:'<path d="M7.2 17.5a3.9 3.9 0 0 1-.3-7.8 5.3 5.3 0 0 1 10.2-.6 4.2 4.2 0 0 1-.4 8.4z"/>',
+  rain:'<path d="M7.2 14.2a3.9 3.9 0 0 1-.3-7.8 5.3 5.3 0 0 1 10.2-.6 4.2 4.2 0 0 1-.4 8.4z"/><path d="m8.6 17.2-1 2.8M12.6 17.2l-1 2.8M16.6 17.2l-1 2.8"/>',
+  snow:'<path d="M7.2 14.2a3.9 3.9 0 0 1-.3-7.8 5.3 5.3 0 0 1 10.2-.6 4.2 4.2 0 0 1-.4 8.4z"/><path d="M8 17.6v.1M12 17.6v.1M16 17.6v.1M10 20.4v.1M14 20.4v.1"/>',
   dot:'<circle cx="12" cy="12" r="3"/>',
   vertiport:'<circle cx="12" cy="12" r="8.5"/><path d="M9 8.5v7M15 8.5v7M9 12h6"/>',
   cursor:'<path d="M5.5 4l12 6.2-5 1.6-1.8 5z"/><path d="m13.5 13.5 4.5 4.5"/>',
@@ -42,7 +46,7 @@ const PATHS=Object.freeze({
   taxiway:'<circle cx="5.5" cy="17.5" r="2"/><circle cx="18.5" cy="6.5" r="2"/><path d="M7 16 17 8"/>',
   undo:'<path d="m8.5 4.5-5 5 5 5M3.5 9.5h12a5 5 0 0 1 0 10H11"/>',
   redo:'<path d="m15.5 4.5 5 5-5 5m5-5h-12a5 5 0 0 0 0 10H13"/>',
-  fit:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/>',
+  fit:'<path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.4"/>',
   locate:'<circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3"/>',
   trash:'<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
@@ -54,6 +58,9 @@ const PATHS=Object.freeze({
   save:'<path d="M5 4.5h11l3 3v12H5z"/><path d="M8.5 4.5v4.5h6V4.5M8.5 19.5v-6h7v6"/>',
   pause:'<path d="M9 6v12M15 6v12"/>',
   sidebar:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  panel:'<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15M17 8.5h1M17 11.5h1"/>',
+  edit:'<path d="m4.5 19.5.9-4L16.2 4.7a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L8.5 18.6z"/><path d="m14.3 6.6 3.1 3.1"/>',
+  copy:'<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V6.2A2.2 2.2 0 0 0 13.3 4H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/>',
   swap:'<path d="M3.5 8h17L16 3.5M20.5 16h-17L8 20.5"/>',
   switch:'<path d="m8.5 9.5 3.5-3.5 3.5 3.5M8.5 14.5l3.5 3.5 3.5-3.5"/>',
   start:'<path d="M8 5.5v13l10.5-6.5z"/>',
@@ -77,13 +84,13 @@ const PATHS=Object.freeze({
   back:'<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   forward:'<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="1.6"/>',
-  focus:'<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.6"/>',
+  focus:'<path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.4"/>',
   top_view:'<circle cx="12" cy="12" r="7.5"/><path d="M12 7.5v9M8.5 13l3.5 3.5 3.5-3.5"/>',
-  record:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/>',
+  record:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.7"/><circle cx="12" cy="12" r=".9"/>',
   to_start:'<path d="M7 6v12"/><path d="M18 6.5 9.8 12l8.2 5.5z"/>',
-  expand:'<path d="M14 4.5h5.5V10M19.5 4.5 13 11M10 19.5H4.5V14M4.5 19.5 11 13"/>',
-  contract:'<path d="M19.5 10.5H13V4M13 10.5 20 3.5M4.5 13.5H11V20M11 13.5 4 20.5"/>',
-  external:'<path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M17.5 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8A1.5 1.5 0 0 1 6 6.5h4"/>',
+  expand:'<path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5"/>',
+  contract:'<path d="M10.5 4.5v6h-6M10.5 10.5 4 4M13.5 19.5v-6h6M13.5 13.5 20 20"/>',
+  external:'<path d="M10.5 5h-4A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5v-4"/><path d="M14.5 4H20v5.5M20 4l-7.5 7.5"/>',
   power:'<path d="M12 4v8"/><path d="M7.6 6.8a7 7 0 1 0 8.8 0"/>',
   rotate_left:'<path d="M4 8.5a8.4 8.4 0 1 1-.3 6M4 4v4.5h4.5"/>',
   rotate_right:'<path d="M20 8.5a8.4 8.4 0 1 0 .3 6M20 4v4.5h-4.5"/>',
@@ -94,6 +101,16 @@ const PATHS=Object.freeze({
   // 홈 화면에 추가 (shell/home_install.js): a browser's own share and menu controls as it draws them, and the icon set on a home screen.
   share:'<path d="M12 14.5V3.5M8.2 7 12 3.5 15.8 7"/><path d="M8.5 10.5h-2A1.5 1.5 0 0 0 5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7a1.5 1.5 0 0 0-1.5-1.5h-2"/>',
   add_home:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+  // The frame of 2026-12-30: settings, wind, seat, rules, an automatic design, many aircraft.
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3.6v2.6M12 17.8v2.6M4.7 7.8l2.3 1.3M17 14.9l2.3 1.3M19.3 7.8 17 9.1M7 14.9l-2.3 1.3"/><circle cx="12" cy="12" r="6.2"/>',
+  wind:'<path d="M3 9h11a2.6 2.6 0 1 0-2.5-3.4M3 13h15a2.6 2.6 0 1 1-2.5 3.4M3 17h7a2.2 2.2 0 1 1-2.1 2.9"/>',
+  // An answer that rises past its mark and settles: the gains of a controller being tuned.
+  tune:'<path d="M3.5 9.5h17" stroke-dasharray="2 3"/><path d="M3.5 19.5c3.2 0 3.4-14.5 6.6-14.5 2.6 0 2.4 7.5 4.7 7.5 1.9 0 1.9-3 5.7-3"/>',
+  bolt2:'<path d="m10.5 4 1.9 5.1 5.1 1.9-5.1 1.9L10.5 18l-1.9-5.1L3.5 11l5.1-1.9z"/><path d="M18 15.5v5M15.5 18h5"/>',
+  seat:'<path d="M7 4.5v9.5h8l1.5 5.5M7 14l-1 5.5M7 9.5h6"/>',
+  shield:'<path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6z"/>',
+  fleet:'<path d="M8.2 3.5 12.7 14l-4.5-2-4.5 2z"/><path d="M16.6 11 20.4 20l-3.8-1.7L12.8 20z"/>',
+  keyboard:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v.1M10.3 10v.1M13.7 10v.1M17 10v.1M8 14h8"/>',
   more:'<circle cx="12" cy="5.5" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="12" cy="18.5" r=".9"/>',
 });
 export function iconSvg(name,{size=24,className='adt-icon'}={}){

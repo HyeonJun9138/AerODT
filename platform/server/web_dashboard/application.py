@@ -1518,10 +1518,12 @@ def create_app(config=None, *, sources=None, _shared=None):
     from solutions.aam.integrated_operations.mission.comm_studio import CommStudio
     from solutions.aam.integrated_operations.mission.comm_geography import CommGeography
 
+    radio_host = _shared.workspace_directory if _shared else workspace_directory
+
     def prepare_radio_area(identifier, name, bounds):
         from solutions.aam.integrated_operations.mission.radio_area_import import prepare_area
         return prepare_area(workspace_directory, identifier, name, bounds, dem_directory=local_package,
-                            mbtiles_path=settings.get('radio_mbtiles_path'))
+                            mbtiles_path=settings.get('radio_mbtiles_path'), shared=radio_host)
 
     comm_areas = RadioAreas(workspace_directory)
     comm_geography = CommGeography(comm_areas, ROOT / 'solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json',
@@ -1737,7 +1739,7 @@ def create_app(config=None, *, sources=None, _shared=None):
         local_package=local_package, local_dem=local_dem, bare_earth_dem=bare_earth_dem,
         local_tiles=local_tiles, conditioned_tiles=conditioned_tiles, orthophoto=orthophoto,
         vworld=vworld, airspace=airspace, comm_engine_base=comm_engine_base, layout_templates=layout_templates,
-        hangar=hangar)
+        hangar=hangar, workspace_directory=workspace_directory)
 
     def build_simulation(key):
         directory = simulation_workspace(workspace_directory, key)

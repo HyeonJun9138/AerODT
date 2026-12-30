@@ -1,53 +1,24 @@
-.aircraft-camera-panel{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:10px;height:100%;min-height:0;color:#d5e4e9;font:12px "Segoe UI","Malgun Gothic",sans-serif;overflow:auto}
-.ac-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}.ac-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;opacity:.85}
-.aircraft-camera-panel button{color:inherit;border:1px solid #b2d0d32b;background:#aecad00b;border-radius:7px;cursor:pointer;font:inherit}
-.aircraft-camera-panel button:hover{background:#b6dce222}.aircraft-camera-panel button:focus-visible{outline:2px solid #93dcd2;outline-offset:2px}
-.ac-ai{padding:7px 10px;white-space:nowrap;letter-spacing:.3px;font-size:11px!important}.ac-ai::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#98a8ae;margin-right:6px}.ac-ai[aria-pressed=true]::before{background:#83debf}.ac-ai[aria-pressed=true]{border-color:#7dccb980;color:#b8efdf}
-.ac-viewport{position:relative;background:#0c1821;border:1px solid #c1dee31b;border-radius:9px;overflow:hidden;flex:1 1 auto;min-height:85px;display:flex;align-items:center;justify-content:center}.ac-viewport canvas{width:100%;height:100%;object-fit:contain;min-height:0;display:block}.ac-cover{position:absolute;inset:0;display:grid;place-items:center;color:#aac0c8;background:#13232be6;font-size:11px}.ac-cover[hidden]{display:none}
-.ac-directions{display:grid;grid-template-columns:58px 48px 58px 58px;grid-template-rows:29px 32px 29px;gap:4px;align-self:center;flex-shrink:0}.ac-direction{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px!important}.ac-direction span:first-child{font-size:15px;color:#97c8d3}.ac-front{grid-area:1/2/2/3}.ac-left{grid-area:2/1/3/2}.ac-right{grid-area:2/3/3/4}.ac-rear{grid-area:3/2/4/3}.ac-down{grid-area:2/4/3/5}.ac-aircraft{grid-area:2/2/3/3;display:grid;place-items:center;color:#a1b9c1}.ac-aircraft svg{width:30px;height:30px}.ac-direction[aria-pressed=true]{color:#d8fff5;background:#91cdb530;border-color:#95dfc768}
-.ac-status{display:flex;justify-content:space-between;gap:8px;flex-shrink:0;font-size:10px;color:#a4b9c1;border-top:1px solid #c1dee316;padding-top:7px}.ac-perf{font-variant-numeric:tabular-nums;white-space:nowrap;color:#8fd6c8}.ac-status span:last-child{max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
-@media(max-height:550px){.aircraft-camera-panel{gap:6px;padding:8px}.ac-directions{grid-template-rows:24px 28px 24px;gap:2px}}
-
-.ac-direction{padding:0 4px!important;white-space:nowrap}.ac-direction span:last-child{white-space:nowrap}
-
-.ww-shell[data-window-kind="aircraft-camera"] .ww-content{container-type:size}
-@container (max-height:320px){
- .aircraft-camera-panel{gap:5px;padding:7px;overflow:hidden}
- .ac-ai{padding:4px 7px}.ac-directions{grid-template-rows:20px 23px 20px;gap:2px}
- .ac-direction{font-size:10px!important}.ac-aircraft svg{width:22px;height:22px}
- .ac-viewport{min-height:55px}.ac-status{padding-top:3px;font-size:9px}
-}
-
-/* Obstacles the operator puts in front of the camera on purpose. Marked in the
-   warning hue rather than the panel's own, because pressing one of these adds
-   an object to the shared snapshot and that should never feel like a view
-   toggle. */
-.ac-intruders{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 0 0}
-.ac-intruder-label{font-size:10px;letter-spacing:.08em;color:#8aa3b3}
-.ac-intruder{
-  border:1px solid #ffb35c66;border-radius:6px;background:#ffb35c14;color:#ffd09a;
-  padding:5px 11px;font:500 11.5px system-ui,sans-serif;cursor:pointer;
-  transition:background .15s,border-color .15s,color .15s;
-}
-.ac-intruder:hover{background:#ffb35c26;border-color:#ffb35c99;color:#ffe0bd}
-.ac-intruder:focus-visible{outline:2px solid #ffd9a0;outline-offset:2px}
-.ac-intruder:active{background:#ffb35c3a}
-.ac-intruder-status{margin-left:auto;font-size:10.5px;color:#ffb35c;font-variant-numeric:tabular-nums}
-
-/* On the white window of the light theme the words take the text colours of the design system. The picture stays dark. */
-:root[data-theme="light"] .aircraft-camera-panel{
-  color:var(--adt-color-text-1);
-  & .ac-name{color:var(--adt-color-text-2);opacity:1}
-  & button{border-color:var(--adt-color-border);background:var(--adt-color-surface-raised)}
-  & button:hover{background:var(--adt-color-accent-soft)}
-  & .ac-intruder:hover{color:var(--adt-color-text-1)}
-  & button:focus-visible{outline-color:var(--adt-color-focus)}
-  & .ac-ai::before{background:var(--adt-color-text-2)}
-  & :is(.ac-ai,.ac-direction)[aria-pressed=true]{color:var(--adt-color-text-1);background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
-  & .ac-ai[aria-pressed=true]::before{background:var(--adt-color-status-ok)}
-  & .ac-direction span:first-child{color:var(--adt-color-accent)}
-  & :is(.ac-aircraft,.ac-intruder-label,.ac-status){color:var(--adt-color-text-2)}
-  & .ac-status{border-top-color:var(--adt-color-border)}
-  & .ac-perf{color:var(--adt-color-status-ok)}
-  & .ac-intruder-status{color:var(--adt-color-status-caution)}
-}
+/* The small picture over the map (shell/picture_window.js) and the camera of an aircraft in it (aircraft_camera_panel.js).
+   The same camera stands in the card of 실시간 모니터링. The picture stays dark in both themes. */
+.picture-window{position:absolute;z-index:5;left:14px;bottom:44px;width:320px;max-width:calc(100% - 28px);overflow:hidden;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-float);color:var(--adt-color-text-1);
+  box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-body)}
+.picture-window[data-size="large"]{width:min(520px,calc(100% - 28px))}
+.picture-window__head{display:flex;align-items:center;gap:4px;padding:6px 6px 6px 14px}
+.picture-window__head>b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--adt-weight-semibold)}
+.ac-viewport{position:relative;aspect-ratio:2;overflow:hidden;background:var(--adt-flight-ground)}
+.ac-viewport canvas{display:block;width:100%;height:100%;object-fit:contain}
+.ac-name{position:absolute;left:10px;top:8px;padding:3px 8px;border-radius:var(--adt-radius-tag);background:var(--adt-flight-surface-strong);color:var(--adt-flight-text-1);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold)}
+.ac-name:empty{display:none}
+.ac-cover{position:absolute;inset:0;display:grid;place-items:center;background:var(--adt-flight-ground);color:var(--adt-flight-text-2)}
+.ac-cover[hidden],.ac-ai-status[hidden]{display:none}
+.ac-foot{display:grid;gap:8px;padding:10px 12px 12px}
+.ac-row{display:flex;align-items:center;gap:8px;min-width:0}
+.ac-row>.adt-btn{margin-left:auto}
+.ac-row>.adt-switch{flex:none;gap:8px}
+.ac-ai-status,.ac-intruder-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.ac-intruder-status{color:var(--adt-color-status-caution)}
+/* Clear of the strip, which comes this way beside an open panel. */
+@media(max-width:1500px){.picture-window{bottom:100px}}
+@media(min-width:641px) and (min-height:501px){[data-panel=open]>.picture-window{bottom:100px}}
+@media(max-width:640px){.picture-window{left:8px;top:78px;bottom:auto;width:min(236px,calc(100% - 16px))}.picture-window[data-size="large"]{width:calc(100% - 16px)}.picture-window:not([data-size="large"]) .ac-foot{display:none}}
+@media(max-height:500px){.picture-window,.picture-window[data-size="large"]{left:8px;top:8px;bottom:auto;width:230px}.picture-window .ac-foot{display:none}}

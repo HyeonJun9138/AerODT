@@ -1,4 +1,4 @@
-// Which card on home's ring of domains lists a solution (shell/domain_carousel.js). A solution's
+// Which card of home lists a solution (shell/home.js). A solution's
 // own `domain` is what it runs in: its address, its map, its server routes. Its home domain is
 // only where home shows it. Cinema runs in the library domain.
 // The catalogue gives `home_domain`; a catalogue from an older server does not, and then the

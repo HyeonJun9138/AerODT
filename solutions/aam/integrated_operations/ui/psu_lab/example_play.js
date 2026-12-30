@@ -4,23 +4,28 @@
 // its job is to make "if I write this, that happens" visible at a glance.
 const NS='http://www.w3.org/2000/svg';
 const S=[44,96],W=[150,96],C=[258,96],E=[376,96];
+// Leaving a vertiport: the stand, its FATO above, a second FATO below, one way out.
+const STAND=[44,100],PAD=[130,64],PAD2=[130,136],OUT=[376,64];
 // For each situation: the flight's way, the moment it meets trouble if nothing is done (0..1 of the loop),
-// what is in the way, where it would wait in the air, and the other way round.
+// what is in the way, where it would wait in the air, and the other way round. A place with `only` is drawn for that
+// action alone.
 export const SCENES=Object.freeze({
-  departure_fato:{path:[[44,132],S,W,C,E],meet:.16,hold:null,other:{kind:'pad',at:S,until:.34,leaves:[S,W,C,E]},alt:[[44,132],[100,132],W,C,E],
-    places:[{at:S,label:'FATO',pad:true},{at:[100,132],label:'다른 FATO',pad:true},{at:[44,132],label:'주기장',stand:true}]},
+  departure_fato:{path:[STAND,PAD,OUT],meet:.16,hold:null,other:{kind:'pad',at:PAD,until:.34,leaves:[PAD,OUT]},alt:[STAND,PAD2,[220,136],[290,64],OUT],
+    places:[{at:PAD,label:'FATO',pad:true},{at:PAD2,label:'다른 FATO',pad:true},{at:STAND,label:'주기장',stand:true}]},
   arrival_entry:{path:[S,W,C,E],meet:.65,hold:null,other:{kind:'lead',path:[W,C,E],from:.03,to:.65},
     places:[{at:S,label:'출발 주기장',stand:true},{at:E,label:'도착 FATO',pad:true},{at:C,label:'입항점',fix:true}]},
-  in_trail:{path:[S,W,C,E],meet:.44,hold:1,other:{kind:'lead',path:[W,C,E],from:.08,to:.98},alt:[S,W,[204,44],[318,44],E],
-    places:[{at:S,label:'출발',pad:true},{at:E,label:'도착',pad:true},{at:W,label:'앞 지점',fix:true}]},
+  in_trail:{path:[S,W,C,E],meet:.44,hold:1,other:{kind:'lead',path:[W,C,E],from:.08,to:.8},alt:[S,W,[204,44],[318,44],E],
+    places:[{at:S,label:'출발지',pad:true},{at:E,label:'도착지',pad:true},{at:W,label:'앞 지점',fix:true}]},
   crossing:{path:[S,W,C,E],meet:.44,hold:1,other:{kind:'cross',path:[[258,18],[258,146]],from:.14,to:.63},alt:[S,W,[204,44],[318,44],E],
-    places:[{at:S,label:'출발',pad:true},{at:E,label:'도착',pad:true},{at:W,label:'앞 지점',fix:true},{at:C,label:'교차점',fix:true}]},
+    places:[{at:S,label:'출발지',pad:true},{at:E,label:'도착지',pad:true},{at:W,label:'앞 지점',fix:true},{at:C,label:'교차점',fix:true}]},
   arrival_fato:{path:[S,W,C,E],meet:.64,hold:2,other:{kind:'pad',at:E,until:.86},alt:[S,W,C,[376,44]],divert:[S,W,[204,40],[150,22]],
-    places:[{at:S,label:'출발',pad:true},{at:E,label:'착륙 FATO',pad:true},{at:[376,44],label:'다른 FATO',pad:true},{at:C,label:'입항점',fix:true},{at:[150,22],label:'다른 버티포트',pad:true}]},
+    places:[{at:S,label:'출발지',pad:true},{at:E,label:'착륙 FATO',pad:true},{at:[376,44],label:'다른 FATO',pad:true,only:'other_fato'},{at:C,label:'입항점',fix:true},{at:[150,22],label:'다른 버티포트',pad:true,only:'divert'}]},
   no_stand:{path:[S,W,C,E],meet:.64,hold:2,other:{kind:'stands',at:E,until:.86},divert:[S,W,[204,40],[150,22]],
-    places:[{at:S,label:'출발',pad:true},{at:E,label:'FATO',pad:true},{at:C,label:'입항점',fix:true},{at:[150,22],label:'다른 버티포트',pad:true}]},
-  late:{path:[S,W,C,E],meet:.1,hold:null,other:{kind:'clock'},places:[{at:S,label:'출발',pad:true},{at:E,label:'도착',pad:true}]},
+    places:[{at:S,label:'출발지',pad:true},{at:E,label:'FATO',pad:true},{at:C,label:'입항점',fix:true},{at:[150,22],label:'다른 버티포트',pad:true,only:'divert'}]},
+  late:{path:[S,W,C,E],meet:.1,hold:null,other:{kind:'clock'},places:[{at:S,label:'출발지',pad:true},{at:E,label:'도착지',pad:true}]},
 });
+// The word over the aircraft that is in the way.
+const OTHER=Object.freeze({lead:'앞 기체',cross:'교차 기체',pad:'사용 중'});
 const lengths=points=>points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[1]-points[i][1]));
 // A point a fraction of the way along a polyline, with the heading there.
 export function along(points,fraction){
@@ -46,7 +51,12 @@ export function flightAt(scene,action,t){
     if(t<start+span)return travel(scene.path,start,start+span);
     return {...along(scene.path,1),state:'fato_wait',gone:t>=.94};
   }
-  if(action==='slow_down'){const p=travel(scene.path,start,start+span+.26);return {...p,state:p.state==='moving'?'slowed':p.state};}
+  // At full speed to the second point, slower from there: the distance to the one ahead stays.
+  if(action==='slow_down'){
+    const parts=lengths(scene.path),share=parts[0]/parts.reduce((sum,n)=>sum+n,0),turn=start+span*share;
+    if(t<turn)return travel(scene.path,start,start+span);
+    return {...along(scene.path,share+(1-share)*(t-turn)/(1-turn)),state:'slowed',gone:t>=1};
+  }
   if(action==='reroute'||action==='other_fato')return travel(scene.alt??scene.path,start,start+span+.04);
   if(action==='divert')return travel(scene.divert??scene.alt??scene.path,start,start+span);
   if(action==='change_level')return {...travel(scene.path,start,start+span),lifted:true};
@@ -98,17 +108,21 @@ export class ExamplePlay{
     this.scene=scene;this.action=action;this.label=label;
     this.svg.setAttribute('aria-label',`예시: ${label}`);
     const el=(t,a,x)=>this.el(t,a,x),d=points=>points.map((p,i)=>`${i?'L':'M'}${p[0]} ${p[1]}`).join(''),nodes=[];
+    const places=scene.places.filter(place=>!place.only||place.only===action);
     const way=action==='divert'?scene.divert:action==='reroute'||action==='other_fato'?scene.alt:null;
     nodes.push(el('path',{class:'pl-ex-way',d:d(scene.path)}));
     if(way)nodes.push(el('path',{class:'pl-ex-way pl-ex-way--alt',d:d(way)}));
     if(scene.other.kind==='cross')nodes.push(el('path',{class:'pl-ex-way pl-ex-way--other',d:d(scene.other.path)}));
-    for(const place of scene.places){
+    for(const place of places){
       const [x,y]=place.at;
       nodes.push(place.fix?el('circle',{class:'pl-ex-fix',cx:x,cy:y,r:3.5}):el('rect',{class:place.stand?'pl-ex-stand':'pl-ex-pad',x:x-9,y:y-9,width:18,height:18,rx:3}),
         // A name under its place stands clear of the square and of the ring drawn round a busy pad.
         el('text',{class:'pl-ex-name',x,y:y+(y<60?-14:25)},place.label));
     }
     this.base.replaceChildren(...nodes);
+    // The box keeps its size and stands with its middle on what is drawn.
+    const ys=[...places.flatMap(({at:[,y]})=>[y-(y<60?26:14),y+(y<60?12:29)]),...(way??[]).map(([,y])=>y),...(scene.other.kind==='stands'?[E[1]+64]:[])];
+    this.svg.setAttribute('viewBox',`0 ${Math.round((Math.min(...ys)+Math.max(...ys))/2-78)} 420 156`);
     if(changed)this.started=0;
     if(this.still){this.draw(.55);return;}
     if(this.frame==null)this.tick();
@@ -135,6 +149,7 @@ export class ExamplePlay{
       if(other.kind==='pad')nodes.push(el('circle',{class:'pl-ex-busy',cx:other.x,cy:other.y,r:12.5}));
       nodes.push(el('path',{class:'pl-ex-other',d:plane,transform:`translate(${other.x} ${other.y}) rotate(${other.heading??0})`}));
     }
+    if(other.shown&&OTHER[other.kind])nodes.push(other.kind==='cross'?el('text',{class:'pl-ex-name pl-ex-name--beside',x:other.x+12,y:other.y+4},OTHER.cross):el('text',{class:'pl-ex-name',x:other.x,y:other.y-(other.kind==='pad'?18:13)},OTHER[other.kind]));
     if(mine.clash)nodes.push(el('circle',{class:'pl-ex-clash',cx:mine.x,cy:mine.y,r:13}));
     if(!mine.gone){
       const lift=mine.lifted?-13:0;

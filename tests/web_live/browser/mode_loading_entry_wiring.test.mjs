@@ -1,29 +1,12 @@
+// The one cover of the map and of a flight (shell/workspace_loading.js): who may write on it, what it says, how it is left.
 import {browserResourceFile} from './web_resource_paths.mjs';
-// What the page has to keep true for a card's mark to carry on as the loading mark:
-// where the entry is asked for, where the screen is held, and the drawing both share.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MARK_LOOP_MS} from '../../../platform/web/shell/mode_loading_entry.js';
 import {StudioShell} from '../../../platform/web/shell/studio_shell.js';
 import {miniDocument} from './shell_dom.mjs';
 
 const read=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
-
-test('a mode that opens the shared map is entered from its card, and its screen is held before the map shows',()=>{
-  const app=read('app.js');
-  assert.match(app,/import \{ModeLoadingEntry\} from '\.\/shell\/mode_loading_entry\.js';/);
-  assert.match(app,/new ModeLoadingEntry\(\{document,window,directory:\$\('home'\),loading:operationsLoading\}\)/);
-  assert.match(app,/navigateMode:\(item,swap\)=>\{\s*if\(opensSimulation\(item\)\)loadingEntry\.enterFrom\(item,swap\);/);
-  const open=app.slice(app.indexOf('const openMode=async'),app.indexOf('const home=new HomeScreen'));
-  const shown=open.indexOf("covers.open('operations'"),held=open.indexOf('await loadingEntry.held()');
-  const applied=open.lastIndexOf('applySolution(solution,item,shown)'),revealed=open.indexOf('revealWorkspace(solution.domain)'),closed=open.indexOf('cover.close()');
-  assert.ok(shown>=0&&held>shown,'the screen is shown before the entry has anything to hold');
-  assert.ok(applied>held&&revealed>held,'the map\'s own entry is not played behind a screen that is still up');
-  assert.ok(closed>revealed);
-  assert.ok(held<open.indexOf('}catch(error){'),'a map that could not be prepared is not held');
-  assert.match(app,/addEventListener\('pagehide',\(\)=>loadingEntry\.destroy\(\),\{once:true\}\)/);
-});
 
 test('both drone routes keep the mode loader open through scene preparation',()=>{
   const app=read('app.js');
@@ -35,7 +18,6 @@ test('both drone routes keep the mode loader open through scene preparation',()=
   const ready=open.indexOf('await studio.prepare(');
   const close=open.indexOf('cover.close()',ready);
   assert.ok(show>=0 && show<mount && mount<model && model<ready && ready<close);
-  assert.match(app,/await openMode\(solution,next,'kp2_mini'\)/);
 });
 
 test('a design saved since the flight room was opened is flown in a room made anew, every other aircraft in the one that is there',async()=>{
@@ -59,35 +41,6 @@ test('a design saved since the flight room was opened is flown in a room made an
     assert.deepEqual([studioShell.opened.get('drone_flight').studio.modelId,made,failed],[id,rooms,[]]);
     studioShell.close();
   }
-});
-
-test('the card and the loading screen draw the same mark, on the same square',()=>{
-  const brand=read('shell/studio_brand.js');
-  assert.match(brand,/\['operations', new URL\('\.\/branding\/integrated_operations\.svg', import\.meta\.url\)\.href\]/);
-  const drawing=read('shell/branding/integrated_operations.svg');
-  assert.match(drawing,/viewBox="0 0 48 48"/,'the square the entry measures the loading mark by');
-  const html=read('index.html');
-  const loading=html.slice(html.indexOf('<dialog id="operations-loading"'),html.indexOf('</dialog>',html.indexOf('<dialog id="operations-loading"')));
-  const wings=[...loading.matchAll(/<use href="\/static\/shell\/branding\/integrated_operations\.svg\?v=2#([a-z-]+)"\/>/g)].map(match=>match[1]);
-  assert.deepEqual(wings,['upper-wing','lower-wing','center-wing']);
-  for(const wing of wings)assert.match(drawing,new RegExp(`id="${wing}"`));
-  assert.match(loading,/<svg class="operations-loading-mark" viewBox="-40 -15 128 78"/,'drawn in its own units, not moved or resized within the view');
-});
-
-test('home entry fits a two-second loop and all wings wait for arrival',()=>{
-  const css=read('domains/uam/integrated_operations/workspace_tools.css');
-  assert.match(css,/animation:operations-mark-flight 2s var\(--phase\) infinite both/);
-  assert.match(css,/animation:operations-mark-trail 2s var\(--phase\) infinite both/);
-  assert.equal(MARK_LOOP_MS,2000);
-  const flight=css.slice(css.indexOf('@keyframes operations-mark-flight'),css.indexOf('@keyframes operations-mark-trail'));
-  assert.match(flight,/38%,76% \{transform:translate\(0,0\) rotate\(0deg\); opacity:1\}/);
-  // The earliest wing is ahead by its phase; the mark has to have arrived before that one leaves.
-  const phases=[...css.matchAll(/\.mark-flight-[a-z]+ \{[^}]*--phase:(-?\d+)ms\}/g)].map(match=>Number(match[1]));
-  assert.equal(phases.length,3);
-  const rests=(.76-.38)*MARK_LOOP_MS+Math.min(...phases);
-  const entry=read('shell/mode_loading_entry.js');
-  const travel=Number(entry.match(/const TRAVEL_MS=(\d+);/)[1]);
-  assert.ok(travel+100<=rests,`the mark travels for ${travel} ms and every wing rests for ${rests} ms`);
 });
 
 function loadingScreen(){
@@ -133,10 +86,10 @@ test('the cover has no invented percentage and only its current flight may updat
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
   let canceled=0;
-  const a=loader.open('vdt',{title:'비행체 성능 시험',detail:'KP-2A',label:'기체 설정 확인 중',cancel:()=>canceled++});
+  const a=loader.open('vdt',{title:'비행체 성능 시험',label:'기체 설정 확인 중…',cancel:()=>canceled++});
   assert.equal(dialog.open,true);
   assert.equal(get('.operations-loading-bar')['aria-valuenow'],undefined);
-  assert.equal(get('#operations-loading-detail').textContent,'KP-2A');
+  assert.equal(get('#operations-loading-label').textContent,'기체 설정 확인 중','a word, without the dots');
   a.progress(0.55);
   assert.equal(get('.operations-loading-bar')['aria-valuenow'],'55');
   a.progress(NaN);a.progress(.21);
@@ -147,7 +100,6 @@ test('the cover has no invented percentage and only its current flight may updat
   const b=loader.open('operations',{title:'AAM 통합 시뮬레이션',label:'지도 준비 중'});
   a.progress(.91);a.close();
   assert.equal(dialog.open,true);
-  assert.equal(get('#operations-loading-detail').hidden,true);
   assert.equal(get('.operations-loading-bar')['aria-valuenow'],undefined);
   dialog.listeners.cancel({preventDefault(){}});
   assert.equal(canceled,1);
@@ -160,14 +112,11 @@ test('KP flight and drone receive separate cancel actions through the shared loa
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
   const a=loader.open('vdt',{title:'비행 시뮬레이션',label:'준비 중',cancel(){}});
-  assert.equal(get('#operations-loading-return').textContent,'돌아가기','the shelf the flight was started from');
+  assert.equal(get('#operations-loading-return').textContent,'취소','one word, whatever opens');
   a.close();
-  const test=loader.open('vdt',{title:'성능 시험',label:'준비 중',visual:true,cancel(){}});
-  assert.equal(get('#operations-loading-return').textContent,'시험 조건으로');
-  test.close();
   const b=loader.open('drone',{title:'Drone',language:'en',label:'Preparing',cancel(){}});
-  assert.equal(get('#operations-loading-return').textContent,'Back');
-  b.detail('Airport');b.progress(1);
+  assert.equal(get('#operations-loading-return').textContent,'Cancel');
+  b.progress(1);
   assert.equal(get('.operations-loading-bar')['aria-valuenow'],'99','ready is signaled by the scene, not the last tile');
   get('#operations-loading-return').onclick();
   assert.equal(dialog.open,false);
@@ -178,9 +127,6 @@ test('flight stages describe the visible bottleneck and never carry over to a ne
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
   const first=loader.open('vdt',{title:'비행체 성능 시험',label:'준비'});
   first.flightProgress(.4,{site:false,aircraft:true,map:false});
-  assert.equal(get('#operations-loading-stages').hidden,false);
-  assert.equal(get('#loading-aircraft').dataset.ready,'true');
-  assert.equal(get('#loading-site').dataset.ready,'false');
   assert.match(get('#operations-loading-label').textContent,/이륙장/);
   assert.equal(dialog.dataset.slowFrames,undefined);
   first.flightProgress(.8,{site:true,aircraft:true,map:false,slowFrames:true});
@@ -188,13 +134,10 @@ test('flight stages describe the visible bottleneck and never carry over to a ne
   assert.match(get('#operations-loading-label').textContent,/주변/);
   first.close();
   const second=loader.open('drone',{title:'Fly',language:'en',label:'Preparing'});
-  assert.equal(get('#operations-loading-stages').hidden,true);
   second.flightProgress(.5,{site:true,aircraft:false,map:true});
   first.flightProgress(1,{site:true,aircraft:true,map:true,slowFrames:true});
   assert.equal(dialog.dataset.slowFrames,undefined);
-  assert.equal(get('#loading-aircraft').dataset.ready,'false');
   assert.match(get('#operations-loading-label').textContent,/aircraft/i);
-  assert.equal(get('#operations-loading-percent').textContent,'50%');
   second.close();
 });
 
@@ -209,9 +152,7 @@ test('the failed cover offers one retry, discards late progress and clears on th
   a.fail('비행 설정을 불러오지 못했습니다.',()=>retries++);
   a.flightProgress(.92,{aircraft:true,site:true,map:true});
   assert.equal(get('#operations-loading-label').textContent,'비행 설정을 불러오지 못했습니다.');
-  assert.equal(get('#operations-loading-percent').hidden,true);
   assert.equal(get('.operations-loading-bar').hidden,true);
-  assert.equal(get('#operations-loading-stages').hidden,true);
   assert.equal(retry.hidden,false);
   const old=retry.onclick;
   old();old();
@@ -229,48 +170,41 @@ test('the AAM cover reports the actual setup, route and map steps without simula
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
   const ticket=loader.open('operations',{title:'AAM 통합 시뮬레이션',label:'준비 중'});
   const bar=get('.operations-loading-bar'),title=get('#operations-loading-label');
-  const stages=['#loading-aircraft','#loading-site','#loading-map'].map(get);
   ticket.mapStage('setup');
-  assert.deepEqual(stages.map(n=>n.textContent),['환경 설정','시설과 항로','3D 지도']);
-  assert.equal(stages[0].dataset.current,'true');
-  assert.equal(get('#operations-loading-stages').hidden,false);
+
+
   ticket.mapStage('routes');
-  assert.equal(stages[0].dataset.ready,'true');assert.match(title.textContent,/버티포트/);
+
   ticket.mapStage('map',{imagery:'ready',terrain:'pending'});
   assert.match(title.textContent,/지형/);
-  assert.equal(stages[2].dataset.ready,'false');
+
   ticket.mapStage('map',{imagery:'ready',terrain:'ready',tilesLoaded:false});
   assert.match(title.textContent,/주변 지도/);
-  ticket.mapStage('ready');assert.ok(stages.every(n=>n.dataset.ready==='true'));
-  assert.equal(get('#operations-loading-percent').hidden,true);assert.equal(bar['aria-valuenow'],undefined);
+  ticket.mapStage('ready');
   ticket.close();
   const next=loader.open('vdt',{title:'Flight',language:'en',label:'Loading'});
   ticket.mapStage('setup');
-  assert.equal(title.textContent,'Loading');assert.equal(get('#operations-loading-stages').hidden,true);
-  assert.equal(stages[0].textContent,'Aircraft');assert.notEqual(stages[0].dataset.current,'true');
+
   next.close();
   const english=loader.open('operations',{language:'en',title:'AAM simulator',label:'Loading'});
   english.mapStage('map',{imagery:'pending'});
   assert.match(title.textContent,/imagery/);
-  assert.deepEqual(stages.map(n=>n.textContent),['Settings','Routes','3D map']);
+
   english.close();
 });
 
-test('the flight cover highlights only the first pending prerequisite, including out-of-order completion',async()=>{
+test('the flight cover names the first thing it still waits for, whatever is done before it',async()=>{
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
-  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog),said=()=>get('#operations-loading-label').textContent;
   for(const kind of ['drone','vdt']){
     const ticket=loader.open(kind,{title:'Flight',label:'Loading',language:'en'});
-    const stages=['#loading-aircraft','#loading-site','#loading-map'].map(get);
-    const current=()=>stages.filter(s=>s.dataset.current==='true').map(s=>s.textContent);
     ticket.flightProgress(null,{aircraft:true,site:false,map:true});
-    assert.deepEqual(current(),['Takeoff area']);
-    assert.equal(stages[2].dataset.ready,'true');
+    assert.match(said(),/takeoff area/);
     assert.equal(get('.operations-loading-bar')['aria-valuenow'],undefined);
     ticket.flightProgress(.88,{aircraft:true,site:true,map:false});
-    assert.deepEqual(current(),['Surroundings']);
+    assert.match(said(),/terrain/);
     ticket.flightProgress(1,{aircraft:true,site:true,map:true});
-    assert.deepEqual(current(),[]);
+    assert.match(said(),/flight view/);
     ticket.close();
   }
 });

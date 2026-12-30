@@ -1,17 +1,20 @@
-import {endpoint,escapeText as esc,btn,ico,icon,choices,fact,stages,layoutNames,smart,num} from './instruments.js';
+import {endpoint} from './instruments.js';
+import {sidePanel,PHONE} from '../../../../platform/web/design_system/parts.js';
+import {isStageOnly} from '../../../../platform/web/shell/stage_only.js';
+import {paintBar} from './test_bar.js';
+import {TestStrip} from './test_strip.js';
+import {testPanel,hasResults} from './test_panel.js';
 import {recordTilt,nextTilt,sweepPeriod} from './tilt_survey.js';
 import {isDriven} from './powered_wake.js';
 import {showGauges,labelGrid,flowKeys} from './volume_display.js';
 import {changeInlet,syncInlet,inletLabel} from './wind_controls.js';
-import {inletVector} from './section_geometry.js';
 import {flightField} from './flight_flow.js';
 import {showFlightReadings} from './flight_wind.js';
-import {defaultDrive,changeDrive,driveBar,updatePowered} from './powered_controls.js';
+import {defaultDrive,changeDrive,updatePowered} from './powered_controls.js';
 import {showSurface,showProbe,pressureReference,previewTunnel} from './pressure_display.js';
 import {readProgress} from './progress.js';
-import {staticThrust,hoverSetting,showThrust,thrustBar,adjustStand,changeLoad} from './thrust_test.js';
-import {articleName,changeArticle,specimenReadings} from './test_article.js';
-import {inspection} from './inspection.js';
+import {staticThrust,hoverSetting,showThrust,adjustStand,changeLoad} from './thrust_test.js';
+import {placeArticle,changeArticle} from './test_article.js';
 import {askUnder} from './vehicle_vdt/ui_kit.js';
 import {openDesign} from '../../../../platform/web/shell/flight_lab_link.js';
 import {LabSound} from './lab_sound.js';
@@ -84,7 +87,7 @@ export class FlightLab{
     Object.assign(this,{document,window,host});
     this.lang=language==='en'?'en':'ko';
     this.t=(ko,en)=>this.lang==='en'?en:ko;
-    this.tab='models';this.part='body';this.scope='all';this.chart='altitude_m';
+    this.tab='tunnel';this.page='set';this.part='body';this.scope='all';this.chart='altitude_m';
     this.options={elevation:0,temp:15,alpha:4,case:'mission',wind:0,height:20,motor:1,tilt:0,goal:'range'};
     this.marks=false;this.spin=false;this.flow=false;this.flowStyle='line';this.tunnelStyle='line';this.pressure=true;this.rake='overview';
     this.alive=true;this.playing=false;this.playhead=0;this.rate=2;
@@ -106,45 +109,28 @@ export class FlightLab{
     this.root=this.document.createElement('section');this.root.className='fl-studio';this.root.lang=this.lang;
     this.root.innerHTML=`<section class="fl-stage">
       <div class="fl-view" aria-label="${t('3D 풍동','3D test section')}"></div>
-      <div class="fl-hint-walk" role="status" hidden></div>
-      <header class="fl-cap"><div class="fl-title"></div>
-        <div class="fl-tools">
-          ${ico('view:orbit',t('3D 보기','3D view'),'cube')}${btn('view:section',t('단면','Slice'),'layers','fl-slice','hidden')}<details class="fl-views">
-            <summary aria-label="${t('시점 선택','Choose view')}" title="${t('시점 선택','Choose view')}">${icon('camera')}</summary>
-            <div>
-              ${btn('view:top',t('위에서','Top'),'layers')}
-              ${btn('view:front',t('정면','Front'),'plane')}
-              ${btn('view:side',t('측면','Side'),'eye')}
-              ${btn('view:inlet',t('송풍구','Inlet'),'camera')}
-              ${btn('view:walk','<span>'+t('실내 이동','Explore')+'</span>','orbit','fl-explore')}
-            </div>
-          </details>
-          <i></i>${ico('flow',t('유선 표시','Show airflow'),'forecast')}${ico('marks',t('무게중심과 회전면','CG and rotor disks'),'locate')}
-          ${ico('expand',t('화면 확장','Expand stage'),'expand')}
-        </div></header>
-      <div class="fl-overlays"></div><div class="fl-volume" hidden></div><div class="fl-base"></div>
-      <div class="fl-cp-scale" hidden></div><div class="fl-probe" role="status" hidden></div>
+      <div class="fl-notes"><div class="fl-overlays"></div><div class="fl-volume" hidden></div><div class="fl-cp-scale" hidden></div></div>
+      <div class="fl-hint-walk" role="status" hidden></div><div class="fl-probe" role="status" hidden></div>
       <div class="fl-message" role="status" aria-live="polite" hidden></div>
-    </section>
-    <section class="fl-panel">
-      <header class="fl-file"><strong></strong><span></span>${ico('undo',t('실행 취소','Undo'),'undo')}${ico('redo',t('다시 실행','Redo'),'redo')}
-        ${btn('save',t('저장','Save'),'save','fl-save')}</header>
-      <nav class="fl-tabs"></nav>
-      <div class="fl-scroll"><div class="fl-controls"></div></div>
-      <footer class="fl-footer"></footer>
-      <div class="fl-wait" hidden><div class="fl-spinner"></div><span role="status"></span></div>
     </section>`;
+    const frame=this.host.studioFrame;
+    this.bar=frame?.bar;frame?.title?.(t('가상 풍동','Wind tunnel'));
+    this.strip=new TestStrip(this,this.root);
+    // On a phone the test section comes first: the panel is a sheet and waits for its button.
+    this.sheet=sidePanel(this.document,this.root,{id:'fl-panel',title:t('조건','Settings'),open:!this.window.matchMedia?.(PHONE)?.matches,
+      tabs:[{id:'set',label:t('조건','Settings')},{id:'results',label:t('결과','Results')}],
+      onTab:id=>{this.page=id;this.panel(true);},onToggle:()=>{this.place();paintBar(this);}});
+    this.sheet.root.classList.add('fl-panel');this.sheet.body.classList.add('fl-scroll');
+    this.controls=this.document.createElement('div');this.controls.className='fl-controls';this.sheet.body.append(this.controls);
+    this.wait=this.document.createElement('div');this.wait.className='fl-wait';this.wait.hidden=true;
+    this.wait.innerHTML='<div class="fl-spinner"></div><span role="status"></span>';this.sheet.root.append(this.wait);
     this.host.append(this.root);
     this.sound=new LabSound({window:this.window,document:this.document,lab:this,root:this.root});
     const opts={signal:this.events.signal};
     // A value is committed on blur. Don't remove the button under a pointer
     // when the server answers between pointerdown and click.
-    const views=this.query('.fl-views');
-    this.root.addEventListener('pointerdown',e=>{
-      this.pressing=!!e.target.closest('[data-do]');
-      if(!views.contains(e.target))views.open=false;
-    },opts);
-    views.addEventListener('focusout',e=>{if(e.relatedTarget&&!views.contains(e.relatedTarget))views.open=false;},opts);
+    this.root.addEventListener('pointerdown',e=>{this.pressing=!!e.target.closest('[data-do]');},opts);
+    this.document.addEventListener('aerodt-stage-only',()=>this.place(),opts);
     for(const name of ['pointerup','pointercancel'])this.window.addEventListener(name,()=>{this.pressing=false;},opts);
     this.root.addEventListener('click',e=>{
       const plot=e.target.closest('[data-flight-plot]');
@@ -165,12 +151,8 @@ export class FlightLab{
     },opts);
     this.window.addEventListener('keydown',e=>{
       if(this.host.hidden||e.key!=='Escape')return;
-      if(views.open){
-        e.preventDefault();e.stopImmediatePropagation();views.open=false;views.querySelector('summary').focus();
-      }else if(this.stage?.navigation.walking){
+      if(this.stage?.navigation.walking){
         e.preventDefault();e.stopImmediatePropagation();this.stage.look('orbit');
-      }else if(this.root.dataset.large){
-        e.preventDefault();e.stopImmediatePropagation();this.act('expand');
       }
     },{...opts,capture:true});
     this.document.addEventListener('visibilitychange',()=>{
@@ -210,7 +192,6 @@ export class FlightLab{
             },()=>{
               if(!this.alive)return;
               if(this.stage.navigation.view==='section')this.stage.look('orbit');
-              this.query('[data-do="view:section"]').disabled=true;
               this.notify(t('단면 와류 계산 중지, 유선과 연무 사용 가능',
                 'Section wake stopped. Lines and smoke remain available.'),true);
             });
@@ -221,6 +202,7 @@ export class FlightLab{
           console.warn('Flight Lab WebGL:',error.message);
         }
       }
+      this.place();
       if(!this.stage){
         this.root.dataset.preview='true';
         this.query('.fl-view').innerHTML=`<img class="fl-fallback" alt=""><p>${t('WebGL 미지원, 미리보기 표시','WebGL unavailable. Showing a preview.')}</p>`;
@@ -248,6 +230,12 @@ export class FlightLab{
       throw error;
     }finally{clearTimeout(timer);}
   }
+  // The aircraft stands in the middle of what the panel and the strip leave free.
+  place(){
+    const open=this.sheet?.isOpen&&!isStageOnly(this.document)&&!this.window.matchMedia?.('(max-width:640px)')?.matches;
+    this.root.toggleAttribute('data-panel-open',!!open);
+    this.stage?.cover(open?this.sheet.root.offsetWidth+12:0,isStageOnly(this.document)?0:34);
+  }
   cameraMode(id){
     const view=this.query('.fl-view'),wasSection=view.dataset.view==='section';
     view.dataset.view=id;
@@ -255,13 +243,9 @@ export class FlightLab{
       this.stage.surface.probe?.(null);
       this.top();showSurface(this);
     }
-    this.root.querySelectorAll('.fl-tools [data-do^="view:"]').forEach(btn=>{
-      btn.setAttribute('aria-pressed',String(btn.dataset.do==='view:'+id));
-    });
+    paintBar(this);
     const tip=this.query('.fl-hint-walk');
     tip.hidden=id!=='walk';
-    const title=this.query('.fl-explore span');
-    title.textContent=tip.hidden?this.t('실내 이동','Explore'):this.t('이동 종료','Exit');
     if(!tip.hidden)tip.textContent=this.window.matchMedia('(pointer: coarse)').matches?
       this.t('왼쪽 드래그 이동, 오른쪽 드래그 둘러보기','Drag left to move, drag right to look'):
       this.t('WASD 이동, Q/E 높이, 드래그 둘러보기, Esc 복귀','WASD move, Q/E height, drag to look, Esc exit');
@@ -277,10 +261,14 @@ export class FlightLab{
     this.flightArrows=true;this.flightPressure=false;
     this.rake='overview';this.cpBase=null;this.cpStation=null;this.stand=null;
     this.drive=defaultDrive(this.d);this.sweep=null;this.survey=null;this.draggingDrive=false;
-    this.part='body';this.tab='models';this.review=null;this.flow=false;this.spin=false;this.lastSpeed=this.d.cruise_mps;
+    this.part='body';this.page='set';this.review=null;this.spin=false;
+    this.flow=this.tab!=='flight';this.flowStyle=this.tab==='tunnel'?this.tunnelStyle:'line';
+    this.lastSpeed=this.d.cruise_mps;
     Object.assign(this.options,{speed:this.d.cruise_mps,motor:1,tilt:0,case:'mission'});
     this.clearTrial();
     this.query('.fl-scroll').scrollTop=0;
+    // The load the thrust test begins with is that of this aircraft hovering: its numbers come first.
+    if(this.tab==='thrust')this.stand={target:'all',tilt:0,power:0,arrows:true,diskPressure:true,auto:false,paused:false,fresh:true};
     await this.refresh(true,true);
     if(this.saved)this.fetchHistory();
   }
@@ -346,7 +334,6 @@ export class FlightLab{
       if(choice==='volume'){
         this.stage.volume.choose(Number(el.value));this.pose();this.panel();
       }
-      if(choice==='rake'){this.rake=el.value;this.pose();this.panel();}
       if(choice==='layout')this.layout(el.value);
       if(choice==='body_style'||choice==='blade_set'){
         const next=copy(this.d);
@@ -442,6 +429,7 @@ export class FlightLab{
       if(!active())return;
       r.tunnel.inlet=this.inlet;
       this.stats=r;this.changedMesh=false;this.stage?.update(r,d);
+      if(this.stand?.fresh){Object.assign(this.stand,hoverSetting(r.geometry,r));delete this.stand.fresh;}
       if(model&&!this.stage){
         if(this.portrait)URL.revokeObjectURL(this.portrait);
         this.portrait=URL.createObjectURL(model);
@@ -466,20 +454,14 @@ export class FlightLab{
 
   top(){
     const {t,d,stats:r}=this;
-    this.query('.fl-title').innerHTML=`<small>${layoutNames(t)[d.airframe]}, ${d.seats?d.seats+t('인승',' seats'):t('무인','Uncrewed')}</small>
-      <h1>${esc(d.name)}${this.modified?'<sup>•</sup>':''}</h1>`;
+    if(!r)return;
     const hint=[];
     let rotorHint;
     // While the 3D grid runs, the key names its pathline colours and its
     // vortex cloud, and replaces the hints of the basic flow model.
     const lines=this.gpuActive&&this.tab==='tunnel'&&!this.piece?flowKeys(t,this.stage.volume,
       {rake:this.rake,wind:r.tunnel.speed>.04,powered:!!(this.spin&&this.drive.power>0)}):[];
-    if(this.piece){
-      this.query('.fl-title').innerHTML='<small>'+t('풍동 단독 시험','Tunnel, isolated model')+'</small><h1>'+
-        esc(articleName(this))+'</h1>';
-    }
     this.root.toggleAttribute('data-piece',!!this.piece);
-    this.query('[data-do="view:section"]').hidden=!this.wakeEnabled;
     if(this.inSection){
       hint.push(t('시계 방향','Clockwise'));
       rotorHint=t('반시계 방향','Counterclockwise');hint.push(rotorHint);
@@ -512,29 +494,20 @@ export class FlightLab{
       `<span data-line style="--line:${colour}">${label}</span>`).join('')+hint.map(label=>
       `<span${label===rotorHint?' data-flow="rotor"':''}>${label}</span>`).join('');
     if(this.frame?.wind_ned_mps)this.wakeLegend(this.frame);
-    for(const action of ['flow','marks','expand']){
-      const node=this.query('[data-do="'+action+'"]');
-      node.setAttribute('aria-pressed',String(action==='expand'?!!this.root.dataset.large:this[action]));
-      if(action==='expand')node.innerHTML=icon(this.root.dataset.large?'contract':'expand');
-    }
-    for(const k of ['undo','redo'])this.query('[data-do="'+k+'"]').disabled=!this[k].length;
-    this.query('[data-do="save"]').disabled=!this.modified||!this.book.can_save||!!this.review;
-    this.query('.fl-file>strong').textContent=d.name;
-    this.query('.fl-file>span').textContent=this.saved?'R'+this.saved.revision:'';
+    paintBar(this);
   }
   panel(reset=false){
     // The scroll container survives inspection changes. Reset it before
     // replacing its children to avoid a forced layout of every chart.
     if(reset)this.query('.fl-scroll').scrollTop=0;
     const t=this.t;
-    // 비행과 바람 is one of the ways to use the tunnel.
-    const tabs=[['models',t('기체','Aircraft'),'drone'],['tunnel',t('풍동','Tunnel'),'gauge'],['thrust',t('추력 시험','Thrust test'),'rotor']];
-    const active=this.tab==='flight'?'tunnel':this.tab;
-    this.query('.fl-tabs').innerHTML=tabs.map(([id,name,i])=>btn('tab:'+id,name,i,'',`aria-pressed="${active===id}"`)).join('');
+    if(this.page==='results'&&!hasResults(this))this.page='set';
+    this.sheet.tabs.set(this.page);this.sheet.tabs.enable('results',hasResults(this),t('시험 뒤 표시','After the test'));
+    this.sheet.title({tunnel:t('공력 시험','Aerodynamic test'),thrust:t('추력 시험','Thrust test'),flight:t('비행 시험','Flight test')}[this.tab]);
     this.plotObserver?.disconnect();
     this.plotHidden=false;
     const open=reset?[]:[...this.root.querySelectorAll('details[data-fold][open]')].map(n=>n.dataset.fold);
-    this.query('.fl-controls').innerHTML=inspection(this);
+    this.query('.fl-controls').innerHTML=testPanel(this);
     for(const el of this.root.querySelectorAll('details[data-fold]'))el.open=open.includes(el.dataset.fold);
     if(this.piece)this.bottom();
     if(this.tab==='tunnel')syncInlet(this);
@@ -552,52 +525,11 @@ export class FlightLab{
     showThrust(this);
     showSurface(this);
     if(this.frame)this.telemetry(true);
-    const footer=this.query('.fl-footer');
-    footer.innerHTML=this.tab==='models'?btn('tab:tunnel',t('풍동','Tunnel')+' '+icon('forward'),'','fl-accent fl-wide'):'';
-    footer.hidden=!footer.innerHTML;
     this.top();
   }
   bottom(){
-    const {t,stats:r,d}=this;
-    const node=this.query('.fl-base');
-    if(this.piece){node.innerHTML=specimenReadings(this);return;}
-    if(this.tab==='tunnel'&&this.spin){
-      node.innerHTML=driveBar(t);updatePowered(this);return;
-    }
-    if(this.tab==='thrust'){
-      node.innerHTML=thrustBar(t,!!this.stage);
-      showThrust(this);
-      return;
-    }
-    if(this.frame){
-      const duration=this.trial.result.duration_s;
-      node.innerHTML=`<div class="fl-inflight"></div>
-        <section class="fl-player">
-        <div class="fl-playline">${btn('play','','play','fl-icon')}<strong></strong><span></span>
-          ${choices('rate',[[1,'1×'],[2,'2×'],[4,'4×'],[8,'8×']],this.rate)}</div>
-        <input aria-label="${t('시험 시각','Test time')}" data-seek type="range" min="0" step=".05" max="${duration}" value="${this.playhead}">
-        <div class="fl-segments">${this.trial.segments.map(s=>btn('seek:'+s.start_s,stages(t)[s.stage],'','',`style="flex:${Math.max(.12,(s.end_s-s.start_s)/duration)}"`)).join('')}</div>
-        </section>`;
-      this.telemetry(true);
-      return;
-    }
-    const air=this.tab==='tunnel'&&inletVector(r.tunnel,0);
-    const cells=air?
-      [[t('풍속','Wind'),smart(r.tunnel.speed),'m/s'],
-       [air.along>=0?t('맞바람','Headwind'):t('뒷바람','Tailwind'),smart(Math.abs(air.along)*r.tunnel.speed),'m/s'],
-       [air.w>0?t('왼쪽에서','From left'):t('오른쪽에서','From right'),smart(Math.abs(air.w)*r.tunnel.speed),'m/s'],
-       [air.vertical>0?t('상승풍','Updraft'):t('하강풍','Downdraft'),smart(Math.abs(air.vertical)*r.tunnel.speed),'m/s']]:
-      this.tab==='tunnel'?
-      [[t('풍속','Wind'),smart(r.tunnel.speed),'m/s'],
-       [t('동압','Dynamic pressure'),smart(r.tunnel.dynamic_pa),'Pa'],
-       ...(r.geometry.wing?[[t('주익 양력','Wing lift'),smart(r.tunnel.lift_n),'N']]:[[t('공기 밀도','Density'),num(r.rho,3),'kg/m³']]),
-       [t('항력','Drag'),smart(r.tunnel.drag_n),'N']]:
-      [[t('최대 이륙 중량','MTOW'),smart(d.mtow_kg,Number.isInteger(d.mtow_kg)?0:1),'kg'],
-      [t('추력 중량비','Thrust / weight'),num(r.thrust_weight,2),'×'],
-      [t('호버 시간','Hover time'),smart(r.hover_min),'min'],[t('예상 항속','Range estimate'),smart(r.range_km),'km']];
-    node.innerHTML=`<div class="fl-inflight">${cells.map(c=>fact(...c)).join('')}</div>`+
-      `<div class="fl-footnote"><span>${r.ready?icon('check'):icon('info')}${r.ready?t('개념 설계, 추정값','Conceptual estimates'):t('설계 조건 확인','Review constraints')}</span>
-        <span>${this.stage?t('드래그 회전, 스크롤 확대','Drag to orbit, scroll to zoom'):''}</span></div>`;
+    this.strip.paint();updatePowered(this);showThrust(this);
+    if(this.frame)this.telemetry(true);
   }
   pose(continuous=false){
     const frame=this.frame,stepping=this.pendingTilt!=null;
@@ -615,7 +547,7 @@ export class FlightLab{
     const stand=this.tab==='thrust'?staticThrust(this.d,this.stats,this.stand):null;
     this.stage?.setFrame({frame,stand,drive:this.tab==='tunnel'&&this.spin?this.drive:null,arrows:frame?this.flightArrows:this.stand?.arrows,diskPressure:this.stand?.diskPressure,
       tilt:this.tab==='tunnel'?this.options.tilt:0,spin:frame?this.playing:this.spin,flow:this.flow,marks:this.marks,
-      testing:this.tab==='tunnel',pressure:frame?this.flightPressure:this.pressure,rake:this.rake,lightFlow:this.tab==='models',wind:this.options.wind,smoke:this.flowStyle==='smoke',
+      testing:this.tab==='tunnel',pressure:frame?this.flightPressure:this.pressure,rake:this.rake,lightFlow:false,wind:this.options.wind,smoke:this.flowStyle==='smoke',
       gustStart:this.trial?.segments.find(s=>s.stage==='gust')?.start_s??0,rate:this.rate});
     // During a sweep the complete field callback owns the readouts.
     // Rebuilding them for the previous angle on every request flickers.
@@ -642,46 +574,22 @@ export class FlightLab{
     const now=performance.now();
     if(!force&&!f.wind_ned_mps&&now-this.shownAt<95)return;
     this.shownAt=now;
-    const out=this.query('.fl-inflight');
     if(f.wind_ned_mps){this.wakeLegend(f);showFlightReadings(this,f);}
-    const cells=f.wind_ned_mps?
-      [[t('고도','Height'),num(f.altitude_m),'m'],[t('지상속도','Ground speed'),num(f.speed_mps),'m/s'],
-       [t('대기속도','Airspeed'),num(f.airspeed_mps),'m/s'],[t('외부 풍속','Wind speed'),num(Math.hypot(...f.wind_ned_mps)),'m/s']]:
-      [[t('고도','Height'),num(f.altitude_m),'m'],[t('수평 속도','Ground speed'),num(f.speed_mps),'m/s'],
-       [t('출력','Power'),smart(f.power_kw),'kW'],[t('배터리','Battery'),num(f.battery_pct),'%']];
-    if(force||out.children.length!==4)out.innerHTML=cells.map(c=>fact(...c)).join('');
-    else cells.forEach((a,i)=>{
-      const label=out.children[i].querySelector('b');
-      if(label.textContent!==a[1])label.textContent=a[1];
-    });
+    this.strip.moment(f);
     const marker=this.query('.fl-cursor');
     marker?.setAttribute('transform','translate('+(2+291*this.playhead/this.trial.result.duration_s)+' 0)');
     this.root.querySelectorAll('[data-motor]').forEach((node,i)=>{
-      const rpm=i===f.failed_motor?'OFF':num(f.rotors_rpm[i],0);
+      const rpm=i===f.failed_motor?this.t('정지','out'):Math.round(f.rotors_rpm[i]).toLocaleString('en-US');
       if(node.textContent!==rpm)node.textContent=rpm;
       const failed=String(i===f.failed_motor);
       if(node.parentElement.dataset.failed!==failed)node.parentElement.dataset.failed=failed;
     });
-    const player=this.query('.fl-player');
-    if(!player)return;
-    player.querySelector('input').value=this.playhead;
-    if(force||player.dataset.phase!==f.stage){
-      player.dataset.phase=f.stage;
-      player.querySelector('strong').textContent=stages(t)[f.stage]+(f.failed_motor!=null?', M'+(f.failed_motor+1)+' OFF':'');
-      player.querySelectorAll('.fl-segments button').forEach((b,i)=>b.setAttribute('aria-pressed',String(this.trial.segments[i].stage===f.stage)));
-    }
-    player.querySelector('.fl-playline>span').textContent=num(this.playhead)+' / '+num(this.trial.result.duration_s)+' s';
-    const toggle=player.querySelector('[data-do=play]');
-    if(force){
-      toggle.innerHTML=icon(this.playing?'pause':'play');
-      toggle.setAttribute('aria-label',this.playing?t('일시정지','Pause'):t('재생','Play'));
-    }
+    if(force)this.strip.buttons();
   }
   stopSweep(finished=false){
     if(!finished)this.stage?.surface.cancelSweep();
     this.sweep=null;
-    const button=this.query('[data-do="wake:sweep"]');
-    if(button)button.innerHTML=icon('play')+this.t('틸트 왕복','Tilt sweep');
+    this.strip?.buttons();
   }
   advanceTilt(dt){
     const {sweep,stage:{surface}}=this;
@@ -778,12 +686,13 @@ export class FlightLab{
       this.stand.power=Math.min(100,this.stand.power+dt*10);
       this.stand.auto=this.stand.power<100;
       showThrust(this);
+      if(!this.stand.auto)this.strip.buttons();
     }
     if(!this.playing||!this.trial||this.tab!=='flight')return;
     if(this.stage?.replay)return this.advanceFlight(dt);
     const max=this.trial.result.duration_s;
     this.playhead=Math.min(max,this.playhead+dt*this.rate);
-    if(this.playhead>=max){this.playing=false;this.pose();}
+    if(this.playhead>=max){this.playing=false;this.pose();this.strip.buttons();}
     if(this.stage)this.stage.sample=this.frame;
     this.telemetry(!this.playing);
   }
@@ -794,12 +703,12 @@ export class FlightLab{
   }
   waiting(label){
     this.busy=!!label;
-    const node=this.query('.fl-wait');node.hidden=!label;
+    const node=this.wait;node.hidden=!label;
     node.querySelector('span').textContent=label||'';
     if(!node.querySelector('progress'))node.append(this.document.createElement('progress'));
     if(!label)node.querySelector('progress').removeAttribute('value');
     this.query('.fl-scroll').inert=this.busy;
-    this.query('.fl-panel').setAttribute('aria-busy',String(this.busy));
+    this.sheet.root.setAttribute('aria-busy',String(this.busy));this.strip.root.inert=this.busy;
   }
   async run(action){
     const t=this.t;
@@ -814,7 +723,7 @@ export class FlightLab{
       const data=await request(action,payload,this.events.signal);
       if(!this.alive)return;
       if(action==='trial'){
-        this.trial=data;this.playing=true;this.playhead=0;this.flow=true;
+        this.trial=data;this.playing=true;this.playhead=0;this.flow=true;this.page='results';
         this.bottom();this.pose();if(data.recorded)this.fetchHistory();
       }else{
         this.review={kind:action,data,after:false};
@@ -868,26 +777,39 @@ export class FlightLab{
       for(const el of this.root.querySelectorAll('input[data-key="tilt"]'))el.value=value;
       this.pose();return;
     }
-    if((key==='map'||key==='wake'&&value==='grid')&&this.tab==='tunnel'){
-      this.stage.volume.pressure=value==='grid';
-      if(value!=='grid'&&this.spin)this.drive.difference=value==='change';
+    // The colour of the skin: the 3D grid, the coefficient, what the motors change, or none.
+    if(key==='colour'){
+      if(this.tab==='flight')this.flightPressure=value!=='off';
+      else{
+        this.pressure=value!=='off';
+        if(this.pressure&&!this.piece){
+          if(this.stage?.volume)this.stage.volume.pressure=value==='grid';
+          if(this.spin&&value!=='grid')this.drive.difference=value==='change';
+        }
+      }
       this.pose();this.panel();return;
     }
+    if(key==='rake'&&this.stage){this.rake=value;this.pose();this.panel();return;}
+    if(key==='article'){
+      if(this.tab!=='tunnel'||this.spin){this.motorsOn=false;await this.act('tab:tunnel');}
+      placeArticle(this,value);return;
+    }
+    if(key==='motors')return this.act('tab:'+(this.motorsOn=!this.spin,this.spin?'tunnel':'powered'));
+    if(key==='trial-new'){this.clearTrial();this.page='set';this.pose();this.panel(true);this.bottom();return;}
     if(key==='wake'&&this.tab==='tunnel'&&this.spin){
       if(value==='sweep'){
         if(this.sweep){this.stopSweep();showSurface(this);return;}
+        this.page='results';
         this.survey=null;this.sweep={dir:this.options.tilt<90?1:-1,elapsed:0};
         if(!this.stage.surface.busy)recordTilt(this,this.stage.surface.result);
         this.advanceTilt(0);
-      }else if(value==='cp'||value==='change'){
-        this.stage.volume.pressure=false;this.drive.difference=value==='change';
       }
       else if(['arrows','ground','interact'].includes(value))this.drive[value]=!this.drive[value];
       this.pose();this.panel();return;
     }
-    if(this.tab==='thrust'&&key==='load')return changeLoad(this,value);
+    if(this.tab==='thrust'&&key==='load'&&['stop','hover','max','sweep','arrows','diskPressure'].includes(value))return changeLoad(this,value);
     if(key==='tab'&&this.tab===value&&value==='thrust')return;
-    if(this.tab==='thrust'&&['tab','save','undo','redo'].includes(key))this.stand.auto=this.stand.paused=false;
+    if(this.tab==='thrust'&&key==='tab')this.stand.auto=this.stand.paused=false;
     if(key==='tab'){
       this.piece=null;
       if(this.stage?.navigation.view==='section')this.stage.look('orbit');
@@ -907,7 +829,7 @@ export class FlightLab{
         this.playing=false;
         if(this.stage?.navigation.view==='inlet'&&value!=='flight'&&value!=='tunnel')this.stage.look('orbit');
       }
-      this.draggingWind=false;this.draggingInlet=false;this.review=null;this.tab=value;
+      this.draggingWind=false;this.draggingInlet=false;this.review=null;this.tab=value;this.page='set';
       // The title and the address say which of the two rooms of 연구실 this is.
       this.host.studioFrame?.select?.(value==='thrust'?'thrust':'tunnel');
       this.flowStyle=value==='tunnel'?this.tunnelStyle:value==='flight'?'smoke':'line';
@@ -921,33 +843,15 @@ export class FlightLab{
         void this.refresh(false,true);
       }
       this.pose();this.panel(true);this.bottom();
-    }else if(key==='filter'){this.scope=value;this.panel();}
-    else if(key==='part'){this.part=value;this.panel();}
+    }else if(key==='part'){this.part=value;this.panel();}
     else if(key==='view'){
-      const menu=this.query('.fl-views');
-      if(menu.open){
-        menu.open=false;
-        menu.querySelector('summary').focus({preventScroll:true});
-      }
       this.stage?.look(value);
-    }
-    else if(key==='expand'){
-      if(this.root.dataset.large)delete this.root.dataset.large;else this.root.dataset.large='true';
-      this.top();
     }else if(key==='cp-base'){
       if(this.cpBase){this.cpBase=null;this.cpStation=null;}
       else this.cpBase=pressureReference(this);
       showSurface(this);
     }else if(key==='cp-station'){
       this.cpStation=value;showSurface(this);
-    }else if(key==='cp-plot'){
-      this.cpStation=this.query('[data-do^="cp-station:"][aria-pressed="true"]')?.dataset.do.split(':')[1]??'body';
-      showSurface(this);
-      const node=this.query('.fl-section-output');
-      const box=this.query('.fl-scroll');
-      box.scrollTop+=node.getBoundingClientRect().top-box.getBoundingClientRect().top-12;
-    }else if(key==='pressure'){
-      this.pressure=!this.pressure;this.pose();this.panel();
     }else if(key==='tracer'){
       this.flow=value!=='off';
       if(this.flow){
@@ -958,11 +862,17 @@ export class FlightLab{
       // pose() leaves the section only when its source is switched off.
       this.pose();this.panel();
     }else if(key==='blower'){
+      if(this.piece){
+        const {piece}=this,still=!piece.speed;
+        if(!still)piece.last=piece.speed;
+        piece.speed=still?piece.last||35:0;
+        this.pose();this.panel();this.bottom();return;
+      }
       const current=this.options.speed;
       if(current>0)this.lastSpeed=current;
       this.options.speed=current>0?0:this.lastSpeed||this.d.cruise_mps;
       await this.refresh(false,true);
-    }else if(['flow','marks'].includes(key)){
+    }else if(key==='marks'){
       this[key]=!this[key];this.pose();this.panel();
     }else if(key==='preset'||key==='load'){
       const item=(key==='preset'?this.book.presets:this.book.designs).find(x=>x.id===value);
@@ -986,7 +896,7 @@ export class FlightLab{
     }else if(key==='goal'){this.options.goal=value;this.panel();}
     else if(key==='run')await this.run(value);
     else if(key==='chart'){this.chart=value;this.panel();}
-    else if(key==='rate'){this.rate=Number(value);this.bottom();this.pose();}
+    else if(key==='rate'){this.rate=Number(value);this.strip.buttons();this.pose();}
     else if(key==='play'){
       if(this.playhead>=this.trial.result.duration_s)this.playhead=0;
       this.playing=!this.playing;this.pose();this.telemetry(true);
@@ -1007,7 +917,7 @@ export class FlightLab{
     if(!this.modified)return true;
     let go=false;
     const {t}=this;
-    await askUnder(this.query('.fl-panel'),button,{text:this.d.name+', '+t('저장하지 않은 변경','unsaved changes'),signal:this.events.signal,answers:[
+    await askUnder(this.root,button,{text:this.d.name+', '+t('저장하지 않은 변경','unsaved changes'),signal:this.events.signal,answers:[
       ...(this.book.can_save?[[t('저장 후 이동','Save and go'),()=>{go='save';},true]]:[]),
       [t('저장하지 않고 이동','Go without saving'),()=>{go=true;}],[t('취소','Cancel')]]});
     if(go==='save')await this.save();
@@ -1027,7 +937,7 @@ export class FlightLab{
   destroy(){
     this.alive=false;this.events.abort();this.calc?.abort();clearTimeout(this.toast);clearTimeout(this.changeTimer);
     this.previewClock();if(this.portrait)URL.revokeObjectURL(this.portrait);
-    this.plotObserver?.disconnect();this.sound?.destroy();
+    this.plotObserver?.disconnect();this.sound?.destroy();this.sheet?.destroy();this.strip?.strip.destroy();
     this.stage?.destroy();this.root?.remove();
   }
 }

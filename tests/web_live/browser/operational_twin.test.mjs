@@ -56,7 +56,7 @@ test('the source\'s status is one short line; the server\'s own words, an except
 
 test('the Twinning Module is six steps, each with the figure that says how it is doing',()=>{
   const stages=twinningStages(report(),59.96);
-  assert.deepEqual(stages.map(stage=>stage.title),['P2D 인터페이스','식별 확인','공간 정렬','시간 정렬','상태 추정','유효성 갱신']);
+  assert.deepEqual(stages.map(stage=>stage.title),['센서 자료 수신','식별 확인','공간 정렬','시간 정렬','상태 추정','유효성 갱신']);
   assert.deepEqual(stages.map(stage=>stage.value),['60.0 패킷/초','거부 0, 중복 1','이상치 1','-12 ms','2대','유효 1, 지연 1']);
   assert.equal(stages[0].note,'수락 1,200, 누락 2');assert.equal(stages[1].note,'출처 1곳');
   assert.equal(stages[2].note,'GNSS 1, 자세 0, 늦은 센서 4');assert.equal(stages[3].note,'± 3 ms, 보정 2회');
@@ -121,18 +121,19 @@ function studio({answers={}}={}){
   };
   const s=new OperationalTwinStudio({document:fakeDocument,host,fetch,style:async()=>{},now:()=>clock,
     setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;},clearTimer:timer=>{const at=timers.indexOf(timer);if(at>=0)timers.splice(at,1);}});
+  const bar=host.studioFrame={scene(){},bar:{set(spec){Object.assign(this,spec);}}};
   const run=async()=>{const timer=timers.shift();clock+=timer.ms;await timer.fn();await new Promise(resolve=>setImmediate(resolve));return timer;};
-  return {s,host,asked,timers,run,advance:ms=>{clock+=ms;}};
+  return {s,host,bar:bar.bar,asked,timers,run,advance:ms=>{clock+=ms;}};
 }
 const texts=node=>[...node.walk()].filter(n=>!n.children.length&&n.textContent).map(n=>n.textContent);
 
 test('the page reads the Twin once a second while it is up, and stops when it is left',async()=>{
-  const {s,host,asked,timers,run}=studio({answers:{'/api/live/uam':report()}});
+  const {s,host,bar,asked,timers,run}=studio({answers:{'/api/live/uam':report()}});
   assert.equal(await s.start(),s);
   assert.equal(host.children.length,1);assert.equal(timers.length,1);assert.equal(timers[0].ms,0);
   await run();
   assert.deepEqual(asked.map(a=>a.path),['/api/live/uam']);
-  assert.equal(s.root.dataset.link,'receiving');assert.equal(s.live.linkLabel.textContent,'수신 중');assert.equal(s.live.linkAddress.textContent,'192.168.0.12:8770');
+  assert.equal(s.root.dataset.link,'receiving');assert.equal(bar.state.text,'수신 중 192.168.0.12:8770');
   assert.equal(timers[0].ms,1000);
   s.deactivate();
   assert.equal(timers.length,0);
@@ -165,37 +166,27 @@ test('the picture is the source, what it sends, and the three blocks of the Twin
   early.s.destroy();
 });
 
-test('in the studio frame the picture fills the page: the bar holds the views and where the link stands, the detail floats at its right',async()=>{
+test('in the studio frame the picture fills the page: the bar holds the views and where the link stands, a block opens the panel',async()=>{
   const {s,host,run}=studio({answers:{'/api/live/uam':report({status:'error',message:'Physical 연결 실패 (ConnectError), 자동 재연결 중'})}});
-  // The studio shell's frame (shell/studio_shell.js): two slots in its one bar, and scene().
-  const views=new FakeElement('div'),tools=new FakeElement('div');let scene=0;
-  host.studioFrame={views,tools,key:'operational_twin',scene:()=>{scene++;}};
+  const bar={set:spec=>Object.assign(bar,spec)};let scene=0;
+  host.studioFrame={bar,key:'operational_twin',scene:()=>{scene++;}};
   await s.start();await run();
   assert.equal(scene,1,'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.ot-bar'),null,'no second bar inside the page');
-  assert.deepEqual(views.children.map(node=>node.className),['adt-seg ot-views']);
-  assert.deepEqual(views.children[0].children.map(button=>[button.textContent,button.getAttribute('aria-pressed')]),[['연결','true'],['트위닝','false']]);
-  const chip=tools.querySelector('.ot-link');
-  assert.deepEqual([chip.dataset.tone,s.live.linkLabel.textContent,s.live.linkAddress.textContent],['danger','연결 실패','192.168.0.12:8770']);
-  assert.match(chip.getAttribute('title'),/ConnectError/,'why, in the server\'s words, is the chip\'s tooltip');
-  // The source's settings float at the right under the block's name; their status is one short line.
-  assert.equal(s.panels.isOpen('detail'),true);assert.equal(s.detailTitle.textContent,'운용 감시 서버');
+  assert.deepEqual(bar.views.items.map(item=>item.label),['연결 상태','기체 상태']);assert.equal(bar.views.value,'link');
+  assert.deepEqual([bar.state.tone,bar.state.text],['danger','연결 실패 192.168.0.12:8770']);
+  // The source's settings stand in the panel under the block's name; their status is one short line.
+  const title=()=>s.sidePanel.head.querySelector('.adt-panel__title').textContent;
+  assert.equal(s.sidePanel.isOpen,true);assert.equal(title(),'운용 감시 서버');
   assert.equal(s.live.sourceState.textContent,'연결 실패, 재연결 중');assert.match(s.live.sourceState.getAttribute('title'),/ConnectError/);
   assert.equal(texts(s.inspector).includes('운용 감시 서버'),false,'the name is the panel\'s title, not said again inside');
   assert.deepEqual(s.inspector.querySelectorAll('.ot-tag').map(tag=>tag.textContent),['MD','JSON','PY']);
   // A block pressed on the picture becomes the panel's subject, and a panel put away comes back for it.
-  const toggle=tools.querySelector('.adt-float-toggle');
-  assert.equal(toggle.title,'상세');toggle.click();assert.equal(s.panels.isOpen('detail'),false);
+  s.sidePanel.root.hidden=true;
   s.board.querySelectorAll('.ot-node')[1].click();
-  assert.equal(s.panels.isOpen('detail'),true);assert.equal(s.detailTitle.textContent,'P2D 인터페이스');
-  s.board.querySelectorAll('.ot-flow')[0].click();
-  assert.equal(s.detailTitle.textContent,'센서 자료');assert.equal(s.detailPanel.meta.textContent,'필수');
-  // The detail belongs to the picture: on the twinning view its button leaves the bar.
-  views.children[0].children[1].click();
-  assert.equal(s.view,'twinning');assert.equal(s.panels.group.hidden,true);assert.equal(s.divider.hidden,true);
-  chip.click();assert.equal(s.view,'link','the chip opens the source\'s settings');assert.equal(s.detailTitle.textContent,'운용 감시 서버');
+  assert.equal(s.sidePanel.isOpen,true);assert.equal(title(),'센서 자료 수신');
+  s.board.querySelectorAll('.ot-flow')[0].click();assert.equal(title(),'센서 자료');
+  bar.views.onChange('twinning');assert.equal(s.view,'twinning');assert.equal(bar.views.value,'twinning');
   s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length],[0,0]);
 });
 
 test('an address that cannot be used is said so and nothing is asked',async()=>{
@@ -258,9 +249,9 @@ test('taking the source away leaves the twinning view saying there is nothing li
 });
 
 test('a Twin that does not answer is said so, and an answer that comes after leaving is dropped',async()=>{
-  const {s,run}=studio({answers:{'/api/live/uam':new Error('down')}});
+  const {s,bar,run}=studio({answers:{'/api/live/uam':new Error('down')}});
   await s.start();await run();
-  assert.equal(s.root.dataset.link,'error');assert.equal(s.live.linkLabel.textContent,'서버 응답 없음');
+  assert.equal(s.root.dataset.link,'error');assert.equal(bar.state.text,'서버 응답 없음');
   s.destroy();
   let release;const late=studio({answers:{'/api/live/uam':()=>new Promise(resolve=>{release=resolve;})}});
   await late.s.start();

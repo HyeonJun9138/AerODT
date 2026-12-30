@@ -94,9 +94,8 @@ test('the frame holds every place the page writes to, and nothing to operate but
   const named=new Set([...(frame+builders).matchAll(/data-vm="([a-z-]+)(?:\$\{id\})?"/g)].map(match=>match[1]));
   const wanted=[...source.matchAll(/this\.(?:write|part)\([`']([a-z-]+)/g)].map(match=>match[1]);
   assert.deepEqual([...new Set(wanted)].filter(key=>!named.has(key)),[]);
-  assert.deepEqual([...frame.matchAll(/<button[^>]*data-view="([a-z]+)"/g)].map(match=>match[1]),['follow','top','free']);
-  // The views and the way back to the first view: no control of the vehicle or of the receiver.
-  assert.deepEqual([...frame.matchAll(/<button[^>]*?(?:data-view="([a-z]+)"|aria-label="([^"]+)")/g)].map(match=>match[1]??match[2]),['처음 시점으로','follow','top','free']);
+  // No control of the vehicle or of the receiver on the map: the viewpoints are in the bar.
+  assert.equal((frame.match(/<button/g)??[]).length,0);
   // Every figure on an instrument is at least 11 px: tapes are clipped to their windows, never scaled, and no type is set under 11.
   assert.deepEqual([...css.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map(match=>Number(match[1])).filter(px=>px<11),[]);
   assert.equal((frame.match(/viewBox="0 0 (?:64|20|360) (?:220|42)" preserveAspectRatio="xMidYMid slice"/g)??[]).length,4);
@@ -130,7 +129,7 @@ test('each reading reaches its instrument, in the instrument\'s own terms',async
   assert.equal(asked[0],'/api/twinning-test');
   assert.equal(s.root.dataset.link,'receiving');
   // Where the link stands is the bar's chip: one short status, its tone, where it listens on hover.
-  assert.deepEqual([nodes.link.textContent,nodes.link.getAttribute('data-tone'),nodes.link.getAttribute('title')],['수신 중 177 Hz','ok','MAVLink (UDP), 포트 14550']);
+  assert.deepEqual([s.link.label,s.link.level,s.link.detail],['수신 중 177 Hz','receiving','MAVLink (UDP), 포트 14550']);
   assert.equal(nodes.heading.textContent,'320°');assert.equal(nodes['heading-tape'].style.transform,'translateX(-780.0px)');
   assert.equal(nodes.speed.textContent,'23.3');assert.equal(nodes['speed-tape'].style.transform,'translateY(203.2px)');
   assert.equal(nodes.altitude.textContent,'161');assert.equal(nodes.climb.textContent,'+2.0');
@@ -158,7 +157,7 @@ test('a receiver that is off is said so, and its instruments show no reading',as
   s.activate();await run();
   assert.equal(s.root.dataset.link,'off');assert.equal(nodes.note.hidden,false);
   // Said once in the bar (the receiver is off) and once on the map (nothing is arriving), never as a sentence.
-  assert.deepEqual([nodes.link.textContent,nodes.link.getAttribute('data-tone'),nodes.note.textContent],['수신 꺼짐','idle','수신 없음']);
+  assert.deepEqual([s.link.label,s.link.level,nodes.note.textContent],['수신 꺼짐','off','수신 없음']);
   assert.equal(nodes.note.getAttribute('title'),'동기화 설정에서 수신 시작','what to do is on hover');
   assert.equal(nodes.heading.textContent,'—');assert.equal(nodes['heading-box'].getAttribute('data-live'),'false');
   assert.equal(nodes.speed.textContent,'—');assert.equal(nodes['rotor-rpm-FL'].textContent,'—');assert.equal(nodes['battery-percent'].textContent,'—');
@@ -188,8 +187,8 @@ test('a server that does not answer is said so, and an answer that comes after l
   down.s.activate();await down.run();
   assert.equal(down.s.root.dataset.link,'error');
   // The chip says why; the map says, in its usual words, that nothing is arriving: not the same thing twice.
-  assert.deepEqual([down.nodes.link.textContent,down.nodes.link.getAttribute('data-tone'),down.nodes.note.textContent,down.nodes.note.hidden],['연결 실패','danger','수신 없음',false]);
-  assert.equal(down.nodes.link.getAttribute('title'),'서버 응답 없음');
+  assert.deepEqual([down.s.link.label,down.s.link.level,down.nodes.note.textContent,down.nodes.note.hidden],['연결 실패','error','수신 없음',false]);
+  assert.equal(down.s.link.detail,'서버 응답 없음');
   down.s.destroy();
   let release;const late=page({answers:{'/api/twinning-test':()=>new Promise(resolve=>{release=resolve;})}});
   late.s.activate();
@@ -236,35 +235,30 @@ function framed({studioFrame=true,width=0}={}){
     createElementNS:(_space,tag)=>document.createElement(tag)};
   const host=document.createElement('div'),views=document.createElement('div'),tools=document.createElement('div');
   let scenes=0;
-  if(studioFrame)host.studioFrame={views,tools,key:'vehicle_monitor',scene:()=>{scenes++;}};
+  const bar={set:spec=>Object.assign(bar,spec)};
+  if(studioFrame)host.studioFrame={bar,views,tools,key:'vehicle_monitor',scene:()=>{scenes++;}};
   const fetch=async()=>({ok:true,json:async()=>state({enabled:false,connected:false,sensors:{},vehicle:null,attitude:null,gps:null})});
   const s=new VehicleMonitorStudio({document,window:{},host,fetch,style:async()=>{},
     setTimer:(fn,ms)=>{const timer={fn,ms};timers.push(timer);return timer;},clearTimer:timer=>{const at=timers.indexOf(timer);if(at>=0)timers.splice(at,1);}});
   const run=async()=>{const timer=timers.shift();await timer.fn();await new Promise(resolve=>setImmediate(resolve));};
-  return {s,views,tools,events,run,scenes:()=>scenes};
+  return {s,bar,events,run,scenes:()=>scenes};
 }
 
-test('in the studio frame the map fills the page: the bar holds the view and the link; the instruments float, open, and shut',async()=>{
-  const {s,views,tools,events,run,scenes}=framed();
+test('in the studio frame the map fills the page: the bar holds the viewpoint and the link; one panel holds the instruments',async()=>{
+  const {s,bar,events,run,scenes}=framed();
   await s.start();await run();
   assert.equal(scenes(),1,'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.vm-bar'),null,'no second bar inside the page');
-  assert.deepEqual(views.children.map(node=>node.className),['adt-seg vm-views']);
-  assert.deepEqual(views.querySelectorAll('button').map(button=>button.textContent),['추적','위에서','자유']);
-  const toggles=tools.querySelectorAll('.adt-float-toggle');
-  assert.deepEqual(toggles.map(node=>node.title),['자세와 속도','고도와 상승률','추진, 조종면, 전원','수신 항목']);
+  assert.deepEqual(bar.tools.map(tool=>tool.id),['view','panel']);
+  assert.deepEqual(bar.tools[0].menu().filter(row=>row.label).map(row=>row.label),['추적','위','자유','전체 보기']);
+  bar.tools[0].menu()[1].press();assert.equal(s.view,'top');assert.equal(bar.tools[0].value,'위');
   // The receiving state is said once in the bar, and the map says once, in its middle, that nothing arrives.
-  const chip=tools.querySelector('.vm-link');
-  assert.deepEqual([chip.textContent,chip.getAttribute('data-tone')],['수신 꺼짐','idle']);
+  assert.deepEqual([bar.state.text,bar.state.tone],['수신 꺼짐','idle']);
+  assert.equal(bar.primary.label,'실측 연결','with the receiver off, the way to the page that starts it');
   assert.deepEqual([s.part('note').textContent,s.part('note').hidden],['수신 없음',false]);
-  assert.equal(s.root.querySelectorAll('.vm-link').length,0);
-  // The flight instruments are what the page is for: open at first. The streams heard are a button away.
-  assert.deepEqual(['flight','height','drive','heard'].map(id=>s.panels.isOpen(id)),[true,true,true,false]);
-  assert.equal(s.panels.panels.get('drive').dock,'bottom');
-  toggles[2].click();assert.equal(s.panels.isOpen('drive'),false);
-  toggles[2].click();assert.equal(s.panels.isOpen('drive'),true);
-  // No panel repeats its name inside it.
-  assert.equal(s.panels.panels.get('flight').body.querySelectorAll('h3').length,0);
+  // The flight instruments are what the page is for: open at first. The streams heard are the panel's other tab.
+  assert.equal(s.panel.isOpen,true);
+  assert.ok(s.panel.body.querySelector('.vm-flight')&&s.panel.body.querySelector('.vm-height')&&s.panel.body.querySelector('.vm-drive'));
+  assert.equal(s.panel.body.querySelector('.vm-heard').hidden,true);
   // The heading tape stays on the map, at its top centre.
   assert.ok(s.root.querySelector('.vm-stage').querySelector('.vm-heading'));
   // The map's credits are handed to the studio's 출처 with the Cesium ion logo, not drawn on the map.
@@ -272,25 +266,7 @@ test('in the studio frame the map fills the page: the bar holds the view and the
   assert.deepEqual([credits.owner,credits.shown,credits.ion],['vehicle_monitor',true,true]);
   assert.equal(credits.nodes[0],s.creditBox);assert.equal(s.root.querySelectorAll('[data-vm=credit]').length,0);
   s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length],[0,0],'leaving takes its parts out of the bar');
   assert.equal(events.at(-1).detail.shown,false);
-});
-
-test('on a map too narrow for two side panels the attitude is the one that stands, and the bar keeps its order',async()=>{
-  const {s,tools,run}=framed({width:776});
-  await s.start();await run();
-  assert.deepEqual(tools.querySelectorAll('.adt-float-toggle').map(node=>node.title),['자세와 속도','고도와 상승률','추진, 조종면, 전원','수신 항목']);
-  assert.deepEqual(['flight','height','drive','heard'].map(id=>s.panels.isOpen(id)),[true,false,true,false]);
-  s.destroy();
-});
-
-test('without the studio the view and the link stand in a bar of the page\'s own',async()=>{
-  const {s,run}=framed({studioFrame:false});
-  await s.start();await run();
-  const bar=s.root.children[0];
-  assert.equal(bar.className,'vm-bar');
-  assert.ok(bar.querySelector('.vm-views')&&bar.querySelector('.adt-float-toggles')&&bar.querySelector('.vm-link'));
-  s.destroy();
 });
 
 // ---- the map's ground

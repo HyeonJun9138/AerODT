@@ -5,6 +5,7 @@
 import {boundsOf,dimensionsFor,pointsOf,bearingPoint} from './design_model.js';
 import {APPROACH_D,HOLD_OFFSET_D,flightPose} from './playback.js';
 import {aircraftVisualFor,aircraftScale} from './aircraft_visuals.js';
+import {interiorText} from '../../../../../platform/web/shell/interior_language.js';
 
 const RAD=Math.PI/180;
 export const DEFAULT_CAMERA=Object.freeze({yaw:35,pitch:32,zoom:1});
@@ -305,7 +306,7 @@ export class DeckView3d{
         const size=Math.abs(edge-x);
         this.hitAreas.push({x,y,r:Math.max(5,size*.36),text:`${item.id} (${item.visual.name})`});
         if(!image?.naturalWidth){
-          g.fillStyle=colours.text;g.textAlign='center';g.fillText(item.visual.name,x,y);
+          g.fillStyle=colours.text;g.textAlign='center';g.fillText(interiorText(item.visual.name),x,y);
         }else if(planImage){
           const [[ax,ay],[rx,ry],[bx,by]]=item.screen;
           g.save();g.transform(rx-ax,ry-ay,bx-ax,by-ay,ax,ay);g.drawImage(image,0,0,1,1);g.restore();

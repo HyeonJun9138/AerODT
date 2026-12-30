@@ -1,655 +1,280 @@
+// The one sidebar of the program: where one can go. The same on every page of AAM, Cinema and Satellite, however the page
+// was opened (2026-12-30, docs/adr/20261230_gui_v3.md): the mark and the fold button, the solution with its switch, the
+// search, the pages under small headings with the open one marked by a ground that slides from row to row, and at the foot
+// the account with the menu for the whole program. Folded, icons stay and their names are tips. Cinema puts its models
+// into the middle (fill).
+//
+// On a phone it is a drawer over a scrim: a button in the first place of the bar opens it; a choice, Escape or a press
+// outside closes it. On a map it carries the map's bar (app_topbar.js), and everywhere the credits (credits_panel.js).
+//
+// A row is an address: pressing one is go(address) (route.js), so a sidebar needs nothing of the program around it.
+import {buildElement} from '../dom_builder.js';
+import {PHONE, openMenu} from '../design_system/parts.js';
 import {iconNode} from './icons.js';
-import {CREDITS_EVENT,CreditBook,ionLogoUrl} from './scene_credits.js';
-import {AppTopbar,NodeLoans} from './app_topbar.js';
-import {SimulationDisplay} from './simulation_display.js';
-import {workspaceSections,workspaceLabel,taskBack} from '../domains/workspace_tasks.js';
-import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
-import {isAam,partOf} from './home_domain.js';
-import {SoundPanel} from './sound/sound_panel.js';
-import {SOUND_WORDS} from './sound/sound_settings.js';
-import {HomeInstall} from './home_install.js';
-import {guideNodes} from './install_guide.js';
-import {FullScreen} from './full_screen.js';
+import {CreditsPanel} from './credits_panel.js';
+import {AppTopbar} from './app_topbar.js';
+import {pageBack, sidebarPlace, sidebarSections, workspaceLabel} from '../domains/workspace_tasks.js';
+import {LANGUAGE_EVENT, readHomeLanguage} from './home_language.js';
+import {isAam, partOf} from './home_domain.js';
+import {leavePage} from './leave_guard.js';
+import {installStageOnly} from './stage_only.js';
+import {researchKnown} from './research_access.js';
+import {go} from './route.js';
 
-// The one sidebar of every workspace, read the way Claude's and ChatGPT's are (2026-11-23, user request):
-// the mark and a fold button on top, the domain under it, then its tasks grouped as on the home screen,
-// with workspaces as named rows, the place you are in filled in, and the screen settings at the bottom.
-// Folded, only icons stay and their names come up as tooltips. The fold is a browser-local
-// preference, like the theme; nothing here reaches the server.
-//
-// On a map workspace the work-area rail is hidden and the map gets the studios' outside (DESIGN.md "바깥과 안"):
-// one bar along the top (shell/app_topbar.js) with the workspace's name, the clock, the rail's tools as buttons and
-// the 시각화 chips. The bar's buttons press the rail's, so the rail keeps its handlers and open marks and no state
-// is copied. The map's credits leave the scene for the 출처 line at the foot.
-//
-// Rows are made once and brought up to date where they stand; they are made again only when the set of rows
-// changes, so a row stays the same element while it is pointed at or pressed.
-export const SIDEBAR_KEY='aerodt.sidebar.v1';
-// Home domains (shell/home_domain.js) whose workspaces carry the sidebar.
-// The parts of AAM share one: wherever one is in them, the same rows stand there (domains/workspace_tasks.js).
-export const SIDEBAR_DOMAINS=Object.freeze(['uam','drone','flight_design','flight_lab','satellite']);
-const DOMAIN={aam:{icon:'plane'},satellite:{icon:'satellite'}};
-const WATCHED=['aria-expanded','aria-pressed','aria-current','aria-label','data-work-active','data-state','disabled','hidden','title'];
+export const SIDEBAR_KEY = 'aerodt.sidebar.v1';
 // Folding from anywhere: Ctrl+\ (Cmd+\ on a Mac). No page and no map shortcut uses it.
-export const FOLD_SHORTCUT='Ctrl+\\';
-export const isFoldKey=event=>Boolean(event&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&
-  (event.code==='Backslash'||event.key==='\\'));
-const ROW_KEYS=new Set(['ArrowDown','ArrowUp','Home','End']);
+export const FOLD_SHORTCUT = 'Ctrl+\\';
+export const isFoldKey = event => Boolean(event && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.code === 'Backslash' || event.key === '\\'));
+const FOLD_MS = 240;
+const picture = name => new URL(`./branding/domains/${name}.webp`, import.meta.url).href;
+// The three solutions of the switch, by the picture they have at home.
+export const SWITCH = Object.freeze([
+  {id: 'aam', label: 'AAM', art: 'uam', address: '#/uam/flight_map/plan'},
+  {id: 'satellite', label: 'Satellite', art: 'satellite', address: '#/satellite'},
+  {id: 'cinema', label: 'Cinema', art: 'cinema', address: '#/library/cinema/viewer'},
+]);
+// The solution a page belongs to: the parts of AAM are one place.
+export const solutionOf = (solution, item = null) => {
+  const part = partOf(solution, item);
+  return isAam(part) ? 'aam' : SWITCH.some(entry => entry.id === part) ? part : null;
+};
 
-export function readCollapsed(storage,width=1440){
-  try{const stored=storage?.getItem(SIDEBAR_KEY);if(stored==='collapsed')return true;if(stored==='expanded')return false;}catch{}
-  return width<=1280;
-}
-// What the rows are made of. The same text means the same rows: they are brought up to date in place.
-export function rowsSignature(field,sections,language='ko'){
-  return JSON.stringify([field,language,sections.map(section=>[section.id,section.title,section.icon,
-    section.rows.map(task=>[task.key,task.label,task.icon,task.state,task.item?.opens??''])])]);
-}
-const screenKey=(solution,item)=>[solution?.domain,solution?.id,item?.id].filter(Boolean).join('/');
-// Which row is the place in sight: a screen's own row, the row of one view of it (`panel`), or the row that stands
-// for several rooms (자유 비행).
-export function rowInSight(tasks,{solution,item=null,panel=null,as=null}={}){
-  // `as`: the item whose row stands for a screen that has none of its own.
-  const screen=screenKey(solution,as??item);
-  const here=tasks.filter(task=>task.screens?.includes(screen)||screenKey(task.solution,task.item)===screen);
-  return (here.find(task=>(task.panel??null)===(panel??null))??here.find(task=>!task.panel)??here[0])?.key??null;
+export function readCollapsed(storage, width = 1440) {
+  try { const stored = storage?.getItem(SIDEBAR_KEY); if (stored === 'collapsed') return true; if (stored === 'expanded') return false; } catch { /* No storage: the width decides. */ }
+  return width <= 1280;
 }
 
-export class AppSidebar{
-  constructor({document=globalThis.document,window=globalThis.window,storage=globalThis.localStorage,catalog=()=>null,
-    rail=null,footer=[],onOpenMode=()=>{},onOpenSolution=()=>{},onOpenList=()=>{},onHome=()=>{},onDomains=()=>{},onTheme=()=>{},onBack=null,sound=null,install=null,
-    fullScreen=null,labOpen=()=>false}){
-    // sound: the page's one set of sound settings (shell/sound/sound_settings.js). With it the foot carries a 소리 row.
-    // labOpen: whether the number of 연구실 has been given; its rows stand here only then.
-    Object.assign(this,{document,window,storage,catalog,rail,footer,onOpenMode,onOpenSolution,onOpenList,onHome,onDomains,onTheme,onBack,sound,labOpen});
-    // What this device can do to keep the app at hand (shell/home_install.js). Made now, not when the sidebar is first
-    // shown: a browser's offer to install comes once, soon after the page has loaded.
-    this.install=install??new HomeInstall({window,document,onChange:()=>this.paintFoot()});
-    // The whole screen for a phone browser's tab (shell/full_screen.js). Made now as well: a choice kept from an
-    // earlier visit is taken up at the first press, wherever that is.
-    this.fullScreen=fullScreen??new FullScreen({window,document,storage,onChange:()=>this.paintFoot()});
-    this.context=null;this.root=null;this.frame=null;this.observer=null;this.focusWatch=null;
-    this.narrow=window?.matchMedia?.('(max-width: 1024px)');
-    this.collapsed=Boolean(this.narrow?.matches)||readCollapsed(storage,window?.innerWidth??1440);
-    // The outside speaks the home's language (shell/home_language.js); a studio's inside is the studio's own.
-    this.language=readHomeLanguage(storage);
-    // What the screen in sight must credit (shell/scene_credits.js): the ion logo and one 출처 link at the foot.
-    this.credits=new CreditBook();
-    // The map workspace's bar, and the map's credits lent to the 출처 list while the map is in sight.
-    this.topbar=new AppTopbar({document,window,rail,footer,visible:button=>this.visible(button),
-      translate:label=>this.words.tools?.[label]??label,english:()=>this.language==='en',
-      onBack:onBack?()=>this.onBack(this.context?.solution,this.context?.item):null});
-    this.creditLoans=new NodeLoans(document);this.mapCredits=false;
-    // Cesium's provider lists that belong to the credit elements pages hand over (providerLists), by Cesium's own link
-    // in each, and the lists lent to the open 출처 list.
-    this.providerCache=new WeakMap();this.listLoans=new NodeLoans(document);
-    // The rows as they were made (rows signature) and what each stands for now, by row key.
-    this.signature=null;this.rows=new Map();this.domainKey=null;
+export class AppSidebar {
+  // catalog(): the solutions as the server lists them. onHome: to the home screen. labOpen(): whether the code of 연구실
+  // was given. accountMenu(anchor), account(): the menu at the foot and who is signed in. search(): the search window.
+  // live(): whether the day of 실시간 모니터링 is running.
+  constructor({document = globalThis.document, window = globalThis.window, storage = globalThis.localStorage, catalog = () => null, rail = null,
+    onHome = () => go('#/home'), onLeave = () => {}, accountMenu = defaultMenu, account = defaultAccount, search = defaultSearch} = {}) {
+    Object.assign(this, {document, window, storage, catalog, rail, onHome, onLeave, accountMenu, account, search});
+    this.language = readHomeLanguage(storage); this.context = null; this.root = null; this.frame = null; this.filled = null; this.rows = new Map(); this.signature = null;
+    this.narrow = window?.matchMedia?.('(max-width: 1024px)'); this.phone = window?.matchMedia?.(PHONE);
+    this.collapsed = Boolean(this.narrow?.matches) || readCollapsed(storage, window?.innerWidth ?? 1440);
+    this.topbar = new AppTopbar({document, window, rail, english: () => this.language === 'en', sidebar: {fill: node => this.fill(node), badge: (page, mark) => this.badge(page, mark)}});
+    this.badges = new Map();
   }
-  h(tag,props={},...children){
-    const node=this.document.createElement(tag);
-    for(const [name,value] of Object.entries(props)){
-      if(value===undefined||value===null||value===false)continue;
-      if(name==='class')node.className=value;else if(name==='text')node.textContent=value;
-      else if(name.startsWith('on'))node[name]=value;else node.setAttribute(name,value===true?'':String(value));
-    }
-    node.append(...children.filter(child=>child!==null&&child!==undefined&&child!==false));
-    return node;
-  }
-  icon(name,size=18){return iconNode(this.document,name,{size,className:'app-sidebar__icon'});}
-  get words(){return shellWords[this.language]??shellWords.ko;}
-  name(solution,item=null,panel=null){return workspaceLabel(this.language,solution,item,panel);}
-  // The home changed its language: every word of the sidebar and the bar is written again.
-  setLanguage(language){
-    language=language==='en'?'en':'ko';if(language===this.language)return;
-    this.language=language;this.domainKey=null;this.signature=null;
-    if(this.themeButton)delete this.themeButton.dataset.icon;if(this.creditButton)delete this.creditButton.dataset.ion;
-    if(this.soundButton)delete this.soundButton.dataset.words;this.soundControls?.setLanguage(language);
-    if(this.installButton)delete this.installButton.dataset.words;
-    if(this.fullButton)delete this.fullButton.dataset.words;
-    this.paintWords();this.paintFold();if(this.shown){this.render();this.paintSurface();}this.paintCredits();
-  }
-  paintWords(){
-    if(!this.root)return;
-    const w=this.words;
-    this.brand.title=w.home;this.brand.setAttribute('aria-label',w.homeLabel);
-    this.creditButton.title=w.credits;this.creditButton.setAttribute('aria-label',w.credits);
-    this.creditPanel.setAttribute('aria-label',w.credits);this.root.setAttribute('aria-label',w.nav);
-    this.root.lang=this.language;
-  }
-  mount(){
-    if(this.root)return this;
-    const h=this.h.bind(this),d=this.document;
-    const logoLight=h('img',{class:'app-sidebar__logo app-sidebar__logo--light',src:'/static/branding/aerodt.png',alt:'AerODT'});
-    const logoDark=h('img',{class:'app-sidebar__logo app-sidebar__logo--dark',src:'/static/branding/aerodt-on-dark.png',alt:'AerODT'});
-    this.brand=h('button',{type:'button',class:'app-sidebar__brand',title:'홈','aria-label':'홈, 솔루션 선택',onclick:()=>this.onHome()},logoLight,logoDark);
-    this.toggleButton=h('button',{type:'button',class:'app-sidebar__toggle','aria-keyshortcuts':'Control+\\',onclick:()=>this.toggle()},this.icon('sidebar',18));
-    this.domainButton=h('button',{type:'button',class:'app-sidebar__domain',onclick:()=>this.onDomains()});
-    this.list=h('div',{class:'app-sidebar__groups'});
-    this.foot=h('div',{class:'app-sidebar__foot'});
-    if(this.window?.aerodtHosted){
-      this.accountButton=h('button',{type:'button',class:'app-sidebar__row app-sidebar__row--quiet',
-        onclick:()=>this.window.open('/account','_blank','noopener')},this.icon('people',18),
-        h('span',{class:'app-sidebar__label'}));
-    }
-    // A quiet row makes no sound of its own; the theme is a change of view and says so (shell/sound).
-    this.themeButton=h('button',{type:'button',class:'app-sidebar__row app-sidebar__row--quiet','data-sound':'ui.tab',onclick:()=>this.onTheme()});
-    this.creditButton=h('button',{type:'button',class:'app-sidebar__credit',hidden:true,'aria-haspopup':'dialog','aria-expanded':'false',
-      title:'출처','aria-label':'출처',onclick:()=>this.openCredits(this.creditPanel.hidden)});
-    this.creditPanel=h('section',{id:'app-credits',class:'app-credits',role:'dialog','aria-label':'출처',hidden:true});
-    this.root=h('nav',{id:'app-sidebar',class:'app-sidebar','aria-label':'작업 탐색',hidden:true},
-      h('div',{class:'app-sidebar__head'},this.brand,this.toggleButton),this.domainButton,this.list,this.foot,this.creditButton);
-    d.body.append(this.root,this.creditPanel);
-    if(this.sound)this.mountSound();
-    this.mountInstall();
-    // A quiet row: the screen changing is what the press does, and is seen.
-    this.fullButton=h('button',{type:'button',class:'app-sidebar__row app-sidebar__row--quiet app-sidebar__full','aria-pressed':'false',
-      onclick:()=>void this.fullScreen.toggle()});
-    this.languageListener=event=>this.setLanguage(event.detail?.language);
-    d.addEventListener(LANGUAGE_EVENT,this.languageListener);
-    this.paintWords();
-    this.themeListener=()=>this.paintFoot();
-    d.addEventListener('aerodt-theme',this.themeListener);
-    this.creditListener=event=>{if(this.credits.take(event.detail))this.paintCredits();};
-    d.addEventListener(CREDITS_EVENT,this.creditListener);
-    this.creditOutside=event=>{if(!this.creditPanel.hidden&&!this.creditPanel.contains(event.target)&&!this.creditButton.contains(event.target))this.openCredits(false,false);};
-    this.creditKey=event=>{if(event.key==='Escape'&&!this.creditPanel.hidden){event.stopPropagation();this.openCredits(false);}};
-    d.addEventListener('pointerdown',this.creditOutside,true);
-    d.addEventListener('keydown',this.creditKey,true);
-    // ArrowUp and ArrowDown walk the rows; Ctrl+\ folds the sidebar from anywhere, a studio's page included.
-    this.rowKeys=event=>this.walkRows(event);
-    this.root.addEventListener?.('keydown',this.rowKeys);
-    this.foldKey=event=>{
-      if(!isFoldKey(event)||event.repeat||!this.shown||this.covered())return;
-      event.preventDefault?.();this.toggle();
-    };
-    d.addEventListener('keydown',this.foldKey,true);
-    // A narrow window opens navigation over the map, without replacing the
-    // desktop preference or leaving an overlay on the next workspace.
-    this.breakpoint=()=>this.toggle(this.narrow.matches||readCollapsed(this.storage,this.window.innerWidth),false);
-    this.phoneCredits=this.window?.matchMedia?.('(max-width:640px), (max-height:500px) and (pointer:coarse)');
-    this.flightCredits=this.window?.matchMedia?.('(max-width:1024px), (max-height:540px)');
-    this.moveCredits=()=>this.dockCredits();
-    this.phoneCredits?.addEventListener?.('change',this.moveCredits);
-    this.flightCredits?.addEventListener?.('change',this.moveCredits);
-    this.narrow?.addEventListener?.('change',this.breakpoint);
-    this.dismissOverlay=event=>{
-      if(!this.shown||!this.narrow?.matches||this.collapsed)return;
-      if(event.type==='keydown'){
-        if(event.key!=='Escape'||!this.creditPanel.hidden||this.soundPanel&&!this.soundPanel.hidden||this.installPanel&&!this.installPanel.hidden)return;
-        event.preventDefault();event.stopPropagation();this.toggleButton.focus({preventScroll:true});
-      }else if([this.root,this.creditPanel,this.soundPanel,this.installPanel].some(node=>node?.contains(event.target)))return;
-      this.toggle(true,false);
-    };
-    d.addEventListener('pointerdown',this.dismissOverlay,true);
-    d.addEventListener('keydown',this.dismissOverlay,true);
-    // The rail and its foot buttons change their marks often (the sound button many times a second); only the bar
-    // reads them, and it writes nothing that has not changed.
-    if(this.rail&&this.window?.MutationObserver){
-      this.observer=new this.window.MutationObserver(()=>this.schedule());
-      this.observer.observe(this.rail,{subtree:true,childList:true,attributes:true,attributeFilter:WATCHED});
-      for(const button of this.footer)if(button)this.observer.observe(button,{attributes:true,attributeFilter:WATCHED});
-    }
-    // 시야 집중 puts the sidebar and the bar away: the clock and the credits go back to the map meanwhile.
-    if(this.window?.MutationObserver&&d.body){
-      this.focusWatch=new this.window.MutationObserver(()=>this.paintSurface());
-      this.focusWatch.observe(d.body,{attributes:true,attributeFilter:['data-focus']});
-    }
-    this.paintFold();
+  say(ko, en) { return this.language === 'en' ? en : ko; }
+  icon(name, size = 18) { return iconNode(this.document, name, {size, className: 'adt-nav__icon'}); }
+  mount() {
+    if (this.root) return this;
+    const d = this.document, h = (...rest) => buildElement(d, ...rest);
+    const logo = (kind, file) => h('img', {class: `adt-nav__logo adt-nav__logo--${kind}`, src: `/static/branding/${file}`, alt: 'AerODT'});
+    this.brand = h('button', {type: 'button', class: 'adt-nav__brand', onclick: () => this.leave(this.onHome)}, logo('light', 'aerodt.png'), logo('dark', 'aerodt-on-dark.png'));
+    this.foldButton = h('button', {type: 'button', class: 'adt-nav__fold', 'aria-keyshortcuts': 'Control+\\', onclick: () => this.toggle()}, this.icon('sidebar'));
+    this.switchButton = h('button', {type: 'button', class: 'adt-nav__switch', 'aria-haspopup': 'menu', onclick: () => this.openSwitch()});
+    this.searchLabel = h('span', {class: 'adt-nav__label'});
+    this.searchButton = h('button', {type: 'button', class: 'adt-nav__search', 'aria-keyshortcuts': 'Control+K', onclick: () => { this.closeDrawer(); this.search(); }},
+      this.icon('search'), this.searchLabel, h('kbd', {text: 'Ctrl K'}));
+    this.list = h('div', {class: 'adt-nav__list'});
+    this.face = h('span', {class: 'adt-nav__face', 'data-language': 'keep', 'aria-hidden': 'true'}); this.name = h('span', {class: 'adt-nav__label', 'data-language': 'keep'});
+    this.footButton = h('button', {type: 'button', class: 'adt-nav__foot', 'aria-haspopup': 'menu', onclick: () => this.accountMenu(this.footButton, {credits: () => this.credits.open(true, this.footButton)})},
+      this.face, this.name, this.icon('gear'));
+    this.root = h('nav', {id: 'app-sidebar', class: 'adt-nav'}, h('div', {class: 'adt-nav__in'}, h('div', {class: 'adt-nav__top'}, this.brand, this.foldButton), this.switchButton, this.searchButton, this.list, this.footButton));
+    this.root.hidden = true;
+    this.menuButton = h('button', {type: 'button', class: 'adt-nav-open', onclick: () => this.toggle(false, false)}, this.icon('sidebar', 20)); this.menuButton.hidden = true;
+    d.body.append(this.root, this.menuButton);
+    this.credits = new CreditsPanel({document: d, window: this.window, say: (ko, en) => this.say(ko, en)});
+    void Promise.resolve(this.account()).then(who => { this.who = who; this.paintFoot(); }).catch(() => {});
+    this.listen(); this.paintWords(); this.paintFold();
     return this;
   }
-  get shown(){return Boolean(this.root&&!this.root.hidden);}
-  // Where the operator is: a studio page, or a map workspace (the rail's tools belong to it).
-  show({surface,solution,item=null,panel=null,as=null}){
-    if(!this.root)this.mount();
-    if(!SIDEBAR_DOMAINS.includes(partOf(solution,item))){this.hide();return false;}
-    if(this.narrow?.matches&&(this.context?.solution?.id!==solution.id||this.context?.item?.id!==item?.id)){
-      this.collapsed=true;this.paintFold();
+  listen() {
+    const d = this.document, on = (target, name, run, capture) => { target?.addEventListener?.(name, run, capture); (this.undo ??= []).push(() => target?.removeEventListener?.(name, run, capture)); };
+    on(d, LANGUAGE_EVENT, event => this.setLanguage(event.detail?.language));
+    on(this.root, 'keydown', event => this.walk(event));
+    on(d, 'keydown', event => { if (isFoldKey(event) && !event.repeat && this.shown && !this.covered()) { event.preventDefault?.(); this.toggle(); } }, true);
+    // Open over the page on a narrow screen, it closes on Escape and on a press beside it.
+    on(d, 'keydown', event => {
+      if (event.key !== 'Escape' || !this.over || d.querySelector?.('.adt-menu:popover-open') || !this.credits.root.hidden) return;
+      event.preventDefault(); event.stopPropagation(); this.toggle(true, false); (this.phone?.matches ? this.menuButton : this.foldButton).focus?.({preventScroll: true});
+    }, true);
+    on(d, 'pointerdown', event => { if (this.over && !this.root.contains(event.target) && !event.target?.closest?.('.adt-menu,.app-credits')) this.toggle(true, false); }, true);
+    on(this.narrow, 'change', () => this.toggle(this.narrow.matches || readCollapsed(this.storage, this.window.innerWidth), false));
+    if (d.defaultView && d.body?.isConnected) this.undo.push(installStageOnly(d, {available: () => this.shown && !this.covered()}));
+    // While pages of the map still press the old rail's buttons, the map's bar follows the rail's marks.
+    if (this.rail && this.window?.MutationObserver) {
+      this.observer = new this.window.MutationObserver(() => this.schedule());
+      this.observer.observe(this.rail, {subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-pressed', 'aria-label', 'data-work-active', 'data-state', 'disabled', 'hidden', 'title']});
+      this.undo.push(() => this.observer.disconnect());
     }
-    this.context={surface,solution,item,panel,as};
-    const body=this.document.body;
-    body.dataset.appSidebar=this.collapsed?'collapsed':'expanded';body.dataset.appSurface=surface;
-    this.root.hidden=false;this.render();this.paintSurface();
-    const clock=surface==='map'&&body.dataset.workspaceMode==='operations'&&this.document.getElementById('clock');
-    if(clock){this.display??=new SimulationDisplay(this.document,clock);if(this.onMap)this.topbar.lendScreen();}
-    else this.dropDisplay();
+  }
+  get shown() { return Boolean(this.root && !this.root.hidden); }
+  // Unfolded over the page (a narrow window, a phone), not beside it.
+  get over() { return this.shown && !this.collapsed && Boolean(this.narrow?.matches || this.phone?.matches); }
+  get onMap() { return Boolean(this.shown && this.context?.surface === 'map'); }
+  closeDrawer() { if (this.over) this.toggle(true, false); }
+  leave(run) { this.closeDrawer(); void leavePage(() => { this.onLeave(); run(); }); }
+
+  // Where the operator is. surface: 'studio' or 'map'. as: the item whose row stands for a screen that has none.
+  show({surface, solution, item = null, panel = null, as = null}) {
+    if (!this.root) this.mount();
+    const place = solutionOf(solution, item);
+    if (!place) { this.hide(); return false; }
+    this.closeDrawer();
+    this.context = {surface, solution, item, panel, as, place};
+    const body = this.document.body;
+    body.dataset.appSidebar = this.collapsed ? 'collapsed' : 'expanded'; body.dataset.appSurface = surface;
+    this.root.hidden = this.menuButton.hidden = false;
+    this.render(); this.paintSurface();
     return true;
   }
-  hide(){
-    if(!this.root)return;
-    this.dropDisplay();
-    this.openCredits(false,false);this.openSound(false,false);this.openInstall(false,false);
-    this.root.hidden=true;this.context=null;
-    delete this.document.body.dataset.appSidebar;delete this.document.body.dataset.appSurface;
+  hide() {
+    if (!this.root) return;
+    this.credits.open(false, null, false);
+    this.root.hidden = this.menuButton.hidden = true; this.context = null; this.document.title = 'AerODT';
+    delete this.document.body.dataset.appSidebar; delete this.document.body.dataset.appSurface;
     this.paintSurface();
   }
-  // The map and studios return to the same place.
-  wayBack(){return taskBack(this.language,this.context?.solution,this.context?.item);}
-  // The map is in sight: shown beside the sidebar, not under a studio, not put away by 시야 집중.
-  dropDisplay(){
-    if(this.display){this.topbar?.loans.forget(this.display.button);this.display.destroy();this.display=null;}
+  // On the map its bar stands and its credits are in the list; anywhere else both go back where they were.
+  paintSurface() {
+    if (this.onMap) {
+      const {solution, item, panel} = this.context;
+      this.topbar.show({solution, item, name: workspaceLabel(this.language, solution, item, panel), back: pageBack(this.language, solution, item)});
+    } else this.topbar.hide();
+    if (this.context?.surface === 'map') this.credits.lendMap(); else this.credits.returnMap();
   }
-  get onMap(){return Boolean(this.shown&&this.context?.surface==='map'&&!this.document.body?.hasAttribute?.('data-focus'));}
-  // On the map its bar stands and its credits are in the 출처 list; anywhere else both go back where they were.
-  paintSurface(){
-    this.dockCredits();
-    if(this.onMap){
-      const {solution,item,panel}=this.context;
-      this.topbar.show({solution,item,name:this.name(solution,item,panel),back:this.wayBack()});
-      this.lendMapCredits();
-    }else{
-      this.topbar.hide();
-      this.returnMapCredits();
-    }
-  }
-  toggle(force,persist=true){
-    this.collapsed=typeof force==='boolean'?force:!this.collapsed;
-    if(persist&&!this.narrow?.matches)try{this.storage?.setItem(SIDEBAR_KEY,this.collapsed?'collapsed':'expanded');}catch{}
-    if(this.shown)this.document.body.dataset.appSidebar=this.collapsed?'collapsed':'expanded';
-    this.paintFold();
-    // Panels laid out from the sidebar's width measure again once it has settled.
-    this.window?.setTimeout?.(()=>this.window.dispatchEvent?.(new this.window.Event('resize')),240);
-    this.window?.dispatchEvent?.(new this.window.Event('resize'));
-  }
-  paintFold(){
-    if(!this.toggleButton)return;
-    const label=this.collapsed?this.words.unfold:this.words.fold;
-    this.toggleButton.title=`${label} (${FOLD_SHORTCUT})`;this.toggleButton.setAttribute('aria-label',label);
-    this.toggleButton.setAttribute('aria-expanded',String(!this.collapsed));
-    this.root.dataset.collapsed=String(this.collapsed);
-    this.dockCredits();
+  // The map's credits may have grown since the page came up.
+  schedule() {
+    if (this.frame !== null || !this.window?.requestAnimationFrame) return;
+    this.frame = this.window.requestAnimationFrame(() => { this.frame = null; if (this.topbar.shown) this.topbar.sync(); });
   }
 
-  // The same button and live source list follow the active surface.
-  dockCredits(){
-    if(!this.creditButton)return;
-    const body=this.document.body;
-    const camera=this.collapsed && this.phoneCredits?.matches && this.onMap
-      && body.dataset.workspaceMode==='operations'
-      && this.document.getElementById('camera');
-    const studio=this.shown && this.context?.surface==='studio' && this.document.getElementById?.('studio-shell');
-    const bar=studio && !studio.hidden && this.flightCredits?.matches &&
-      studio.querySelector('.studio-shell__page:not([hidden]) [data-touch="true"][data-flight="active"]') &&
-      studio.querySelector('.studio-shell__bar:has(.studio-shell__slot:not([hidden]) [data-flight-menu="controls"])');
-    const host=bar || (camera && !camera.hidden ? camera : this.root);
-    if(this.creditButton.parentNode!==host)host.append(this.creditButton);
+  // Folding moves the sidebar over the page and changes the page's place once, at its end: a map or a 3D scene is laid out
+  // a single time and never stretched on the way. The bar's content goes along.
+  toggle(force, persist = true) {
+    const next = typeof force === 'boolean' ? force : !this.collapsed;
+    if (persist && !this.narrow?.matches) try { this.storage?.setItem(SIDEBAR_KEY, next ? 'collapsed' : 'expanded'); } catch { /* It holds for this visit. */ }
+    if (next === this.collapsed) return this.paintFold();
+    this.collapsed = next; this.paintFold();
+    if (!this.shown) return;
+    const body = this.document.body, settle = () => {
+      body.dataset.appSidebar = this.collapsed ? 'collapsed' : 'expanded';
+      this.window?.dispatchEvent?.(new this.window.Event('resize'));
+    };
+    if (this.narrow?.matches || this.phone?.matches) { settle(); return; }
+    this.window?.clearTimeout?.(this.settling);
+    const calm = this.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches, bar = this.document.querySelector?.('#studio-shell:not([hidden]) .studio-shell__bar') ?? (this.topbar.shown ? this.topbar.root : null);
+    const slide = (from, to, fill) => { this.moving?.cancel?.(); this.moving = bar?.animate?.([{paddingLeft: from + 'px'}, {paddingLeft: to + 'px'}], {duration: FOLD_MS, easing: 'cubic-bezier(.2,.7,.2,1)', fill}); };
+    const wide = 248 - 60, own = bar && this.window?.getComputedStyle ? parseFloat(this.window.getComputedStyle(bar).paddingLeft) || 0 : 0;
+    if (next || calm || !this.window?.setTimeout) { settle(); if (next && !calm) slide(own + wide, own, 'none'); return; }
+    slide(own, own + wide, 'forwards');
+    this.settling = this.window.setTimeout(() => { settle(); this.moving?.cancel?.(); }, FOLD_MS);
   }
-  // A dialog over everything (home, a loading screen) covers the sidebar: its keys are not ours then.
-  covered(){
-    try{return [...(this.document.querySelectorAll?.('dialog[open]')??[])].some(dialog=>dialog.matches?.(':modal'));}catch{return false;}
+  paintFold() {
+    if (!this.root) return;
+    this.root.dataset.collapsed = String(this.collapsed);
+    const label = this.collapsed ? this.say('사이드바 펼치기', 'Expand sidebar') : this.say('사이드바 접기', 'Collapse sidebar');
+    this.foldButton.title = `${label} (${FOLD_SHORTCUT})`; this.foldButton.setAttribute('aria-label', label);
+    this.foldButton.setAttribute('aria-expanded', String(!this.collapsed)); this.menuButton.setAttribute('aria-expanded', String(!this.collapsed));
+    this.paintTips();
   }
-  // The rail changed: only the bar reads the rail, and it changes only what differs.
-  schedule(){
-    if(this.frame!==null||!this.window?.requestAnimationFrame)return;
-    this.frame=this.window.requestAnimationFrame(()=>{this.frame=null;if(this.topbar.shown)this.topbar.sync();});
+  // Folded, a name is a tip; unfolded it stands there and needs none.
+  paintTips() {
+    for (const {button, label} of this.rows.values()) if (this.collapsed) button.title = label; else button.removeAttribute('title');
+    this.searchButton.title = this.collapsed ? this.say('검색', 'Search') + ' (Ctrl K)' : ''; this.switchButton.title = this.collapsed ? this.switchButton.getAttribute('aria-label') ?? '' : '';
+    this.footButton.title = this.collapsed ? this.footButton.getAttribute('aria-label') ?? '' : '';
   }
-  render(){
-    if(!this.root||!this.context)return;
-    const part=partOf(this.context.solution,this.context.item),field=isAam(part)?'aam':part;
-    this.paintDomain(field);
-    const sections=workspaceSections(this.catalog(),field,this.language,{research:isAam(part)&&this.labOpen()});
-    const signature=rowsSignature(field,sections,this.language);
-    if(signature!==this.signature){
-      // The row that had focus keeps it when the rows are made again.
-      const focused=this.document.activeElement,keep=focused&&this.list.contains?.(focused)?focused.dataset?.key??null:null;
-      this.signature=signature;this.build(sections);this.currentRow=null;
-      if(keep)[...this.rows.values()].find(row=>row.button.dataset.key===keep)?.button.focus?.({preventScroll:true});
-    }
-    // What each row stands for now, and which one is the place in sight, written where they stand.
-    const tasks=sections.flatMap(section=>section.rows),key=rowInSight(tasks,this.context);
-    if(this.currentRow!==key){
-      this.currentRow=key;this.expandGroup(this.rows.get(key)?.section);
-    }
-    for(const task of tasks){
-      const row=this.rows.get(task.key);if(!row)continue;
-      row.task=task;
-      const now=task.key===key;
-      if(now&&row.button.getAttribute('aria-current')!=='page')row.button.setAttribute('aria-current','page');
-      else if(!now&&row.button.getAttribute('aria-current')!==null)row.button.removeAttribute('aria-current');
-    }
+  setLanguage(language) {
+    language = language === 'en' ? 'en' : 'ko'; if (language === this.language) return;
+    this.language = language; this.signature = null; this.place = null;
+    this.paintWords(); this.credits.words(); if (this.shown) { this.render(); this.paintSurface(); }
+    this.paintFold();
+  }
+  paintWords() {
+    if (!this.root) return;
+    this.root.lang = this.language; this.root.setAttribute('aria-label', this.say('화면 이동', 'Pages'));
+    this.brand.title = this.say('홈', 'Home'); this.brand.setAttribute('aria-label', this.brand.title);
+    this.searchLabel.textContent = this.say('검색', 'Search'); this.searchButton.setAttribute('aria-label', this.searchLabel.textContent);
+    const menu = this.say('사이드바 열기', 'Open sidebar'); this.menuButton.title = menu; this.menuButton.setAttribute('aria-label', menu);
     this.paintFoot();
   }
-  paintDomain(domain){
-    if(this.domainKey===domain)return;
-    this.domainKey=domain;
-    const meta=DOMAIN[domain]??{icon:'dot'},label=this.words.domains[domain]??domain;
-    this.domainButton.replaceChildren(this.icon(meta.icon,18),this.h('span',{class:'app-sidebar__label',text:label}),this.icon('switch',16));
-    this.domainButton.title=this.words.domain;this.domainButton.setAttribute('aria-label',`${label}, ${this.words.domain}`);
+  // Who is signed in; a program on its own computer has no account, and the row is the settings alone.
+  paintFoot() {
+    const settings = this.say('설정', 'Settings'), name = this.who?.name;
+    this.face.hidden = !name; this.face.textContent = this.who?.initial ?? '';
+    this.name.textContent = name ?? settings; this.footButton.dataset.account = String(Boolean(name));
+    this.footButton.setAttribute('aria-label', name ? `${name}, ${settings}` : settings);
   }
-  build(sections){
-    const h=this.h.bind(this),nodes=[];
-    this.rows=new Map();this.sections=new Map();
-    for(const {id,title,icon,rows} of sections){
-      const children=rows.map(task=>this.row(task,id));
-      if(id==='library'&&children.length===1){
-        nodes.push(h('section',{class:'app-sidebar__group app-sidebar__group--single'},h('ul',{},...children)));
-        continue;
-      }
-      const list=h('ul',{id:'sidebar-items-'+id},...children);
-      const toggle=h('button',{type:'button',class:'app-sidebar__section',title,
-        'aria-label':title,'aria-controls':list.id,'aria-expanded':'false',
-        onclick:()=>this.expandGroup(list.hidden?id:null)},
-        this.icon(icon),h('span',{class:'app-sidebar__label',text:title}),this.icon('down',14));
-      this.sections.set(id,{toggle,list});
-      nodes.push(h('section',{class:'app-sidebar__group','data-section':id},h('h2',{class:'app-sidebar__group-title'},toggle),list));
+  render() {
+    const {place} = this.context;
+    if (this.place !== place) {
+      this.place = place;
+      const {label, art} = SWITCH.find(entry => entry.id === place);
+      this.switchButton.replaceChildren(buildElement(this.document, 'img', {src: picture(art), alt: ''}), buildElement(this.document, 'span', {class: 'adt-nav__label', text: label}), this.icon('switch', 16));
+      this.switchButton.setAttribute('aria-label', `${label}, ${this.say('솔루션 바꾸기', 'Switch solution')}`);
     }
-    this.list.replaceChildren(...nodes);
+    if (this.filled) { this.root.dataset.filled = ''; if (this.list.firstChild !== this.filled) { this.list.replaceChildren(this.filled); this.signature = null; } return; }
+    delete this.root.dataset.filled;
+    const sections = sidebarSections(this.catalog(), place, this.language, {...this.context, lab: researchKnown(this.storage)}), signature = JSON.stringify([place, this.language, sections.map(({title, rows}) => [title, rows.map(({key, label, icon}) => [key, label, icon])])]);
+    // Rows are made again only when the list changes, so a row stays the same element while it is pointed at or pressed.
+    if (signature !== this.signature) { this.signature = signature; this.build(sections); }
+    const here = sidebarPlace(sections.flatMap(section => section.rows), this.context);
+    for (const [key, {button}] of this.rows) if (key === here) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+    this.paintBadges(); this.paintTips();
   }
-  // Keep the user's chosen section open through rail and language updates.
-  expandGroup(id){
-    for(const [key,{toggle,list}] of this.sections){
-      const open=key===id;
-      toggle.setAttribute('aria-expanded',String(open));
-      if(!open&&list.contains?.(this.document.activeElement))toggle.focus?.({preventScroll:true});
-      list.hidden=!open;
+  build(sections) {
+    const d = this.document; this.rows = new Map();
+    this.list.replaceChildren(...sections.map(({id, title, rows}) => buildElement(d, 'section', {class: 'adt-nav__group', 'data-section': id}, buildElement(d, 'h2', {class: 'adt-nav__title'}, buildElement(d, 'span', {text: title})),
+      buildElement(d, 'ul', {}, ...rows.map(row => {
+        const button = buildElement(d, 'button', {type: 'button', class: 'adt-nav__row', 'data-key': row.key, 'data-kind': row.kind ?? null, 'aria-label': row.label, onclick: () => {
+          // The row of the section that is open leads to its first page, unless that is the page in sight.
+          if (button.getAttribute('aria-current') === 'page' && this.window?.location?.hash?.split('?')[0] === row.address) return this.closeDrawer();
+          this.closeDrawer(); this.onLeave(); void go(row.address);
+        }}, this.icon(row.icon), buildElement(d, 'span', {class: 'adt-nav__label', text: row.label}), row.kind === 'live' ? buildElement(d, 'i', {class: 'adt-nav__live'}) : null);
+        this.rows.set(row.key, {button, label: row.label});
+        return buildElement(d, 'li', {}, button);
+      })))));
+  }
+  // The middle in the hand of a page (Cinema's models); null gives it back to the rows.
+  // A short word beside a row: the state of what goes on behind another page. page: the row's address, or its last part
+  // ('multi'). mark: {text, tone: ok | caution | danger | info} or null.
+  badge(page, mark) {
+    if (mark?.text) this.badges.set(page, mark); else this.badges.delete(page);
+    this.paintBadges();
+  }
+  paintBadges() {
+    for (const [key, {button, label}] of this.rows) {
+      const mark = this.badges.get(key) ?? this.badges.get(key.split('/').at(-1)), old = button.querySelector?.('.adt-nav__badge');
+      if (!mark) { old?.remove(); button.setAttribute('aria-label', label); continue; }
+      const node = old ?? buildElement(this.document, 'span', {class: 'adt-nav__badge'});
+      if (!old) button.append(node);
+      if (node.textContent !== mark.text) node.textContent = mark.text;
+      node.dataset.tone = mark.tone ?? 'info'; button.setAttribute('aria-label', label + ', ' + mark.text);
     }
   }
-  row(task,section){
-    const h=this.h.bind(this),{open,label,state,key}=task;
-    const soon=state==='locked'||state==='not_installed'?homeWords[this.language][state]:this.words.soon;
-    const button=h('button',{type:'button',class:'app-sidebar__row',title:open?label:`${label} (${soon})`,'aria-label':open?label:`${label}, ${soon}`,
-      'data-state':open?null:state,'data-mode':task.item?.id??task.solution.id,'data-key':key,disabled:!open},
-      this.icon(task.icon||'dot',18),h('span',{class:'app-sidebar__label',text:label}),open?null:h('span',{class:'app-sidebar__soon',text:soon}));
-    const row={button,task,section};this.rows.set(key,row);
-    // The row asks what it stands for when it is pressed, so a row kept across places opens the right one. 자유 비행
-    // leads to the page with the aircraft also from one of its own rooms.
-    if(open)button.onclick=()=>{
-      const {solution,item,panel,list,way}=row.task;
-      if(list)return this.onOpenList(list,way&&{way});
-      if(button.getAttribute('aria-current')==='page')return;
-      if(solution.entry==='modes')this.onOpenMode(solution,item,panel??undefined);else this.onOpenSolution(solution);
-    };
-    return h('li',{},button);
+  fill(node) { this.filled = node ?? null; this.signature = null; if (!node) this.list.replaceChildren(); if (this.context) this.render(); }
+  openSwitch() {
+    const d = this.document, now = this.context?.place;
+    const row = (label, art, checked, press) => ({node: buildElement(d, 'button', {type: 'button', class: 'adt-menu__row adt-nav__choice', role: 'menuitemradio', 'aria-checked': String(checked), onclick: () => { menu?.close(false); press(); }},
+      buildElement(d, 'img', {src: picture(art), alt: ''}), buildElement(d, 'span', {text: label}), checked ? iconNode(d, 'check', {size: 16, className: 'adt-icon adt-menu__check'}) : null)});
+    const menu = openMenu(this.switchButton, [...SWITCH.map(({id, label, art, address}) => row(label, art, id === now, () => { if (id !== now) this.leave(() => go(address)); else this.closeDrawer(); })),
+      'rule', {icon: 'home', label: this.say('홈', 'Home'), press: () => this.leave(this.onHome)}], {label: this.say('솔루션 바꾸기', 'Switch solution')});
   }
-  // ArrowDown and ArrowUp move between the rows (Home and End to the first and the last), past the ones that are off.
-  walkRows(event){
-    if((event.key==='ArrowRight'||event.key==='ArrowLeft')&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
-      const active=this.document.activeElement;
-      for(const [id,{toggle,list}] of this.sections){
-        if(active!==toggle&&!list.contains?.(active))continue;
-        event.preventDefault?.();
-        if(event.key==='ArrowRight'){
-          this.expandGroup(id);list.querySelector?.('button:enabled')?.focus?.();
-        }else{
-          if(active===toggle&&!list.hidden)this.expandGroup(null);
-          toggle.focus?.();
-        }
-        return;
-      }
-      return;
-    }
-    if(!ROW_KEYS.has(event.key)||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-    // Walking to a sibling section opens that group, including when folded down to icons.
-    const rows=[...this.root.querySelectorAll('.app-sidebar__domain,.app-sidebar__row,.app-sidebar__credit')]
-      .filter(node=>!node.disabled&&!node.hidden&&(node.dataset.key||(node.getClientRects?.().length??1)>0));
-    const at=rows.indexOf(this.document.activeElement);
-    if(at<0)return;
-    event.preventDefault?.();
-    const next=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,at+(event.key==='ArrowDown'?1:-1)));
-    for(const [id,{list}] of this.sections)if(list.hidden&&list.contains(rows[next])){this.expandGroup(id);break;}
-    rows[next].focus?.();
+  // ArrowDown and ArrowUp move between everything that can be pressed here, Home and End to its ends.
+  walk(event) {
+    const step = {ArrowDown: 1, ArrowUp: -1}[event.key], end = {Home: 0, End: -1}[event.key];
+    if ((step === undefined && end === undefined) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.filled?.contains?.(event.target)) return;
+    const all = [this.brand, this.foldButton, this.switchButton, this.searchButton, ...[...this.rows.values()].map(row => row.button), this.footButton].filter(node => !node.hidden && (node.getClientRects?.().length ?? 1) > 0);
+    const at = all.indexOf(this.document.activeElement); if (at < 0) return;
+    event.preventDefault?.(); all.at(end ?? Math.max(0, Math.min(all.length - 1, at + step)))?.focus?.();
   }
-  visible(button){
-    if(!button||button.hidden)return false;
-    const only=button.dataset?.domainOnly;
-    return !only||only===this.document.body.dataset.domain;
-  }
-  // The foot's screen setting. On a map, sound and settings stand in its bar (shell/app_topbar.js).
-  paintFoot(){
-    if(!this.foot)return;
-    const light=this.document.documentElement.dataset.theme==='light';
-    const w=this.words,label=light?w.dark:w.light,icon=light?'moon':'sun';
-    // The theme row stays the same element, so it keeps focus while its words change.
-    if(this.themeButton.dataset.icon!==icon){
-      this.themeButton.dataset.icon=icon;
-      this.themeButton.replaceChildren(this.icon(icon,18),this.h('span',{class:'app-sidebar__label',text:label}));
-      const to=light?w.toDark:w.toLight;this.themeButton.title=to;this.themeButton.setAttribute('aria-label',to);
-    }
-    this.paintSound();
-    if(this.accountButton){
-      const account=this.language==='en'?'My account':'내 계정';
-      if(this.accountButton.title!==account){
-        this.accountButton.title=account;
-        this.accountButton.setAttribute('aria-label',account);
-        this.accountButton.lastChild.textContent=account;
-      }
-    }
-    this.paintInstall();this.paintFull();
-    const rows=[this.accountButton,this.fullScreen.available?this.fullButton:null,this.install.kind?this.installButton:null,
-      this.soundButton,this.themeButton].filter(Boolean);
-    if(rows.some((row,index)=>this.foot.children[index]!==row)||this.foot.children.length!==rows.length)this.foot.replaceChildren(...rows);
-  }
-  // 전체 화면 (shell/full_screen.js, 2026-12-16): in an Android browser's tab, where an icon on the home screen cannot
-  // take the address bar away from a plain http address, one row gives the page the whole screen and takes it back.
-  // The row says which way its press goes.
-  paintFull(){
-    if(!this.fullButton)return;
-    const on=this.fullScreen.active,key=`${this.language}/${on}`;
-    if(this.fullButton.dataset.words===key)return;
-    this.fullButton.dataset.words=key;
-    const label=this.fullScreen.label(this.language);
-    this.fullButton.replaceChildren(this.icon(on?'contract':'expand',18),this.h('span',{class:'app-sidebar__label',text:label}));
-    this.fullButton.title=label;this.fullButton.setAttribute('aria-label',label);this.fullButton.setAttribute('aria-pressed',String(on));
-  }
-  // 홈 화면에 추가 (shell/home_install.js, 2026-12-16): one row at the foot, named for what this device can do. Where the
-  // browser has an install window of its own the press opens it (on Windows that makes the shortcut); a Windows browser
-  // without one is handed a shortcut file; where the phone's own windows do the adding, the row opens a card with
-  // the guide (install_guide.js guideNodes, the same nodes the sign-in page shows). Opened from its icon already,
-  // there is no row.
-  mountInstall(){
-    const h=this.h.bind(this),d=this.document;
-    this.installButton=h('button',{type:'button',class:'app-sidebar__row app-sidebar__row--quiet app-sidebar__install',onclick:()=>void this.pressInstall()});
-    this.installTitle=h('h2');
-    this.installClose=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn app-credits__close',onclick:()=>this.openInstall(false)},this.icon('close',16));
-    this.installBody=h('div',{class:'app-install__body'});
-    this.installPanel=h('section',{id:'app-install',class:'app-credits app-install',role:'dialog',hidden:true},
-      h('header',{class:'app-credits__head'},this.installTitle,this.installClose),this.installBody);
-    d.body.append(this.installPanel);
-    this.installOutside=event=>{if(!this.installPanel.hidden&&!this.installPanel.contains(event.target)&&!this.installButton.contains(event.target))this.openInstall(false,false);};
-    this.installKey=event=>{if(event.key==='Escape'&&!this.installPanel.hidden){event.stopPropagation();this.openInstall(false);}};
-    d.addEventListener('pointerdown',this.installOutside,true);
-    d.addEventListener('keydown',this.installKey,true);
-  }
-  paintInstall(){
-    if(!this.installButton)return;
-    const kind=this.install.kind,key=`${this.language}/${kind}/${this.install.guide}`;
-    if(this.installButton.dataset.words===key)return;
-    this.installButton.dataset.words=key;
-    if(!kind){this.openInstall(false,false);return;}
-    const label=this.install.label(this.language),sheet=this.install.sheet(this.language),handheld=['ios','android'].includes(this.install.platform);
-    this.installButton.replaceChildren(this.icon(handheld?'add_home':'external',18),this.h('span',{class:'app-sidebar__label',text:label}));
-    this.installButton.title=label;this.installButton.setAttribute('aria-label',label);
-    // Only a row that opens the card says so.
-    if(sheet){this.installButton.setAttribute('aria-haspopup','dialog');this.installButton.setAttribute('aria-expanded',String(!this.installPanel.hidden));}
-    else{this.installButton.removeAttribute?.('aria-haspopup');this.installButton.removeAttribute?.('aria-expanded');this.openInstall(false,false);}
-    const title=sheet?.title??label;
-    this.installTitle.textContent=title;this.installPanel.setAttribute('aria-label',title);
-    this.installClose.title=this.words.close;this.installClose.setAttribute('aria-label',this.words.close);
-    // The card's head carries the guide's title; under it whose phone it is for, the presses, the icon's arrival,
-    // and where this page opens the browser's window, the button that does.
-    this.installBody.replaceChildren(...(sheet?guideNodes(this.document,sheet,{prefix:'app-install',title:false,
-      icon:'/static/branding/app-icon-192.png',classes:{start:'adt-btn adt-btn--primary',link:'adt-btn adt-btn--primary adt-btn--s'},
-      onStart:()=>{this.openInstall(false,false);void this.install.start();}}):[]));
-  }
-  async pressInstall(){
-    if(this.install.guide){this.openInstall(this.installPanel.hidden);return;}
-    await this.install.run();
-  }
-  openInstall(open,focus=true){
-    if(!this.installPanel)return;
-    open=Boolean(open)&&Boolean(this.install.guide);
-    if(open){this.openCredits(false,false);this.openSound(false,false);}
-    this.installPanel.hidden=!open;
-    if(this.installButton.getAttribute?.('aria-haspopup'))this.installButton.setAttribute('aria-expanded',String(open));
-    if(open)this.installClose.focus?.({preventScroll:true});
-    else if(focus&&this.installPanel.contains(this.document.activeElement))this.installButton.focus?.({preventScroll:true});
-  }
-  // Sound, in every domain the sidebar stands in (2026-12-09 sound plan, 4.5): one row at the foot that opens the one
-  // sound control. The row says whether sound is on; the levels are inside.
-  mountSound(){
-    const h=this.h.bind(this),d=this.document;
-    // A quiet row: opening the control is no event of its own.
-    this.soundButton=h('button',{type:'button',class:'app-sidebar__row app-sidebar__row--quiet app-sidebar__sound','aria-haspopup':'dialog','aria-expanded':'false',
-      onclick:()=>this.openSound(this.soundPanel.hidden)});
-    this.soundControls=new SoundPanel({document:d,settings:this.sound,language:this.language});
-    this.soundTitle=h('h2');
-    this.soundClose=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn app-credits__close',onclick:()=>this.openSound(false)},this.icon('close',16));
-    this.soundPanel=h('section',{id:'app-sound',class:'app-credits app-sound',role:'dialog',hidden:true},
-      h('header',{class:'app-credits__head'},this.soundTitle,this.soundClose),this.soundControls.node);
-    d.body.append(this.soundPanel);
-    this.soundOutside=event=>{if(!this.soundPanel.hidden&&!this.soundPanel.contains(event.target)&&!this.soundButton.contains(event.target))this.openSound(false,false);};
-    this.soundKey=event=>{if(event.key==='Escape'&&!this.soundPanel.hidden){event.stopPropagation();this.openSound(false);}};
-    d.addEventListener('pointerdown',this.soundOutside,true);
-    d.addEventListener('keydown',this.soundKey,true);
-    this.soundWatch=this.sound.watch(()=>this.paintSound());
-  }
-  paintSound(){
-    if(!this.soundButton)return;
-    const words=SOUND_WORDS[this.language]??SOUND_WORDS.ko,on=this.sound.value.enabled,key=this.language+(on?'/on':'/off');
-    if(this.soundButton.dataset.words===key)return;
-    this.soundButton.dataset.words=key;this.soundButton.dataset.on=String(on);
-    const label=this.language==='en'?'Sound settings':'소리 설정';
-    this.soundButton.replaceChildren(this.icon('sound',18),this.h('span',{class:'app-sidebar__label',text:label}));
-    const state=on?words.on:words.off;this.soundButton.title=state;this.soundButton.setAttribute('aria-label',state);
-    this.soundTitle.textContent=words.sound;this.soundPanel.setAttribute('aria-label',words.sound);
-    this.soundClose.title=this.words.close;this.soundClose.setAttribute('aria-label',words.close);
-  }
-  openSound(open,focus=true){
-    if(!this.soundPanel)return;
-    open=Boolean(open);
-    if(open){this.openCredits(false,false);this.openInstall(false,false);}
-    this.soundPanel.hidden=!open;
-    this.soundButton.setAttribute('aria-expanded',String(open));
-    if(open)this.soundControls.switch.focus?.({preventScroll:true});
-    else if(focus&&this.soundPanel.contains(this.document.activeElement))this.soundButton.focus?.({preventScroll:true});
-  }
-  // The map's credits: Cesium's own (the ion logo, and the providers it lists rather than shows), the city
-  // boundaries' sources, and the 3D preview's when it credits anything of its own. They stay the map's elements:
-  // the list borrows them while the map is in sight and they go back where they stood when it leaves.
-  mapCreditNodes(){
-    const d=this.document,preview=d.getElementById?.('preview-credits');
-    const own=node=>node!==preview||Boolean(preview?.querySelector?.('.cesium-credit-textContainer')?.textContent?.trim());
-    // Found where they stand at home; one already lent stands in the open list, out of the selectors' reach, and is
-    // still the map's (2026-11-23: the list lost Cesium's providers and the boundaries' sources the second time).
-    const found=[d.getElementById?.('map-credits'),d.querySelector?.('#globe .cesium-credit-lightbox-overlay ul'),
-      d.querySelector?.('#attribution .attribution-popover > p'),preview];
-    return [...new Set([...this.creditLoans.nodes(),...found])].filter(node=>node&&own(node));
-  }
-  lendMapCredits(paint=true){
-    const nodes=this.mapCreditNodes();
-    for(const node of nodes)this.creditLoans.keep(node);
-    this.mapCredits=true;
-    if(this.credits.take({owner:'map',shown:true,nodes,ion:true,lines:[]})&&paint)this.paintCredits();
-  }
-  returnMapCredits(){
-    if(!this.mapCredits)return;
-    this.mapCredits=false;
-    if(this.credits.take({owner:'map',shown:false}))this.paintCredits();
-    this.creditLoans.backAll();
-  }
-  // The foot's last line: Cesium ion's logo when the screen draws ion content (its terms keep it in sight), and
-  // 출처, which opens every credit of the screen. Nothing of it stands on the scene.
-  paintCredits(){
-    if(!this.creditButton)return;
-    this.dockCredits();
-    const h=this.h.bind(this),empty=this.credits.empty,ion=this.credits.ion;
-    if(this.creditButton.hidden!==empty)this.creditButton.hidden=empty;
-    const logo=ion?ionLogoUrl(this.window):null;
-    // The line stays the same element (it is a row the arrow keys walk); its mark changes only with ion's.
-    if(this.creditButton.dataset.ion!==String(Boolean(logo))||!this.creditButton.childNodes?.length){
-      this.creditButton.replaceChildren(logo?h('img',{class:'app-sidebar__ion',src:logo,alt:'Cesium ion'}):this.icon('map',16),
-        h('span',{class:'app-sidebar__label',text:this.words.credits}));
-      this.creditButton.dataset.ion=String(Boolean(logo));
-    }
-    if(empty)this.openCredits(false,false);
-    else if(!this.creditPanel.hidden)this.fillCredits();
-  }
-  // Cesium lists the providers it does not put on screen in a lightbox inside its viewer, away from the credit element a
-  // page hands over, and this list hides Cesium's link to it (2026-11-23 review: a studio's 출처 named Cesium ion alone,
-  // not the imagery it draws). Which lightbox is an element's own is asked of Cesium's link in it: its handler opens that
-  // lightbox, which is closed again at once, before anything is drawn. A link that opens none lists nothing.
-  providerLists(node){
-    const lists=[];
-    for(const link of node?.querySelectorAll?.('.cesium-credit-expand-link')??[]){
-      if(!this.providerCache.has(link)){
-        if(typeof link.onclick!=='function')continue;
-        const overlays=[...(this.document.querySelectorAll?.('.cesium-credit-lightbox-overlay')??[])];
-        const before=overlays.map(overlay=>overlay.style?.display??'');
-        try{link.onclick();}catch{continue;}
-        const at=overlays.findIndex((overlay,index)=>overlay.style?.display==='block'&&before[index]!=='block');
-        if(at<0)continue;
-        try{overlays[at].querySelector?.('.cesium-credit-lightbox-close')?.onclick?.();}catch{}
-        overlays[at].style.display=before[at];
-        const found=overlays[at].querySelector?.('.cesium-credit-lightbox ul');
-        if(!found)continue;
-        this.providerCache.set(link,found);
-      }
-      lists.push(this.providerCache.get(link));
-    }
-    return lists;
-  }
-  fillCredits(){
-    const h=this.h.bind(this),list=h('div',{class:'app-credits__list'});
-    // Lent provider lists go home first; the ones still in sight are lent again below.
-    this.listLoans.backAll();
-    for(const entry of this.credits.entries()){
-      const group=h('div',{class:'app-credits__group'});
-      for(const node of entry.nodes){
-        group.append(node);
-        for(const providers of this.providerLists(node))if(!entry.nodes.includes(providers)&&!group.contains?.(providers)){
-          this.listLoans.keep(providers);group.append(providers);
-        }
-      }
-      if(entry.lines.length)group.append(h('ul',{class:'app-credits__lines'},...entry.lines.map(line=>h('li',{},
-        line.url?h('a',{href:line.url,target:'_blank',rel:'noopener noreferrer',text:line.label}):h('span',{text:line.label})))));
-      if(group.childNodes.length)list.append(group);
-    }
-    const close=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s adt-icon-btn app-credits__close','aria-label':this.words.creditsClose,title:this.words.close,
-      onclick:()=>this.openCredits(false)},this.icon('close',16));
-    this.creditPanel.replaceChildren(h('header',{class:'app-credits__head'},h('h2',{text:this.words.credits}),close),list,
-      h('p',{class:'app-credits__maker',text:'AerODT © 2026 KADA'}));
-  }
-  openCredits(open,focus=true){
-    if(!this.creditPanel)return;
-    open=Boolean(open)&&!this.credits.empty;
-    if(open){this.openSound(false,false);this.openInstall(false,false);}
-    // The 3D preview may have something to credit by now.
-    if(open&&this.mapCredits)this.lendMapCredits(false);
-    if(open)this.fillCredits();
-    this.creditPanel.hidden=!open;
-    this.creditButton.setAttribute('aria-expanded',String(open));
-    if(open)this.creditPanel.querySelector('.app-credits__close')?.focus({preventScroll:true});
-    else if(focus&&this.creditPanel.contains(this.document.activeElement))this.creditButton.focus({preventScroll:true});
-    // Closed, the map's own elements go back where they stand (the focus has left them first); the next opening
-    // borrows them again from there.
-    if(!open){this.creditLoans.backAll();this.listLoans.backAll();}
-  }
-  destroy(){
-    this.phoneCredits?.removeEventListener?.('change',this.moveCredits);
-    this.flightCredits?.removeEventListener?.('change',this.moveCredits);
-    this.observer?.disconnect();this.observer=null;
-    this.focusWatch?.disconnect();this.focusWatch=null;
-    if(this.frame!==null)this.window?.cancelAnimationFrame?.(this.frame);this.frame=null;
-    this.document.removeEventListener('aerodt-theme',this.themeListener);
-    this.document.removeEventListener(LANGUAGE_EVENT,this.languageListener);
-    this.document.removeEventListener(CREDITS_EVENT,this.creditListener);
-    this.document.removeEventListener('pointerdown',this.creditOutside,true);
-    this.document.removeEventListener('keydown',this.creditKey,true);
-    this.document.removeEventListener('keydown',this.foldKey,true);
-    this.narrow?.removeEventListener?.('change',this.breakpoint);
-    this.document.removeEventListener('pointerdown',this.dismissOverlay,true);
-    this.document.removeEventListener('keydown',this.dismissOverlay,true);
-    if(this.soundPanel){
-      this.document.removeEventListener('pointerdown',this.soundOutside,true);this.document.removeEventListener('keydown',this.soundKey,true);
-      this.soundWatch?.();this.soundControls.destroy();
-    }
-    if(this.installPanel){
-      this.document.removeEventListener('pointerdown',this.installOutside,true);this.document.removeEventListener('keydown',this.installKey,true);
-    }
-    this.install?.destroy?.();this.fullScreen?.destroy?.();
-    this.root?.removeEventListener?.('keydown',this.rowKeys);
-    this.hide();this.topbar.destroy();this.returnMapCredits();
-    this.root?.remove();this.root=null;this.creditPanel?.remove();this.creditPanel=null;this.soundPanel?.remove();this.soundPanel=null;
-    this.installPanel?.remove();this.installPanel=null;
+  // A dialog over everything (home, a loading screen) covers the sidebar: its keys are not ours then.
+  covered() { try { return [...(this.document.querySelectorAll?.('dialog[open]') ?? [])].some(dialog => dialog.matches?.(':modal')); } catch { return false; } }
+  openCredits(on) { this.credits.open(on, this.footButton); }
+  destroy() {
+    if (this.frame !== null) this.window?.cancelAnimationFrame?.(this.frame);
+    this.window?.clearTimeout?.(this.settling); this.frame = null;
+    for (const undo of this.undo ?? []) undo();
+    this.undo = []; if (this.root) this.hide();
+    this.topbar.destroy(); this.credits?.destroy(); this.root?.remove(); this.menuButton?.remove(); this.root = null;
   }
 }
+
+// The menu of the foot, who is signed in and the search are loaded when they are asked for (account_menu.js, command_palette.js).
+async function defaultMenu(anchor, options) { (await import('./account_menu.js')).openAccountMenu(anchor, options); }
+async function defaultAccount() { return (await import('./account_menu.js')).accountName(); }
+async function defaultSearch() { (await import('./command_palette.js')).openSearch(); }

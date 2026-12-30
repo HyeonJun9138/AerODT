@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
-import {FocusMode} from '../../../platform/web/focus_mode.js';
 import {updateAttribute} from '../../../platform/web/dom_builder.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
@@ -26,52 +25,8 @@ function pageHarness(){
       for(const l of listeners)if(l.kind==='keydown')l.handler(event);return stopped;}};
 }
 
-test('focus mode is one switch: the body says so, the round control reflects it, Escape leaves it',()=>{
-  const page=pageHarness();
-  const seen=[];
-  const focus=new FocusMode({document:page.document,onChange:on=>seen.push(on)}).attach();
-  const button=page.nodes['focus-exit'];
-  assert.equal(focus.active,false);
-  assert.equal(button.getAttribute('aria-pressed'),'false');
-  assert.equal(page.body.getAttribute('data-focus'),null);
-  button.click();
-  assert.equal(focus.active,true);assert.deepEqual(seen,[true]);
-  assert.equal(page.body.getAttribute('data-focus'),'on');
-  assert.equal(button.getAttribute('aria-pressed'),'true');
-  assert.match(button.getAttribute('aria-label'),/해제/,'the control says what pressing it now does');
-  assert.equal(page.press('Escape'),true,'Escape is swallowed so it cannot also drop the selection');
-  assert.equal(focus.active,false);assert.equal(page.body.getAttribute('data-focus'),null);
-  assert.deepEqual(seen,[true,false]);
-  assert.equal(page.press('Escape'),false,'outside focus mode Escape belongs to whoever else wants it');
-  focus.set(true);focus.destroy();
-  assert.equal(page.body.getAttribute('data-focus'),null,'destroy cannot leave the page stuck with no panels');
-  assert.equal(page.listeners.length,0);
-});
 
-test('focus mode leaves the map, the clock and the map credits, and nothing else',()=>{
-  const rule=styles.match(/body\[data-focus\]>:not\(([^)]*)\)[^\n]*/)?.[0];
-  assert.ok(rule,'a single rule hides the panels');
-  for(const kept of ['#globe','#clock','#attribution','#loading'])
-    assert.ok(rule.includes(`:not(${kept})`),`${kept} stays on screen`);
-  assert.match(rule,/display:none!important/);
-  assert.match(styles,/body\[data-focus\]\{--left-offset:0px\}/,'the clock recentres once the rail has gone');
-  // Attribution is a condition of using the imagery, so it may be dimmed but
-  // never removed. A test, because it is the one thing here that is not taste.
-  assert.match(styles,/body\[data-focus\] #attribution\{opacity:/);
-});
 
-test('both consoles and the clock offer the same switch, and the way back is always drawn',()=>{
-  assert.match(html,/id="focus-exit"[^>]*aria-pressed="false"/);
-  assert.ok(html.indexOf('id="focus-exit"')>html.indexOf('id="state-time"'),'the round control sits beside the clock');
-  assert.ok(html.indexOf('id="focus-exit"')<html.indexOf('id="clock"')+400,'and inside the clock bar, which focus mode keeps');
-  const bar=readFileSync(new URL('flight_control_bar.js',web),'utf8');
-  const scenario=readFileSync(platformWebResource('domains/uam/operations/scenario_control.js'),'utf8');
-  assert.ok(/focusMode|onFocusMode/.test(scenario),'the scenario console offers focus mode');
-  assert.doesNotMatch(bar,/focusMode/,'one flight has the control of the bar and no second one in its console');
-  assert.match(scenario,/scenario-focus-mode/);
-  const app=readFileSync(new URL('app.js',web),'utf8');
-  assert.match(app,/onFocusMode:\(\)=>focusMode\.set\(true\)/);
-});
 
 function panelHarness(){
   const nodes=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new FakeElement('div')]));
@@ -145,16 +100,15 @@ test('right-click app callback restores a collapsed card on fresh telemetry with
   globalThis.document=fakeDocument;globalThis.requestAnimationFrame=callback=>callback();
   const {panel,nodes}=panelHarness();let mission=null;
   const globe={tracking:true,selected:entity.entity_id,detailsTracked:()=>true};
-  const cards=[],windows=[],map={active:false};
-  const onSelect=new Function('updateAttribute','selectionPanel','$','globe','followMission','aircraftDashboard','selectionWindows','operationsMap',
-    'let detailDrawerOpen=true, cameraTarget, replayPresentation=null, aircraftCamera=null; const AircraftCameraPanel={supports:()=>false}, RADAR_KINDS=[],riskSelection={map(){}};return '+callback)(
-      updateAttribute,panel,id=>nodes[id]??{},globe,e=>mission=e,{show:e=>cards.push(e)},{open:e=>windows.push(e)},map);
+  const windows=[],map={active:false};
+  const onSelect=new Function('updateAttribute','selectionPanel','$','globe','followMission','selectionWindows','operationsMap',
+    'let operationsWatch=null, dayPage=null, manualFlight={running:false}, detailDrawerOpen=true, cameraTarget, replayPresentation=null, aircraftCamera=null; const AircraftCameraPanel={supports:()=>false}, RADAR_KINDS=[],riskSelection={map(){}};return '+callback)(
+      updateAttribute,panel,id=>nodes[id]??{},globe,e=>mission=e,{open:e=>windows.push(e)},map);
   try{
     panel.show(entity);panel.setCollapsed(true);
     onSelect({...entity,altitude_m:456});assert.equal(panel.collapsed,true);
     assert.equal(windows.length,0);
     onSelect({...entity,altitude_m:567},{reopen:true});
-    assert.deepEqual(cards.map(e=>e.altitude_m),[456,567]);
     assert.deepEqual(windows.map(e=>e.altitude_m),[567]);
     assert.equal(panel.collapsed,false);assert.equal(nodes.selection.dataset.open,'true');
     assert.equal(panel.readoutNodes.get('altitude').value.textContent,'567');

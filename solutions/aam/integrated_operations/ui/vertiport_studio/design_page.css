@@ -1,0 +1,159 @@
+/* The two design pages, 버티포트 and 항로 (design_page.js): the drawing fills the stage; its choice and its tools stand at
+   the upper left, the map tools in the lower right corner, under an opened panel, one panel at the right, one strip at the foot.
+   Tokens only (DESIGN.md). The drawings' own colours are the --vs-* set of vertiport_studio.css. */
+.dp-root{position:relative;--dp-panel:360px}
+.dp-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--vs-ground)}
+.dp-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 12px}
+.dp-bar__slot{display:flex;align-items:center;gap:8px;min-width:0}
+.dp-layer{position:absolute;inset:0;overflow:hidden}
+.dp-3d>.vs-3d{position:absolute;inset:0;width:100%;height:100%}
+
+/* ---- the state in the bar ---- */
+.dp-state{display:flex;align-items:center;gap:8px;min-width:0}
+.dp-notice{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-check{border:0;font:inherit;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);cursor:pointer}
+.dp-check:disabled{cursor:default}
+.dp-checks{max-width:min(440px,calc(100vw - 16px))}
+.dp-checks .adt-menu__row{min-height:40px;padding-block:6px;white-space:normal}
+
+/* ---- the tools on the stage ---- */
+.dp-palette,.dp-map-tools{position:absolute;z-index:5;display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:var(--adt-radius-card);
+  background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
+.dp-palette{top:64px;left:12px}
+.dp-choice[hidden]~.dp-palette{top:12px}
+/* The lower right corner, as on every map; an opened panel lies over them. */
+.dp-map-tools{right:12px;bottom:12px}
+.dp-tool{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-2);
+  cursor:pointer;transition:background var(--adt-motion-hover),color var(--adt-motion-hover),transform var(--adt-motion-hover)}
+.dp-tool:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.dp-tool[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+.dp-tool:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.dp-tool:active{transform:scale(.965)}
+
+/* ---- the panel's parts ---- */
+.dp-figures{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;padding:12px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.dp-figures .adt-num{min-width:0}
+.dp-figures .adt-num b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-figures .adt-num[data-tone=caution] b{color:var(--adt-color-status-caution)}
+.adt-panel__body>.dp-figures+section,.adt-panel__body>.dp-figures+.dp-warn,.adt-panel__body>.dp-warn+section{margin-top:16px}
+.adt-panel__body>section+.dp-fold,.adt-panel__body>.dp-fold+section{margin-top:16px}
+.dp-part h4,.dp-fold h4{display:flex;justify-content:space-between;gap:8px;margin:4px 0 0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-3)}
+.dp-part h4 small{font:inherit;font-variant-numeric:tabular-nums}
+.dp-now{display:grid;gap:4px}
+.dp-choose{display:grid;gap:6px;color:var(--adt-color-text-2)}
+.dp-buttons{display:flex;gap:8px}
+.dp-buttons>.adt-btn{flex:1}
+.dp-warn{margin:0;padding:8px 12px;border-radius:var(--adt-radius-control);background:var(--adt-color-caution-soft);color:var(--adt-color-status-caution);font-size:var(--adt-text-small)}
+.dp-warn+.dp-warn{margin-top:8px}
+.dp-doubt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-bottom:12px;border:0;font:inherit;font-size:var(--adt-text-small);text-align:left;cursor:pointer}
+.dp-root .adt-line>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-root .adt-line>b{text-align:right}
+.dp-root .adt-line>.adt-select{min-width:140px}
+.dp-fold{border-top:1px solid var(--adt-color-border)}
+.dp-fold>summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:var(--adt-weight-semibold);cursor:pointer;list-style:none}
+.dp-fold>summary::-webkit-details-marker{display:none}
+.dp-fold>summary>span{flex:1}
+.dp-fold>summary>small{overflow:hidden;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3);text-overflow:ellipsis;white-space:nowrap}
+.dp-fold>summary>.adt-icon{flex:none;color:var(--adt-color-text-3);transition:transform var(--adt-motion-hover)}
+.dp-fold[open]>summary>.adt-icon{transform:rotate(180deg)}
+.dp-fold>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:var(--adt-radius-tag)}
+.dp-fold__body{display:grid;gap:8px;padding-bottom:12px}
+.dp-root .tf-deck{width:100%;height:auto;max-height:220px}
+
+/* ---- the strip ---- */
+/* Clear of the map tools in the corner; an opened panel covers those, and the strip has the room up to the panel. */
+.dp-strip{width:min(720px,calc(100% - 176px))}
+[data-panel="open"]>.dp-strip{width:min(720px,calc(100% - var(--dp-panel) - 40px))}
+@media (max-width:1240px){.dp-strip .dp-moments{display:none}}
+@media (max-width:1439px){.dp-stage:has(>.adt-strip:not([hidden])) :is(.vs-scale,.rs-scale){display:none}}
+.dp-clock{min-width:68px;font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.dp-strip .dp-slider{flex:1;min-width:80px}
+.dp-moments{display:flex;gap:16px}
+
+/* ---- the document's list ---- */
+.dp-docs-menu{width:min(480px,calc(100vw - 16px));max-width:none}
+.dp-docs{display:grid;gap:8px;padding:6px}
+.dp-docs__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;grid-auto-rows:max-content;max-height:min(340px,42vh);overflow:auto;scrollbar-width:thin}
+.dp-docs__none{grid-column:1/-1;margin:0;padding:24px;color:var(--adt-color-text-3);text-align:center}
+.dp-doc__picture{display:grid;place-items:center;height:92px;margin-bottom:4px;padding:4px;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-inset);color:var(--adt-color-text-3)}
+.dp-doc__picture>svg:not(.adt-icon){display:block;width:100%;height:84px}
+.dp-new{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+.dp-new__counts{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin-bottom:12px}
+.dp-name{width:100%}
+.dp-root .adt-line>.dp-name{flex:none;width:200px}
+.dp-root .tf-row__name{width:0}
+.dp-layer :is(svg,canvas):focus-visible{outline:none}
+.dp-keys{display:grid;grid-template-columns:auto 1fr;gap:8px 20px;margin:0}
+.dp-keys dt{font-weight:var(--adt-weight-semibold)}
+.dp-keys dd{margin:0;color:var(--adt-color-text-2)}
+
+/* ---- the turn: what takes the time, then a row for each figure ---- */
+.tf-bar{display:flex;gap:2px;height:10px;overflow:hidden;border-radius:var(--adt-radius-pill)}
+.tf-bar__part{min-width:4px;background:var(--tf-kind,var(--adt-color-text-3))}
+:is(.tf-bar__part,.tf-row)[data-kind=landing]{--tf-kind:var(--adt-color-status-caution)}
+:is(.tf-bar__part,.tf-row)[data-kind=takeoff]{--tf-kind:var(--adt-color-status-ok)}
+:is(.tf-bar__part,.tf-row)[data-kind=ground]{--tf-kind:var(--adt-color-status-idle)}
+:is(.tf-bar__part,.tf-row)[data-kind=stand]{--tf-kind:color-mix(in srgb,var(--adt-color-accent) 55%,var(--adt-color-surface-float))}
+:is(.tf-bar__part,.tf-row)[data-kind=charge]{--tf-kind:var(--adt-color-accent)}
+:is(.tf-bar__part,.tf-row)[data-kind=wait]{--tf-kind:var(--adt-color-status-danger)}
+.tf-group{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.tf-group ol{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0;padding:0;list-style:none}
+.tf-row{display:flex;align-items:center;gap:4px;min-height:36px;color:var(--adt-color-text-2)}
+.tf-row::before{content:"";flex:none;width:4px;height:18px;margin-right:4px;border-radius:var(--adt-radius-pill);background:var(--tf-kind,var(--adt-color-border-strong))}
+.tf-row>:is(.tf-row__label,.tf-row__name){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-root .tf-row>.tf-row__name{height:30px;padding:0 6px;border:0;background:none;box-shadow:none;color:inherit;font:inherit}
+.dp-root .tf-row>.tf-row__name:is(:hover,:focus){background:var(--adt-color-surface-raised)}
+.tf-row>.adt-number{flex:none;width:104px}
+.tf-row>.adt-select{flex:none;width:160px}
+.tf-row__fixed{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);font-variant-numeric:tabular-nums}
+.tf-row>.adt-btn[aria-pressed=true]{color:var(--adt-color-accent)}
+.tf-row>.adt-btn[aria-pressed=false]{opacity:.6}
+.tf-add{justify-self:start}
+
+@media (prefers-reduced-motion:reduce){.dp-tool,.dp-fold>summary>.adt-icon{transition:none}.dp-tool:active{transform:none}}
+@media (max-width:640px),(max-height:500px) and (pointer:coarse){
+  .dp-map-tools{right:12px;bottom:calc(12px + env(safe-area-inset-bottom))}
+  .dp-stage:has(>.adt-strip:not([hidden]))>.dp-map-tools{bottom:84px}
+  .dp-tool{width:44px;height:44px}
+  .dp-choice:not([hidden])~.dp-palette{top:74px}
+  .dp-stage>.dp-strip{width:auto}
+  .dp-notice{max-width:120px}
+  .dp-saved{display:none}
+  .dp-moments{display:none}
+  .dp-docs__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dp-new__counts{grid-template-columns:1fr}
+  .dp-root .adt-select,.tf-row>.adt-number,.adt-line>.adt-number,.dp-root .rs-time,.dp-entry .adt-btn,.dp-root button.vs-usage__row{min-height:44px}
+  .dp-root :is(.dp-verdict,.dp-item),.dp-root .adt-seg button{min-height:44px}
+  .dp-root .adt-panel__head .adt-btn,.dp-root .dp-palette+.dp-choice button{min-height:44px;min-width:44px}
+  /* Nothing to say while every check holds: the line is the name's and the steps'. */
+  .dp-check[data-tone="ok"]{display:none}
+  .adt-bar__state .dp-check.adt-chip{gap:5px;width:auto;height:44px}
+  .dp-check::after{content:attr(data-count);font-size:var(--adt-text-small)}
+}
+@media (max-height:500px) and (pointer:coarse){.dp-choice:not([hidden])~.dp-palette,.dp-palette{flex-direction:row;top:12px;left:auto;right:12px}}
+.dp-root .vs-terminal{display:flex}
+/* The terminal's own forms (terminal_tycoon.js) in the panel: its values as the fields of the page, its figures as one tray. */
+.adt-panel .tt-stats{gap:4px 8px;padding:12px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+
+.dp-saved{font-size:var(--adt-text-small);color:var(--adt-color-text-3);white-space:nowrap}
+button.vs-usage__row{width:calc(100% + 16px);min-height:30px;margin:0 -8px;padding:0 8px;border:0;border-radius:var(--adt-radius-control);background:none;color:inherit;font:inherit;font-size:var(--adt-text-small);text-align:left;cursor:pointer}
+button.vs-usage__row:hover{background:var(--adt-color-surface-raised)}
+button.vs-usage__row:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.dp-item,.dp-verdict{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% + 16px);min-height:34px;margin:0 -8px;padding:0 8px;border:0;border-radius:var(--adt-radius-control);
+  background:none;color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer}
+:is(.dp-item,.dp-verdict:not(:disabled)):hover{background:var(--adt-color-surface-raised)}
+:is(.dp-item,.dp-verdict):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.dp-item>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-item>small{flex:none;color:var(--adt-color-text-3);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.dp-verdict{color:var(--adt-color-text-2)}
+.dp-verdict:disabled{cursor:default}
+.dp-verdict[data-tone=ok]>b{color:var(--adt-color-status-ok)}
+.dp-verdict[data-tone=caution]>b{color:var(--adt-color-status-caution)}
+.dp-none{margin:0;color:var(--adt-color-text-3)}
+.dp-entry{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--adt-color-border);font-variant-numeric:tabular-nums}
+.dp-entry:first-child{border-top:0}
+.dp-entry small{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
+.dp-times{display:flex;flex-wrap:wrap;gap:4px 12px}
+.dp-time{padding:2px 0;border:0;background:none;color:var(--adt-color-accent);font:inherit;font-size:var(--adt-text-small);cursor:pointer}
+.dp-time:hover{text-decoration:underline;text-underline-offset:3px}
+.dp-time:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:var(--adt-radius-tag)}

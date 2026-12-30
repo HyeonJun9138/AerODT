@@ -56,7 +56,7 @@ test('a matching flight standing ready is taken without anything to press', asyn
   assert.deepEqual(calls[1], ['assign', {seats: 4, vertiport: 'VP1', flight_id: 'F1'}]);
   assert.deepEqual(calls[2], ['assigned', 'A1'], '그리고 조종석으로 넘긴다');
   assert.equal(made.assignment.aircraft_id, 'A1');
-  assert.match(said.at(-1)[1], /수동 비행 배정: A1, VP1 출발, VP2 도착/);
+  assert.match(said.at(-1)[1], /직접 조종 배정: A1, VP1 출발, VP2 도착/);
 });
 
 test('waiting is the ordinary state, and it is not asked about twice a second', async () => {
@@ -75,7 +75,7 @@ test('waiting is the ordinary state, and it is not asked about twice a second', 
   assert.equal(calls.length, 1, '열리면 바로 한 번');
   assert.equal(made.assignment, null);
   assert.equal(said.length, 1, '배정되지 않은 이유를 한 번 알린다');
-  assert.match(said[0][1], /수동 배정 대기/);
+  assert.match(said[0][1], /직접 조종 배정 대기/);
 
   made.tick(RUNNING, 4000);
   await settle();
@@ -134,10 +134,6 @@ test('releasing hands the airframe back to the day', async () => {
 });
 
 test('the choice lives in the plan, the console shows nothing, and the cockpit is the day’s own', () => {
-  const demand = readFileSync(new URL('../../../solutions/aam/integrated_operations/ui/planning/demand_panel.js', import.meta.url), 'utf8');
-  assert.match(demand, /\['manual', '수동 비행'\]/, '계획 마법사의 한 단계다');
-  assert.match(demand, /this\.onControlPanel\(this\.plan, this\.manualRequest\(\)\)/);
-
   // Nothing of this is drawn on the day console any more.
   const control = readFileSync(new URL('../../../solutions/aam/integrated_operations/ui/operations/scenario_control.js', import.meta.url), 'utf8');
   assert.match(control, /this\.manualPanel\?\.tick\(this\.status\)/, '폴링만 넘겨준다');

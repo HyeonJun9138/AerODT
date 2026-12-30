@@ -29,23 +29,38 @@ test('every semantic colour has a light value as well as a dark one',()=>{
   for(const name of colours)assert.ok(name in lightOwn,`${name} has a light value`);
 });
 
-test('the three text steps read at 4.5:1 on the ground and on solid panels in both themes',()=>{
+// A tone may be written with an opacity or mixed from two tokens: what is seen is the colour over the ground it lies on.
+const rgbOf=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+const hexOf=rgb=>'#'+rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+function seen(set,name,ground){
+  const value=set[name]??name,mix=/^color-mix\(in srgb,\s*var\((--[a-z0-9-]+)\)\s*([\d.]+)%,\s*transparent\)$/.exec(value),raw=/^rgba\(([^)]+)\)$/.exec(value),alias=/^var\((--[a-z0-9-]+)\)$/.exec(value);
+  if(alias)return seen(set,alias[1],ground);
+  const [rgb,alpha]=mix?[rgbOf(seen(set,mix[1],ground)),mix[2]/100]:raw?[raw[1].split(',').slice(0,3).map(Number),Number(raw[1].split(',')[3])]:[rgbOf(value),1];
+  return hexOf(rgb.map((v,i)=>v*alpha+rgbOf(ground)[i]*(1-alpha)));
+}
+test('every text step and every status word reads at 4.5:1 on each surface it can stand on, in both themes',()=>{
+  const weak=[];
   for(const [theme,set] of [['dark',dark],['light',light]]){
-    for(const surface of ['--adt-color-bg','--adt-color-surface-overlay-solid']){
-      for(const text of ['--adt-color-text-1','--adt-color-text-2','--adt-color-text-3']){
-        const ratio=contrast(set[text],set[surface]);
-        assert.ok(ratio>=4.5,`${theme} ${text} on ${surface} is ${ratio.toFixed(2)}:1`);
-      }
+    const solid=['--adt-color-bg','--adt-color-frame','--adt-color-surface-float','--adt-color-surface-overlay-solid'].filter(name=>set[name]);
+    const check=(text,ground,what)=>{const ratio=contrast(seen(set,text,ground),ground);if(ratio<4.5)weak.push(`${theme} ${text} on ${what}: ${ratio.toFixed(2)}`);};
+    for(const surface of solid){
+      const ground=seen(set,surface,'#000000');
+      for(const text of ['text-1','text-2','text-3','accent','status-ok','status-caution','status-danger','status-info'])check('--adt-color-'+text,ground,surface);
+      for(const soft of ['raised','raised-hover','inset'])for(const text of ['text-1','text-2'])check('--adt-color-'+text,seen(set,'--adt-color-surface-'+soft,ground),surface+' '+soft);
+      for(const tone of ['ok','caution','danger'])check('--adt-color-status-'+tone,seen(set,`--adt-color-${tone}-soft`,ground),surface+' '+tone+'-soft');
+      check('--adt-color-accent',seen(set,'--adt-color-accent-soft',ground),surface+' accent-soft');
     }
-    assert.ok(contrast(set['--adt-color-accent'],set['--adt-color-on-accent'])>=4.5,`${theme} accent button text`);
+    check('--adt-color-on-accent',seen(set,'--adt-color-accent','#000000'),'the blue button');
+    check('--adt-color-on-tip',seen(set,'--adt-color-tip','#000000'),'the tip');
   }
+  assert.deepEqual(weak,[]);
 });
 
-test('corners are the three steps the direction asked for, not too round',()=>{
-  assert.equal(dark['--adt-radius-tag'],'4px');assert.equal(dark['--adt-radius-control'],'6px');assert.equal(dark['--adt-radius-panel'],'10px');
+test('corners are four steps: a mark, a control, a card, a panel',()=>{
+  assert.deepEqual(['tag','control','card','panel'].map(step=>dark['--adt-radius-'+step]),['6px','10px','14px','16px']);
   const base=read('design_system/base.css');
   assert.doesNotMatch(base,/#[0-9a-fA-F]{3,8}\b|rgba?\(/,'shared parts take colour only from tokens');
-  for(const part of ['.adt-btn:hover','.adt-card:hover','.adt-seg button:hover'])assert.ok(base.includes(part+'{')||base.includes(part+':where('),`${part} reacts to the pointer`);
+  for(const part of ['.adt-btn:hover','.adt-card:hover','.adt-seg button:hover'])assert.ok(new RegExp(part.replace(/[.]/g,'\\.')+'[^{};]*\\{').test(base),`${part} reacts to the pointer`);
 });
 
 test('of a few choices only the chosen one stands on a plate: the pointer changes the word',()=>{
@@ -69,15 +84,13 @@ test('the theme is resolved the same way before first paint and in the module',(
   assert.equal(root.dataset.theme,'light');assert.equal(saved.get(THEME_KEY),'light');
 });
 
-test('every light-theme stand-in used by a panel stylesheet is defined',()=>{
-  const defined=new Set([...read('design_system/light_legacy.css').matchAll(/(--lt-[a-z0-9-]+):/g)].map(m=>m[1]));
-  const root=fileURLToPath(web),used=new Set();
+test('no stylesheet writes a colour of the old light theme (--lt-...)',()=>{
+  const root=fileURLToPath(web),found=[];
   const walk=dir=>{for(const name of readdirSync(dir)){const path=join(dir,name);
     if(statSync(path).isDirectory())walk(path);
-    else if(name.endsWith('.css'))for(const m of readFileSync(path,'utf8').matchAll(/var\((--lt-[a-z0-9-]+),/g))used.add(m[1]);}};
+    else if(name.endsWith('.css')&&/var\(--lt-[a-z]+-[0-9a-f]{6,8}/.test(readFileSync(path,'utf8')))found.push(name);}};
   walk(root);
-  assert.ok(used.size>500);
-  assert.deepEqual([...used].filter(name=>!defined.has(name)),[]);
+  assert.deepEqual(found,[]);
 });
 
 test('flight displays stay dark in either theme',()=>{
@@ -116,21 +129,18 @@ test('the flight displays point the shared tokens at the flight set instead of c
   const drone=read('domains/drone/drone_studio.css'),set=drone.slice(drone.indexOf('.drs-studio {'),drone.indexOf('position: relative;',drone.indexOf('.drs-studio {')));
   for(const name of ['glass','glass-solid','raised','border','text-1','text-2','text-3','accent','accent-soft','on-accent','focus','ok','caution','danger','info','idle','shadow'])
     assert.match(set,new RegExp(`--drs-${name}: var\\(--adt-(?:color|shadow)-[a-z0-9-]+\\);`),name);
-  assert.match(set,/--drs-picture: var\(--adt-flight-ground\);/);
+  assert.match(drone,/\.drs-camera-viewport \{[^}]*background: var\(--adt-flight-ground\)/,'a camera picture lies on the dark ground in both themes');
   assert.doesNotMatch(set.replace(/--drs-shadow-dialog:[^;]*;/,''),/#[0-9a-fA-F]{3,8}\b|rgba?\(/,'no copied colour left in the set');
-  const droneDark=drone.slice(drone.indexOf(':root:not([data-theme="light"]) .drs-studio {'));
-  for(const [shared,flight] of [['surface-overlay','surface'],['surface-float','surface'],['surface-overlay-solid','surface-strong'],['text-1','text-1'],['text-3','text-3'],['status-ok','ok'],['status-danger','danger'],['field','field']])
-    assert.match(droneDark.slice(0,droneDark.indexOf('}')),new RegExp(`--adt-color-${shared}: var\\(--adt-flight-${flight}\\);`),shared);
+  // 2026-12-30: what floats over a flight is the page's own panel, so the theme alone decides it; only instruments and pictures are dark.
+  assert.doesNotMatch(drone,/--adt-color-[a-z0-9-]+: var\(--adt-flight-/);
   // The cabin display keeps its own glass and brighter status colours; its words, lines and pressed faces are the set's.
   const cabin=read('domains/uam/landing_assist/landing_assist.css');
   for(const [own,flight] of [['line','border'],['text-1','text-1'],['text-2','text-2'],['text-3','text-3'],['press','raised'],['press-strong','raised-hover']])
     assert.match(cabin,new RegExp(`--cd-${own}:var\\(--adt-flight-${flight}\\)`),own);
 });
 
-test('the windows for flying by hand and the aircraft camera write in readable colours on white',()=>{
+test('the words over the switches of the cockpit are in readable colours on white',()=>{
   for(const [file,parts] of [
-    ['aircraft_camera_panel.css',['.ac-name','.ac-ai','.ac-direction','.ac-status','.ac-perf','.ac-intruder-label','.ac-intruder-status']],
-    ['manual_flight_panel.css',['.manual-status','.manual-badge','.manual-exit','[data-state=active]','[data-state=held]','[data-state=linking]','[data-state=closed]']],
     ['cockpit_console.css',['.cockpit-control-context','.cockpit-control-help','.cockpit-input-guide','.cockpit-pick-label','.cockpit-pick-value','.cockpit-control-state']]]){
     const css=read(file),own=css.slice(css.lastIndexOf(':root[data-theme="light"]'));
     for(const part of parts)assert.ok(own.includes(part),`${file} ${part}`);
@@ -142,12 +152,3 @@ test('the windows for flying by hand and the aircraft camera write in readable c
   }
 });
 
-test('내 기체 찾기 lies on the map and under every work window',()=>{
-  const z=Number(/\.manual-locate\{[^}]*z-index:(\d+)/.exec(read('manual_flight_panel.css'))[1]);
-  const first=Number(/style\.zIndex=String\((\d+)\+i\)/.exec(read('window_workspace.js'))[1]);
-  assert.ok(z<first);
-  // On a phone it lay on 운항 끝내기: below the bar of the day, and no later rule for touch takes that back.
-  const css=read('manual_flight_panel.css');
-  assert.match(css,/body\[data-scenario-console\] \.manual-locate\{top:calc\([^}]*--scenario-console-height/);
-  assert.match(css,/body:not\(\.cockpit-active,\[data-scenario-console\]\)[^{]*\.manual-locate\{top:60px\}/);
-});

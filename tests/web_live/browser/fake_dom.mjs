@@ -16,6 +16,12 @@ export class FakeElement {
   set textContent(v) {this.children = []; this._text = String(v);}
   get className() {return this.attributes.class ?? '';}
   set className(v) {this.attributes.class = v;}
+  get classList() {
+    const held = () => (this.attributes.class ?? '').split(/\s+/).filter(Boolean), put = list => {this.attributes.class = [...new Set(list)].join(' ');};
+    return {add: (...names) => put([...held(), ...names]), remove: (...names) => put(held().filter(name => !names.includes(name))), contains: name => held().includes(name),
+      toggle: (name, on = !held().includes(name)) => {put(on ? [...held(), name] : held().filter(item => item !== name)); return on;}};
+  }
+  get firstChild() {return this.children[0] ?? null;}
   get placeholder() {return this.attributes.placeholder ?? '';}
   set placeholder(v) {this.attributes.placeholder = String(v);}
   setAttribute(k, v) {this.attributes[k] = String(v); if (k === 'value') this.value = String(v); if (k === 'hidden') this.hidden = true; if (k === 'disabled') this.disabled = true; if (k === 'checked') this.checked = true;}

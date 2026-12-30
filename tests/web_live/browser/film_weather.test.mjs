@@ -118,39 +118,32 @@ function page(){
   studio.build();
   return {studio,document,kept};
 }
-test('Cinema opens the same window from its bar and from its shot, and the choice is kept with the stage',()=>{
-  const {studio,kept}=page(),rows=()=>studio.weather.dialog.querySelectorAll('div').map(row=>row.getAttribute('data-scene-row')).filter(Boolean);
-  assert.deepEqual(rows(),['time','weather','amount','coverage'],'the common rows, in the common order');
-  assert.equal(studio.weatherButton.getAttribute('aria-label'),'날씨와 시간');
+test('Cinema has the rows of every weather window in its panel, and the choice is kept with the stage',()=>{
+  const {studio,kept}=page(),{weather,sections}=studio.panel,rows=weather.parts.environment.querySelectorAll('div').map(row=>row.getAttribute('data-scene-row')).filter(Boolean);
+  assert.deepEqual(rows,['time','weather','amount','coverage'],'the common rows, in the common order');
   // Indoors there is no weather to choose.
-  studio.paintShoot();
-  assert.equal(studio.weatherButton.hidden,true);assert.equal(studio.weatherPick.node.hidden,true);
-  Object.assign(studio.settings,{landscape:'city'});studio.paintShoot();
-  assert.equal(studio.weatherButton.hidden,false);assert.equal(studio.weatherPick.node.hidden,false);
-  assert.equal(studio.weatherPick.now.textContent,'한낮, 맑음');
-  studio.sky.set('weather','rain');
+  studio.paint();assert.equal(sections.get('air').hidden,true);
+  studio.choosePlace('city');assert.equal(sections.get('air').hidden,false);
+  weather.set('weather','rain');
   assert.deepEqual([studio.settings.time,studio.settings.weather,studio.settings.amount],['noon','rain',null]);
-  assert.equal(studio.weatherPick.now.textContent,'한낮, 비 12 mm/h');
-  studio.sky.set('time','night');assert.equal(studio.settings.look,'night');assert.equal(studio.settings.weather,'rain');
+  weather.set('time','night');assert.equal(studio.settings.look,'night');assert.equal(studio.settings.weather,'rain');
   // How much falls leaves the light the operator set.
-  studio.apply({key:.9});studio.sky.set('amount',60);
+  studio.apply({key:.9});weather.set('amount',60);
   assert.deepEqual([studio.settings.amount,studio.settings.key],[60,.9]);
-  assert.equal(studio.weatherPick.now.textContent,'밤, 비 60 mm/h');
-  studio.sky.set('coverage',54);
+  weather.set('coverage',54);
   const saved=JSON.parse(kept.get('aerodt.library.models.v1')).settings;
   assert.equal(saved.coverage,54);
   assert.equal(filmWeather(saved).cover,.54);
   assert.ok(filmWeather({...saved,coverage:75}).field<filmWeather(saved).field);
   assert.deepEqual([saved.time,saved.weather,saved.amount],['night','rain',60]);
-  studio.sky.set('weather','clear');assert.equal(studio.settings.amount,null);
+  weather.set('weather','clear');assert.equal(studio.settings.amount,null);
 });
-test('the neon night is a background, and any hour or weather chosen in the window leads out of it',()=>{
-  const {studio}=page();
-  studio.scenePick.select.value='neon';studio.scenePick.select.onchange();
+test('the neon night is a place, and any hour or weather chosen there leads out of it',()=>{
+  const {studio}=page(),{panel}=studio;
+  studio.choosePlace('neon');
   assert.deepEqual([studio.settings.neon,studio.settings.time,studio.settings.weather,studio.settings.landscape],[true,'night','clear','city']);
-  assert.equal(studio.weatherPick.now.textContent,'네온 도시');
-  studio.sky.set('weather','snow');
-  assert.equal(studio.settings.neon,false);assert.equal(studio.settings.look,'night');assert.equal(studio.scenePick.select.value,'city');
+  panel.weather.set('weather','snow');
+  assert.equal(studio.settings.neon,false);assert.equal(studio.settings.look,'night');assert.equal(panel.places.value,'city');
 });
 
 test('no part of the set reads a weather by an id of its own any more',()=>{

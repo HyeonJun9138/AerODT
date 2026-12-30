@@ -3,19 +3,9 @@ import assert from 'node:assert/strict';
 import {ManualAssignmentPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_assignment_panel.js';
 import {ManualFlightSession} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_session.js';
 import {arriveAtManualAircraft} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_assignment_arrival.js';
-import {DemandPanel} from '../../../solutions/aam/integrated_operations/ui/planning/demand_panel.js';
 import {fakeDocument} from './fake_dom.mjs';
 const status={loaded:true,control_open:true,manual_aircraft:null};
 const flush=()=>new Promise(r=>setImmediate(r));
-test('manual choice changes propagate while a day console is already open',async()=>{
- let assigned=0;
- const watcher=new ManualAssignmentPanel({api:{offers:async()=>({flights:[{flight_id:'F1',seats:6,origin:'VP001'}]}),assign:async()=>({aircraft_id:'A1'})},onAssigned:()=>assigned++});
- const panel=new DemandPanel({api:{},document:fakeDocument,onManualRequest:r=>{watcher.setRequest(r);watcher.tick(status);}});
- panel.state.manual={want:false,seats:6,vertiport:'VP001'};panel.repaint=()=>{};panel.scopeRecords=()=>[];
- const nodes=panel.manualStep();const checkbox=nodes[0].children[0];
- checkbox.onchange({target:{checked:true}});await flush();
- assert.equal(assigned,1);assert.equal(watcher.request.want,true);
-});
 test('stale console paints during camera preparation never start a second assignment',async()=>{
  let assignments=0,finish;const ready=new Promise(r=>finish=r);
  const panel=new ManualAssignmentPanel({api:{offers:async()=>({flights:[{flight_id:'F1',aircraft_id:'A1'}]}),assign:async()=>{assignments++;return {aircraft_id:'A1'};}},onAssigned:()=>ready});

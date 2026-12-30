@@ -32,7 +32,6 @@ export const FATO_PRESETS=Object.freeze({
 export const clone=network=>JSON.parse(JSON.stringify(network));
 // Findings of the design criteria. The first id of one is the place to move; `criteria_more` names all the places it counts.
 export const isCriterion=item=>String(item.code??'').startsWith('criteria_');
-export const placesOutside=checks=>new Set(checks.filter(isCriterion).flatMap(item=>item.code==='criteria_more'?item.ids:item.ids.slice(0,1))).size;
 export const fatoId=(vertiport,fato)=>`fato:${vertiport}:${fato}`;
 export const isFato=id=>String(id).startsWith('fato:');
 export const vertiportOf=id=>isFato(id)?String(id).split(':')[1]:null;
@@ -244,7 +243,7 @@ export function turnFix(network,id,bearing){
 }
 export function addWaypoint(network,point,name){
   const next=clone(network),id=nextId(next,'node');
-  next.nodes.push({id,name:name??`지점 ${next.nodes.filter(n=>!n.fix).length+1}`,latitude:round7(point.latitude),longitude:round7(point.longitude),
+  next.nodes.push({id,name:name??`경유점 ${next.nodes.filter(n=>!n.fix).length+1}`,latitude:round7(point.latitude),longitude:round7(point.longitude),
     altitude_m:304.8,altitude_reference:'agl'});
   return {network:next,id};
 }
@@ -313,6 +312,20 @@ export function removeItem(network,id){
   next.nodes=next.nodes.filter(n=>!gone.has(n.id));
   next.links=next.links.filter(l=>!gone.has(l.from)&&!gone.has(l.to)&&vertiportOf(l.from)!==id&&vertiportOf(l.to)!==id);
   settle(next);return next;
+}
+// Networks that lie far apart (서울권 and 울산권) are looked at one by one: the vertiports that stand within `reach_m` of one
+// another, the largest group first, each with the points near it. One group: nothing to choose from.
+const AREAS=[['서울권',37.55,127],['울산권',35.55,129.3]];
+export function partsOf(network,reach_m=60000){
+  const left=new Set(network.vertiports),parts=[];
+  while(left.size){
+    const [first]=left,group=[first];left.delete(first);
+    for(const port of group)for(const other of left)if(distanceM(port,other)<reach_m){group.push(other);left.delete(other);}
+    parts.push(group);
+  }
+  return parts.sort((a,b)=>b.length-a.length).map(vertiports=>({
+    name:AREAS.find(([,latitude,longitude])=>distanceM({latitude,longitude},vertiports[0])<reach_m)?.[0]??`${vertiports[0].name??vertiports[0].id} 일대`,
+    vertiports,nodes:network.nodes.filter(node=>vertiports.some(port=>distanceM(port,node)<reach_m/2))}));
 }
 export function boundsOf(network,proj){
   const points=[...network.vertiports,...network.nodes].map(p=>proj.toXY(p));

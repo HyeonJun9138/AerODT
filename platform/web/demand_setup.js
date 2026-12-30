@@ -26,11 +26,9 @@ export const SEAT_IDS = SEAT_CLASSES.map(item => item.id);
 export const AAM_MIX = 'aam_mix';
 export const EVEN_MIX = 'even';
 export const DEFAULT_SEAT_CLASS = EVEN_MIX;
-export const SEAT_CHOICES = [[AAM_MIX, 'AAM 혼합 (2인승 소량)'], [EVEN_MIX, '고르게 섞기'],
-                             ...SEAT_CLASSES.map(item => [item.id, `${item.label}승만`])];
 export const EMPTY_MIX = Object.freeze(Object.fromEntries(SEAT_IDS.map(id => [id, 0])));
 // An inbound aircraft needs a free gate before a full deck can accept it.
-export const FILL_MODES = [['arrival_space', '도착용 1곳 확보'], ['all', '모든 게이트'],
+export const FILL_MODES = [['arrival_space', '도착용 1곳 확보'], ['all', '모든 주기장'],
                            ['count', '버티포트당 지정'], ['none', '배치 안 함']];
 
 // How much of the day's demand belongs to each deck. 100 is an average deck;
@@ -78,13 +76,6 @@ export function dailyTrips(demand = {}) {
   if (!Number.isFinite(baseline) || !Number.isFinite(pct) || baseline <= 0 || pct <= 0) return 0;
   return Math.round(baseline * pct / 100);
 }
-export function describeDemand(demand = {}) {
-  if (demand.mode==='capacity') return `시험 최대의 ${demand.capacity_pct}%`;
-  if (demand.mode==='window') return `운항 시간 내 ${Number(demand.window_trips).toLocaleString('ko-KR')}명`;
-  const trips = dailyTrips(demand);
-  if (demand.mode === 'direct') return `직접 입력 ${trips.toLocaleString('ko-KR')}명/일`;
-  return `${Number(demand.baseline ?? 0).toLocaleString('ko-KR')} × ${demand.conversion_pct}% = ${trips.toLocaleString('ko-KR')}명/일`;
-}
 
 // ---- how much belongs to each deck -------------------------------------
 export function clampWeight(value) {
@@ -122,28 +113,6 @@ export function weightRows(scope = [], state = {}, defaults = {}, known = new Ma
     for (const row of rows) row[`${direction}_share`] = total > 0 ? Math.max(0, row[direction]) / total : 0;
   }
   return rows;
-}
-export function describeWeights(rows = []) {
-  if (!rows.length) return '버티포트 선택 필요';
-  const silent = rows.filter(row => row.departure === 0 && row.arrival === 0);
-  const even = rows.every(row => row.departure === DEFAULT_WEIGHT && row.arrival === DEFAULT_WEIGHT);
-  if (even) return '모든 버티포트 100%';
-  const busiest = [...rows].sort((a, b) => (b.departure + b.arrival) - (a.departure + a.arrival))[0];
-  const changed = rows.filter(row => row.changed).length;
-  const parts = [`${busiest.name} 최다 (출발 ${busiest.departure}%)`];
-  if (changed) parts.push(`${changed}곳 조정됨`);
-  if (silent.length) parts.push(`${silent.length}곳 0%`);
-  return parts.join(', ');
-}
-// The demand each connected pair would carry, by the formula the schedule is
-// built with: the trips a day, shared by the departing deck's weight and the
-// arriving deck's, with the departing deck itself left out of the arrival
-// denominator because nobody flies to where they took off from.
-//
-// It is an estimate for the summary to draw, not the schedule. Whoever builds
-// the schedule is given the shares and does this again properly.
-export function odEstimates(rows = [], pairs = [], trips = 0) {
-  return odDemandPlan(rows, pairs, trips).legs;
 }
 
 export const OD_REDISTRIBUTION_RATE = 0.85;
@@ -323,16 +292,6 @@ export function allPairs(scope = [], state = {}) {
   return pairs;
 }
 export function livePairs(scope, state) {return allPairs(scope, state).filter(pair => pair.kept);}
-// How many pairs each vertiport still carries, so the list can say which one is
-// about to be left on its own.
-export function pairCounts(scope, state) {
-  const counts = new Map(scope.map(id => [String(id), 0]));
-  for (const pair of livePairs(scope, state)) {
-    counts.set(pair.from, (counts.get(pair.from) ?? 0) + 1);
-    counts.set(pair.to, (counts.get(pair.to) ?? 0) + 1);
-  }
-  return counts;
-}
 // Cutting or restoring one line. A pair whose end is excluded stays broken
 // whatever this says, so restoring it brings the end back in as well.
 export function togglePair(state, key) {
@@ -357,28 +316,6 @@ export function operatingMinutes({start, end} = {}) {
   const from = clockMinutes(start), to = clockMinutes(end);
   if (from === null || to === null) return 0;
   return to > from ? to - from : (to === from ? 0 : 24 * 60 - from + to);
-}
-export function operatingTrips(daily, operating = {}, hourlyDeparturePct = []) {
-  const from = clockMinutes(operating.start), to = clockMinutes(operating.end);
-  const curve = Array.isArray(hourlyDeparturePct) ? hourlyDeparturePct.map(Number) : [];
-  const whole = curve.length === 24 ? curve.reduce((sum, value) => sum + Math.max(0, value), 0) : 0;
-  if (from === null || to === null || from === to || !(whole > 0) || !(daily > 0)) return 0;
-  const span = (to - from + 24 * 60) % (24 * 60);
-  let minute = from, weight = 0;
-  while (minute < from + span) {
-    const hour = Math.floor(minute / 60) % 24;
-    const edge = Math.floor(minute / 60 + 1) * 60;
-    const held = Math.min(edge, from + span) - minute;
-    weight += Math.max(0, curve[hour]) * held / 60;
-    minute = edge;
-  }
-  return Math.round(Number(daily) * weight / whole);
-}
-export function describeHours(operating = {}) {
-  const minutes = operatingMinutes(operating);
-  if (!minutes) return '운항 시간 없음';
-  const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return `${operating.start}–${operating.end} (${hours}시간${rest ? ` ${rest}분` : ''})`;
 }
 
 // ---- the seed ----------------------------------------------------------
@@ -452,6 +389,33 @@ function rotationMix(start, count) {
   return Object.fromEntries(SEAT_IDS.map(key => [key, after[key] - before[key]]));
 }
 
+// The shares of the three cabins in per cent of all aircraft. Each place goes to the cabin that is furthest behind its
+// share, counted over all decks, so the whole fleet keeps the shares however small the single decks are.
+export const FLEET_SHARES = Object.freeze({seat2: 6, seat4: 38, seat6: 56});
+export const sharesOf = fleet => ({...FLEET_SHARES, ...fleet?.shares});
+export function shareMix(start, count, shares) {
+  const given = {...EMPTY_MIX}, mix = {...EMPTY_MIX};
+  for (let place = 1; place <= start + count; place++) {
+    const next = SEAT_IDS.filter(id => shares[id] > 0).reduce((best, id) =>
+      best === null || shares[id] * place / 100 - given[id] > shares[best] * place / 100 - given[best] + 1e-9 ? id : best, null);
+    if (next === null) break;
+    given[next]++; if (place > start) mix[next]++;
+  }
+  return mix;
+}
+// One share is moved: the other two give or take what is needed in the proportion they have, and the sum stays 100.
+export function moveShare(shares, id, value, rest_of = null) {
+  const next = Math.max(0, Math.min(100, Math.round(value))), others = SEAT_IDS.filter(key => key !== id);
+  const rest = 100 - next, sum = others.reduce((total, key) => total + shares[key], 0);
+  // The share that is to give (`rest_of`) gives first, the last one only what is still missing.
+  if (rest_of && rest_of !== id) {
+    const last = others.find(key => key !== rest_of), kept = Math.min(shares[last], rest);
+    return {[id]: next, [last]: kept, [rest_of]: rest - kept};
+  }
+  const first = sum ? Math.round(rest * shares[others[0]] / sum) : Math.round(rest / 2);
+  return {[id]: next, [others[0]]: first, [others[1]]: rest - first};
+}
+
 export function fleetRows(vertiports = [], fleet = {}) {
   const overrides = fleet.overrides ?? {};
   let offset = 0;
@@ -468,6 +432,7 @@ export function fleetRows(vertiports = [], fleet = {}) {
     // a deck edited when it had six gates and since rebuilt with four cannot
     // go on holding six aircraft.
     const mix = override ? clampMix(override, gates)
+      : fleet.shares ? shareMix(offset, bulk, fleet.shares)
       : fleet.seat_class === AAM_MIX ? rotationMix(offset, bulk)
       : bulkClass === EVEN_MIX ? spreadMix(bulk)
       : {...EMPTY_MIX, [bulkClass]: bulk};
@@ -500,7 +465,7 @@ export function buildRequest(state, vertiports = []) {
   const scope = (state.scope ?? []).map(String).filter(id => known.has(id));
   if (scope.length < 2) errors.push('버티포트 2곳 이상 선택 필요');
   if (state.range && rangeError(state.range)) errors.push(rangeError(state.range));
-  if (state.range && !state.distances) errors.push('항로를 불러오거나 거리 제한을 해제하세요.');
+  if (state.range && !state.distances) errors.push('항로 거리 수신 뒤 거리 제한 가능');
   const pairs = livePairs(scope, state);
   if (scope.length >= 2 && !pairs.length) errors.push('연결된 버티포트 쌍 없음, 하나 이상 필요');
   const trips = dailyTrips(state.demand);
@@ -514,7 +479,7 @@ export function buildRequest(state, vertiports = []) {
   if (!minutes) errors.push('운항 시작과 종료 시각 확인 필요');
   if (state.seed?.mode === 'fixed' && resolveSeed(state.seed) === null) errors.push('시드는 1 이상 정수 필요');
   const rows = fleetRows(scope.map(id => known.get(id)), state.fleet);
-  if (scope.length >= 2 && !fleetTotals(rows).aircraft) errors.push('배치된 기체 없음, 초기 상태에서 기체 배치 필요');
+  if (scope.length >= 2 && !fleetTotals(rows).aircraft) errors.push('배치된 기체 없음, 버티포트별 기체 확인 필요');
   const weights = weightRows(scope, state, state.weight_defaults ?? {}, known);
   // Every deck at zero leaves nothing to share out, which is a setting the
   // operator can reach by hand and never one they meant.
@@ -522,16 +487,16 @@ export function buildRequest(state, vertiports = []) {
   if (scope.length >= 2 && weights.every(row => row.arrival === 0)) errors.push('도착 수요 비율 모두 0, 한 곳 이상 필요');
   if (state.schedule_planning) {
     const p = state.schedule_planning;
-    const labels = {fato_headway_s: '동일 FATO 사용 간격', arrival_entry_headway_s: '공유 도착 진입 간격',
-      native_air_allowance_s: 'native 비행시간 보정', turnaround_recovery_s: '다음 운항 전 회복여유',
-      gate_out: '출발 지상이동', takeoff: '수직 이륙', climb: '상승 전환',
-      descent: '강하 전환', landing: '수직 착륙', gate_in: '도착 지상이동'};
+    const labels = {fato_headway_s: '같은 FATO 사용 간격', arrival_entry_headway_s: '같은 진입점 사용 간격',
+      native_air_allowance_s: '비행 시간 여유', turnaround_recovery_s: '다음 비행 전 여유',
+      gate_out: '최소 출발 지상 이동', takeoff: '최소 이륙', climb: '최소 상승',
+      descent: '최소 강하', landing: '최소 착륙', gate_in: '최소 도착 지상 이동'};
     for (const [key, value] of Object.entries({fato_headway_s: p.fato_headway_s,
       arrival_entry_headway_s: p.arrival_entry_headway_s, native_air_allowance_s: p.native_air_allowance_s,
       turnaround_recovery_s: p.turnaround_recovery_s, ...p.phase_floor_s})) {
       if (value === undefined) continue;
       if (value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 3600)
-        errors.push(`스케줄링 기준 ${labels[key] ?? key}: 0~3600초 입력 필요`);
+        errors.push(`${labels[key] ?? key}: 0~3600초 입력 필요`);
     }
   }
   if (errors.length) return {errors};

@@ -1,131 +1,19 @@
-/* The workspace sidebar (shell/app_sidebar.js). Tokens only. Rules: design_system/DESIGN.md. */
-body[data-app-sidebar="expanded"]{--app-sidebar-width:248px}
-body[data-app-sidebar="collapsed"]{--app-sidebar-width:60px}
-/* On a map the sidebar stands where the rail stood: everything laid out from the rail follows it. */
-body[data-app-sidebar][data-app-surface]{--rail-width:var(--app-sidebar-width);--left-offset:var(--rail-width)}
-body[data-app-sidebar][data-app-surface="map"] #rail{display:none}
-/* The map's centre and drawing buffer belong to the visible viewport. Resizing
-   the canvas once avoids allocating a depth buffer on every animation step. */
-body[data-app-surface="map"][data-workspace-mode="operations"]:not([data-focus]) #globe{
-  inset:var(--app-topbar-height,52px) 0 0 var(--app-sidebar-width,0px)}
-body[data-app-sidebar] #domain-badge{display:none!important}
-body[data-app-sidebar] #studio-shell{left:var(--app-sidebar-width);transition:left var(--adt-motion-panel) var(--adt-ease)}
-body[data-app-sidebar] [data-studio-theme]{display:none}
-/* Every map workspace beside the sidebar wears the same corners on its floating chrome (UAM and satellite alike). */
-body[data-app-sidebar][data-app-surface="map"]{--top-bar-radius:var(--adt-radius-panel)}
-body[data-app-sidebar][data-app-surface="map"] :is(#layers,#clock,#camera,#attribution){border-radius:var(--adt-radius-panel)}
-
-.app-sidebar{position:fixed;top:0;bottom:0;left:0;z-index:95;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
-  width:var(--app-sidebar-width,248px);padding:8px 8px 10px;overflow:hidden;
-  border-right:1px solid var(--adt-color-border);background:var(--adt-color-frame);color:var(--adt-color-text-2);
-  font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:1.3;
-  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
-  transition:width var(--adt-motion-panel) var(--adt-ease)}
-.app-sidebar[hidden]{display:none}
-.app-sidebar *{box-sizing:border-box}
-.app-sidebar button{font:inherit;color:inherit}
-.app-sidebar :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
-
-/* Head: the mark goes home, the fold button folds */
-.app-sidebar__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 0 0 6px}
-.app-sidebar__brand{display:flex;align-items:center;height:32px;padding:0 4px;border:0;border-radius:var(--adt-radius-control);background:transparent;cursor:pointer}
-.app-sidebar__brand:hover{background:var(--adt-color-surface-raised-hover)}
-.app-sidebar__logo{display:block;height:20px;width:auto}
-.app-sidebar__logo--light{display:var(--adt-logo-light-display)}
-.app-sidebar__logo--dark{display:var(--adt-logo-dark-display)}
-.app-sidebar__toggle{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:var(--adt-radius-control);
-  background:transparent;color:var(--adt-color-text-2);cursor:pointer}
-.app-sidebar__toggle:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-
-/* Domain: where these rows come from, and the way to another domain */
-/* A quiet switcher, like a workspace name: a soft face, no outline, the arrows at the end. */
-.app-sidebar__domain{display:flex;align-items:center;gap:10px;width:100%;min-height:var(--adt-control-m);padding:0 10px;
-  border:0;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);
-  color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);text-align:left;cursor:pointer;
-  transition:background var(--adt-motion-hover) ease}
-.app-sidebar__domain:hover{background:var(--adt-color-surface-raised-hover)}
-.app-sidebar__domain:active{background:var(--adt-color-surface-pressed)}
-.app-sidebar__domain .app-sidebar__icon:first-child{color:var(--adt-color-accent)}
-.app-sidebar__domain .app-sidebar__label{flex:1}
-.app-sidebar__domain .app-sidebar__icon:last-child{color:var(--adt-color-text-3)}
-
-/* Rows */
-.app-sidebar__groups{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;margin:0 -4px;padding:4px 4px 16px;scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent;
-  -webkit-mask-image:linear-gradient(to bottom,black calc(100% - 18px),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 18px),transparent)}
-.app-sidebar__groups ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
-.app-sidebar__groups ul[hidden]{display:none}
-.app-sidebar__group+.app-sidebar__group{margin-top:4px}
-.app-sidebar__group-title{margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.app-sidebar__section{display:flex;align-items:center;width:100%;gap:10px;min-height:38px;padding:0 10px;
-  border:0;border-radius:var(--adt-radius-control);background:transparent;cursor:pointer;white-space:nowrap}
-.app-sidebar__section:hover{background:var(--adt-color-surface-raised-hover)}
-.app-sidebar__section .app-sidebar__icon:last-child{width:14px;height:14px;margin-left:auto;transform:rotate(-90deg)}
-.app-sidebar__section[aria-expanded=true] .app-sidebar__icon:last-child{transform:none}
-.app-sidebar__section[aria-expanded=true] .app-sidebar__icon:first-child{color:var(--adt-color-accent)}
-.app-sidebar__group-title+ul{margin:2px 0 10px 18px;padding-left:8px;border-left:1px solid var(--adt-color-border)}
-.app-sidebar__soon{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3)}
-.app-sidebar__row .app-sidebar__soon{margin-left:auto;flex:none;color:var(--adt-color-text-3)}
-.app-sidebar__row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:0 10px;
-  border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-2);
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);text-align:left;white-space:nowrap;cursor:pointer;
-  transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
-.app-sidebar__row:hover:enabled{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-.app-sidebar__row[aria-current="page"]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold);cursor:default}
-.app-sidebar__row:disabled{color:var(--adt-color-text-3);cursor:default}
-.app-sidebar__row:active:enabled{background:var(--adt-color-surface-pressed)}
-.app-sidebar__label{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.app-sidebar__icon{flex:none;width:18px;height:18px;color:var(--adt-color-text-3)}
-img.app-sidebar__icon{width:20px;height:20px;margin:-1px;object-fit:contain}
-.app-sidebar__row:hover .app-sidebar__icon{color:var(--adt-color-text-2)}
-.app-sidebar__row[aria-current="page"] .app-sidebar__icon{color:var(--adt-color-accent)}
-.app-sidebar__row[data-state="planned"] img.app-sidebar__icon{opacity:.5}
-
-/* Foot: screen settings */
-.app-sidebar__foot{display:grid;gap:1px;padding-top:8px;border-top:1px solid var(--adt-color-border)}
-.app-sidebar__row--quiet{font-weight:var(--adt-weight-medium)}
-
-/* Credits (shell/scene_credits.js): the last line of the foot. Quiet: the logo the terms keep in sight, and 출처. */
-.app-sidebar__credit{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;margin-top:2px;padding:0 10px;border:0;
-  border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-3);font-size:var(--adt-text-meta);
-  font-weight:var(--adt-weight-medium);text-align:left;cursor:pointer;transition:background var(--adt-motion-hover) ease,color var(--adt-motion-hover) ease}
-.app-sidebar__credit[hidden]{display:none}
-.app-sidebar__credit:hover,.app-sidebar__credit[aria-expanded="true"]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-.app-sidebar__ion{display:block;height:13px;width:auto;flex:none;opacity:.8}
-:root[data-theme="light"] .app-sidebar__ion{filter:invert(.78) hue-rotate(180deg) saturate(.6)}
-.app-sidebar__credit:hover .app-sidebar__ion{opacity:1}
-.app-credits{position:fixed;left:calc(var(--app-sidebar-width,248px) + 8px);bottom:8px;z-index:120;box-sizing:border-box;
-  display:flex;flex-direction:column;width:min(380px,calc(100vw - var(--app-sidebar-width,248px) - 24px));max-height:min(70vh,560px);
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);
-  box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-2);font-family:var(--adt-font);font-size:var(--adt-text-small);line-height:1.55}
-.app-credits[hidden]{display:none}
-/* Sound (shell/sound/sound_panel.js): the same card as the credits, above the foot, with the one set of levels. */
-.app-sound{width:min(320px,calc(100vw - var(--app-sidebar-width,248px) - 24px))}
-.app-sidebar__sound[data-on="false"] .app-sidebar__icon path:last-child{opacity:.25}
+/* What stands over a map beside the frame (frame.css): the clock, the display menu and the weather card. */
 /* 홈 화면에 추가 (shell/home_install.js): the same card, with the guide (shell/install_guide.js guideNodes): whose
    phone it is for, each press a line with the phone's screen drawn on the left, its number on the picture's corner,
    and its sentence on the right, and at the foot the app's icon with what is there at the end. */
-.app-install{width:min(400px,calc(100vw - var(--app-sidebar-width,248px) - 24px));max-height:min(calc(100vh - 16px),780px)}
-.app-sidebar__install[aria-expanded="true"]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+
 .app-install__body{display:grid;gap:13px;min-height:0;padding:14px 14px 12px 16px;overflow:auto}
-.app-install__head{display:flex}
-.app-install__device{padding:2px 10px;border-radius:var(--adt-radius-pill);background:var(--adt-color-accent-soft);color:var(--adt-color-accent);
-  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
-.app-install__steps{display:grid;gap:13px;margin:0;padding:0;list-style:none;counter-reset:install}
+
 .app-install__step{position:relative;display:grid;grid-template-columns:minmax(148px,11fr) minmax(0,10fr);align-items:center;gap:12px;counter-increment:install}
 .app-install__step::before{content:counter(install);position:absolute;left:-6px;top:-7px;z-index:1;display:grid;place-items:center;width:22px;height:22px;
   border-radius:50%;background:var(--adt-color-accent);color:var(--adt-color-on-accent);font-size:var(--adt-text-small);font-weight:var(--adt-weight-bold);
   font-variant-numeric:tabular-nums}
-.app-install__picture{line-height:0;color:var(--adt-color-text-2)}
-.app-install__words{display:grid;gap:5px;justify-items:start;min-width:0;word-break:keep-all}
+
 .app-install__name{color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:1.4}
-.app-install__note{color:var(--adt-color-status-caution);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);line-height:1.4}
+
 /* The card writes its other links as underlined text (출처): this one is a button. */
-.app-install .app-install__link{color:var(--adt-color-on-accent);text-decoration:none}
-.app-install__opener{margin:0}
-.app-install__done{display:flex;align-items:center;gap:10px;margin:0;padding-top:12px;border-top:1px solid var(--adt-color-border);
-  color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:1.4;word-break:keep-all}
-.app-install__app{flex:none;width:32px;height:32px;border-radius:var(--adt-radius-control)}
-.app-install__start{width:100%}
+
 /* The pictures of the presses (shell/install_guide.js): a piece of the phone's own screen in thin lines, the control to
    press in the accent. The size of the words in them is the picture's own (install_guide.js TYPE). */
 .install-pic{display:block;width:100%;height:auto}
@@ -143,84 +31,8 @@ img.app-sidebar__icon{width:20px;height:20px;margin:-1px;object-fit:contain}
 .install-pic .pic-word{font-weight:600;fill:currentColor;stroke:none;opacity:.92}
 .install-pic .pic-word--mid{text-anchor:middle}.install-pic .pic-word--quiet{opacity:.5}.install-pic .pic-word--strong{font-weight:700;opacity:1}
 .install-pic .pic-word--on{fill:var(--adt-color-accent);opacity:1}.install-pic .pic-word--press{fill:var(--adt-color-on-accent);opacity:1}
-.app-sidebar__sound[aria-expanded="true"]{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
 /* The sound set reads as the settings window's rows (design_system/panels.css): name column 84 px, 36 px rows, 13 px. */
-.adt-sound{display:grid;gap:2px;padding:8px 14px 12px}
-.adt-sound__switch{width:100%;min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:400}
-.adt-sound__switch:hover{background:transparent}
-.adt-sound__row{display:grid;grid-template-columns:84px minmax(0,1fr) 44px;align-items:center;gap:12px;min-height:var(--adt-control-m);margin:0;
-  color:var(--adt-color-text-1);font-size:var(--adt-text-body);white-space:nowrap}
-.adt-sound__row input{width:100%;min-width:0;margin:0;accent-color:var(--adt-color-accent)}
-.adt-sound__row input:disabled{opacity:.45}
-.adt-sound__row output{text-align:right;font-variant-numeric:tabular-nums;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
-.app-credits__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 6px 0 14px;border-bottom:1px solid var(--adt-color-border)}
-.app-credits__head h2{margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.app-credits__list{display:grid;gap:10px;min-height:0;overflow:auto;padding:12px 14px}
-.app-credits__group+.app-credits__group{padding-top:10px;border-top:1px solid var(--adt-color-border)}
-.app-credits a{color:var(--adt-color-text-1);text-decoration:underline;text-underline-offset:2px}
-.app-credits__lines{margin:0;padding:0;list-style:none;display:grid;gap:4px}
-.app-credits__maker{margin:0;padding:8px 14px 12px;color:var(--adt-color-text-3);font-size:var(--adt-text-meta)}
-/* Cesium's own credit blocks, moved here as they are: plain lines in the panel's tones. */
-.app-credits :is(.cesium-widget-credits,.cesium-credit-textContainer,.cesium-credit-logoContainer){display:block!important;position:static!important;
-  max-width:none!important;padding:0!important;color:inherit!important;font-size:var(--adt-text-small)!important;line-height:1.55!important;white-space:normal!important}
-.app-credits .cesium-credit-logoContainer img{max-width:110px;height:auto;vertical-align:middle;margin:2px 0}
-.app-credits :is(.cesium-credit-expand-link,.cesium-credit-lightbox-overlay){display:none!important}
-.app-credits .cesium-credit-delimiter{display:none}
-/* Cesium gives its on-screen credits a dark glow for reading on imagery; in the list it only smudges the words. */
-.app-credits :is(.cesium-widget-credits,.cesium-widget-credits *){text-shadow:none!important}
-.app-credits .cesium-credit-textContainer>*{display:block}
-/* The map's other credits, lent as they are (shell/app_sidebar.js mapCreditNodes): Cesium's list of the providers it
-   does not put on screen, the city boundaries' sources, and the 3D preview's own when it has any (its ion logo is
-   the one already above). */
-.app-credits__group{display:grid;gap:var(--adt-space-1)}
-.app-credits__group>ul:not(.app-credits__lines){display:grid;gap:var(--adt-space-1);margin:0;padding:0;list-style:none}
-.app-credits__group>ul:not(.app-credits__lines)>li{display:block;margin:0;padding:0}
-.app-credits__group>p{margin:0}
-/* A provider's own mark in Cesium's list keeps to the panel's width. */
-.app-credits__group img{max-width:100%;height:auto}
-.app-credits__group>#preview-credits{display:block!important}
-.app-credits #preview-credits .cesium-credit-logoContainer{display:none!important}
-.app-credits #map-credits{max-width:none;opacity:1;text-align:left}
-.app-credits #map-credits .cesium-credit-logoContainer img{width:auto;height:20px}
-:root[data-theme="light"] .app-credits .cesium-credit-logoContainer img{filter:invert(.78) hue-rotate(180deg) saturate(.6)}
 
-/* Folded: icons only, names as tooltips */
-.app-sidebar[data-collapsed="true"]{padding-inline:8px}
-.app-sidebar[data-collapsed="true"] .app-sidebar__head{justify-content:center;padding:0}
-.app-sidebar[data-collapsed="true"] .app-sidebar__brand,
-.app-sidebar[data-collapsed="true"] .app-sidebar__label,
-.app-sidebar[data-collapsed="true"] .app-sidebar__domain .app-sidebar__icon:last-child,
-.app-sidebar[data-collapsed="true"] .app-sidebar__soon{display:none}
-.app-sidebar[data-collapsed="true"] .app-sidebar__section{justify-content:center;padding:0}
-.app-sidebar[data-collapsed="true"] .app-sidebar__section .app-sidebar__icon:last-child{display:none}
-.app-sidebar[data-collapsed="true"] .app-sidebar__group-title+ul{margin:2px 0 6px;padding:4px 0;border-left:none;border-block:1px solid var(--adt-color-border)}
-.app-sidebar[data-collapsed="true"] .app-sidebar__group+.app-sidebar__group{margin-top:0}
-.app-sidebar[data-collapsed="true"] :is(.app-sidebar__row,.app-sidebar__domain){justify-content:center;padding:0;gap:0}
-.app-sidebar[data-collapsed="true"] .app-sidebar__credit{justify-content:center;padding:0}
-/* On a phone the toggle opens the full directory. Wider maps keep section shortcuts. */
-@media(max-width:800px){
-  body[data-workspace-mode="operations"][data-app-surface="map"] .app-sidebar[data-collapsed="true"]
-    :is(.app-sidebar__group-title,.app-sidebar__group:not(:has([aria-current="page"])),.app-sidebar__groups li:not(:has([aria-current="page"])),.app-sidebar__foot){display:none}
-}
-.app-sidebar[data-collapsed="true"] .app-sidebar__credit[data-ion="true"] .app-sidebar__label{display:none}
-.app-sidebar[data-collapsed="true"] .app-sidebar__ion{height:auto;max-width:40px}
-
-/* The map workspace's bar (shell/app_topbar.js, DESIGN.md "바깥과 안"): the studio frame's bar over a map, one surface
-   with the sidebar. Everything on the map is laid out under it (--app-topbar-height); in 시야 집중 it steps away with
-   the sidebar. Its buttons are the studio bar's (.adt-float-toggle), and so is the way their names fold. */
-body[data-app-sidebar][data-app-surface="map"]:not([data-focus]){--app-topbar-height:var(--adt-bar-height)}
-.app-topbar{position:fixed;top:0;right:0;left:var(--app-sidebar-width,248px);z-index:80;box-sizing:border-box;
-  display:flex;align-items:center;gap:var(--adt-space-2);height:var(--adt-bar-height);min-width:0;
-  padding:0 var(--adt-space-3) 0 var(--adt-space-4);border-bottom:1px solid var(--adt-color-border);
-  background:var(--adt-color-frame);color:var(--adt-color-text-1);
-  font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:var(--adt-leading);-webkit-font-smoothing:antialiased;
-  container:studio-bar/inline-size;transition:left var(--adt-motion-panel) var(--adt-ease)}
-.app-topbar[hidden]{display:none}
-.app-topbar__title{display:flex;align-items:center;gap:var(--adt-space-2);flex:0 1 auto;min-width:0;margin:0;
-  color:var(--adt-color-text-1);font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);
-  line-height:var(--adt-leading-tight);letter-spacing:-.01em;white-space:nowrap}
-.app-topbar__title:focus{outline:none}
-.app-topbar__title .studio-brand__mark{width:26px;height:26px}
 .app-topbar__name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .app-topbar__spacer{flex:1 1 0;min-width:0}
 /* The clock keeps the middle of the bar; when the line is too full it takes its turn between the name and the buttons. */
@@ -272,13 +84,6 @@ body[data-scenario-console] #app-topbar #clock[data-mode=scenario]::before{conte
 #app-topbar #layers .uam-display-menu{top:calc(100% + var(--adt-space-3) + var(--adt-space-2));right:0;left:auto;transform-origin:top right;
   max-height:calc(100dvh - var(--adt-bar-height) - var(--adt-space-8))}
 
-@media(prefers-reduced-motion:reduce){.app-sidebar,.app-topbar,body[data-app-sidebar] #studio-shell{transition:none}}
-@media(max-width:1024px){body[data-app-sidebar]{--app-sidebar-width:60px}
-  .app-sidebar[data-collapsed=false]{width:min(248px,85vw);box-shadow:var(--adt-shadow-overlay)}}
-/* The way up, in the bar's first place as in a studio's bar (ADR 20261129 한 길). */
-.app-topbar__back{flex:none;margin-left:calc(var(--adt-space-2) * -1);color:var(--adt-color-text-2)}
-.app-topbar__back[hidden]{display:none}
-.app-topbar__back:is(:hover,:focus-visible){color:var(--adt-color-text-1)}
 /* Keep the one action needed to set up a flight visible, and name every secondary tool. */
 .app-topbar[data-operations] .app-topbar__tools{gap:var(--adt-space-2)}
 .app-topbar[data-operations] .app-topbar__tool{width:auto;padding:0 12px;min-height:32px}
@@ -313,7 +118,6 @@ body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:no
 .app-topbar[data-compact]:not([data-operations]) .app-topbar__more-button{padding:0 6px}
 /* Show the workspace name first. Give the tools their icon-only form in
    stages so that they remain in reach with the sidebar or a running clock. */
-.app-sidebar__group[data-section=upcoming] .app-sidebar__section{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
 /* Keep the workspace title and action labels readable beside the longer English clock badge. */
 @container studio-bar (960px < width <= 1240px){
   #app-topbar[data-operations]:lang(en):has(#clock-mode:not([hidden])) :is(.app-topbar__tools,.app-topbar__end){gap:var(--adt-space-1)}
@@ -367,34 +171,10 @@ body[data-scenario] .app-topbar[data-operations] [data-for="mode-simulation"]:no
 }
 #app-topbar #focus-exit .adt-icon{display:block}
 #app-topbar #focus-exit[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
-/* Where you are: a short accent mark at the row's edge, which grows in as the row becomes the page (ADR 20261129 움직임). */
-.app-sidebar__row::before{content:"";position:absolute;left:-1px;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--adt-color-accent);
-  opacity:0;transform:scaleY(.35);pointer-events:none}
-.app-sidebar__row[aria-current="page"]::before{opacity:1;transform:none}
-@media(prefers-reduced-motion:no-preference){
-  .app-sidebar__row::before{transition:opacity var(--adt-motion-hover) ease,transform var(--adt-motion-panel) var(--adt-ease)}
-  .app-topbar__back .adt-icon,.studio-shell__back .adt-icon{transition:translate var(--adt-motion-hover) ease}
-  :is(.app-topbar__back,.studio-shell__back):is(:hover,:focus-visible) .adt-icon{translate:-2px 0}
-}
-
 /* Browser fullscreen leaves the flight and playback layout unchanged. */
 .sim-screen.adt-btn{flex:none;width:36px;height:36px;min-height:36px;padding:0;color:var(--adt-color-text-2)}
 .sim-screen.adt-btn:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
 .sim-screen.adt-btn[aria-pressed="true"]{color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
-body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sidebar__credit) #app-sidebar{display:none}
-#studio-shell .studio-shell__bar>.app-sidebar__credit{
-  flex:none;order:2;align-self:center;justify-content:center;box-sizing:border-box;
-  width:64px;min-height:38px;margin:0;padding:0 3px;box-shadow:none
-}
-#studio-shell .studio-shell__bar>.app-sidebar__credit .app-sidebar__label{display:none}
-#studio-shell .studio-shell__bar>.app-sidebar__credit .app-sidebar__ion{
-  width:58px;height:auto;max-width:100%;opacity:1;object-fit:contain
-}
-body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sidebar__credit) #app-credits{
-  left:auto;bottom:auto;right:max(8px,env(safe-area-inset-right));
-  top:calc(60px + env(safe-area-inset-top));max-width:calc(100dvw - 16px);
-  max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom))
-}
 @media(max-width:700px){
   #app-topbar[data-operations] .app-topbar__back span{display:none}
   #app-topbar[data-operations] #clock{padding-left:0;gap:0}
@@ -402,31 +182,6 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
   #app-topbar[data-operations] .app-topbar__title{font-size:var(--adt-text-body)}
 }
 @media(pointer:coarse){.sim-screen.adt-btn{width:44px;height:44px}}
-
-/* Phones (2026-12-16 user request "모바일 버전 화면에도"): the sidebar steps off the screen as Claude's and ChatGPT's do
-   on a phone. Folded it is only its button, in the first place of the bar, and the credit line at the bottom left
-   (Cesium ion's logo stays in sight, DESIGN.md 출처); unfolded it is a drawer over a scrim, put away by a tap outside it
-   (app_sidebar.js dismissOverlay). The bars leave the button its place (--app-menu-width). */
-@media (max-width:640px),(max-height:500px) and (pointer:coarse){
-  body[data-app-sidebar]{--app-sidebar-width:0px;--app-menu-width:44px}
-  /* No width of its own: what lays itself out beside the sidebar (the map's work window, the map's centre) reads 0. */
-  body .app-sidebar[data-collapsed="true"]{width:0;overflow:visible;align-items:flex-start;padding:0;gap:0;border-right:0;
-    background:transparent;pointer-events:none;transition:none}
-  body .app-sidebar[data-collapsed="true"]>:not(.app-sidebar__head,.app-sidebar__credit){display:none}
-  body .app-sidebar[data-collapsed="true"] .app-sidebar__head{width:var(--app-menu-width);height:var(--adt-bar-height);min-height:0;padding:0;pointer-events:auto}
-  body .app-sidebar[data-collapsed="true"] .app-sidebar__toggle{width:36px;height:36px}
-  body .app-sidebar[data-collapsed="true"] .app-sidebar__credit{width:auto;min-height:26px;margin:auto 0 8px 8px;padding:0 8px;
-    pointer-events:auto;background:var(--adt-color-frame);box-shadow:var(--adt-shadow-overlay)}
-  body .app-sidebar[data-collapsed="false"]{width:min(300px,86vw);box-shadow:var(--adt-shadow-overlay)}
-  body[data-app-sidebar="expanded"]::after{content:"";position:fixed;inset:0;z-index:94;background:var(--adt-color-scrim)}
-  body[data-app-sidebar] :is(.app-topbar,#studio-shell .studio-shell__bar){padding-left:var(--app-menu-width)}
-  body[data-app-sidebar] :is(.app-topbar__back,.studio-shell__back){margin-left:0}
-  /* The full-screen button takes the bar's size. */
-  body #app-topbar .sim-screen.adt-btn{width:36px;height:36px;min-height:36px}
-  #app-topbar .scene-trigger span{display:none}
-  /* What stands at the bottom of a scene stops short of the credit line. */
-  body[data-app-sidebar]:has(.app-sidebar[data-collapsed="true"] .app-sidebar__credit:not([hidden])){--app-credit-room:34px;--app-credit-width:72px}
-}
 
 /* The operations workspace uses the flight room's control layout at every width. */
 .app-topbar__panel[hidden],.app-topbar__quick[hidden]{display:none}
@@ -490,8 +245,7 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 .flight-controls__key{min-width:20px;margin-inline-start:auto;padding:1px 5px;border:1px solid var(--adt-color-border);border-radius:5px;
   font:inherit;font-size:var(--adt-text-meta);line-height:16px;text-align:center;color:var(--adt-color-text-2)}
 @media (hover:none) and (pointer:coarse){.adt-btn>.flight-controls__key{display:none}}
-.flight-controls__fact{display:flex;align-items:baseline;justify-content:space-between;gap:var(--adt-space-3);padding:6px 10px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.flight-controls__fact strong{min-width:0;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-1);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
 .flight-controls__label{margin:4px 0 0;padding:10px 10px 4px;border-top:1px solid var(--adt-color-border);
   color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
 /* 도움말 (shell/flight_help.js): the key, then what it does beside it. */
@@ -518,56 +272,17 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 /* A long name ends in an ellipsis on a narrow screen instead of lying over the buttons beside it. */
 :is(.app-topbar__flight-tag,.drs-location) span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 :is(.app-topbar__flight-tag,.drs-location) .adt-icon{flex:none;width:16px;height:16px;color:var(--adt-color-text-3)}
-.app-topbar__flight-menu{position:fixed;inset:auto;z-index:110;display:grid;gap:2px;box-sizing:border-box;
-  width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - var(--app-topbar-height,52px) - 16px);overflow-y:auto;overscroll-behavior:contain;
-  align-content:start;margin:0;padding:var(--adt-space-2);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  color:var(--adt-color-text-1);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
-.app-topbar__flight-menu[hidden]{display:none}
-.app-topbar__flight-menu>.adt-btn{justify-content:flex-start;gap:10px;min-height:36px;width:100%;font-size:var(--adt-text-body)}
-.app-topbar__flight-menu .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+
 /* The views of a flight, in the menu of the flight room and of the map (visualization/flight_views.js viewChoices). */
-.flight-views{display:grid;gap:2px}
-.flight-views>.adt-btn{width:100%;min-height:var(--adt-control-m);justify-content:flex-start;gap:10px;padding-inline:10px}
-.flight-views>.adt-btn[hidden]{display:none}
-.flight-views>.adt-btn>.adt-icon{flex:none;width:21px}
-.flight-views>[aria-keyshortcuts]::before{content:attr(aria-keyshortcuts);display:grid;place-items:center;flex:none;width:21px;height:21px;
-  border:1px solid var(--adt-color-border);border-radius:5px;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.flight-views>[aria-pressed=true]::after{content:"";width:10px;height:5px;margin-inline-start:auto;transform:rotate(-45deg);
-  border-bottom:2px solid var(--adt-color-accent);border-left:2px solid var(--adt-color-accent)}
+
 .flight-ways{display:grid;gap:6px;margin-top:6px;padding:8px 4px 2px;border-top:1px solid var(--adt-color-border);font-size:var(--adt-text-small)}
 .flight-ways>span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
 .flight-ways>.adt-seg{display:flex}
 .flight-ways>.adt-seg>button{flex:1;white-space:nowrap}
 /* What can be set in the view in sight (viewAdjust): the name, then a track, a list or a value between its two buttons. */
-.flight-adjust{display:grid;gap:6px;margin-top:6px;padding:8px 4px 2px;border-top:1px solid var(--adt-color-border);font-size:var(--adt-text-small)}
-.flight-adjust[hidden],.flight-adjust__row[hidden]{display:none}
-.flight-adjust__row{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:var(--adt-space-2)}
-.flight-adjust__row>span{font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);word-break:keep-all}
-.flight-adjust .adt-seg{display:flex}
-.flight-adjust .adt-seg>button{flex:1 1 auto;min-width:0;padding-inline:6px;white-space:nowrap}
-.flight-adjust .adt-seg>button[hidden]{display:none}
-.flight-adjust .adt-select{width:100%;min-height:var(--adt-control-m)}
-.flight-adjust__steps{display:grid;grid-template-columns:var(--adt-control-m) minmax(5ch,1fr) var(--adt-control-m) auto;align-items:center;gap:4px}
-.flight-adjust__steps .adt-btn{min-height:var(--adt-control-m);min-width:var(--adt-control-m);padding-inline:8px;justify-content:center}
-.flight-adjust__steps output{text-align:center;font-size:var(--adt-text-body);font-variant-numeric:tabular-nums;color:var(--adt-color-text-1)}
-.flight-adjust__row>.adt-btn{justify-self:start;min-height:var(--adt-control-m)}
-.flight-adjust .adt-btn[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent)}
+
 /* The button of the menu in the bar of a flight room and of the map. */
-.flight-view-button.adt-btn{border:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised);min-height:32px;gap:6px;white-space:nowrap}
-.flight-view-button.adt-btn[aria-expanded=true]{border-color:var(--adt-color-border-strong)}
-@media (hover:none) and (pointer:coarse){
-  .flight-view-button.adt-btn{min-height:44px}
-  /* No keyboard, no numbers of its keys. */
-  .flight-views>[aria-keyshortcuts]::before{display:none}
-}
-.app-topbar__flight-film{color:var(--adt-color-status-danger);font-variant-numeric:tabular-nums}
-.app-topbar__flight-film[hidden]{display:none}
-/* Where the bar is full, the sign that a flight is filmed hangs under it. */
-@media(max-width:900px){
-  .drs-bar:has(.app-topbar__flight-film:not([hidden])){position:relative;z-index:21}
-  :is(#app-topbar .app-topbar__flight,.drs-bar) .app-topbar__flight-film:not([hidden]){position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);
-    min-height:36px;padding:0 12px;border:1px solid var(--adt-color-border);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
-}
+
 @media(max-width:1240px){
   #app-topbar[data-fleet] .app-topbar__flight-tag{display:none}
 }
@@ -593,9 +308,8 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
 /* On a phone the short name stands for the aircraft and the view for its menu, as in the bar of a flight room. */
 @media (max-width:640px){
   .app-topbar[data-flight] .app-topbar__flight{margin-left:0}
-  .app-topbar[data-flight] .app-topbar__flight-tag .adt-icon,
-  .app-topbar[data-flight] .flight-view-button>:is(span,.adt-icon:last-child){display:none}
-  .app-topbar[data-flight] .flight-view-button{gap:4px;padding-inline:7px}
+  .app-topbar[data-flight] .app-topbar__flight-tag .adt-icon{display:none}
+  
 }
 /* The original logo button is the last control below Home. */
 #camera>.app-sidebar__credit:not([hidden]){
@@ -603,8 +317,8 @@ body[data-app-surface="studio"]:has(#studio-shell .studio-shell__bar>.app-sideba
   box-sizing:border-box;align-self:center;width:36px;min-height:34px;margin:0 -4px;color:var(--adt-color-text-1);
   border-top:1px solid var(--adt-color-border)
 }
-#camera>.app-sidebar__credit[hidden],#camera .app-sidebar__credit .app-sidebar__label{display:none}
-#camera .app-sidebar__ion{display:block;width:36px;height:auto;opacity:1}
+#camera>.app-sidebar__credit[hidden]{display:none}
+
 @media (max-height:405px){
   #camera:has(>.app-sidebar__credit){gap:0}
   #camera:has(>.app-sidebar__credit)>span{margin-block:0}
@@ -622,72 +336,11 @@ body:has(#camera>.app-sidebar__credit) #app-credits{
 }
 @keyframes app-drawer-in{from{transform:translateX(-24px);opacity:.6}to{transform:none;opacity:1}}
 
-/* The card of wind and weather (platform/web/shell/weather_card.js): at the top right of the picture of a flight, at its
-   top left on a phone; the flight room places its own (.drs-conditions) beside its docks. */
-.weather-card {
-  box-sizing: border-box;
-  border: 1px solid var(--adt-color-border);
-  border-radius: var(--adt-radius-panel);
-  background: var(--adt-color-surface-float);
-  box-shadow: var(--adt-shadow-overlay);
-  color: var(--adt-color-text-1);
-  display: grid;
-  grid-template-columns: 34px 1fr;
-  align-items: center;
-  gap: 3px 10px;
-  padding: 9px 13px 9px 10px;
-  font: inherit;
-  font-size: var(--adt-text-body);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.3;
-  text-align: left;
-  cursor: pointer;
-}
-.weather-card:hover, .weather-card:focus-visible { border-color: var(--adt-color-accent); background: var(--adt-color-surface-overlay-solid); }
-.drs-wind-dial {
-  display: grid;
-  grid-row: span 2;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  position: relative;
-  border: 1px solid var(--adt-color-border-strong);
-  border-radius: 50%;
-  color: var(--adt-color-accent);
-}
-.drs-wind-dial > span:first-child {
-  top: -6px;
-  color: var(--adt-color-text-2);
-  font-size: var(--adt-text-small);
-  font-weight: 700;
-}
-.drs-wind-arrow svg { display: block; stroke-width: 2.5; }
-.drs-air-line, .drs-sky-line { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
-.drs-air-line strong:nth-child(2) { color: var(--adt-color-accent); }
-.drs-wind-source { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
-.drs-draft:empty, .drs-wind-source:empty { display: none; }
-/* In gusts the readings change several times a second. Each keeps the room of its longest form (data-room, laid out
-   unseen under it) and stands at the end of it, the wind's name at the start: the panel stays one size and the
-   numbers stay in place. */
-.drs-air-line[data-shifting="true"] > [data-room]:not(:empty) {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  white-space: pre;
-}
-.drs-air-line[data-shifting="true"] > :is(strong + strong, .drs-draft) { justify-items: end; }
-.drs-air-line[data-shifting="true"] > [data-room]::after {
-  content: attr(data-room);
-  grid-column: 1 / -1;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-}
-.drs-sky-line, .drs-draft { color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
-.drs-sky-line span + span { border-left: 1px solid var(--adt-color-border); padding-left: 9px; }
+/* The card of wind and weather is shell/weather_card.css; the map places its own here. */
 #flight-weather-card{position:fixed;z-index:4;top:calc(var(--app-topbar-height,52px) + var(--adt-space-3));right:var(--adt-space-3)}
 /* On a phone on its side the map's own tools stand in that corner, from top to bottom. */
 @media(min-width:641px) and (max-height:500px){#flight-weather-card{right:66px}}
-@media(max-width:640px){#flight-weather-card{top:calc(var(--app-topbar-height,52px) + 8px);right:auto;left:8px;padding:7px 9px;gap:2px 7px;max-width:calc(100vw - 16px)}}
+@media(max-width:640px){#flight-weather-card{top:calc(var(--app-topbar-height,52px) + 8px);right:auto;left:8px;max-width:calc(100vw - 16px)}}
 
 /* Over the picture while its camera changes for one that stands elsewhere (platform/web/shell/view_change.js). */
 .view-veil{position:absolute;inset:0;z-index:3;pointer-events:none;background:var(--adt-flight-ground);opacity:0}

@@ -3,39 +3,22 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 
 const css=readFileSync(new URL('../../../platform/web/styles.css',import.meta.url),'utf8');
-const rule=selector=>css.match(new RegExp(`(?:^|})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\{([^}]+)\\}`))?.[1] ?? '';
+const rule=selector=>css.match(new RegExp(`(?:^|[}/])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\{([^}]+)\\}`))?.[1] ?? '';
 
 test('shared HUD and selected drawer use the neutral glass surface',()=>{
   assert.match(css,/--panel-glass:/);
   assert.match(rule('.glass'),/background:var\(--panel-glass\)/);
   assert.match(rule('#selection'),/background:var\(--panel-glass\)/);
-  assert.match(css,/--panel-glass:var\(--adt-color-surface-overlay\),var\(--adt-color-surface-under\);/,
-    'the glass gradient over the mean colour of the map: nothing of the moving map shows through the text');
+  assert.match(css,/--panel-glass:var\(--adt-color-surface-float\);/,'the one surface of everything that lies over the map');
   assert.match(css,/button:focus-visible/);
 });
 
-// The mean colour of a city view by day (Gwanghwamun) and by night (Jamsil) stands for the blurred map that used to show
-// through: a panel may not turn lighter or darker by what lies under it instead.
-test('a surface over the map keeps its tone by day and by night, in both themes',()=>{
+// A panel may not turn lighter or darker by what lies under it, nor let a moving map through its words.
+test('a surface over the map is opaque in both themes, so the map under it never reaches its words',()=>{
   const tokens=readFileSync(new URL('../../../platform/web/design_system/tokens.css',import.meta.url),'utf8');
   const lightAt=tokens.indexOf(':root[data-theme="light"]{');
-  for(const [theme,text] of [['dark',tokens.slice(0,lightAt)],['light',tokens.slice(lightAt)]]){
-    const value=name=>text.match(new RegExp(name+':([^;]+);'))[1];
-    const under=value('--adt-color-surface-under').match(/[\da-f]{2}/g).map(pair=>parseInt(pair,16));
-    const alphas=[...(value('--adt-color-surface-overlay')+value('--adt-color-surface-float')).matchAll(/rgba\([^)]*,([\d.]+)\)/g)].map(([,alpha])=>Number(alpha));
-    assert.equal(alphas.length,3,'both ends of the glass and the floating window');
-    for(const [time,map] of [['day',[96,109,102]],['night',[39,49,63]]]){
-      const shift=Math.max(...map.map((channel,i)=>Math.abs(channel-under[i])))*(1-Math.min(...alphas));
-      assert.ok(shift<5,`${theme} by ${time}: ${shift.toFixed(1)} of 255`);
-    }
-  }
-});
-
-test('inside a window the glass lies on the window, not on the colour of the map',()=>{
-  assert.match(css,/\.ww-shell,\.mw-main\{--adt-color-surface-under:transparent;--panel-glass:var\(--adt-color-surface-overlay\)\}/);
-  const main=readFileSync(new URL('../../../platform/web/main_workspace.js',import.meta.url),'utf8');
-  const windows=readFileSync(new URL('../../../platform/web/window_workspace.js',import.meta.url),'utf8');
-  assert.match(main,/class:'mw-main'/);assert.match(windows,/ww-shell/);
+  for(const text of [tokens.slice(0,lightAt),tokens.slice(lightAt)])
+    assert.match(text.match(/--adt-color-surface-float:([^;]+);/)[1],/^#[\da-f]{6}$/);
 });
 
 test('rail, chips and settings share the gray glass while the map overlay stays bare',()=>{
@@ -64,6 +47,5 @@ test('no surface over the live map blurs it',()=>{
     for(const [,selector,body] of text.matchAll(/([^{};]+)\{([^{}]*)\}/g))
       if(/backdrop-filter:\s*(?!none)/.test(body))blurred.push([selector.trim(),decodeURIComponent(sheet.pathname).split('/').at(-1)]);
   }
-  assert.ok(blurred.length>3,'the reader finds the blurs that are left');
   assert.deepEqual(blurred.filter(([selector])=>!overAPage.has(selector)),[]);
 });

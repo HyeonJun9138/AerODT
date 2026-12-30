@@ -147,19 +147,12 @@ export class VdtAnalysis {
       phases.append(key);
     }
     ui.recordInfo = this.el('span');
-    ui.caption.append(phases, this.el('span', this.text('실선은 실제 값, 점선은 목표값', 'Solid = actual, dashed = target')),
-      this.el('span', this.text('드래그 이동 / Shift+드래그 구간 확대', 'Drag to pan / Shift-drag to zoom to a range')), ui.recordInfo);
+    ui.caption.append(phases, this.el('span', this.text('실선 실제, 점선 목표', 'Solid actual, dashed target')), ui.recordInfo);
+    ui.grid.title = this.text('끌어 이동, Shift와 끌어 구간 확대', 'Drag to pan, Shift and drag to zoom to a range');
     ui.strip = strip;
     ui.toolbar = toolbar;
     ui.waiting = this.el('div', undefined, 'vdt-analysis-wait');
-    ui.waiting.append(this.el('strong', this.text('첫 비행 데이터 대기 중', 'Waiting for flight data')),
-      this.el('span', this.text('비행 시작 후 실시간 그래프 표시', 'Live charts after the flight starts')),
-      this.button('조종 화면으로', 'Back to controls', () => {
-        this.instruments.close();
-        const studio = this.instruments.studio;
-        studio.panels?.set('flight', true);
-        studio.panel?.connect?.focus?.({preventScroll:true});
-      }));
+    ui.waiting.append(this.el('strong', this.text('비행 데이터 없음', 'No flight data')));
     root.append(toolbar, ui.caption, strip, ui.waiting, ui.board);
     parent.append(root);
     const signal = ui.listeners.signal;

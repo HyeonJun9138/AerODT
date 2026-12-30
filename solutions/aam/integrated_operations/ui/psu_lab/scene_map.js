@@ -13,6 +13,18 @@ export function projectorOf(network){
   const kx=111.32*Math.cos(lat0*RAD),ky=110.574;
   return p=>[(p.longitude-lon0)*kx,-(p.latitude-lat0)*ky];
 }
+// The groups of vertiports that lie apart (Seoul and Ulsan are 300 km from each other): one picture of all of them
+// would be two specks. Each vertiport is within `gap` km of another of its group; the largest group first.
+export function regionsOf(network,gap=60){
+  const project=projectorOf(network),left=network.vertiports.map(item=>({item,at:project(item)})),groups=[];
+  while(left.length){
+    const group=[left.shift()];
+    for(let i=0;i<group.length;i++)for(let j=left.length-1;j>=0;j--)
+      if(Math.hypot(group[i].at[0]-left[j].at[0],group[i].at[1]-left[j].at[1])<=gap)group.push(...left.splice(j,1));
+    groups.push(group.map(entry=>entry.item));
+  }
+  return groups.sort((a,b)=>b.length-a.length);
+}
 // Every link end by id: waypoints, and a FATO at its vertiport.
 export function endsOf(network){
   const ends=new Map(network.nodes.map(node=>[node.id,node]));
@@ -96,10 +108,11 @@ export class SceneMap{
     if(text!==undefined)node.textContent=text;
     return node;
   }
-  setNetwork(network){
+  // `within`: the vertiports the picture is fitted to, all of them otherwise.
+  setNetwork(network,within=null){
     this.network=network;this.ends=endsOf(network);this.project=projectorOf(network);this.shapes=null;
-    const xy=[...network.vertiports,...network.nodes].map(this.project),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
-    const pad=Math.max(2,(Math.max(...xs)-Math.min(...xs))*.08),box=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad];
+    const xy=(within??[...network.vertiports,...network.nodes]).map(this.project),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+    const pad=Math.max(2,(Math.max(...xs)-Math.min(...xs))*.12),box=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad];
     this.view={x:box[0],y:box[1],w:box[2]-box[0],h:box[3]-box[1],extent:Math.max(box[2]-box[0],box[3]-box[1])};
     this.svg.setAttribute('viewBox',`${box[0]} ${box[1]} ${box[2]-box[0]} ${box[3]-box[1]}`);
     // The vertiports a link leaves downward: their names stand above them, clear of the link.

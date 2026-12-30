@@ -269,7 +269,7 @@ export class CockpitView {
   if(!this.active)return null;
   const {camera,profile,panel}=this,head=camera.headHeight,at=camera.preset??camera.viewpoint,pilot=camera.viewpoint==='pilot';
   return {looks:['pilot',...(hasOverhead(profile)?['overhead']:[]),'cabin',...(profile?.viewpoints?.length?['seat']:[])],at:at.startsWith?.('seat_')?'seat':at,
-   panels:pilot?panelSurfaces(profile).map(screen=>screen.id):[],units:pilot?panel.units:null,
+   panels:pilot?panelSurfaces(profile).map(screen=>screen.id):[],units:pilot?panel.units:null,light:pilot?this.hardware?.brightness:null,
    people:!pilot&&profile?.occupant_nodes?.length?panel.occupantsShown===true:undefined,
    eye:pilot?{value:head.heightCm,min:-head.limitCm,max:head.limitCm}:null,lens:{value:camera.fov,min:SEAT.min,max:SEAT.max}};
  }

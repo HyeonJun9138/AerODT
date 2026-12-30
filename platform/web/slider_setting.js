@@ -35,7 +35,7 @@ export function sliderSetting({document, id, label, description = label,
     value: String(current), 'aria-label': description, ...(ready ? {} : {disabled: ''})});
   input.disabled = !ready;
   const readout = el('b', {class: 'setting-value', text: format(current)});
-  const row = el('div', {class: 'setting-row setting-row-range', title: description},
+  const row = el('div', {class: 'adt-slide setting-row setting-row-range', title: description},
     el('span', {text: label}), input, readout);
 
   // What the row shows, without telling anybody: for the first value the server

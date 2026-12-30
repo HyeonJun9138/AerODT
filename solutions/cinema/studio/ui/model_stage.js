@@ -471,6 +471,8 @@ export class ModelStage{
     const people=Array.from({length:count},(_,index)=>this.people[(index*3+1)%this.people.length]);
     return new BoardingWalk(this.parts,holder,{scale,groundY,forward:ahead,right},spec,people,{side,sides,count});
   }
+  // Nobody walks beside an aircraft that rolls or flies.
+  endWalk(aboard){this.walk?.finish(aboard);this.dirty=true;}
   // Lift the airframe and set it down, to show the gear take a landing.
   touchdown(){this.extra?.touchdown();this.dirty=true;}
   // The parts a flown airframe can move, found by the names its record gives (gallery_index.json `motion`).
@@ -578,7 +580,9 @@ export class ModelStage{
   }
   viewAngles(view){
     const facing=this.facing;
-    return {home:[facing+38,this.setPiece?6:this.settings.landscape==='city'?7:17],front:[facing,0],back:[facing+180,0],left:[facing+90,0],right:[facing-90,0],
+    return {home:[facing+38,this.setPiece?6:this.settings.landscape==='city'?7:17],front:[facing,0],
+      // On a stand the charger is behind the aircraft: the eye looks over it.
+      back:[facing+180,this.settings.landscape==='apron'?26:0],left:[facing+90,0],right:[facing-90,0],
       side:[facing+90,4],top:[facing,89.999],bottom:[facing,-89.999],rear:[facing+142,17]}[view]??[facing+38,17];
   }
   fit(view='home',{animate=false}={}){

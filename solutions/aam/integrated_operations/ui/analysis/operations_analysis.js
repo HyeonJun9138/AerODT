@@ -9,7 +9,7 @@ const BASE='/api/simulation/analysis';
 const STATES={completed:'착륙 완료',active:'운항 중',scheduled:'예정',overdue:'미출발',cancelled:'취소',failed:'비행 오류'};
 const GROUPS=[
   {id:'summary',label:'요약',views:[['overview','전체 평가']]},
-  {id:'performance',label:'운항 내역',views:[['sorties','비행편'],['ports','버티포트'],['fleet','기체'],['fatos','이착륙장']]},
+  {id:'performance',label:'운항 내역',views:[['sorties','비행편'],['ports','버티포트'],['fleet','기체'],['fatos','FATO']]},
   {id:'causes',label:'원인 분석',views:[['diagnostics','대기 원인'],['plan_fit','계획과 실제'],['flows','운항 판단']]},
 ];
 function recordLabel(record) {
@@ -170,7 +170,7 @@ export class OperationsAnalysis {
       this.heading('기체별 대기','누적 상위 3대'),
       rankingChart(this.doc,[...r.aircraft].sort((a,b)=>b.hold_total_s-a.hold_total_s),{
         label:a=>a.id,metric:a=>a.hold_total_s,format:minutes,limit:3,onPick:a=>this.drill({aircraft:a.id})}),
-      this.button(`이착륙장 변경 ${value(r.decisions?.fato_reassignments)}건, 판단 이력 보기`,()=>this.open('flows'),{class:'oa-text-button'}),
+      this.button(`FATO 변경 ${value(r.decisions?.fato_reassignments)}건, 판단 이력 보기`,()=>this.open('flows'),{class:'oa-text-button'}),
       this.note(`운항 중 ${value(t.in_progress)}편, 미출발 ${value(t.overdue)}편, 향후 예정 ${value(t.future)}편`),
       Object.assign(this.note('혼잡: 출발이나 도착 지연 5분 초과 또는 도착 대기 발생 비율'),{title:'그래프를 누르면 해당 비행편 열기'}));
     this.restoreFocus(this.sideContent,focused);
@@ -209,13 +209,13 @@ export class OperationsAnalysis {
     if(!this.window){
       this.window=this.e('section',{class:`oa-window glass${this.workspaceHost?' oa-workspace':''}`,'aria-label':'운항 결과'});
       this.mainSelect=this.selector();this.statusNode=this.e('p',{class:'oa-status'});this.errorNode=this.e('p',{class:'oa-error',role:'status'});
-      this.tabs=this.e('div',{class:'oa-tabs',role:'tablist','aria-label':'운항 분석 분류'});
-      this.subtabs=this.e('nav',{class:'oa-subtabs','aria-label':'운항 분석 세부 화면'});
+      this.tabs=this.e('div',{class:'oa-tabs',role:'tablist','aria-label':'운항 결과 분류'});
+      this.subtabs=this.e('nav',{class:'oa-subtabs','aria-label':'운항 결과 세부 화면'});
       this.context=this.e('div',{class:'oa-context',role:'status'});
       this.content=this.e('div',{class:'oa-content',role:'tabpanel',id:'oa-tab-content'});
       this.window.append(this.e('header',{class:'oa-window-head'},
         this.e('div',{},this.e('h2',{text:'운항 결과'})),
-        this.button('×',()=>this.close(),{'aria-label':'운항 분석 상세 닫기',class:'oa-close',...(this.workspaceHost?{hidden:true}:{})})),
+        this.button('×',()=>this.close(),{'aria-label':'운항 결과 상세 닫기',class:'oa-close',...(this.workspaceHost?{hidden:true}:{})})),
         this.e('div',{class:'oa-toolbar'},this.mainSelect,this.button('새로고침',()=>{void this.loadRecords();void this.refresh();void this.diagnostics.refresh(true);}),
           this.e('a',{class:'oa-export',download:'',href:`${BASE}/export?${this.query()}`,text:'CSV 내려받기'})),
         this.statusNode,this.errorNode,this.tabs,this.subtabs,this.context,this.content);
@@ -260,7 +260,7 @@ export class OperationsAnalysis {
     const trail=this.history.length?[groupFor(this.history.at(-1).tab).label,group.label,label]:[group.label,label];
     const f=this.filters,facets=this.tab==='sorties'?[
       f.vertiport&&`버티포트 ${this.portName(f.vertiport)}`,f.aircraft&&`기체 ${f.aircraft}`,
-      f.status&&`상태 ${STATES[f.status]||f.status}`,f.query&&`검색 ${f.query}`,f.fato&&`이착륙장 ${f.fato}`,
+      f.status&&`상태 ${STATES[f.status]||f.status}`,f.query&&`검색 ${f.query}`,f.fato&&`FATO ${f.fato}`,
       f.decision_reason&&`판단 ${decisionText(f.decision_reason)}`,f.hour>=0&&`${f.hour}시`,f.hold_hour>=0&&`대기 ${f.hold_hour}시`,
       f.delay_bin>=0&&`지연 ${this.report?.delay_bins?.[f.delay_bin]?.label||f.delay_bin}`,
     ].filter(Boolean):[];
@@ -469,7 +469,7 @@ export class OperationsAnalysis {
     };
     this.search=this.e('details',{class:'oa-search'},this.e('summary',{text:'비행편 검색'}),this.form);
     this.content.replaceChildren(this.search);
-    if(this.filters.fato)this.content.append(this.note(`배정된 이착륙장 ${this.filters.fato}`));
+    if(this.filters.fato)this.content.append(this.note(`배정된 FATO ${this.filters.fato}`));
     if(this.filters.decision_reason)this.content.append(this.note(`판단 사유: ${decisionText(this.filters.decision_reason)}`));
     if(this.filters.hour>=0)this.content.append(this.note(`${this.filters.hour}시 계획 또는 실제 착륙편`));
     if(this.filters.hold_hour>=0)this.content.append(this.note(`${this.filters.hold_hour}시 대기 지시가 기록된 편`));
@@ -567,7 +567,7 @@ export class OperationsAnalysis {
           ['주기장 출발',clock(r.planned_departure_s),clock(r.actual_departure_s),minutes(r.departure_delta_s)],
           ['착륙',clock(r.planned_arrival_s),clock(r.actual_arrival_s),minutes(r.arrival_delta_s)],
           ['주기장 도착',clock(r.planned_in_block_s),clock(r.actual_in_block_s),'—']],{stack:true}),
-        this.note(`이착륙장 계획 → 배정: 출발 ${r.planned_departure_fato||'—'} → ${r.departure_fato||'—'}, 도착 ${r.planned_arrival_fato||'—'} → ${r.arrival_fato||'—'}`),
+        this.note(`FATO 계획 → 배정: 출발 ${r.planned_departure_fato||'—'} → ${r.departure_fato||'—'}, 도착 ${r.planned_arrival_fato||'—'} → ${r.arrival_fato||'—'}`),
         Object.assign(this.note(`누적 공중 대기 ${minutes(r.hold_s)}`),{title:'음수는 예정보다 빠른 시각을 뜻합니다.'}),
         this.eventList(events.filter(event=>MILESTONES.has(event.kind)),true),log);
       if(log.open)log.querySelector('.oa-events').scrollTop=scroll;

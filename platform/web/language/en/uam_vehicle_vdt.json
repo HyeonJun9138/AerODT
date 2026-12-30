@@ -179,7 +179,7 @@
   "구성 확인에 실패했습니다.": "Configuration check failed",
   "비행 모델 구성": "Flight model configuration",
   "KP-2 모델 패키지": "KP-2 model package",
-  "날개 폭": "Wingspan",
+  "주익 폭": "Wingspan",
   "모델 데이터": "Model data",
   "구성 보관함": "Configuration library",
   "패키지 기본 구성": "Package default configuration",
@@ -686,14 +686,10 @@
   "성능 비교": "Compare",
   "시험명, 기체, AeroDB 검색": "Search tests, aircraft or AeroDB",
   "시험 결과 필터": "Filter test results",
-  "KP2 계열 전용": "KP2 line only",
   "계획 비행 미지원": "No planned flight",
   "계획 비행": "Planned flight",
   "자유 비행": "Free flight",
   "비행 조건": "Flight setup",
   "예상 비행": "Expected flight",
-  "탑승 정원": "Seats",
-  "틸트 구동기": "Tilt actuators",
-  "비행 모델": "Flight model",
-  "기체와 항로를 불러오지 못했습니다.": "Could not load aircraft and routes."
+  "비행 모델": "Flight model"
 }

@@ -1,50 +1,18 @@
-/* Folded sections and editable rows of the traffic settings and results */
-.rs-disclosure,.rs-edit-row{
-  min-width:0;padding:10px 12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-raised)
-}
-.rs-disclosure>summary{display:flex;align-items:center;gap:8px;font-weight:var(--adt-weight-semibold);line-height:1.5;list-style:none;cursor:pointer}
-.rs-disclosure>summary::-webkit-details-marker{display:none}
-.rs-disclosure>summary::after{
-  content:"";width:6px;height:6px;margin:0 3px 3px auto;border-right:1.5px solid currentColor;
-  border-bottom:1.5px solid currentColor;transform:rotate(45deg);color:var(--adt-color-text-2)
-}
-.rs-disclosure[open]>summary::after{transform:rotate(225deg);margin-bottom:-3px}
-.rs-disclosure>summary[title]>span:first-child{text-decoration:underline dotted var(--adt-color-border-strong);text-underline-offset:4px}
-.rs-disclosure>summary small,.rs-edit-row__head small{color:var(--adt-color-text-3);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);font-variant-numeric:tabular-nums}
-.rs-disclosure>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:3px}
-/* A finger's press on a fold. */
-@media (pointer:coarse){.rs-disclosure>summary{min-height:28px}}
-.rs-disclosure__body,.rs-schedule-editor,.rs-edit-row,.rs-page-rows,.rs-paged{display:grid;gap:8px}
-.rs-disclosure__body{margin-top:10px}
-/* A row inside a card is a part of it: a line above it, no frame of its own. */
-.rs-edit-row{padding:10px 0 0;border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:transparent}
-/* On the page a folded section stands like a card; in a panel it is a part of the panel. */
-.vs-form>.rs-disclosure{background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised)}
-.rs-root .adt-float .rs-disclosure{padding:12px 0 0;border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:none}
-.rs-edit-row__head,.rs-result-line,.rs-pagination{display:flex;align-items:center;gap:8px;min-width:0}
-.rs-edit-row__head strong,.rs-result-line>span{flex:1;min-width:0}
-.rs-row-fields,.rs-hours{display:grid;gap:6px 10px;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}
-.rs-row-fields>.vs-field{align-items:flex-start;flex-direction:column;gap:2px}
-.rs-row-fields .vs-field__control{width:100%}
-.rs-row-fields .vs-input{width:100%;min-width:0}
-.rs-hours .vs-input{width:64px}
-.rs-paged .rs-search,.rs-root .rs-port-code{width:100%;min-width:0;text-align:left}
-.rs-page-count{margin-right:auto;color:var(--adt-color-text-3);font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums}
-.rs-result-entry{display:grid;gap:4px;padding:6px 0;border-bottom:1px solid var(--adt-color-border);font-variant-numeric:tabular-nums}
-.rs-result-entry:last-child{border-bottom:0}
-.rs-result-entry small{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.rs-result-entry button,.rs-schedule-editor>.adt-btn{justify-self:start}
-.rs-result-line{padding:4px 0;font-variant-numeric:tabular-nums}
-.rs-flight-actions{display:flex;flex-wrap:wrap;gap:4px}
-.rs-root .vs-playbar .vs-slider{min-width:100px}
-
-/* 교통 설정 as one rectangle (user, 2026-12-16): the vertiport turn across the top, then three columns whose cards end
-   on one line, the folds under them, and the download at the foot. */
-.vs-form.vs-form--traffic{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:16px;columns:auto}
-.vs-form.vs-form--traffic>*{margin:0}
-.vs-form--traffic>[data-slot=flow],.vs-form--traffic>[data-slot=actions]{grid-column:1/-1}
-.vs-form--traffic>.rs-disclosure{align-self:start}
-.rs-fleet-count{font-size:var(--adt-text-title);font-variant-numeric:tabular-nums}
-@container (max-width:900px){.vs-form.vs-form--traffic{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.vs-form.vs-form--traffic{grid-template-columns:minmax(0,1fr)}}
+/* 교통 and the lists of 결과 on the route page: rows of the page's one panel. Tokens only. */
+.rs-page-rows,.rs-paged,.rs-schedule-editor{display:grid;gap:4px;min-width:0}
+.rs-paged,.rs-schedule-editor{gap:8px}
+.rs-search{width:100%}
+.rs-pagination{display:flex;align-items:center;gap:4px}
+.rs-page-count{margin-right:auto;color:var(--adt-color-text-3);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.rs-edit-row{display:grid;gap:4px;min-width:0;padding-top:8px;border-top:1px solid var(--adt-color-border)}
+.rs-edit-row__head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rs-edit-row__head.tf-row::before{display:none}
+.dp-root .rs-edit-row__head>.tf-row__name{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.rs-schedule-editor>.adt-btn,.rs-edit-row .adt-btn--soft{justify-self:start}
+.dp-root .rs-time{width:132px}
+/* A day in 24 small boxes; the fill behind each is its share of the busiest hour. */
+.rs-hours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 4px}
+.rs-hours>label{display:grid;gap:2px;color:var(--adt-color-text-3);font-size:var(--adt-text-meta);text-align:center;font-variant-numeric:tabular-nums}
+.dp-root .rs-hours input{width:100%;height:32px;padding:0 2px;text-align:center;appearance:textfield;
+  background-image:linear-gradient(var(--adt-color-accent-soft),var(--adt-color-accent-soft));background-repeat:no-repeat;background-position:bottom;background-size:100% calc(var(--part)*100%)}
+.rs-hours input::-webkit-inner-spin-button{display:none}

@@ -166,7 +166,7 @@ export function studioSet(T,document,id,handheld){
       for(const x of [-16,16]){
         if(end)painted(panel,4.8,2.4,x,3.94,z+2.02,ctx=>{
           ctx.fillStyle='#132a41';ctx.fillRect(0,0,512,256);ctx.fillStyle='#f5b637';ctx.fillRect(0,0,13,256);
-          ctx.fillStyle='#f1f5fd';ctx.font='bold 52px Arial';ctx.fillText('AeroDT',35,70);ctx.font='bold 110px Arial';ctx.fillText('BAY 0'+(3+i),31,200);
+          ctx.fillStyle='#f1f5fd';ctx.font='bold 52px Arial';ctx.fillText('AerODT',35,70);ctx.font='bold 110px Arial';ctx.fillText('BAY 0'+(3+i),31,200);
         });
         box(x,2.17,z+2.1,4,.12,.15,light,3);
         // Rolling tool chests, drawer pulls, service cases and bollards.

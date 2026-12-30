@@ -1,7 +1,6 @@
-// The line of the four steps of 설계 and what stands around it: which step is done, the question under the aircraft and the
-// sheet of the starting shapes. It draws and asks, designer.js decides.
-import {endpoint,escapeText as esc} from '../../aircraft_analysis/ui/instruments.js';
-import {iconSvg} from '../../../../platform/web/shell/icons.js';
+// The four steps of 기체 설계 and what they share: which of them are done, whose aircraft a page stands for, one piece of
+// work at a time. It draws nothing (designer.js does).
+import {endpoint,inputs} from '../../aircraft_analysis/ui/instruments.js';
 
 const sheetOfStyles=new URL('./design_steps.css',import.meta.url).href;
 export function stepStyle(document){
@@ -15,13 +14,11 @@ export function stepStyle(document){
 }
 
 export const STEPS=Object.freeze([
-  {id:'shape',ko:'형상 설계',en:'Airframe design'},
-  {id:'model',ko:'6자유도 모델',en:'6-DOF model'},
-  {id:'control',ko:'제어기 튜닝',en:'Controller tuning'},
-  {id:'check',ko:'검증 비행',en:'Verification flight'},
+  {id:'shape',ko:'형상',en:'Shape'},
+  {id:'model',ko:'비행 모델',en:'Flight model',brief:['모델','Model']},
+  {id:'control',ko:'제어기',en:'Controller'},
+  {id:'check',ko:'검증 비행',en:'Verification',brief:['검증','Checks']},
 ]);
-const AFTER=Object.freeze({id:'fly',ko:'비행 시뮬레이션',en:'Flight simulation'});
-export const nextOf=step=>STEPS[STEPS.findIndex(s=>s.id===step)+1]??AFTER;
 
 // What of a design the model lattice and the flights depend on. The name, the paint and the shape of the blades only change
 // its looks, the settings only its controller: the same split as on the server (NO_SHAPE and SETTINGS of
@@ -30,6 +27,7 @@ const looks=new Set(['name','accent','skin','body_style','blade_set']);
 const gains=['response','damping','velocity_gain'],settings=[...gains,'tilt_rate'];
 export const gainsOf=d=>({response:d.response,damping:d.damping,velocity_gain:d.velocity_gain});
 export const sameGains=(a,b)=>gains.every(key=>a?.[key]===b?.[key]);
+export const same=(a,b)=>!!a&&!!b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(key=>a[key]===b[key]);
 export function sameShape(a,b){
   if(!a||!b)return false;
   for(const key of new Set([...Object.keys(a),...Object.keys(b)]))
@@ -57,8 +55,8 @@ export function withAir(own,desk){
   return Object.defineProperties(own,{elevation:air('elevation'),temp:air('temp')});
 }
 
-// The aircraft a page was drawn for: whose it is, its shape and its gains.
-export const standOf=({design,saved})=>JSON.stringify([saved?.root??null,design]);
+// The aircraft a page was drawn for: whose it is, its shape and its gains. The name is only its name.
+export const standOf=({design,saved})=>JSON.stringify([saved?.root??null,{...design,name:''}]);
 
 // One long piece of work of a page at a time: a study, the flights of a verification. It belongs to the aircraft it was
 // begun for. `mine` says no once another one is open (page.stands), and what comes late is not drawn on that one.
@@ -74,48 +72,8 @@ export async function alone(page,work){
   finally{if(page.running===run){page.running=page.job=null;if(!desk.signal.aborted)page.paint();}}
 }
 
-// A double press is one press: where a button stood another one stands a moment later, the one of the next step. A finger
-// that taps twice is not always counted by the browser, so the time counts as well.
-export function pressedOnce(){
-  let last=-Infinity;
-  return event=>{
-    const again=event.detail>1||event.timeStamp-last<300;
-    if(!again)last=event.timeStamp;
-    return !again;
-  };
-}
-
-export class StepLine{
-  constructor(document,lang,go){
-    this.t=(ko,en)=>lang==='en'?en:ko;this.lang=lang;
-    this.node=document.createElement('nav');
-    this.node.className='fd-steps';this.node.setAttribute('aria-label',this.t('설계 단계','Design steps'));
-    this.node.addEventListener('click',event=>{
-      const step=event.target.closest('[data-step]')?.dataset.step;
-      if(step)go(step);
-    });
-    // The select says the step in sight: it goes on with the page and stays where the page stays.
-    this.node.addEventListener('change',event=>{const to=event.target.value;event.target.value=this.step;go(to);});
-  }
-  paint(step,marks){
-    this.step=step;
-    const said={done:this.t('완료','Done'),again:this.t('다시 필요','Needed again')};
-    const name=s=>s[this.lang];
-    const words=STEPS.map((s,i)=>{
-      const mark=marks[s.id]??'open',now=s.id===step;
-      return `<button type="button" class="fd-step" data-step="${s.id}" data-mark="${mark}"${now?' aria-current="step"':''}
-        title="${name(s)}${said[mark]?', '+said[mark]:''}"><i>${mark==='done'&&!now?iconSvg('check',{size:12}):mark==='again'&&!now?iconSvg('redo',{size:12}):i+1}</i><span>${name(s)}</span></button>`;
-    }).join('<b></b>');
-    const html=words+`<select class="adt-select fd-jump" aria-label="${this.t('설계 단계','Design steps')}">${STEPS.map((s,i)=>
-      `<option value="${s.id}"${s.id===step?' selected':''}>${i+1} ${name(s)}</option>`).join('')}</select>`;
-    if(html===this.html)return;
-    this.html=html;this.node.innerHTML=html;
-  }
-}
-
 // The server draws the small picture of a shape when it is asked for the first time, up to half a second each and one after
-// the other: opened at once after a start of the server the sheet stood there with empty places for four seconds. They are
-// asked for while the first aircraft is looked at.
+// the other. They are asked for while the first aircraft is looked at, so the window of the starting shapes opens filled.
 export async function drawShapes(window,presets,going=()=>true){
   for(const p of presets){
     if(!window.Image||!going())return;
@@ -124,19 +82,15 @@ export async function drawShapes(window,presets,going=()=>true){
   }
 }
 
-// The starting shapes with their pictures. One press begins a design.
-export function shapeSheet(document,{presets,lang,onPick,onClose}){
-  const t=(ko,en)=>lang==='en'?en:ko,node=document.createElement('section');
-  const rank=p=>(p.id.startsWith('kp2a')?0:p.design.seats?1:2)*1e6-p.design.mtow_kg;
-  node.className='adt-float fd-shapes';node.setAttribute('role','dialog');node.setAttribute('aria-label',t('기본 형상','Starting shapes'));
-  node.innerHTML=`<header class="adt-float__head"><h2 class="adt-float__title">${t('기본 형상','Starting shapes')}</h2>
-    <button type="button" class="adt-btn adt-btn--quiet adt-btn--s adt-icon-btn adt-float__close" data-shut title="${t('닫기','Close')}" aria-label="${t('닫기','Close')}">${iconSvg('close',{size:16})}</button></header>
-    <div class="adt-float__body"><div class="fd-shapes__grid">${[...presets].sort((a,b)=>rank(a)-rank(b)).map(p=>`<button type="button" data-shape="${p.id}">
-      <img src="${endpoint}presets/${p.id}.png" alt="" decoding="async"><b>${esc(p.design.name)}</b><span>${esc(p[lang])}</span></button>`).join('')}</div></div>`;
-  node.addEventListener('click',event=>{
-    const shape=event.target.closest('[data-shape]')?.dataset.shape;
-    if(shape)onPick(shape);else if(event.target.closest('[data-shut]'))onClose();
-  });
-  node.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}});
-  return node;
+// The names and units of the values (instruments.js), in the words of these pages.
+export const terms=t=>{
+  const all=inputs(t),name=(key,ko,en)=>{all[key]=[t(ko,en),...all[key].slice(1)];};
+  name('velocity_gain','속도 게인','Velocity gain');name('height','목표 고도','Target height');name('diameter_m','로터 직경','Rotor diameter');
+  return all;
+};
+
+// Children are exchanged only where they are others: what is in the hand (a slider, a field) keeps the hand.
+export function fill(node,children){
+  const next=children.filter(Boolean);
+  if(next.length!==node.childNodes.length||next.some((child,i)=>node.childNodes[i]!==child))node.replaceChildren(...next);
 }

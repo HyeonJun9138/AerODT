@@ -124,7 +124,7 @@ test('toggling object names on a paused map keeps the aircraft label and reuses 
   layer.clientWidth=450;layer.clientHeight=320;
   layer.ownerDocument={createElement(tag){
     const node=new FakeElement(tag);
-    Object.assign(node,{offsetWidth:48,offsetHeight:18,classList:{toggle(){}}});
+    Object.assign(node,{offsetWidth:48,offsetHeight:18});Object.defineProperty(node,'classList',{value:{toggle(){}}});
     return node;
   }};
   const panel=Object.assign(Object.create(StreetPanel.prototype),{

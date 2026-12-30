@@ -34,9 +34,9 @@ test('brand logo is bundled as the original transparent PNG, not a downloads dep
   assert.doesNotMatch(html,/Downloads|file:\/\//);
 });
 
-test('tab uses the uppercase product name and a local teal favicon', () => {
+test('tab uses the product name as it is written everywhere else and a local teal favicon', () => {
   // The product is the platform, not one of its solutions.
-  assert.match(html, /<title>AERODT<\/title>/);
+  assert.match(html, /<title>AerODT<\/title>/);
   assert.match(html, /rel="icon"[^>]*href="\/static\/favicon\.svg/);
   const icon = readFileSync(new URL('favicon.svg', web), 'utf8');
   assert.match(icon, /<svg/);

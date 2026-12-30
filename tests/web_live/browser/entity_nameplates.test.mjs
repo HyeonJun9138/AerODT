@@ -15,9 +15,9 @@ const C = {BillboardCollection: Collection, Cartesian2: class {constructor(x = 0
 const plates = () => new NameplateCollection(C, {document: null});
 
 test('a plate reads the name and the status apart, and knows a status shown alone from a name', () => {
-  assert.deepEqual(plateParts('UAM0069\n주기'), {name: 'UAM0069', status: '주기', owned: false});
+  assert.deepEqual(plateParts('UAM0069\n주기장 대기'), {name: 'UAM0069', status: '주기장 대기', owned: false});
   assert.deepEqual(plateParts('UAM0069'), {name: 'UAM0069', status: '', owned: false});
-  assert.deepEqual(plateParts('출발 지상이동'), {name: '', status: '출발 지상이동', owned: false});
+  assert.deepEqual(plateParts('지상 이동'), {name: '', status: '지상 이동', owned: false});
   assert.deepEqual(plateParts('내 조종 UAM0001\n순항'), {name: '내 조종 UAM0001', status: '순항', owned: true});
   // Every status the map can write is known here, or it would be drawn as a name.
   for (const phase of ['parked', 'gate_out', 'takeoff', 'climb', 'cruise', 'descent', 'hold_exit', 'hold', 'hold_return', 'landing', 'gate_in', 'charge']) {
@@ -26,25 +26,25 @@ test('a plate reads the name and the status apart, and knows a status shown alon
     assert.equal(plateParts(status).status, status);
   }
   const enRoute=mapEntityLabel({kind:'uam',source:'scenario',entity_id:'A',flight_phase:'cruise'},{labels:false});
-  assert.equal(enRoute,'항로 비행');
+  assert.equal(enRoute,'순항');
   assert.equal(plateParts(enRoute).status,enRoute);
   assert.equal(statusTone(enRoute),'flying');
-  assert.deepEqual(['순항', '도착 지상이동', '체공', '충전 중', '충전 완료', '주기'].map(statusTone),
+  assert.deepEqual(['순항', '지상 이동', '공중 대기', '충전 중', '충전 완료', '주기장 대기'].map(statusTone),
     ['flying', 'ground', 'waiting', 'charging', 'ready', 'idle']);
 });
 
 test('one line tall whatever it says, and as wide as its two halves', () => {
   const collection = plates();
-  const both = collection.measure('UAM0069\n주기'), name = collection.measure('UAM0069'), status = collection.measure('주기');
+  const both = collection.measure('UAM0069\n순항'), name = collection.measure('UAM0069'), status = collection.measure('순항');
   assert.deepEqual([both.height, name.height, status.height], [PLATE_HEIGHT, PLATE_HEIGHT, PLATE_HEIGHT]);
   assert.ok(both.width > name.width && both.width > status.width && both.width < name.width + status.width);
-  assert.ok(collection.measure('UAM0069\n출발 지상이동').width > both.width);
+  assert.ok(collection.measure('UAM0069\n지상 이동').width > both.width);
   assert.deepEqual(collection.measure(''), {width: 0, height: 0});
 });
 
 test('it stands where a label stood: text, place, fade and visibility reach both halves', () => {
   const collection = plates(), position = {x: 1, y: 2, z: 3};
-  const plate = collection.add({id: 'scenario:UAM0069', position, text: 'UAM0069\n주기'});
+  const plate = collection.add({id: 'scenario:UAM0069', position, text: 'UAM0069\n주기장 대기'});
   const [name, status] = collection.billboards.values;
   assert.equal(collection.length, 1); assert.equal(collection.billboards.values.length, 2);
   assert.equal(name.position, position); assert.equal(status.position, position);
@@ -64,14 +64,14 @@ test('it stands where a label stood: text, place, fade and visibility reach both
 
   // A new status is a new picture on the same billboard; the name half is untouched.
   const nameImage = name.imageKey, statusImage = status.imageKey;
-  plate.text = 'UAM0069\n출발 지상이동';
+  plate.text = 'UAM0069\n지상 이동';
   assert.equal(collection.billboards.values.length, 2);
   assert.equal(name.imageKey, nameImage); assert.notEqual(status.imageKey, statusImage);
   // Name only: the status half goes, and the name closes its own right end.
   plate.text = 'UAM0069';
   assert.deepEqual(collection.billboards.values, [name]); assert.notEqual(name.imageKey, nameImage);
-  plate.text = '주기';
-  assert.equal(collection.billboards.values.length, 1); assert.equal(plate.text, '주기');
+  plate.text = '주기장 대기';
+  assert.equal(collection.billboards.values.length, 1); assert.equal(plate.text, '주기장 대기');
 
   assert.equal(collection.remove(plate), true);
   assert.equal(collection.billboards.values.length, 0); assert.equal(collection.length, 0);
@@ -79,22 +79,22 @@ test('it stands where a label stood: text, place, fade and visibility reach both
 
 test('a fleet shares its pictures: one per name and one per status, not one per pair', () => {
   const collection = plates();
-  for (let index = 0; index < 40; index++) collection.add({id: String(index), text: `UAM${String(index).padStart(4, '0')}\n${index % 2 ? '주기' : '순항'}`});
+  for (let index = 0; index < 40; index++) collection.add({id: String(index), text: `UAM${String(index).padStart(4, '0')}\n${index % 2 ? '주기장 대기' : '순항'}`});
   assert.equal(collection.images.size, 42);
-  for (const plate of collection.values) plate.text = plate.text.replace('주기', '충전 중');
+  for (const plate of collection.values) plate.text = plate.text.replace('주기장 대기', '충전 중');
   assert.equal(collection.images.size, 43);
   collection.show = false; assert.equal(collection.billboards.show, false); assert.equal(collection.show, false);
 });
 
 test('the canvas measures translated status captions without changing flight phases or tail numbers',()=>{
-  const collection=plates(),plate=collection.add({text:'UAM0039\n주기',position:{x:0,y:0,z:0}});
+  const collection=plates(),plate=collection.add({text:'UAM0039\n주기장 대기',position:{x:0,y:0,z:0}});
   const before=plate.size.width,version=collection.generation;
-  collection.setStatusWords(word=>word==='주기'?'Parked at stand':word);
-  assert.equal(plate.text,'UAM0039\n주기');
+  collection.setStatusWords(word=>word==='주기장 대기'?'Parked at stand':word);
+  assert.equal(plate.text,'UAM0039\n주기장 대기');
   assert.ok(plate.size.width>before);
   assert.equal(collection.measure(plate.text).width,plate.size.width);
-  assert.equal(collection.layout('주기').status,'주기');
-  collection.setStatusWords(word=>word==='주기'?'Parked at stand':word);
+  assert.equal(collection.layout('주기장 대기').status,'주기장 대기');
+  collection.setStatusWords(word=>word==='주기장 대기'?'Parked at stand':word);
   assert.equal(collection.generation,version+1);
   collection.setStatusWords(word=>word);
   assert.equal(plate.size.width,before);

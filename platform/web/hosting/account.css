@@ -220,3 +220,16 @@ ul { list-style:none; padding:0; margin-top:10px; }
   .access .primary { margin-top:12px; }
   .access nav { margin-top:6px; }
 }
+/* 내 계정: the program's own look, light and dark, from the shared tokens. */
+body:has(>.account--own) { color:var(--adt-color-text-1); background:var(--adt-color-frame); font:var(--adt-weight-medium) var(--adt-text-strong)/1.5 var(--adt-font);
+  --line:var(--adt-color-border); --muted:var(--adt-color-text-2); --action:var(--adt-color-accent); }
+html[data-theme="dark"]:has(.account--own) { color-scheme:dark; background:var(--adt-color-frame); }
+.account--own { border:0; border-radius:var(--adt-radius-panel); background:var(--adt-color-surface-float); box-shadow:var(--adt-shadow-overlay); }
+[data-theme="dark"] .account--own .brand { content:url("/static/branding/aerodt-on-dark.png"); }
+.account--own small { color:var(--muted); }
+.account--own :is(button,a) { min-height:44px; padding:0 16px; border:0; border-radius:var(--adt-radius-control); background:var(--adt-color-surface-raised); color:inherit; }
+.account--own :is(button,a):hover:not(:disabled) { background:var(--adt-color-surface-raised-hover); }
+.account--own .primary { background:var(--action); color:var(--adt-color-on-accent); }
+.account--own .primary:hover { background:var(--action)!important; filter:brightness(1.08); }
+.account--own .monitor-link:not([hidden]) { margin:4px 0 12px; padding:0 16px; text-decoration:none; }
+

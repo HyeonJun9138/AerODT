@@ -1,0 +1,21 @@
+{
+  "접근 장면": "Approach scene",
+  "접근 조건": "Approach conditions",
+  "수신 중지": "Stop receiving",
+  "모든 네트워크에서 수신": "Receive on every network",
+  "암호화와 인증 없음": "No encryption or authentication",
+  "센서 자료 수신": "Sensor data",
+  "대지속도": "Ground speed",
+  "실측 연결": "Aircraft link",
+  "기체 감시": "Aircraft monitor",
+  "수신": "Receiving",
+  "기체 목록 없음": "No aircraft list",
+  "처리 단계": "Processing steps",
+  "수신 자료": "Received data",
+  "모터 구동": "Motor drive",
+  "시험 화면": "Test pages",
+  "실제 기체 관측": "Aircraft observation",
+  "역보정": "Inverse correction",
+  "포트 {}, 암호화와 인증 없음": "Port {}, no encryption or authentication",
+  "{}에서 수신": "Receive on {}"
+}

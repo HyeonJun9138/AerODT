@@ -2,7 +2,6 @@
 // view stand in the frame's one bar with the view's own tools at its end, the flight, the onboard camera and the
 // naked-eye sight float as panels, and the credits leave the field for the frame's 출처.
 import test from 'node:test';
-import {CONTROL_TILES} from '../../../platform/web/shell/flight_controls_menu.js';
 import assert from 'node:assert/strict';
 import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {registerHooks} from 'node:module';
@@ -123,60 +122,6 @@ test('the scene of the onboard camera is drawn unseen until all of it is in, the
   feed.canvas.clientWidth = 0;
   scene.readyFeed({}, now += 5000);
   assert.equal(drawn.at(-1) < now - 15000, true, 'not while the room is prepared, short of time or paused, nor without a place on the page');
-});
-
-test('every deck is cleared out of both photo views, photo houses on or off and also in a tileset that arrives later', async t => {
-  const latitude = 37.515, origin = 127.075, destination = 127.025, marker = 127.045;
-  const layout = longitude => ({frame: {longitude, latitude}, platform: {corners_m: [[-20,-20],[20,-20],[20,20],[-20,20]]}});
-  const building = (id, lon, half) => ({id, height_m: 20, rings: [{outer: [
-    [lon-half,latitude-half], [lon+half,latitude-half], [lon+half,latitude+half], [lon-half,latitude+half], [lon-half,latitude-half],
-  ]}]});
-  const cells = [], release = Promise.withResolvers();
-  t.mock.method(globalThis, 'fetch', async url => {
-    cells.push(url);
-    await release.promise;
-    const buildings = url.includes('/12707/') ? [building('stadium', origin, .0007), building('neighbour', origin+.002, .0002)] : [];
-    return {ok: true, json: async () => ({buildings})};
-  });
-  const C = {
-    Cartesian3: {fromDegrees: (x, y) => ({x, y})},
-    ClippingPolygon: class {constructor({positions}) {this.positions = positions;}},
-    ClippingPolygonCollection: class {static isSupported() {return true;} constructor({polygons}) {this.polygons = polygons;}},
-  };
-  const world = Object.assign(Object.create(VertiportWorld.prototype), {C, scene: {}, viewer: {}, tilesets: () => [], onCleared() {},
-    onCut: rings => ports.clear(rings), rings: null, layer: {destroy() {}}, followers: [], closed: false});
-  const tile = () => ({clippingPlanes: {length: 4}});
-  const [map, feed] = [tile(), undefined].map(tileset => Object.assign(Object.create(DroneBuildings.prototype), {
-    C, tileset, viewer: {scene: {requestRender() {}}}, setEnabled() {}, setAppearance() {},
-  }));
-  const ports = Object.assign(Object.create(SiteVertiports.prototype), {C, worlds: [world], layers: [world.layer], buildings: [map, feed],
-    asking: new AbortController()});
-  t.after(() => ports.destroy());
-  // The flight's own decks and every other that is drawn; not one that belongs to another region.
-  world.clearGround([{layout: layout(origin)}, {layout: layout(destination)}]);
-  assert.equal(map.tileset.clippingPolygons.polygons.length, 2, 'both deck outlines apply before the building lookup finishes');
-  assert.deepEqual(cells.sort(), ['/api/visualization/vworld/buildings/12702/3751','/api/visualization/vworld/buildings/12707/3751']);
-  release.resolve();
-  await new Promise(setImmediate);
-  const rings = feed.deckFootprints;
-  assert.equal(rings, map.tileset.aerodtClippedRings);
-  assert.equal(rings, ports.rings, 'the woods, the places and the cars are kept out of the same outlines');
-  assert.equal(rings.length, 3);
-  assert(insideFootprint(rings, origin+.00068, latitude), 'stadium wall beyond the deck');
-  assert(insideFootprint(rings, destination, latitude), 'destination deck on open ground');
-  assert(!insideFootprint(rings, origin+.002, latitude), 'neighbouring building');
-  assert(!insideFootprint(rings, marker, latitude), 'a site that is not drawn');
-  feed.tileset = tile();
-  feed.setDeckFootprints(rings);
-  assert.notEqual(feed.tileset.clippingPolygons, map.tileset.clippingPolygons);
-  assert.equal(feed.tileset.clippingPlanes.length, 4);
-  // Turning the photo houses off and on again asks for nothing and cuts nothing anew.
-  const collection = map.tileset.clippingPolygons;
-  const scene = Object.assign(Object.create(DroneScene.prototype), {vertiports: ports, buildings: [map, feed], lookRound() {}});
-  for (const shown of [false, true]) scene.setBuildings({shown, opacity: 1});
-  world.clearGround([{layout: layout(origin)}, {layout: layout(destination)}]);
-  assert.equal(cells.length, 2);
-  assert.equal(map.tileset.clippingPolygons, collection);
 });
 
 test('the vertiports of a room are really made, with what this browser last chose to see', async () => {
@@ -609,7 +554,7 @@ class Element extends FakeElement {
 function page() {
   const events = [], store = new Map();
   const document = {createElement: tag => new Element(tag), createElementNS: (_namespace, tag) => new Element(tag), head: new Element('head'), body: new Element('body'), hidden: false, activeElement: null,
-    defaultView: {CustomEvent: globalThis.CustomEvent}, querySelector: () => null,
+    defaultView: {CustomEvent: globalThis.CustomEvent, setTimeout: () => 0, clearTimeout() {}, matchMedia: () => ({matches: false}), addEventListener() {}, removeEventListener() {}}, querySelector: () => null,
     addEventListener() {}, removeEventListener() {}, dispatchEvent: event => {events.push(event.detail); return true;}};
   const window = {localStorage: {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key)},
     AbortController, URL, WebSocket: {OPEN: 1}, Cesium: undefined, performance: {now: () => 0},
@@ -642,25 +587,6 @@ function studio({frame = true, family = 'multirotor', practice = false, touch = 
   s.build();
   return {s, host, views, tools, events, asked: () => scene};
 }
-test('the drone HUD distinguishes ground clearance from takeoff height without editing the flight',()=>{
-  const {s}=studio({touch:true});
-  s.config.site.range_m=220;
-  const moving=Object.freeze({phase:'flying',altitude_m:63.3,distance_m:1800,terrain_rise_m:58});
-  const {label,value,node}=s.strip.tiles.get('altitude');
-  s.paintStrip(moving);
-  assert.equal(value.textContent,'5.3');
-  assert.equal(label.textContent,'지면 근접');
-  assert.equal(node.getAttribute('data-level'),'critical');
-  s.paintStrip({...moving,terrain_rise_m:20});
-  assert.equal(value.textContent,'43.3');
-  assert.equal(label.textContent,'지상고');
-  s.paintStrip({...moving,terrain_rise_m:null});
-  assert.equal(value.textContent,'63.3');
-  assert.equal(label.textContent,'상대 고도');
-  s.paintStrip({...moving,terrain_rise_m:-18,grounded:true});
-  assert.equal(Number(value.textContent),0);
-});
-
 test('the field message distinguishes a fixed camera from an exercise limit on desktop and touch',()=>{
   for(const touch of [false,true]){
     const {s}=studio({touch});
@@ -833,21 +759,6 @@ test('flight terrain preloading uses the spare frustum and restores the rendered
   assert.equal(globe.maximumScreenSpaceError,2);assert.deepEqual(commands,[]);
 });
 
-test('a paused handheld redraws at most ten times per second and responds on the next input frame',()=>{
- const cadence=[];
- const s=Object.assign(Object.create(DroneStudio.prototype),{state:{paused:true},lastViewInput:0,panels:{isOpen:()=>false},
-   view:'chase',scene:{monitor:{due:t=>cadence.push(t)},displays:[{profile:{touch:true}}]}});
- const draw=t=>s.pausedViewDue(t,s.state,false);
- assert.ok(draw(1190));
- assert.equal(draw(1230),false);assert.equal(draw(1280),false);assert.ok(draw(1290));
- assert.deepEqual(cadence,[1230,1280]);
- s.lastViewInput=1295;assert.ok(draw(1300));assert.equal(s.restingView,false);
- assert.ok(draw(3000));assert.ok(s.pausedViewDue(3010,s.state,true));
- s.panels.isOpen=()=>true;assert.ok(draw(5000));assert.ok(draw(5010));
- s.panels.isOpen=()=>false;assert.ok(draw(7000));s.state.paused=false;assert.ok(draw(7010));
- s.scene.displays[0].profile.touch=false;s.state.paused=true;assert.ok(draw(9000));assert.ok(draw(9010));
-});
-
 test('the floating panel follows the saved quality and live changes to Low on a touch display',()=>{
   const {s} = studio({touch:true});
   assert.equal(s.root.dataset.quality, s.look.quality);
@@ -936,56 +847,6 @@ test('a small exterior view on a display that has to save sheds the cabin and ge
 
 const titles = node => node.querySelectorAll('button').map(button => button.title);
 
-test('touch flight keeps the clock at top centre and reserves its width beside the weather when the scene narrows',()=>{
-  const css=readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_studio.css',repo),'utf8');
-  const offsets=[...css.matchAll(/\.drs-touch-state\s*\{[^{}]*?\btop:\s*(\d+)px/g)].map(match=>Number(match[1]));
-  assert.ok(offsets.length && offsets.every(top=>top<=12), 'a narrow scene cannot push the clock into a second row');
-  assert.match(css,/\.drs-touch-state\s*\{[^}]*left:\s*50%[^}]*translateX\(-50%\)/);
-  assert.match(css,/\.drs-touch-state\s*\{[^}]*max-width:\s*var\(--drs-status-width\)/);
-  assert.match(css,/\[data-sticks="true"\] \.drs-stage \.drs-conditions\s*\{[^}]*max-width:[^;]*var\(--drs-status-width\)/);
-});
-
-test('touch flight yields both hands to panels, automatic VDT and paused states, then waits for a fresh touch',()=>{
-  const {s}=studio({family:'vdt',touch:true});
-  assert.equal(s.panel.touchToggle.getAttribute('aria-pressed'),'true');
-  assert.equal(s.sticks,undefined);
-  s.socket={readyState:s.window.WebSocket.OPEN,close(){}};
-  s.state={phase:'flying',altitude_m:25,grounded:false,mission:{test_phase:'manual'}};
-  s.root.dataset.flight='active';
-  const sent=[];
-  s.send=packet=>sent.push(packet.input);
-  s.panels.set('flight',false,{save:false});
-  s.syncPilot();
-  const press=()=>{
-    const {disc}=s.sticks.pads[0];
-    disc.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100});
-    disc.setPointerCapture=()=>{};
-    disc.onpointerdown({button:0,pointerId:3,clientX:50,clientY:10,preventDefault(){},stopPropagation(){}});
-    assert.equal(sent.at(-1).climb,1);
-  };
-  press();
-  s.panels.set('flight',true,{save:false});
-  assert.ok(s.panel.touchFlight.hidden);
-  assert.equal(sent.at(-1).climb,0);
-  s.panels.set('flight',false,{save:false});
-  for(const mode of [{paused:true},{mission:{test_phase:'route_cruise'}}]){
-    press();
-    const manual=s.state;
-    s.state={...manual,...mode};
-    s.syncPilot();
-    assert.equal(s.sticks.enabled,false);
-    assert.equal(sent.at(-1).climb,0);
-    s.state=manual;
-    s.syncPilot();
-    assert.equal(sent.at(-1).climb,0);
-  }
-  press();
-  s.toggleTouch();
-  assert.ok(s.panel.touchFlight.hidden);
-  assert.equal(sent.at(-1).climb,0);
-  s.destroy();
-});
-
 test('runway telemetry shows measured surfaces and tire loads, with no invented reading on a legacy flight', () => {
   const {s} = studio({family:'conventional'});
   const values = s.panel.sensorValues;
@@ -997,258 +858,6 @@ test('runway telemetry shows measured surfaces and tire loads, with no invented 
   s.paintSensors({});
   for (const id of ['wheels', 'surfaces', 'forces']) assert.equal(values[id].textContent, '—');
   assert.equal(studio().s.panel.sensorValues.wheels, undefined);
-});
-
-test('VDT pilot button and shortcut use a separate zoom from the observer, gimbal and chase', () => {
-  const {s} = studio({family:'vdt'}), p = s.panel;
-  const groundUpdates = [];
-  s.scene = {reducedMotion:true, setView() {}, setGroundFov: value => groundUpdates.push(value)};
-  s.scene.pilotHead = new PilotHead(10); s.scene.chaseOrbit = new ChaseOrbit({span_m: 10}, {vdt: true});
-  // The rows under the views are those of every flight (flight_views.js viewChoices).
-  const row = id => s.flightMenus.view.body.querySelector(`[data-adjust="${id}"]`), rows = () => s.flightMenus.view.body.querySelector('.flight-adjust'),
-    shown = id => !rows().hidden && !row(id).hidden;
-  assert.equal(shown('lens'), false);
-  assert.deepEqual([...p.views].map(([id, button]) => [id, button.getAttribute('aria-keyshortcuts')]),
-    [['pilot', '1'], ['chase', '2'], ['fpv', '3'], ['ground', '4'], ['top', '5']]);
-  s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
-  assert.equal(s.view, 'pilot');
-  s.keydown({code:'Escape', target:p.map, preventDefault(){}, stopPropagation(){}});
-  assert.equal(s.view, 'chase', 'Esc leaves the seat');
-  s.keydown({code:'Digit1', target:p.map, preventDefault(){}, stopPropagation(){}});
-  assert.deepEqual(['sides','angle','looks','eye','lens'].map(shown), [false,false,true,true,true]);
-  assert.equal(p.views.get('pilot').getAttribute('aria-pressed'), 'true');
-  const wheel = (deltaY, ctrlKey = false, target = p.map) => {
-    let consumed = false;
-    s.wheel({deltaY, ctrlKey, target, preventDefault(){consumed = true;}});
-    return consumed;
-  };
-  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 98);
-  const [narrower, wider, usual] = row('lens').querySelectorAll('button'), lens = () => row('lens').querySelector('output').textContent;
-  narrower.click(); assert.equal(lens(), '93°');
-  for (let i = 0; i < 8; i++) wider.click();
-  assert.ok(wider.disabled); assert.equal(lens(), SEAT.max + '°');
-  usual.click(); assert.equal(lens(), SEAT.fov + '°');
-  p.views.get('ground').click();
-  assert.deepEqual([Number(p.fov.min),Number(p.fov.max),s.fov], [20,150,90]);
-  assert.deepEqual([shown('lens'), lens()], [true, '90°']);
-  assert.equal(wheel(-100, true), false);
-  assert.equal(wheel(-100, false, {localName:'dialog'}), false);
-  assert.ok(wheel(-100)); assert.equal(groundUpdates.at(-1), 85);
-  p.views.get('chase').click();
-  assert.equal(wheel(100), false); assert.deepEqual(['sides','angle','looks','lens'].map(shown), [true,true,false,false]);
-  p.views.get('fpv').click();
-  assert.equal(wheel(-100), false); assert.ok(rows().hidden);
-  const again = new DroneStudio({document:s.document,window:s.window,host:new Element('div'),family:'vdt'});
-  assert.deepEqual([again.pilotFov, again.fov], [SEAT.fov,85]);
-  const drone = new DroneStudio({document:s.document,window:s.window,host:new Element('div')});
-  assert.equal(drone.fov, 90);
-  const regular = studio().s;
-  assert.equal(regular.panel.views.get('pilot').hidden, true, 'a drone leaves the seat out and the others keep their numbers');
-  regular.keydown({code:'Digit1', target:regular.panel.map, preventDefault(){}, stopPropagation(){}});
-  assert.equal(regular.view, 'chase');
-  regular.keydown({code:'Digit5', target:regular.panel.map, preventDefault(){}, stopPropagation(){}});
-  assert.equal(regular.view, 'top');
-  assert.deepEqual([Number(regular.panel.fov.min),Number(regular.panel.fov.max)], [60,140]);
-});
-
-test('VDT accepts both sticks at a focused speed button while editors and dialogs keep their keys', () => {
-  const {document, window} = page();
-  const s = new DroneStudio({document, window, host:new Element('div'), family:'vdt'});
-  s.state = {phase:'flying'};
-  s.socket = {readyState:window.WebSocket.OPEN};
-  const sent = [];
-  s.send = packet => sent.push(packet.input);
-  const playback = {closest:() => null, matches:selector => selector === 'button'};
-  const key = (code, target, fields = {}) => {
-    let consumed = false;
-    s.keydown({code, target, preventDefault:() => {consumed = true;}, stopPropagation() {}, ...fields});
-    return consumed;
-  };
-  for (const [code, climb] of [['KeyR', 1], ['KeyF', -1]]) {
-    assert.equal(key(code, playback), true);
-    assert.equal(sent.at(-1).climb, climb);
-    s.releaseKeys();
-    assert.equal(sent.at(-1).climb, 0);
-  }
-  assert.equal(key('ArrowDown', playback), true);
-  assert.equal(sent.at(-1).forward, -1);
-  s.releaseKeys();
-  assert.equal(key('Space', playback), false);
-  assert.equal(key('KeyF', playback, {ctrlKey:true}), false);
-  assert.equal(key('KeyR', {closest:() => true}), false);
-  document.querySelector = () => ({open:true});
-  assert.equal(key('KeyR', playback), false);
-  assert.equal(sent.at(-1).climb, 0);
-});
-
-test('DroneSim buttons send the same axes as keys and release each pointer independently, including cancellation', () => {
-  for (const family of ['multirotor', 'conventional', 'vdt']) {
-    const {s} = studio({family});
-    s.state = {phase:'flying'};
-    s.socket = {readyState:s.window.WebSocket.OPEN};
-    const sent = [];
-    s.send = packet => sent.push(packet.input);
-    const buttons = s.panel.pilotButtons;
-    assert.equal(buttons.size, 8);
-    const power = buttons.get('KeyW'), yawLeft = buttons.get('KeyA');
-    for (const b of [power,yawLeft]) b.setPointerCapture = () => {};
-    const finger = pointerId => ({pointerId, button:0, preventDefault() {}});
-    power.onpointerdown(finger(10)); yawLeft.onpointerdown(finger(11));
-    assert.deepEqual(sent.at(-1), {forward:family === 'conventional' ? 1 : 0, right:0, climb:family === 'conventional' ? 0 : 1, yaw:-1});
-    assert.equal(power.getAttribute('aria-pressed'), 'true');
-    // Z climbs however the aircraft flies: W's twin in vertical flight, on the wing that of the hand that pulls.
-    s.keyboard.press('KeyZ');
-    power.onlostpointercapture(finger(10)); yawLeft.onpointercancel(finger(11));
-    assert.equal(buttons.get(family === 'conventional' ? 'ArrowDown' : 'KeyW').getAttribute('aria-pressed'), 'true');
-    assert.equal(yawLeft.getAttribute('aria-pressed'), 'false');
-    s.releaseKeys();
-    assert.equal(power.getAttribute('aria-pressed'), 'false');
-    assert.deepEqual(sent.at(-1), {forward:0, right:0, climb:0, yaw:0});
-    s.keyboard.press('ArrowUp');
-    assert.equal(buttons.get('ArrowUp').getAttribute('aria-pressed'), 'true');
-    s.releaseKeys();
-    s.state.paused = true;
-    power.onpointerdown(finger(12)); power.onclick({detail:0});
-    assert.equal(power.getAttribute('aria-pressed'), 'false');
-  }
-});
-
-test('fixed-wing pedals are visible as yaw and send only yaw, including their alternate keys', () => {
-  for (const family of ['conventional', 'multirotor', 'vdt']) {
-    const {s} = studio({family});
-    s.socket = {readyState:s.window.WebSocket.OPEN};
-    s.state = {phase:'flying', grounded:false, cruise_requested:family !== 'conventional'};
-    const inputs = [];
-    s.send = packet => inputs.push(packet.input);
-    s.syncPilot();
-    const buttons = s.panel.pilotButtons;
-    for (const [code, alias, sign, label] of [['KeyA','KeyQ',-1,'왼쪽 회전'], ['KeyD','KeyE',1,'오른쪽 회전']]) {
-      const button = buttons.get(code), keys = [code.slice(3), alias.slice(3)];
-      assert.equal(button.querySelector('span').textContent, label);
-      assert.equal(button.querySelector('kbd').textContent, keys.join('/'));
-      assert.equal(button.getAttribute('aria-keyshortcuts'), keys.join(' '));
-      assert.equal(button.getAttribute('aria-label'), keys.join('/') + ' ' + label);
-      button.setPointerCapture = () => {};
-      button.onpointerdown({button:0, pointerId:7, preventDefault() {}});
-      assert.deepEqual(inputs.at(-1), {forward:0, right:0, climb:0, yaw:sign});
-      s.keyboard.press(alias);
-      button.onpointerup({pointerId:7});
-      assert.equal(button.getAttribute('aria-pressed'), 'true');
-      s.keyboard.release(alias);
-      assert.equal(button.getAttribute('aria-pressed'), 'false');
-      s.releaseKeys();
-      assert.deepEqual(inputs.at(-1), {forward:0, right:0, climb:0, yaw:0});
-    }
-    assert.match(s.panel.help.textContent, /왼쪽 회전 \/ 오른쪽 회전/);
-    assert.doesNotMatch(buttons.get('ArrowRight').getAttribute('aria-label'), /요/);
-    s.keyboard.press('ArrowRight');
-    assert.deepEqual(inputs.at(-1), {forward:0, right:1, climb:0, yaw:0});
-    if (family === 'conventional') {
-      s.state = {...s.state, grounded:true};
-      s.syncPilot();
-      assert.equal(buttons.get('KeyA').getAttribute('aria-label'), 'A/Q 왼쪽 회전');
-      assert.match(s.panel.pilotHint.textContent, /A\/D.*←\/→.*방향/);
-    } else if (family === 'vdt') {
-      assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 우선회');
-      assert.match(s.panel.pilotHint.textContent, /Q\/E 기수, ←\/→ 기울기/);
-      s.keyboard.press('KeyQ');
-      assert.deepEqual(inputs.at(-1), {forward:0, right:1, climb:0, yaw:-1});
-      s.keyboard.release('ArrowRight');
-      assert.deepEqual(s.keyboard.held, {forward:0, right:0, climb:0, yaw:-1});
-      s.state = {...s.state, flight_regime:'transition_to_cruise'};
-      s.syncPilot();
-      assert.match(s.panel.pilotHint.textContent, /로터에서 V꼬리로/);
-      s.state = {...s.state, flight_regime:'cruise', vdt:{control:{roll_ref_deg:0}}};
-      s.syncPilot();
-      assert.match(s.panel.pilotHint.textContent, /회전할 때 기체도 함께 기울/);
-      assert.equal(buttons.get('ArrowRight').getAttribute('aria-label'), '→ 우선회');
-    } else {
-      assert.equal(s.panel.pilotHint.textContent, '키를 놓으면 고도와 속도 유지');
-      s.state = {...s.state, climbs_over:true};
-      s.syncPilot();
-      assert.equal(s.panel.pilotHint.textContent, '전방 지형과 건물 위로 상승 중', 'why it climbs without a key');
-    }
-  }
-});
-
-test('a held key and an immediate reversal stay synchronized with T, stale reports and both acknowledgements', () => {
-  const {s} = studio({family:'vdt'});
-  s.state = {phase:'flying', altitude_m:15, grounded:false, cruise_requested:false, mission:{test_phase:'idle'}};
-  s.socket = {readyState:s.window.WebSocket.OPEN};
-  const sent = [];
-  s.send = message => sent.push(message);
-  s.syncPilot();
-  const w = s.panel.pilotButtons.get('KeyW');
-  s.keyboard.press('KeyW', 41);
-  s.toggleCruise();
-  assert.deepEqual(sent.slice(-2), [{type:'action',action:'cruise',value:true},
-    {type:'input',input:{forward:1,right:0,climb:0,yaw:0}}]);
-  assert.equal(w.getAttribute('aria-label'), 'W 가속');
-  assert.match(s.panel.help.textContent, /↑ ↓하강 \/ 상승/);
-  s.syncPilot(); // last hover frame was already in transit
-  assert.equal(w.getAttribute('aria-label'), 'W 가속');
-  s.toggleCruise();
-  s.state = {...s.state, cruise_requested:true};
-  s.syncPilot();
-  assert.deepEqual(sent.slice(-2), [{type:'action',action:'cruise',value:false},
-    {type:'input',input:{forward:0,right:0,climb:1,yaw:0}}]);
-  s.state = {...s.state, cruise_requested:false};
-  s.syncPilot();
-  assert.equal(s.pendingCruise, undefined);
-  assert.equal(s.panel.pilotButtons.get('KeyW'), w);
-  assert.equal(w.getAttribute('aria-pressed'), 'true');
-  assert.equal(w.getAttribute('aria-label'), 'W 상승');
-  s.keyboard.release('KeyW', 41);
-  assert.equal(w.getAttribute('aria-pressed'), 'false');
-});
-
-test('the manual pitch control reports moving, held and limited nacelles without a spurious return to hover', () => {
-  const {s} = studio({family:'vdt'});
-  s.state = {phase:'flying', altitude_m:12, flight_regime:'transition_to_hover',
-    vdt:{control:{manual_tilt_deg:9, tilt_limit:'none'}, tilt_from_vertical_deg:[9,9], tilt_rate_deg_s:[0,0]}};
-  s.paintConversion(s.state);
-  assert.match(s.panel.regime.textContent, /수동 틸트 유지.*9°/);
-  assert.doesNotMatch(s.panel.regime.textContent, /호버로 전환|수직 비행으로 전환/);
-  s.state.vdt.tilt_rate_deg_s = [1.1, .6];
-  s.paintConversion(s.state);
-  assert.match(s.panel.regime.textContent, /수동 틸트 이동/);
-  Object.assign(s.state.vdt.control, {manual_tilt_deg:90, tilt_limit:'airspeed'});
-  s.paintConversion(s.state);
-  assert.match(s.panel.regime.textContent, /대기속도 제한.*90°.*9°/);
-  s.state.vdt.control.tilt_limit = 'wing_lift';
-  s.paintConversion(s.state);
-  assert.match(s.panel.regime.textContent, /날개 양력 제한.*90°.*9°/);
-  s.state.vdt.control.tilt_limit = 'sink_rate';
-  s.paintConversion(s.state);
-  assert.match(s.panel.regime.textContent, /하강률 제한.*90°.*9°/);
-  s.paintConversion({...s.state, vdt:null, nacelles:{tilt_from_vertical_deg:[16,19]}});
-  assert.match(s.panel.regime.textContent, /좌 16°.*우 19°/);
-});
-
-test('automatic VDT missions explain who is flying and resume manual through the existing assist action', () => {
-  const {s} = studio({family:'vdt'});
-  s.state = {phase:'flying', altitude_m:30, mission:{test_phase:'route_cruise'}, cruise_requested:true};
-  s.socket = {readyState:s.window.WebSocket.OPEN};
-  const sent = [];
-  s.send = message => sent.push(message);
-  s.syncPilot();
-  assert.equal(s.panel.pilotPad.disabled, true);
-  assert.match(s.panel.pilotHint.textContent, /자동 임무/);
-  s.toggleCruise();
-  assert.equal(sent.length, 0);
-  s.state = {...s.state, phase:'landing', grounded:false, battery_pct:70};
-  s.paintConversion(s.state);
-  assert.match(s.panel.cruise.textContent, /수동 전환 후/);
-  s.state = {...s.state, battery_pct:4};
-  s.paintConversion(s.state);
-  assert.match(s.panel.cruise.textContent, /자동 착륙 중/);
-  assert.match(s.pilotHint(s.state), /배터리/);
-  s.state = {...s.state, phase:'flying', battery_pct:70};
-  s.returnOrManual();
-  assert.equal(sent.at(-1).action, 'cancel_assist');
-  s.state = {...s.state, mission:{test_phase:'manual'}};
-  s.syncPilot();
-  assert.equal(s.panel.pilotPad.disabled, false);
 });
 
 test('the view menu lists the places of the cabin that is drawn, and Home comes back from each', () => {
@@ -1334,70 +943,6 @@ test('only the chase field captures drags, wheel and two-finger zoom, and releas
   assert.equal(emit('wheel', {deltaY:100}), false);
 });
 
-test('practice adds a pilot seat only on crewed aircraft, and keeps the repeater when switching back',()=>{
-  const {s}=studio({practice:true});
-  const pilot=s.panel.views.get('pilot'), drone=s.modelId;
-  assert.ok(pilot.hidden);
-  s.selectModel('joby_s4');
-  assert.equal(pilot.hidden,false);
-  s.keydown({code:'Digit1',target:s.panel.map,preventDefault(){},stopPropagation(){}});
-  assert.equal(s.view,'pilot');
-  s.selectModel(drone);
-  assert.ok(pilot.hidden);
-  assert.equal(s.view,'chase');
-  s.glassPanel.toggle.click();
-  assert.equal(s.panels.isOpen('instruments'),true);
-});
-
-test('pilot drag and pinch stay on the flight canvas, and facing forward keeps eye height and zoom', () => {
-  const {s} = studio({family:'vdt'}), p = s.panel, head = new PilotHead(2), held = new Set();
-  const surface = p.map = new EventTarget();
-  surface.focus = () => {};
-  surface.setPointerCapture = id => held.add(id);
-  surface.hasPointerCapture = id => held.has(id);
-  surface.releasePointerCapture = id => held.delete(id);
-  s.scene = {setView() {}, reducedMotion:true, pilotHead:head};
-  const flightPackets = [];
-  s.send = packet => flightPackets.push(packet);
-  const events = new AbortController();
-  s.bindViewInput(events.signal);
-  const pointer = (type,id,x,y,kind='mouse') => {
-    const e=Object.assign(new Event(type,{cancelable:true}),{pointerId:id,clientX:x,clientY:y,pointerType:kind,button:0});
-    surface.dispatchEvent(e); return e.defaultPrevented;
-  };
-  s.chooseView('pilot');
-  // The seat's switches are the cockpit's own; a tap on the flight picture works none of them.
-  const hits=[];
-  s.scene.cockpit={pick:()=> 'hdg',select:key=>hits.push(key)};
-  pointer('pointerdown',7,20,40,'touch');pointer('pointermove',7,23,41,'touch');pointer('pointerup',7,23,41,'touch');
-  pointer('pointerdown',8,20,40);pointer('pointercancel',8,20,40);
-  pointer('pointerdown',9,20,40);pointer('pointermove',9,50,40);pointer('pointerup',9,20,40);
-  assert.deepEqual(hits,[]);
-  head.faceForward();
-  const eyes=s.flightMenus.view.body.querySelector('[data-adjust="eye"]'),[eyeDown,eyeUp]=eyes.querySelectorAll('button'),eyeHeight=eyes.querySelector('output');
-  eyeUp.click(); assert.equal(eyeHeight.textContent,'+1 cm');
-  pointer('pointerdown',1,20,40); pointer('pointermove',1,60,10);
-  assert.ok(head.yaw>0 && head.pitch>0);
-  s.chooseView('chase'); assert.equal(held.size,0);
-  const away=head.yaw; pointer('pointermove',1,80,85); assert.equal(head.yaw,away);
-  s.chooseView('pilot');
-  pointer('pointerdown',2,20,40,'touch'); pointer('pointerdown',3,60,40,'touch');
-  pointer('pointermove',3,100,40,'touch'); assert.equal(head.yaw,away);
-  assert.ok(s.pilotFov<SEAT.fov);
-  const zoom=s.pilotFov;
-  pointer('pointercancel',3,100,40,'touch'); pointer('pointerup',2,20,40,'touch');
-  assert.deepEqual(hits,[]);
-  s.flightMenus.view.body.querySelector('[data-adjust="looks"]').querySelector('button').click();
-  assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,head.entryPitch,1,zoom]);
-  for(let i=0;i<5;i++)eyeDown.click();
-  eyeDown.click(); assert.equal(eyeDown.disabled,true); assert.equal(eyeHeight.textContent,'-4 cm');
-  pointer('pointerdown',4,80,50); pointer('pointermove',4,25,75);
-  assert.ok(head.yaw<0 && head.pitch<0);
-  s.keydown({code:'Home',target:surface,preventDefault(){},stopPropagation(){}});
-  assert.deepEqual([head.yaw,head.pitch,head.heightCm,s.pilotFov],[0,head.entryPitch,-4,zoom]);
-  events.abort(); assert.equal(held.size,0); assert.deepEqual(flightPackets,[]);
-});
-
 test('the seat has one set of switches, the cockpit\'s own, and the room only frames the panel and shares its units',()=>{
   const {s}=studio({family:'vdt'});
   for(const gone of ['paintPanelKeys','tapInstrument','instrumentAction'])assert.equal(typeof s[gone],'undefined',gone);
@@ -1410,88 +955,6 @@ test('the seat has one set of switches, the cockpit\'s own, and the room only fr
   assert.equal(s.scene.instrumentUnits,'si');
   s.viewAdjust().units('aviation');
   assert.deepEqual(set,['aviation'],'and the units of the menu 시점 set the cockpit');
-});
-
-test('VDT uses the aircraft handling limits and shows the fixed-wing pitch keys', () => {
-  const {document, window} = page();
-  const s = new DroneStudio({document, window, host:new Element('div'), family:'vdt'});
-  s.config = {
-    modes:{normal:{name:'일반'}, sport:{name:'스포츠'}},
-    models:[{id:s.modelId, handling:{
-      normal:{climb_angle_deg:7, descent_angle_deg:5, tilt_rate_factor:.9},
-      sport:{climb_angle_deg:14, descent_angle_deg:8, tilt_rate_factor:1.4},
-    }}],
-  };
-  s.root = s.modeGroup();
-  const buttons = s.root.querySelectorAll('button');
-  // FakeElement stores dataset in a plain object instead of reflecting it into attributes.
-  for (const b of buttons) b.setAttribute('data-flight-mode', b.dataset.flightMode);
-  s.paintModes('sport');
-  assert.deepEqual(buttons.map(b => b.getAttribute('aria-pressed')), ['false','true']);
-  assert.match(buttons[0].title, /상승 7°.*하강 5°.*0\.90×/);
-  assert.match(buttons[1].title, /상승 14°.*하강 8°.*1\.40×/);
-  assert.match(s.buildHelp().textContent, /W S상승 \/ 하강/);
-  s.state = {cruise_requested:true};
-  assert.match(s.buildHelp().textContent, /↑ ↓하강 \/ 상승/);
-});
-
-test('VDT wind setup sends the selected profile and displays its peak speed', () => {
-  const {document, window} = page();
-  const s = new DroneStudio({document, window, host:new Element('div'), family:'vdt'});
-  s.config = config();
-  s.buildWind();
-  s.useWind({speed_mps:15, from_deg:270});
-  const {windEditor} = s.panel;
-  windEditor.kind.value = 'veer';
-  windEditor.kind.onchange();
-  assert.deepEqual(s.windSetting(), {speed_mps:15, from_deg:270, profile:'veer'});
-  assert.match(windEditor.kind.children[2].textContent, /최대 22\.5 m\/s/);
-  // The wind chosen for the air taxi is the wind of the page: a small drone leaves in it too.
-  const beside = new DroneStudio({document, window, host:new Element('div')});
-  beside.config = config();
-  assert.deepEqual(beside.windSetting(), {speed_mps:15, from_deg:270});
-  const other = page();
-  const ordinary = new DroneStudio({document: other.document, window: other.window, host:new Element('div')});
-  ordinary.config = config();
-  ordinary.buildWind();
-  assert.equal(ordinary.panel.windEditor.kind, null);
-  assert.deepEqual(ordinary.windSetting(), {speed_mps:3, from_deg:270}, 'a small drone starts in the light wind of its field');
-  Object.defineProperty(ordinary, 'model', {value: {...ordinary.model, electric_design:true, mass_kg:2192.76}});
-  assert.equal(ordinary.windSetting().speed_mps, 0, 'an air taxi of 내 설계 leaves in still air as the others do');
-  // One row of winds at every place; the number is in its tooltip.
-  for (const room of [s, ordinary]) {
-    assert.deepEqual(room.panel.windEditor.strengths.map(b => b.textContent), ['무풍', '약함', '보통', '강함']);
-    assert.deepEqual(room.panel.windEditor.strengths.map(b => b.getAttribute('aria-label').match(/[\d.]+ m\/s/)[0]), ['0 m/s', '3 m/s', '6 m/s', '9 m/s']);
-  }
-});
-
-test('the VDT takeoff action follows flight readiness when a gust unloads a wheel', () => {
-  const {document, window} = page();
-  const studio = new DroneStudio({document, window, host:new Element('div'), family:'vdt'});
-  studio.socket = {readyState:window.WebSocket.OPEN};
-  const commands = [];
-  studio.action = action => commands.push(action);
-  studio.state = {phase:'ready', grounded:false};
-  studio.takeoffOrLand();
-  studio.state = {phase:'takeoff', grounded:false};
-  studio.takeoffOrLand();
-  studio.state = {phase:'flying', grounded:false};
-  studio.takeoffOrLand();
-  assert.deepEqual(commands, ['takeoff','land']);
-  studio.scenarioId = 'seoul_route';
-  studio.endFlight = () => commands.push('setup');
-  studio.state = {phase:'ready', grounded:true, mission:{test_phase:'complete'}};
-  studio.takeoffOrLand();
-  assert.equal(commands.at(-1), 'setup');
-  const large = {id:'seoul_turn_90', procedure:'seoul_route', waypoints:[{north_m:2832}]};
-  const small = {...large, waypoints:[{north_m:1056}]};
-  studio.config = {scenarios:[{id:large.id, aircraft_routes:{kp2a_v04:large, kp2c_v21:small}}]};
-  studio.scenarioId = large.id;
-  studio.modelId = 'kp2a_v04';
-  assert.equal(studio.scenario, large);
-  studio.modelId = 'kp2c_v21';
-  assert.equal(studio.scenario, small);
-  assert.equal(studio.seoulFlightEnded(studio.state), true);
 });
 
 test('VDT clears held keys on land and T takes manual hover back during descent', () => {
@@ -1524,185 +987,6 @@ test('VDT clears held keys on land and T takes manual hover back during descent'
   assert.deepEqual(sent.at(-1), {type:'action', action:'cruise', value:false});
 });
 
-test('the aircraft menu shows the selected model and waits for an explicit setup action', () => {
-  let changes=0;
-  const {s,views}=studio({family:'vdt',onConfigure:()=>changes++});
-  const m=s.flightMenus, aircraft=m.aircraft;
-  assert.ok(views.contains(aircraft.button));
-  assert.equal(aircraft.value.textContent, s.model.name);
-  assert.ok(aircraft.button.getAttribute('aria-label').includes(s.model.name));
-  s.config.models[0].exteriors=[{exterior:'skid',name:'KP2A-SKID',preview_url:'/skid.webp'}];
-  s.updateSetup();
-  assert.equal(aircraft.value.textContent,'KP2A-SKID');
-  assert.equal(aircraft.preview.getAttribute('src'),'/skid.webp');
-  aircraft.button.click();
-  assert.equal(m.current,aircraft);
-  assert.equal(aircraft.button.getAttribute('aria-expanded'),'true');
-  m.view.button.click();
-  assert.ok(aircraft.body.hidden);
-  aircraft.button.click();
-  m.handles({key:'Escape',preventDefault(){},stopPropagation(){}});
-  assert.equal(changes,0);
-  aircraft.button.click();
-  aircraft.body.querySelector('.drs-setup-action').click();
-  assert.equal(changes,1);
-  assert.equal(m.current,null);
-  s.destroy();
-});
-
-test('the flight bar opens the actual six tools and restores them after actions, back and Escape', () => {
-  const {s,tools}=studio({touch:true});
-  const m=s.flightMenus, original=[...tools.children], controls=m.controls;
-  controls.button.click();
-  assert.equal(m.current,controls);
-  assert.equal(controls.button.getAttribute('aria-expanded'),'true');
-  for (const item of [s.flightPanel.toggle,m.capture.button,m.data.button,s.panel.skyButton,m.environment.button,s.panel.helpButton]) {
-    assert.ok(controls.body.contains(item));
-    assert.ok(!tools.contains(item));
-  }
-  m.data.button.click();
-  assert.equal(m.current,m.data);
-  assert.ok(m.data.body.contains(m.back));
-  assert.ok(controls.body.hidden);
-  assert.deepEqual(tools.children,original);
-  m.back.click();
-  assert.equal(m.current,controls);
-  m.handles({key:'Escape',preventDefault(){},stopPropagation(){}});
-  assert.equal(m.current,null);
-  assert.deepEqual(tools.children,original);
-  assert.equal(controls.button.getAttribute('aria-expanded'),'false');
-  controls.button.click();
-  s.destroy();
-  assert.equal(tools.children.length,0);
-});
-
-test('the flight room gives focus back to the visible Controls launcher before opening weather or help', () => {
-  const {s}=studio();
-  const menus=s.flightMenus,button=menus.controls.button;
-  const sequence=[];
-  button.focus=()=>sequence.push('controls');
-  s.weatherPanel.open=()=>sequence.push('weather');
-  s.openDialog=()=>sequence.push('help');
-  for(const opener of [s.panel.skyButton,s.panel.helpButton]){
-    button.click();opener.click();
-    assert.equal(menus.current,null);
-  }
-  assert.deepEqual(sequence,['controls','weather','controls','help']);
-  assert.equal(s.cameraPanel.returnFocus,button);
-  assert.equal(s.flightPanel.returnFocus,s.panel.openFlight);
-  s.destroy();
-});
-
-test('a closed flight panel always leaves a local, keyboard accessible yoke in the scene',()=>{
-  for (const family of ['multirotor','conventional','vdt']) for (const touch of [false,true]) {
-    const {s}=studio({family,touch}), p=s.panel;
-    assert.equal(p.openFlight.getAttribute('aria-controls'),s.flightPanel.panel.id);
-    assert.equal(p.openFlight.getAttribute('aria-label'),'조종 창 열기');
-    assert.equal(p.openFlight.hidden,true);
-    s.flightPanel.head.querySelector('.adt-float__close').click();
-    assert.equal(p.openFlight.hidden,false);
-    p.openFlight.click();
-    assert.equal(s.panels.isOpen('flight'),true);
-    assert.equal(p.openFlight.hidden,true);
-    s.flightPanel.toggle.click();
-    assert.equal(p.openFlight.hidden,false);
-    s.destroy();
-  }
-});
-
-test('the steady readout has height, speed and battery and Data owns the other live readings', () => {
-  for(const family of ['multirotor','vdt','conventional']){
-    const {s}=studio({family});
-    const {metrics,values}=s.panel;
-    assert.equal(metrics,s.strip.root,'the strip of the map (platform/web/flight_readouts.js)');
-    assert.deepEqual([...s.strip.tiles.keys()],['altitude','speed','battery']);
-    assert.equal(s.strip.tiles.get('speed').label.textContent,family==='conventional'?'대기속도':'속력');
-    assert.equal(s.strip.tiles.get('speed').unit.textContent,family==='vdt'?'km/h':'m/s');
-    for(const [key,value] of Object.entries(values))assert.ok(s.flightMenus.data.body.contains(value),key);
-    s.destroy();
-  }
-});
-
-test('in the studio frame the field fills the page: where and which view beside the title, the tools at the end, no bar of its own', () => {
-  const {s, views, tools, asked} = studio();
-  assert.equal(asked(), 1, 'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.drs-bar'), null, 'no second bar inside the page');
-  assert.equal(s.root.getAttribute('aria-label'), '비행 시뮬레이션', 'read aloud under the name it has in the side bar');
-  assert.deepEqual(views.children.map(node => node.className), ['drs-bar-views']);
-  assert.deepEqual(views.querySelectorAll('.drs-location').map(node => node.textContent), [s.label(s.model), '광나루 한강드론장'],
-    'what flies, and where');
-  assert.ok(views.contains(s.flightMenus.view.button));
-  const shown = s.flightMenus.view.body.querySelector('.flight-views').children;
-  assert.deepEqual(shown.map(button => [button.textContent, button.getAttribute('aria-pressed')]),
-    [['조종석', 'false'], ['추적', 'true'], ['기체 카메라', 'false'], ['육안', 'false'], ['상공', 'false']]);
-  assert.deepEqual(shown.map(button => Boolean(button.hidden)),
-    [true, false, false, false, false], 'a drone has no seat');
-  // The panels' buttons first (the flight's leading), a divider, then the view's own tools and the help.
-  assert.deepEqual(tools.children.slice(0,3).map(node => node.className), ['adt-float-toggles', 'adt-bar-divider drs-bar-divider', 'drs-bar-tools']);
-  assert.equal(tools.children[3], s.flightMenus.controls.button);
-  assert.deepEqual(titles(tools.children[0]), ['조종']);
-  const {skyButton:sky, soundButton:sound, sensorsToggle:sensors, gallery, helpButton:help} = s.panel;
-  assert.ok(s.flightMenus.capture.body.contains(s.cameraPanel.toggle));
-  assert.ok(s.flightMenus.view.body.contains(s.sightPanel.toggle));
-  assert.match(sky.title, /^날씨와 시간: \S+, .+$/);
-  assert.match(sound.title, /^소리 설정: 소리 (켬|끔)$/);
-  assert.deepEqual([sensors.title, gallery.title, help.title], ['기체 센서', '촬영함', '조종 도움말']);
-  // Each says what it is on hover, for the narrow bar that shows the icon alone; the words are its own.
-  assert.deepEqual([sensors, gallery].map(button => button.querySelector('.drs-bar-tool__label').textContent), ['센서', '촬영함 0']);
-  for (const button of [sky, sound, sensors, gallery, help]) assert.match(button.className, /adt-btn--quiet/);
-  s.destroy();
-  assert.deepEqual([views.children.length, tools.children.length], [0, 0], 'leaving takes its parts out of the bar');
-});
-
-test('the flight opens with controls and an unobstructed chase view, camera available in Capture', () => {
-  const {s, tools} = studio();
-  assert.deepEqual(['flight', 'camera', 'sight'].map(id => s.panels.isOpen(id)), [true, false, false]);
-  assert.equal(s.flightPanel.panel.parent.dataset.dock, 'left');
-  assert.deepEqual([s.cameraPanel, s.sightPanel].map(entry => entry.panel.parent.dataset.dock), ['right', 'right']);
-  // The panel's head names it: the body does not say it again.
-  assert.equal(s.flightPanel.head.querySelector('.adt-float__title').textContent, '조종');
-  assert.equal(s.flightPanel.body.querySelectorAll('h2').length, 0);
-  assert.equal(s.sightPanel.body.textContent.includes('육안 시야'), false);
-  assert.equal(s.cameraPanel.meta.textContent, '화각 76°');
-  assert.match(s.cameraPanel.meta.title,/가로/);
-  assert.equal(s.panel.pitch.getAttribute('aria-label'),'카메라 상하 각도');
-  assert.match(s.panel.pitch.title,/아래/);
-  s.panel.pitch.value=-45;
-  s.panel.pitch.oninput();
-  assert.equal(s.panel.gimbalReadout.textContent,'-45°');
-  assert.equal(s.panel.pitch.getAttribute('aria-valuetext'),'-45°');
-  assert.equal(s.previewPitch,-45);
-  // The readouts and the minimap stay: under the field and in its corner, with no button of their own.
-  assert.equal(s.panel.metrics.parent.dataset.dock, 'bottom');
-  assert.ok(s.panel.stage.querySelector('.drs-minimap'));
-  assert.equal(titles(tools).some(title => /계기|지도/.test(title)), false);
-  // The camera's monitor is drawn while its panel is open.
-  assert.equal(s.feedOpen, false);
-  s.cameraPanel.toggle.click();
-  assert.equal(s.feedOpen, true);
-  s.cameraPanel.toggle.click();
-  assert.deepEqual([s.panels.isOpen('camera'), s.feedOpen, s.cameraPanel.panel.hidden], [false, false, true]);
-  s.cameraPanel.toggle.click();
-  assert.equal(s.feedOpen, true);
-  s.destroy();
-});
-
-test('in the onboard view the camera\'s picture is the scene, its panel keeps the controls, and the sight waits for the pilot view', () => {
-  const {s} = studio();
-  assert.equal(s.panel.viewport.parent, s.panel.monitor);
-  s.chooseView('fpv');
-  assert.equal(s.root.dataset.view, 'fpv');
-  assert.equal(s.panel.viewport.parent, s.panel.picture, 'the picture fills the scene');
-  assert.equal(s.panel.monitor.children.length, 0);
-  assert.ok(s.cameraPanel.body.querySelector('.drs-camera-actions'), 'the gimbal, photo and recording stay in the panel');
-  assert.equal(s.sightPanel.toggle.disabled, true);
-  assert.match(s.sightPanel.toggle.title, /육안 시점에서만/);
-  s.chooseView('ground');
-  assert.equal(s.panel.viewport.parent, s.panel.monitor);
-  assert.equal(s.sightPanel.toggle.disabled, false);
-  s.destroy();
-});
-
 test('the credits leave the field: listed in the frame\'s 출처 while the page is in sight, with the site\'s sources and Cesium ion', () => {
   const {s, events} = studio();
   assert.equal(events.length, 0, 'built, not yet shown: nothing is credited');
@@ -1724,107 +1008,6 @@ test('the credits leave the field: listed in the frame\'s 출처 while the page 
   assert.deepEqual(events.at(-1), {owner: 'drone_flight', shown: false});
   assert.equal(scene.destroyed, 1);
   s.destroy();
-});
-
-test('without the frame (a bare host) the same bar stands at the top of the page', () => {
-  const {s, host} = studio({frame: false, family: 'conventional'});
-  const bar = s.root.children[0];
-  assert.equal(host.children[0], s.root);
-  assert.equal(bar.className, 'drs-bar');
-  assert.ok(bar.querySelector('.drs-bar-views').contains(s.flightMenus.view.button));
-  const end = bar.querySelector('.drs-bar__end');
-  assert.deepEqual(end.children.map(node => node.className), ['adt-float-toggles', 'adt-bar-divider drs-bar-divider', 'drs-bar-tools']);
-  assert.equal(s.pageKey, 'drone_conventional');
-  assert.equal(s.flightPanel.toggle.title, '조종');
-  s.destroy();
-});
-
-test('the page keeps nothing of the old in-scene bar, credit plate or monitor switch, and draws from the shared scale', () => {
-  const source = readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_studio.js', repo), 'utf8');
-  const css = readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_studio.css', repo), 'utf8');
-  assert.match(source, /import \{ScenePanels\} from '\.\.\/\.\.\/\.\.\/\.\.\/platform\/web\/shell\/scene_panels\.js';/);
-  assert.match(source, /import \{hideCredits, showCredits\} from '\.\.\/\.\.\/\.\.\/\.\.\/platform\/web\/shell\/scene_credits\.js';/);
-  assert.doesNotMatch(source, /drs-top|drs-footnote|cameraToggle|buildSources|'모니터'/);
-  assert.doesNotMatch(css, /\.drs-top\b|\.drs-footnote|\.drs-ion\b|\.drs-dock\b|\.drs-hud\b/);
-  // The panels over the field follow the theme (2026-12-04): the glass is the frame's own, and in the dark theme the
-  // floating glass takes the flight set.
-  assert.match(css, /\.drs-studio \{[^}]*--drs-glass: var\(--adt-color-surface-float\);/);
-  const dark = css.slice(css.indexOf(':root:not([data-theme="light"]) .drs-studio {'));
-  assert.match(dark.slice(0, dark.indexOf('}')), /--adt-color-surface-float: var\(--adt-flight-surface\);/);
-  assert.match(css, /:root\[data-theme="light"\] \.drs-studio \{ color-scheme: light; \}/);
-  // What stands in the frame's bar follows the theme: no flight-set colour there.
-  const bar = css.slice(css.indexOf('/* ---- in the frame\'s bar'), css.indexOf('/* Without the frame'));
-  assert.ok(bar.length > 100);
-  assert.doesNotMatch(bar, /--drs-/);
-  // Nothing under 11 px.
-  assert.doesNotMatch(css, /font-size:\s*(?:[0-9]|10)(?:\.\d+)?px/);
-});
-
-test('words on the page are Korean and short: the keys that are words, the sound button\'s state, and what the flight server says', () => {
-  const {s} = studio();
-  // The help names its word keys in Korean (the letters and digits stay the key caps).
-  const keys = s.panel.help.querySelectorAll('kbd').map(node => node.textContent);
-  assert.ok(keys.includes('스페이스') && keys.includes('휠') && keys.includes('W S') && keys.includes('↑ ↓'), keys.join());
-  assert.equal(keys.some(key => /Space|Wheel/.test(key)), false);
-  // The sensors by their Korean names; IMU and GNSS are acronyms.
-  assert.deepEqual(s.panel.sensorsDialog.querySelectorAll('strong').map(node => node.textContent), ['IMU', 'GNSS', '기압계', '자력계', '거리계', '모터']);
-  // The sound button opens its dialog, so it is no toggle: its state is drawn (data-on) and in its name.
-  const sound = s.panel.soundButton;
-  assert.equal(sound.getAttribute('aria-pressed'), null);
-  assert.equal(sound.getAttribute('aria-haspopup'), 'dialog');
-  assert.equal(sound.dataset.on, String(s.sound.settings.enabled));
-  assert.match(sound.title, /^소리 설정: 소리 (켬|끔)$/);
-  // The flight server's own Korean words are said as they are; a raw exception is one short line, its text on hover.
-  const sockets = [];
-  s.window.location = {href: 'http://127.0.0.1:8766/'};
-  s.window.WebSocket = class {static OPEN = 1; constructor(url) {this.url = String(url); sockets.push(this);} send() {} close() {}};
-  s.connect();
-  const [socket] = sockets;
-  assert.equal(socket.url, 'ws://127.0.0.1:8766/api/v1/drone/flight');
-  const notice = s.panel.notice, told = message => socket.onmessage({data: JSON.stringify(message)});
-  told({type: 'notice', message: "'NoneType' object is not subscriptable"});
-  assert.deepEqual([notice.hidden, notice.textContent, notice.title, notice.dataset.error], [false, '조종 요청 처리 실패', "'NoneType' object is not subscriptable", 'true']);
-  told({type: 'notice', message: '촬영 시각이 지나서 기록을 연결할 수 없습니다.'});
-  assert.deepEqual([notice.textContent, notice.title], ['촬영 시각이 지나서 기록을 연결할 수 없습니다.', '']);
-  told({type: 'error', message: 'RuntimeError: native step failed'});
-  assert.deepEqual([notice.textContent, notice.title], ['비행 서버 오류', 'RuntimeError: native step failed']);
-  s.destroy();
-  // The dialogs' switch keeps a solid knob on the dark set, and Cesium's glow stays off the credits in the 출처 list.
-  const css = readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_studio.css', repo), 'utf8');
-  assert.match(css, /\.drs-studio \.adt-switch:is\(\[aria-checked="true"\], \[aria-pressed="true"\]\) i::after \{ background: var\(--drs-on-accent\); \}/);
-  assert.match(css, /\.drs-cesium-credit \.cesium-widget-credits \{ text-shadow: none; \}/);
-  assert.match(css, /\.drs-bar-tool:is\(\[aria-pressed="true"\], \[data-on="true"\]\)/);
-});
-
-test('manual VDT cannot connect via a stale button during preparation, nor take off through a shadow input',async()=>{
-  const {window,document}=page();
-  const studio=new DroneStudio({document,window,host:new Element('div'),family:'vdt',prepared:{setup:{model:'kp2a_v04'}}});
-  studio.panel={connect:{},takeoff:{}};
-  studio.events=new AbortController();
-  studio.active=true;
-  const wait=Promise.withResolvers();
-  studio.scene={prepare:()=>wait.promise};
-  let usable=0;
-  const opening=studio.prepare(()=>{},()=>usable++);
-  assert.equal(usable,0,'never expose a bare scene to a manual pilot');
-  assert.equal(studio.panel.connect.disabled,true);
-  studio.connect();
-  assert.ok(!studio.socket);
-  const sent=[];
-  studio.action=a=>sent.push(a);
-  studio.socket={readyState:window.WebSocket.OPEN};
-  studio.state={phase:'ready',grounded:true};
-  studio.takeoffOrLand();
-  assert.deepEqual(sent,[]);
-  studio.socket=null;
-  wait.resolve();await opening;
-  assert.equal(studio.panel.connect.disabled,false);
-  studio.socket={readyState:window.WebSocket.OPEN};
-  studio.keydown({target:{},composedPath:()=>[{matches:s=>s==='input',type:'number'}],
-    code:'Space',preventDefault(){},stopPropagation(){}});
-  assert.deepEqual(sent,[]);
-  studio.takeoffOrLand();
-  assert.deepEqual(sent,['takeoff']);
 });
 
 test('VDT geometry readiness excludes optional background work and never admits an unplaced deck',()=>{
@@ -1925,234 +1108,6 @@ test('from above every page stands as high over the aircraft, and the same wheel
   assert.ok(overHeight(.6)<6,'a small drone is no dot');
 });
 
-test('only one flight tool group opens at a time and it never passes a key to the aircraft',()=>{
-  for(const family of ['vdt','multirotor','conventional']){
-    const {s,tools}=studio({family}), p=s.panel;
-    let released=0;
-    s.releaseKeys=()=>released++;
-    assert.deepEqual(titles(tools.children[0]),['조종']);
-    const top=tools.children[2].children;
-    assert.deepEqual(top.filter(b=>b.dataset.flightMenu).map(b=>b.dataset.flightMenu),['capture','data','display','environment']);
-    // The menu of every page that flies, in its order (shell/flight_controls_menu.js), each tile with its own picture.
-    assert.deepEqual([...top].map(b=>b.textContent.replace('?','').trim()),CONTROL_TILES.map(tile=>tile.ko));
-    assert.equal(top[3],p.skyButton,'weather opens directly beside settings');
-    assert.deepEqual([p.showMetrics,p.showMap,p.showWeather].map(node=>s.flightMenus.display.body.contains(node)),[true,true,true],'what stands on the picture is in 시각화');
-    assert.equal(p.skyButton.getAttribute('aria-label'),'날씨와 시간');
-    // What a flight has to set stands in the application's one settings window: the weather's rows and the graphics.
-    const {environment,graphics,sound,details}=s.settings.groups;
-    assert.deepEqual(environment.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','amount','coverage','ceiling','season']);
-    assert.deepEqual(graphics.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['quality','style'],'the same rows as on the map');
-    assert.ok(graphics.contains(p.buildings)&&graphics.contains(s.city.opacity.input),'3D 건물 and 건물 진하기 sit with the other graphics choices, as on the map');
-    assert.ok(details.contains(s.nameSize.row),'글자 크기 among the details, as on the map');
-    assert.deepEqual(graphics.querySelectorAll('[data-choice]').map(b=>b.textContent),
-      ['자동','고화질','균형','경량','사실적','기본'],'the same words in the same order as on the map');
-    assert.ok(sound.contains(s.settings.sound.node),'the sound rows are the one panel of the application');
-    assert.deepEqual(s.document.body.children.map(node=>node.getAttribute('aria-label')).sort(),['날씨와 시간','설정'],
-      'both windows stand in the page and not in the room: one theme paints them as on the map');
-    const menus=s.flightMenus;
-    menus.view.button.click();
-    assert.equal(menus.view.body.hidden,false);
-    assert.equal(menus.view.button.getAttribute('aria-expanded'),'true');
-    s.chooseView('chase');
-    s.keydown({code:'Digit1',target:p.map,preventDefault(){},stopPropagation(){}});
-    assert.equal(s.view,'chase');
-    menus.data.button.click();
-    assert.equal(menus.view.body.hidden,true);
-    assert.equal(menus.data.body.hidden,false);
-    assert.ok(released>=2);
-    assert.ok(menus.data.body.contains(p.sensorsToggle));
-    assert.ok(menus.capture.body.contains(s.cameraPanel.toggle));
-    assert.ok(menus.view.body.contains(s.sightPanel.toggle));
-    assert.ok(menus.environment.body.contains(p.soundButton));
-    if(family==='vdt'){
-      assert.ok(menus.data.body.contains(p.instruments));
-      assert.ok(menus.view.body.querySelector('.flight-adjust'));
-      assert.equal(p.stage.querySelector('.flight-adjust'),null);
-    }
-    s.keydown({key:'Escape',code:'Escape',target:p.sensorsToggle,preventDefault(){},stopPropagation(){}});
-    assert.equal(menus.data.body.hidden,true);
-    assert.equal(menus.data.button.getAttribute('aria-expanded'),'false');
-    s.destroy();
-  }
-});
-
-test('minimal setup keeps the field clear, useful readouts arrive with the flight and can be folded independently',()=>{
-  const {s}=studio({family:'vdt'}),p=s.panel;
-  assert.ok(p.detailMetrics.hidden);
-  assert.ok(p.metrics.hidden&&p.mapInset.hidden);
-  s.root.dataset.flight='active';
-  s.paintFlightDisplays();
-  assert.ok(!p.detailMetrics.hidden);
-  assert.ok(!p.metrics.hidden&&!p.mapInset.hidden);
-  p.showMetrics.click();
-  assert.ok(!p.detailMetrics.hidden,'Data remains available when the bottom strip is folded');
-  assert.ok(p.metrics.hidden&&!p.mapInset.hidden);
-  p.showMap.click();
-  assert.ok(p.mapInset.hidden);
-  s.chooseView('fpv');
-  assert.equal(p.showMap.hidden,true);
-  s.chooseView('chase');
-  assert.equal(p.showMap.hidden,false);
-  assert.ok(p.metrics.hidden&&p.mapInset.hidden);
-  s.destroy();
-});
-
-test('aircraft groups remember the last choice and only practice flights suppress wind and sensors', () => {
-  const {s} = studio({practice:true}), p = s.panel;
-  assert.equal(p.modelGroups.length, 2);
-  const [practice, drone] = p.modelGroups;
-  assert.equal(p.models.get('joby_s4').hidden, true);
-  assert.equal(p.models.get('camera').hidden, false);
-  const original = s.windSetting();
-  practice.onclick();
-  assert.equal(s.modelId, 'projectairsim_airtaxi');
-  assert.equal(p.models.get('camera').hidden, true);
-  assert.equal(p.models.get('joby_s4').hidden, false);
-  assert.equal(p.sensorsToggle.hidden, true);
-  assert.equal(p.weather.hidden, true);
-  assert.equal(s.windSetting().speed_mps, 0);
-  p.models.get('joby_s4').onclick();
-  assert.equal(s.modelId, 'joby_s4');
-  s.lockSetup(true);
-  assert.equal(drone.disabled, true);
-  s.lockSetup(false);
-  drone.onclick();
-  assert.equal(s.modelId, 'camera');
-  assert.equal(p.sensorsToggle.hidden, false);
-  assert.equal(p.weather.hidden, false);
-  assert.deepEqual(s.windSetting(), original);
-  practice.onclick();
-  assert.equal(s.modelId, 'joby_s4');
-  assert.equal(practice.getAttribute('aria-pressed'), 'true');
-  assert.equal(drone.getAttribute('aria-pressed'), 'false');
-  for (const family of ['multirotor', 'conventional', 'vdt']) {
-    const plain = studio({family}).s;
-    assert.equal(plain.panel.modelGroups?.length ?? 0, 0);
-    assert.equal(plain.panel.models.size, 1);
-  }
-});
-
-test('switching an exterior keeps start disabled until the selected model is visible, even out of order', async () => {
-  const {s} = studio({practice:true}), p = s.panel;
-  const loads = [];
-  s.scene = {
-    selectModel(){}, setScenario(){}, setWind(){},
-    waitForAircraft(signal) {return new Promise((resolve, reject) => loads.push({resolve, reject, signal}));},
-  };
-  p.modelGroups[0].onclick();
-  assert.equal(p.connect.disabled, true);
-  assert.equal(p.swap.hidden, false);
-  p.models.get('joby_s4').onclick();
-  assert.equal(loads[0].signal.aborted, true);
-  loads[0].resolve(); await Promise.resolve();
-  assert.equal(p.connect.disabled, true);
-  loads[1].resolve(); await Promise.resolve();
-  assert.equal(p.connect.disabled, false);
-  assert.equal(p.swap.hidden, true);
-  p.modelGroups[1].onclick();
-  loads[2].reject(new Error('unavailable')); await Promise.resolve();
-  assert.equal(p.connect.disabled, true);
-  assert.equal(p.connectionError.hidden, false);
-  assert.equal(p.swap.hidden, true);
-  p.models.get('camera').onclick();
-  assert.equal(p.swap.hidden, false);
-  loads[3].resolve(); await Promise.resolve();
-  assert.equal(p.connect.disabled, false);
-  assert.equal(p.connectionError.hidden, true);
-});
-
-test('both flight rooms show wind from the active aircraft and keep the weather display independent of instruments',()=>{
-  for(const family of ['multirotor','conventional','vdt']){
-    const {s}=studio({family}),p=s.panel;
-    s.paintWeather(null);
-    // An air taxi leaves in still air until a wind is chosen, on both sides; a small drone in its field's light wind.
-    assert.match(p.conditions.textContent,family==='vdt'?/무풍/:/서풍.*270°.*3\.0/);
-    assert.equal(p.windName.textContent,family==='vdt'?'무풍':'서풍 3 m/s','조종 names it');
-    assert.equal(p.conditions.hidden,false);
-    p.showWeather.click();assert.equal(p.conditions.hidden,true);
-    p.showWeather.click();assert.equal(p.conditions.hidden,false);
-    s.paintWeather({vdt:{wind:{speed_mps:7.42,from_deg:45,ned_mps:[-5,-5,-1.5]}}});
-    assert.match(p.conditions.textContent,/북동풍.*045°.*7\.4/);
-    assert.match(p.conditions.textContent,/1\.5/);
-    s.paintWeather({vdt:{wind:{speed_mps:0,from_deg:0}}});
-    assert.match(p.conditions.textContent,/무풍/);
-    assert.doesNotMatch(p.conditions.textContent,/045°|7\.4/);
-    assert.equal(s.windSetting().speed_mps,family==='vdt'?0:3);
-    s.destroy();
-  }
-});
-
-test('practice keeps the edited wind distinct from the current gust and accepts server confirmation',()=>{
-  const {s}=studio({practice:true}),p=s.panel,sent=[];
-  const model=s.config.models.find(m=>m.id==='joby_s4');
-  s.selectModel(model.id);
-  assert.equal(p.windControls.hidden,true);
-  model.wind_profiles=['steady','gust','veer'];
-  s.updateSetup();s.paintWind();
-  assert.equal(p.windControls.hidden,false);
-  s.socket={readyState:s.window.WebSocket.OPEN,send:msg=>sent.push(JSON.parse(msg)),close(){}};
-  s.state={live_wind:true,wind:{speed_mps:3,from_deg:270,kind:'steady'}};
-  s.chooseWind({kind:'gust',from:90});p.windEditor.strengths[2].click();
-  p.windEditor.apply.click();
-  assert.deepEqual(sent,[{type:'action',action:'wind',value:{speed_mps:6,from_deg:90,profile:'gust'}}]);
-  s.paintWeather({live_wind:true,wind_target:{speed_mps:6,from_deg:90,kind:'gust'},
-    wind:{speed_mps:9,from_deg:90,kind:'gust'}});
-  assert.equal(s.windPending,null);
-  assert.ok(p.windEditor.apply.disabled);
-  assert.match(p.conditions.textContent,/9\.0/);
-  s.socket=s.state=null;s.destroy();
-});
-
-test('a live wind edit is committed once, and only a server reading changes the air in the scene',()=>{
-  for(const family of ['multirotor','conventional','vdt']){
-    const {s}=studio({family}),p=s.panel,editor=p.windEditor,sent=[];
-    const vdt=family==='vdt', start={speed_mps:3,from_deg:270};
-    s.socket={readyState:s.window.WebSocket.OPEN,send:msg=>sent.push(JSON.parse(msg)),close(){}};
-    s.state={live_wind:true,...(vdt?{vdt:{wind:start},wind_target:{...start,kind:'steady'}}:{wind:start})};
-    s.paintWeather(s.state);
-    assert.equal(p.windControls.hidden,false);
-    editor.strengths[2].click();editor.from.value='45';editor.from.onchange();
-    assert.equal(sent.length,0);
-    assert.match(p.conditions.textContent,/270°.*3\.0/);
-    editor.apply.click();
-    assert.deepEqual(sent,[{type:'action',action:'wind',value:{speed_mps:6,from_deg:45,...(vdt?{profile:'steady'}:{})}}]);
-    const applied={speed_mps:6,from_deg:45};
-    s.paintWeather({live_wind:true,...(vdt?{vdt:{wind:applied},wind_target:{...applied,kind:'steady'}}:{wind:applied})});
-    assert.match(p.conditions.textContent,/045°.*6\.0/);
-    s.state={live_wind:true,...(vdt?{vdt:{wind:applied},wind_target:{...applied,kind:'steady'}}:{wind:applied})};
-    editor.strengths[1].click();
-    s.discardWindEdit();
-    assert.equal(s.windSetting().speed_mps,6);
-    assert.equal(sent.length,1);
-    s.socket=s.state=null;s.destroy();
-  }
-});
-
-test('the shared flight display applies quality and precipitation, never a stored station or a new wind on its own',()=>{
-  const {s}=studio({practice:true}),p=s.panel;
-  const choose=id=>p.lookButtons.find(b=>b.getAttribute('data-choice')===id).click();
-  const wind=s.windSetting();
-  choose('night');choose('rain');choose('high');
-  assert.equal(s.look.quality,'high');
-  assert.match(p.conditions.textContent,/밤.*비/);
-  const amount=s.settings.groups.environment.querySelectorAll('input').find(input=>input.getAttribute('data-scene-number')==='amount');
-  assert.match(p.conditions.textContent,/12 mm/);
-  amount.onkeydown({key:'End',preventDefault(){}});
-  assert.equal(s.look.amount,100);
-  assert.equal(s.look.station,undefined,'an amount is for the picture: no sample reaches the flight');
-  assert.match(p.conditions.textContent,/100 mm/);
-  const kept=JSON.parse(s.window.localStorage.getItem('aerodt.scene-look.v1'));
-  assert.deepEqual([kept.time,kept.weather,kept.amount,kept.quality,kept.station],['night','rain',100,'high',undefined]);
-  assert.deepEqual(s.windSetting(),wind);
-  choose('snow');
-  assert.equal(s.look.amount,undefined,'another weather comes with its own amount');
-  assert.match(p.conditions.textContent,/1\.8 mm/);
-  choose('clear');assert.doesNotMatch(p.conditions.textContent,/mm\/h/);
-  s.selectModel('joby_s4');
-  assert.match(p.conditions.textContent,/무풍/);
-  s.destroy();
-});
-
 test('rain and snow have names on the English observer without changing flight parameters',()=>{
  for(const [key,ko,name] of [['rain','비','Rain'],['snow','눈','Snow']])
    assert.deepEqual([choiceWord(SCENE_WEATHER[key]),choiceWord(SCENE_WEATHER[key],'en')],[ko,name]);
@@ -2192,134 +1147,6 @@ test('daylight lifts shaded aircraft surfaces only in the realistic exterior vie
   assert.ok(light(.5).x < day.x);
   assert.equal(light(0).x, 1);
   assert.equal(light(1, 'map').x, 1);
-});
-
-test('manual preflight keeps server diagnostics inside the advanced disclosure and errors by the start button', () => {
-  const {s} = studio({family:'vdt'});
-  s.manualVdt = true;
-  const setup = s.buildSetup();
-  const details = setup.querySelector('details');
-  assert.equal(Boolean(details.open), false);
-  assert.ok(details.contains(s.panel.checks.at(-1)));
-  assert.equal(details.contains(s.panel.connect), false);
-  assert.equal(details.contains(s.panel.connectionError), false);
-  s.paintReadiness();
-  assert.equal(s.panel.checks[1].textContent, '준비');
-  assert.equal(s.panel.connectionError.getAttribute('role'), 'alert');
-});
-
-test('manual gate uses the same ground action on touch and desktop and keeps Space for the FATO',async()=>{
-  const {paintGate}=await import(new URL('solutions/aam/flight_simulation/ui/vdt_gate_controls.js',repo));
-  const {s}=studio({family:'vdt'}),p=s.panel;
-  s.manualVdt=true;
-  s.config.site.manual_gate={gate:'G5',fato:'F1',seats:4,north_m:17,east_m:-41,heading_deg:113};
-  // The seats are the aircraft's own; one without a cabin is offered nobody, and nothing is said about it.
-  const choices=()=>(p.passengers=null,s.buildSetup(),p.passengers?.querySelectorAll('option').length);
-  assert.equal(choices(),undefined);
-  Object.assign(s.model,{passenger_seats:1});
-  assert.equal(choices(),2);
-  assert.equal(p.passengers.value,'1');
-  Object.assign(s.model,{passenger_seats:4});
-  assert.equal(choices(),5);
-  assert.equal(p.passengers.value,'2');
-  assert.equal(s.pose(0).east_m,-41);
-  s.buildFlight();
-  s.buildTouch();
-  p.touchFlight.hidden=false;
-  s.socket={readyState:s.window.WebSocket.OPEN};
-  const sent=[];
-  s.action=(...args)=>sent.push(args);
-  function stage(stage,paused=false) {
-    const ground_service={stage,gate:'G5',fato:'F1',charger:'C5',passengers:2,on_board:0,start_s:0,duration_s:0};
-    s.state={phase:'ready',time_s:0,grounded:true,paused,battery_pct:91,ground_service};
-    paintGate(s,s.state);
-    s.paintTouch(s.state);
-  }
-  stage('gate');
-  assert.equal(p.touchTakeoff.hidden,true);
-  assert.equal(p.touchGround.textContent,'승객 탑승');
-  s.takeoffOrLand();
-  assert.deepEqual(sent,[]);
-  p.touchGround.click();
-  assert.deepEqual(sent.pop(),['ground','board']);
-  stage('boarded',true);
-  assert.ok(p.touchGround.disabled);
-  s.legacyTow=true;
-  stage('boarded');
-  assert.ok(p.gate.main.hidden && p.touchGround.hidden);
-  assert.match(p.gate.detail.textContent,/서버 갱신/);
-  s.legacyTow=false;
-  stage('taxi_out');
-  assert.ok(p.touchGround.hidden);
-  s.state.heading_deg=113;
-  const drive=s.state.ground_service.drive={bearing_deg:113,remaining_m:34.5,speed_mps:1.2,can_dock:false};
-  paintGate(s,s.state);
-  s.paintTouch(s.state);
-  assert.equal(s.canPilot,true);
-  assert.equal(s.pilotGuide,'taxi');
-  assert.equal(p.touchFlight.dataset.ground,'false');
-  assert.equal(p.pilotPad.hidden,false);
-  assert.match(p.touchState.textContent,/F1.*34.5 m/);
-  assert.ok(p.touchGround.hidden);
-  s.takeoffOrLand();
-  assert.deepEqual(sent,[]);
-  Object.assign(drive,{remaining_m:4.5,dock_radius_m:6.64,speed_mps:1.2,can_dock:false});
-  paintGate(s,s.state);
-  s.paintTouch(s.state);
-  assert.match(p.touchState.textContent,/멈추|정지|놓으/);
-  s.takeoffOrLand();
-  assert.deepEqual(sent,[]);
-  Object.assign(drive,{speed_mps:0,can_dock:true});
-  paintGate(s,s.state);
-  s.paintTouch(s.state);
-  assert.equal(p.takeoff.hidden,false);
-  assert.equal(p.mainActions.hidden,false);
-  assert.equal(p.touchTakeoff.hidden,false);
-  assert.match(p.touchState.textContent,/이륙 가능/);
-  p.touchTakeoff.click();
-  s.state.time_s=2;
-  s.takeoffOrLand();
-  assert.deepEqual(sent.splice(0),[['takeoff'],['takeoff']]);
-  delete drive.dock_radius_m;
-  paintGate(s,s.state);
-  assert.equal(p.takeoff.hidden,true,'older servers still require the parking command');
-  Object.assign(drive,{dock_radius_m:6.64});
-  s.state.ground_service.carrier={phase:'loaded'};
-  Object.assign(drive,{remaining_m:.8,speed_mps:0,can_dock:true});
-  paintGate(s,s.state);
-  s.paintTouch(s.state);
-  assert.equal(p.touchGround.hidden,false);
-  assert.equal(p.touchGround.textContent,'장비 분리');
-  assert.equal(p.touchTakeoff.hidden,true);
-  s.takeoffOrLand();
-  assert.deepEqual(sent,[]);
-  assert.match(p.touchState.textContent,/기수 113°/);
-  p.touchGround.click();
-  assert.deepEqual(sent.pop(),['ground','dock']);
-  s.state.paused=true;
-  assert.equal(s.canPilot,false);
-  stage('departure');
-  s.state.ground_service.carrier={phase:'clear'};
-  paintGate(s,s.state);
-  s.paintTouch(s.state);
-  assert.equal(p.takeoff.hidden,false);
-  assert.equal(p.touchTakeoff.hidden,false);
-  assert.ok(p.gate.second.hidden && p.touchSecondary.hidden);
-  assert.match(p.gate.detail.textContent,/이륙 가능/);
-  s.state.ground_service.carrier.phase='parked';
-  paintGate(s,s.state);
-  assert.equal(p.gate.second.hidden,false);
-  s.takeoffOrLand();
-  assert.deepEqual(sent.pop(),['takeoff']);
-  for (const [where,action] of [['arrival','taxi_in'],['unload','alight'],['service','charge'],['charging','disconnect']]) {
-    stage(where);
-    p.gate.main.click();
-    assert.deepEqual(sent.pop(),['ground',action]);
-    assert.ok(p.touchTakeoff.hidden);
-  }
-  s.state.phase='flying';
-  paintGate(s,s.state);
-  assert.ok(p.gate.root.hidden && !p.pilotPad.hidden && !p.takeoff.hidden && !p.return.hidden);
 });
 
 test('automatic external framing follows the carrier, releases on drag and does not mutate the orbit',async()=>{
@@ -2402,256 +1229,6 @@ test('start with the chosen aircraft and never substitute another if that model 
   }finally{s.document=document;s.destroy();}
 });
 
-test('one prepared aircraft offers landing gear appearances as one mass and one flight model', () => {
-  const {s} = studio({family:'vdt'});
-  s.manualVdt = true;
-  const base = s.config.models[0];
-  Object.assign(base, {name:'KP-2A', name_en:'KP-2A', mass_kg:2192.8, exteriors:[
-    {exterior:'wheels', name:'KP-2A', name_en:'KP-2A', purpose:'바퀴 착륙장치'},
-    {exterior:'skid', name:'KP2A-SKID', name_en:'KP2A-SKID', purpose:'스키드 착륙장치'},
-  ]});
-  for (const [language, label, wheel, skid] of [
-    ['ko', 'KP-2A 외형 선택', '바퀴형', '스키드형'],
-    ['en', 'KP-2A appearance', 'Wheels', 'Skids'],
-  ]) {
-    s.language = language;
-    const root = s.buildSetup();
-    const looks = root.querySelector('.drs-models');
-    assert.equal(looks.getAttribute('aria-label'), label);
-    assert.equal(root.querySelectorAll('.drs-model-mass').length, 1);
-    assert.equal(looks.querySelectorAll('strong')[0].textContent, wheel);
-    assert.equal(looks.querySelectorAll('strong')[1].textContent, skid);
-    assert.equal(s.panel.models.size, 2);
-    const picks = [];
-    s.selectModel = (...args)=>picks.push(args);
-    for (const option of s.panel.models.values()) option.onclick();
-    assert.deepEqual(picks, [[base.id, 'wheels'], [base.id, 'skid']]);
-  }
-});
-
-test('a steady flight does not dirty the hidden controls and flight indicators every HUD tick',()=>{
-  const {s}=studio({touch:true}),p=s.panel;
-  s.paintMinimap=()=>{};
-  s.socket={readyState:s.window.WebSocket.OPEN,close(){}};
-  s.state={phase:'flying',grounded:false,heading_deg:35,altitude_m:6,battery_pct:90,north_mps:0,east_mps:0,
-    distance_m:0,time_s:5,gimbal_deg:0,paused:false,mission:{index:0,complete:false}};
-  s.paintHud(s.state);
-  const fields=[[p.sightRing,'hidden'],[p.takeoff,'disabled'],[p.return,'disabled'],[p.phase.dataset,'phase'],
-    [p.mission.dataset,'complete'],[p.progress,'hidden'],[p.missionTask,'hidden']];
-  let writes=0;
-  for(const [node,key] of fields){
-    let value=node[key];
-    Object.defineProperty(node,key,{configurable:true,get:()=>value,set:v=>{value=v;writes++;}});
-  }
-  s.paintHud(s.state);assert.equal(writes,0);
-  s.paintHud({...s.state,paused:true,battery_pct:8});
-  assert.equal(s.strip.tiles.get('battery').node.getAttribute('data-level'),'critical');
-  assert.equal(p.takeoff.disabled,true);
-  s.destroy();
-});
-
-test('in turbulence the wind numbers hold long enough to be read while the arrow follows every repaint',()=>{
-  const {s}=studio({family:'vdt'}),p=s.panel,line=p.conditions.querySelector('.drs-air-line'),arrow=p.conditions.querySelector('.drs-wind-arrow');
-  s.paintMinimap=()=>{};
-  s.socket={readyState:s.window.WebSocket.OPEN,close(){}};
-  const flying=k=>({phase:'flying',grounded:false,heading_deg:35,altitude_m:60,battery_pct:90,north_mps:0,east_mps:0,distance_m:0,
-    time_s:20+k*.09,gimbal_deg:0,paused:false,mission:{index:0,complete:false},live_wind:true,wind_turbulence:true,
-    vdt:{wind:{profile:'turbulence',speed_mps:6+k/10,from_deg:200+k,ned_mps:[5,3,-.3]}}});
-  const words=[],turns=[];
-  for(let k=0;k<24;k++){
-    s.state=flying(k);s.lastHud=1000+k*90;s.paintHud(s.state);
-    words.push(line.textContent);turns.push(arrow.style.transform);
-  }
-  assert.equal(new Set(turns).size,24);
-  assert.ok(new Set(words).size<=9,'the numbers changed '+new Set(words).size+' times in two seconds');
-  assert.ok(new Set(words).size>=6,'the numbers stopped');
-  // A new setting or weather shows at once, whenever it is chosen.
-  s.state=flying(60);s.paintWeather(s.state);
-  assert.match(line.textContent,/12\.0 m\/s/);
-  s.socket=s.state=null;s.destroy();
-});
-
-test('runway controls explain the exact block and never send a disabled takeoff on Space', () => {
-  const {s}=studio({family:'conventional'}), p=s.panel, sent=[];
-  s.socket={readyState:s.window.WebSocket.OPEN};
-  s.action=id=>sent.push(id);
-  s.paintMinimap=()=>{};
-  s.config.site.runway={length_m:160};
-  const show=changes=>{
-    s.state={phase:'ready',grounded:true,on_runway:true,along_runway_m:137.43,heading_deg:16,north_mps:0,east_mps:0,altitude_m:0,time_s:0,...changes};
-    s.syncPilot();s.paintHud(s.state);
-  };
-  for(const [block,explanation] of [['short_runway',/활주로 부족/],['battery',/배터리/],['heading',/활주로 방향/],['off_runway',/활주로 안/]]){
-    show({departure_assist_block:block});
-    assert.equal(p.takeoff.disabled,true);
-    assert.match(p.pilotHint.textContent,explanation);
-    s.takeoffOrLand();
-    assert.equal(sent.length,0);
-  }
-  assert.match(p.runwayRemaining.textContent,/23 m/);
-  show({on_runway:false});
-  assert.equal(p.runwayRemaining.hidden,true);
-  assert.equal(p.takeoff.disabled,true);
-  show({along_runway_m:0});
-  assert.equal(p.takeoff.disabled,false);
-  s.takeoffOrLand();
-  show({grounded:false,phase:'flying',departure_assist:true,departure_assist_block:'short_runway'});
-  assert.equal(p.takeoff.disabled,false);
-  s.takeoffOrLand();
-  assert.deepEqual(sent,['takeoff','cancel_assist']);
-  show({grounded:false,phase:'flying'});
-  assert.ok(p.runwayRemaining.hidden&&p.takeoff.hidden);
-  assert.match(p.pilotHint.textContent,/A\/D.*←\/→/);
-  assert.doesNotMatch(p.pilotHint.textContent,/에일러론|뱅크|방향타/);
-});
-
-test('the only pause button stays beside the flight timer outside the scrolling controls', () => {
-  for(const family of ['multirotor','conventional','vdt']){
-    const {s}=studio({family}), p=s.panel;
-    assert.ok(s.flightPanel.head.contains(p.pause),family);
-    assert.equal(s.root.querySelectorAll('button').filter(b=>b===p.pause).length,1);
-    assert.equal(p.pause.getAttribute('aria-keyshortcuts'),'P');
-    assert.equal(p.pilot.contains(p.pause),false);
-    if(family!=='conventional')assert.ok(p.pilot.contains(p.return)&&p.pilot.contains(p.takeoff));
-  }
-});
-
-test('the active mode, tilt angle and next conversion read separately in the pilot panel',()=>{
-  const {s}=studio({family:'vdt'});
-  const state={phase:'flying',altitude_m:2,flight_regime:'hover',vdt:{tilt_from_vertical_deg:[0,0]}};
-  s.paintConversion(state);
-  assert.match(s.panel.regime.textContent,/수직 비행.*틸트.*0°/);
-  assert.match(s.panel.regime.title,/수직.*0°.*90°/);
-  assert.equal(s.panel.cruise.textContent,'고도 4 m부터');
-  s.paintConversion({...state,altitude_m:8,vdt:null});
-  assert.equal(s.panel.cruise.textContent,'순항으로 전환');
-  assert.equal(s.panel.cruise.dataset.shortcut,'T');
-  s.paintConversion({...state,altitude_m:8,cruise_requested:true});
-  assert.match(s.panel.cruise.textContent,/수직 비행으로/);
-  s.paintConversion({...state,altitude_m:8,flight_regime:'cruise',vdt:{tilt_from_vertical_deg:[89,88]}});
-  assert.match(s.panel.regime.textContent,/^순항.*틸트.*좌 89°.*우 88°/);
-  s.paintConversion({...state,altitude_m:8,flight_regime:'transition_to_cruise',vdt:{tilt_from_vertical_deg:[40,40]}});
-  assert.equal(s.panel.regime.textContent,'천이 중, 틸트 40°');
-  assert.equal(s.panel.wingLine.hidden,true);
-});
-
-test('an air taxi says the height its own flight gives, what it holds on the wing and how far it needs to stop',()=>{
-  const {s}=studio({practice:true});
-  s.selectModel('joby_s4');
-  Object.assign(s.model,{cruise_supported:true,cruise_height_m:3,hand_cruise:{lowest_m:30}});
-  s.updateSetup();
-  s.socket={readyState:s.window.WebSocket.OPEN};s.send=()=>{};
-  s.state={phase:'flying',altitude_m:2,flight_regime:'hover',tilt_deg:0,mission:{}};
-  s.paintConversion(s.state);
-  assert.equal(s.panel.cruise.textContent,'고도 3 m부터');
-  assert.equal(s.canConvert,false);
-  s.state={...s.state,altitude_m:2.98};
-  s.paintConversion(s.state);
-  assert.equal(s.canConvert,true,'the height a take-off ends at is kept to a hand\'s breadth, not to the millimetre');
-  s.state={...s.state,altitude_m:3.1};
-  s.paintConversion(s.state);
-  assert.equal(s.panel.cruise.textContent,'순항으로 전환');
-  assert.equal(s.canConvert,true);
-  s.state={...s.state,altitude_m:40,flight_regime:'cruise',cruise_requested:true,speed_goal_mps:46,stopping_way_m:743.2};
-  s.paintConversion(s.state);
-  assert.equal(s.panel.wingLine.hidden,false);
-  assert.equal(s.panel.wingLine.textContent,'유지 속도 46 m/s, 정지 거리 740 m');
-  s.scenarioId='waypoints';
-  s.paintConversion({...s.state,cruise_requested:false});
-  assert.equal(s.panel.cruise.textContent,'자유 비행 전용');
-  s.scenarioId='free';
-  delete s.model.cruise_supported;delete s.model.hand_cruise;
-  s.updateSetup();
-  assert.equal(s.panel.vtolControls.hidden,true,'an aircraft without a wing to fly on has no such button');
-});
-
-test('the KP-2 room flies the set-up chosen in it: the start waits for the server, a refusal keeps the one before',async()=>{
-  const {window,document}=page();
-  const s=new DroneStudio({document,window,host:new Element('div'),family:'vdt',prepared:{setup:{model:'kp2a_v04'}}});
-  const asked=[],answers=[];
-  const kept={version:1,model:'kp2a_v04',values:{mass:2300}};
-  s.prepared={setup:{model:'kp2a_v04'},receipt:{aero_name:'기본 DB',revision:'a',mass_kg:2192.76},
-    setups:[{name:'',setup:{model:'kp2a_v04'}},{name:'무거운 기체',setup:kept}],
-    preview:setup=>{asked.push(setup);const answer=Promise.withResolvers();answers.push(answer);return answer.promise;}};
-  s.config={models:[{id:'kp2a_v04',mass_kg:2192.76}]};
-  s.panel={connect:{},connectionError:{},aeroData:{},aeroName:document.createElement('strong'),mass:document.createElement('span')};
-  s.padReady=true;s.cue=()=>{};
-  const row=s.buildSetupChoice(),select=s.panel.setupSelect;
-  assert.equal(row.children[0].textContent,'설정');
-  Object.assign(s.panel,{wind:{},windSpeeds:[],scenarioSelect:{},modelGroups:[],models:new Map(),launchButtons:[],setup:{querySelectorAll:()=>[]}});
-  s.lockSetup(true);
-  assert.equal(select.disabled,true,'the flight being made ready flies what stands there');
-  s.lockSetup(false);
-  assert.equal(select.disabled,false);
-  assert.deepEqual(select.children.map(option=>[option.value,option.textContent]),[['','기본'],['무거운 기체','무거운 기체']]);
-  select.value='무거운 기체';
-  const change=s.chooseSetup(select.value);
-  assert.equal(s.panel.connect.disabled,true,'not with values the server has not read');
-  assert.deepEqual(asked,[kept]);
-  answers[0].resolve({aero_name:'시험 DB',revision:'b',mass_kg:2300});
-  await change;
-  assert.equal(s.panel.connect.disabled,false);
-  assert.deepEqual([s.prepared.setup,s.prepared.setupName,s.config.models[0].mass_kg],[kept,'무거운 기체',2300]);
-  assert.deepEqual([s.panel.aeroName.textContent,s.panel.mass.textContent],['시험 DB','2,300 kg']);
-  select.value='';
-  const refused=s.chooseSetup('');
-  answers[1].reject(new Error('구성 데이터 불러오기 실패'));
-  await refused;
-  assert.deepEqual([s.prepared.setupName,select.value,s.panel.connect.disabled],['무거운 기체','무거운 기체',false]);
-  assert.deepEqual([s.panel.connectionError.hidden,s.panel.connectionError.textContent],[false,'구성 데이터 불러오기 실패']);
-});
-
-test('an air taxi that waits of its own accord says why, once; a take-off pressed twice is asked for once',()=>{
-  const {s}=studio({practice:true});
-  const sockets=[],sent=[],cues=[];
-  s.window.location={href:'http://127.0.0.1:8766/'};
-  s.window.WebSocket=class{static OPEN=1;constructor(){this.readyState=1;sockets.push(this);}send(text){sent.push(JSON.parse(text));}close(){}};
-  s.connect();
-  const [socket]=sockets,told=message=>socket.onmessage({data:JSON.stringify(message)});
-  const wind={speed_mps:0,from_deg:0};
-  const sample=more=>({type:'state',frame:1,state:{time_s:1,phase:'ready',grounded:true,mission:{index:0},wind,wind_target:wind,...more}});
-  s.cue=name=>cues.push(name);
-  s.scene={clearFlight(){},setScenario(){},setWaypoint(){},setWind(){},setView(){},reducedMotion:true};
-  told({type:'ready',run_id:'one'});
-  told(sample());
-  const actions=()=>sent.filter(message=>message.type==='action').map(message=>message.action);
-  s.takeoffOrLand();
-  told(sample({time_s:1.1}));
-  s.takeoffOrLand();
-  assert.deepEqual(actions(),['takeoff'],'the server would refuse the second');
-  told(sample({time_s:2.2}));
-  s.takeoffOrLand();
-  assert.deepEqual(actions(),['takeoff','takeoff'],'it still stands: asked again');
-  told({type:'ready',run_id:'two'});
-  told(sample({time_s:2.4}));
-  s.takeoffOrLand();
-  assert.equal(actions().length,3,'the next flight counts anew');
-
-  const notice=s.panel.notice,air={phase:'flying',grounded:false};
-  for(const [why,words] of [['high_ground',/높은 지면, 착륙 불가/],['way_home',/직선 복귀 고도/],['closed_ahead',/전방 지형/]]){
-    told(sample({...air,time_s:60}));
-    notice.textContent='';cues.length=0;
-    told(sample({...air,time_s:61,stays_for:why}));
-    assert.match(notice.textContent,words);
-    assert.ok(cues.includes('ntf.error'));
-    notice.textContent='';
-    told(sample({...air,time_s:62,stays_for:why}));
-    assert.equal(notice.textContent,'',why+': said once');
-  }
-  s.destroy();
-});
-
-test('what a mission asks is said in short noun phrases, with the radius it is flown in',()=>{
-  const {s}=studio();
-  s.config.site.range_m=220;
-  s.config.scenarios.push({id:'waypoints',name:'경유점',description:'공중 경유점을 번호 순서대로 통과',waypoints:[]});
-  const says=(id,language)=>{s.scenarioId=id;s.language=language;s.updateSetup();return s.panel.scenarioSelect.title;};
-  assert.match(says('free','ko'),/^자유롭게, 비행장 밖 비행 가능, /);
-  assert.match(says('waypoints','ko'),/통과, 이륙점에서 훈련 반경 220 m, /);
-  for(const id of ['free','waypoints'])assert.doesNotMatch(says(id,'ko'),/니다|세요|\./);
-  assert.match(says('waypoints','en'),/Training radius 220 m/);
-});
-
 test('the view chosen over the first case of a test stays for the next ones, a flight by hand begins with its own',()=>{
   const {s}=studio({practice:true}),sockets=[];
   s.window.location={href:'http://127.0.0.1:8766/'};
@@ -2682,27 +1259,6 @@ test('in English the server\'s refusals of a flight by hand are said in English'
     }
   }
   assert.ok(counted>=9,String(counted));
-});
-
-test('a flight by hand begins in the seat, as soon as its cabin has come; a drone\'s begins behind it',()=>{
-  const {s}=studio({practice:true});
-  s.scene={setView(){},reducedMotion:true,hasCabin:false};
-  s.socket={readyState:s.window.WebSocket.OPEN};s.state={phase:'ready',grounded:true,mission:{}};
-  s.chooseView('top');
-  s.showFirstView();
-  assert.equal(s.view,'chase','a drone');
-  s.selectModel('joby_s4');
-  s.model.cockpit=true;
-  s.showFirstView();
-  assert.equal(s.view,'chase','the cabin is on its way');
-  s.cabinReady();
-  assert.equal(s.view,'pilot');
-  s.scene.hasCabin=true;
-  s.chooseView('chase');
-  s.cabinReady();
-  assert.equal(s.view,'chase','a view chosen since then stays');
-  s.showFirstView();
-  assert.equal(s.view,'pilot');
 });
 
 test('no text caret stands on the scene: the stage hands down a transparent one, and fields keep theirs', () => {
@@ -2780,4 +1336,413 @@ test('a photo with the camera window closed waits for the size of the window it 
   } finally {
     globalThis.requestAnimationFrame = kept;
   }
+});
+
+// ---- the room of 2026-12-30: one bar, one strip, one weather card, one panel (docs of the strip: shell/flight_strip.js)
+const flying = {phase: 'flying', altitude_m: 60, grounded: false, heading_deg: 35, battery_pct: 90, north_mps: 0, east_mps: 0, north_m: 0, east_m: 0, time_s: 20, gimbal_deg: 0, paused: false, mission: {index: 0}};
+const online = (s, state) => {
+  const sent = [];
+  s.socket = {readyState: s.window.WebSocket.OPEN, send: text => sent.push(JSON.parse(text)), close() {}};
+  s.padReady = true; s.state = state; s.paintMinimap = () => {};
+  return sent;
+};
+const press = (s, code, more = {}) => {let taken = false; s.keydown({code, key: '', target: s.panel.map, preventDefault() {taken = true;}, stopPropagation() {}, ...more}); return taken;};
+const stripOf = s => {s.paintStrip(); return s.stripView;};
+const words = s => stripOf(s).word?.text ?? null;
+// A flight server that says what it is told to.
+function server(s) {
+  const sockets = [];
+  s.window.location = {href: 'http://127.0.0.1:8766/'};
+  s.window.WebSocket = class {static OPEN = 1; constructor(url) {this.url = String(url); this.readyState = 1; this.sent = []; sockets.push(this);} send(text) {this.sent.push(JSON.parse(text));} close() {}};
+  s.events ??= new AbortController();
+  s.scene = {selectModel() {}, clearFlight() {}, setScenario() {}, setWaypoint() {}, setWind() {}, setView() {}, setMarks() {}, beginGate() {}, reducedMotion: true};
+  s.padReady = true; s.active = true; s.paintMinimap = () => {};
+  return {sockets, told: message => sockets.at(-1).onmessage({data: JSON.stringify(message)})};
+}
+const wind = {speed_mps: 0, from_deg: 0}, sample = more => ({type: 'state', frame: 1, state: {...flying, phase: 'ready', grounded: true, altitude_m: 0, time_s: 1, wind, wind_target: wind, ...more}});
+
+test('the strip reads height, speed, heading and battery: over the ground, never over the take-off point alone', () => {
+  const {s} = studio({touch: true});
+  s.config.site.range_m = 220;
+  const state = {...flying, altitude_m: 63.3, distance_m: 1800};
+  const height = more => {s.state = {...state, ...more}; const {reads} = stripOf(s); return [reads.list[0].label, reads.values.height.text, reads.values.height.level ?? null];};
+  assert.deepEqual(height({terrain_rise_m: 58}), ['지면 근접', '5.3', 'critical']);
+  assert.deepEqual(height({terrain_rise_m: 20}), ['고도', '43.3', null]);
+  assert.equal(height({terrain_rise_m: null})[1], '63.3');
+  assert.equal(Number(height({terrain_rise_m: -18, grounded: true})[1]), 0);
+  assert.deepEqual(s.stripView.reads.list.map(item => item.label), ['고도', '속도', '방향', '배터리']);
+  s.state = {...state, battery_pct: 8};
+  assert.equal(stripOf(s).reads.values.battery.level, 'critical');
+  s.destroy();
+});
+
+test('the bar names the page, the way back and the tools once, and the strip has one blue step', () => {
+  for (const family of ['multirotor', 'conventional', 'vdt']) {
+    const said = {}, {s, tools} = studio({family});
+    assert.equal(s.root.querySelector('.drs-bar'), null, family);
+    const names = tools.querySelectorAll('button').map(node => node.getAttribute('aria-label') ?? node.textContent);
+    for (const [index, name] of ['시점', '표시', '촬영', '비행 정보'].entries()) assert.match(names[index], new RegExp(name), family);
+    assert.equal(names.length, 5, names.join());
+    online(s, flying);
+    const {next, steps, end} = stripOf(s);
+    assert.ok(end);
+    assert.deepEqual([next?.label ?? null, steps.length <= 2], [{conventional: null, multirotor: '착륙', vdt: '순항 전환'}[family], true]);
+    s.destroy();
+    assert.equal(tools.querySelectorAll('button').length, 0, 'leaving takes its tools out of the bar');
+  }
+});
+
+test('a paused handheld redraws at most ten times per second and responds on the next input frame', () => {
+  const cadence = [], side = {isOpen: false};
+  const s = Object.assign(Object.create(DroneStudio.prototype), {state: {paused: true}, lastViewInput: 0, side, small: {kind: null},
+    view: 'chase', scene: {monitor: {due: t => cadence.push(t)}, displays: [{profile: {touch: true}}]}});
+  const draw = t => s.pausedViewDue(t, s.state, false);
+  assert.ok(draw(1190));
+  assert.equal(draw(1230), false); assert.equal(draw(1280), false); assert.ok(draw(1290));
+  s.lastViewInput = 1295; assert.ok(draw(1300)); assert.equal(s.restingView, false);
+  assert.ok(draw(3000)); assert.ok(s.pausedViewDue(3010, s.state, true));
+  s.state.paused = false; assert.ok(draw(7000)); assert.ok(draw(7010));
+  s.scene.displays[0].profile.touch = false; s.state.paused = true; assert.ok(draw(9000)); assert.ok(draw(9010));
+});
+
+test('the touch circles yield to the panel, to an automatic mission and to a pause, then wait for a fresh touch', () => {
+  const {s} = studio({family: 'vdt', touch: true});
+  assert.equal(s.sticks, undefined);
+  online(s, {...flying, altitude_m: 25, mission: {test_phase: 'manual'}});
+  const sent = [];
+  s.send = packet => packet.input && sent.push(packet.input);
+  s.syncPilot();
+  const push = () => {
+    const {disc} = s.sticks.pads[0];
+    disc.getBoundingClientRect = () => ({left: 0, top: 0, width: 100, height: 100});
+    disc.setPointerCapture = () => {};
+    disc.onpointerdown({button: 0, pointerId: 3, clientX: 50, clientY: 10, preventDefault() {}, stopPropagation() {}});
+    assert.equal(sent.at(-1).climb, 1);
+  };
+  push();
+  for (const mode of [{paused: true}, {mission: {test_phase: 'route_cruise'}}]) {
+    const manual = s.state;
+    s.state = {...manual, ...mode}; s.syncPilot();
+    assert.equal(s.sticks.enabled, false);
+    assert.equal(sent.at(-1).climb, 0);
+    s.state = manual; s.syncPilot();
+    assert.equal(sent.at(-1).climb, 0);
+    push();
+  }
+  s.toggleTouch();
+  assert.ok(s.panel.touchFlight.hidden);
+  assert.equal(sent.at(-1).climb, 0);
+  s.destroy();
+});
+
+test('the number keys take the views, Escape leaves the seat, and each view has a lens of its own', () => {
+  const {s} = studio({family: 'vdt'}), lens = [];
+  s.scene = {reducedMotion: true, setView() {}, setMarks() {}, setGroundFov: value => lens.push(value), pilotHead: new PilotHead(10), chaseOrbit: new ChaseOrbit({span_m: 10}, {vdt: true})};
+  press(s, 'Digit1'); assert.equal(s.view, 'pilot');
+  press(s, 'Escape'); assert.equal(s.view, 'chase');
+  press(s, 'Digit1');
+  const wheel = (deltaY, ctrlKey = false, target = s.panel.map) => {let taken = false; s.wheel({deltaY, ctrlKey, target, preventDefault() {taken = true;}}); return taken;};
+  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 98);
+  press(s, 'Digit4');
+  assert.equal(wheel(-100, true), false);
+  assert.ok(wheel(-100)); assert.equal(lens.at(-1), 85);
+  press(s, 'Digit2'); assert.equal(wheel(100), false);
+  const labels = s.viewList().filter(row => row.checked !== undefined).slice(0, 5).map(row => row.label);
+  assert.deepEqual(labels, ['조종석', '추적', '기체 카메라', '지상', '상공']);
+  const drone = studio().s;
+  press(drone, 'Digit1'); assert.equal(drone.view, 'chase', 'a drone has no seat, and the others keep their numbers');
+  press(drone, 'Digit5'); assert.equal(drone.view, 'top');
+  s.scene = drone.scene = null; s.destroy(); drone.destroy();
+});
+
+test('keys fly at a focused button, Space is always the next step, and editors keep their own keys', () => {
+  const {s} = studio({family: 'vdt'});
+  online(s, flying);
+  const sent = [], button = {closest: () => null, matches: selector => selector === 'button'};
+  s.send = packet => packet.input && sent.push(packet.input);
+  s.syncPilot();
+  for (const [code, climb] of [['KeyW', 1], ['KeyS', -1], ['KeyZ', 1], ['KeyX', -1]]) {
+    assert.ok(press(s, code, {target: button}), code); assert.equal(sent.at(-1).climb, climb, code);
+    s.releaseKeys(); assert.equal(sent.at(-1).climb, 0);
+  }
+  assert.ok(press(s, 'ArrowDown', {target: button})); assert.equal(sent.at(-1).forward, -1); s.releaseKeys();
+  const asked = []; s.action = (...args) => asked.push(args); s.paintStrip();
+  assert.ok(press(s, 'Space', {target: button}));
+  assert.deepEqual(asked, [['cruise', true]]);
+  assert.equal(press(s, 'KeyW', {target: button, ctrlKey: true}), false);
+  assert.equal(press(s, 'KeyW', {target: {closest: () => true}}), false);
+  s.document.querySelector = selector => selector.startsWith('dialog') ? {open: true} : null;
+  assert.equal(press(s, 'KeyW', {target: button}), false);
+  s.socket = s.state = null; s.destroy();
+});
+
+test('A and Q, D and E turn every aircraft; on the wing W and S are the speed', () => {
+  for (const family of ['conventional', 'multirotor', 'vdt']) {
+    const {s} = studio({family}), inputs = [];
+    online(s, {...flying, cruise_requested: family !== 'conventional'});
+    s.send = packet => packet.input && inputs.push(packet.input);
+    s.syncPilot();
+    for (const [code, sign] of [['KeyA', -1], ['KeyQ', -1], ['KeyD', 1], ['KeyE', 1]]) {
+      s.keyboard.press(code); assert.deepEqual(inputs.at(-1), {forward: 0, right: 0, climb: 0, yaw: sign}, family + code);
+      s.releaseKeys(); assert.deepEqual(inputs.at(-1), {forward: 0, right: 0, climb: 0, yaw: 0});
+    }
+    s.keyboard.press('KeyW'); assert.equal(inputs.at(-1).forward, 1, family);
+    s.socket = s.state = null; s.destroy();
+  }
+});
+
+test('a held key follows a change to cruise and back before the server has answered', () => {
+  const {s} = studio({family: 'vdt'}), sent = [];
+  online(s, {...flying, altitude_m: 15, cruise_requested: false, mission: {test_phase: 'idle'}});
+  s.send = message => sent.push(message);
+  s.syncPilot();
+  s.keyboard.press('KeyW', 41);
+  s.toggleCruise();
+  assert.deepEqual(sent.slice(-2), [{type: 'action', action: 'cruise', value: true}, {type: 'input', input: {forward: 1, right: 0, climb: 0, yaw: 0}}]);
+  s.syncPilot();
+  s.toggleCruise();
+  s.state = {...s.state, cruise_requested: true}; s.syncPilot();
+  assert.deepEqual(sent.slice(-2), [{type: 'action', action: 'cruise', value: false}, {type: 'input', input: {forward: 0, right: 0, climb: 1, yaw: 0}}]);
+  s.state = {...s.state, cruise_requested: false}; s.syncPilot();
+  assert.equal(s.pendingCruise, undefined);
+  s.socket = s.state = null; s.destroy();
+});
+
+test('the step T names what it does and why it cannot be pressed yet', () => {
+  const {s} = studio({family: 'vdt'});
+  const cruise = more => {online(s, {...flying, flight_regime: 'hover', vdt: {tilt_from_vertical_deg: [0, 0]}, ...more}); s.syncPilot(); const {next, steps} = stripOf(s); return [next, ...steps].find(step => step.id === 'cruise');};
+  assert.deepEqual([cruise({altitude_m: 2}).disabled, cruise({altitude_m: 2}).reason], [true, '고도 4 m부터']);
+  assert.deepEqual([cruise({altitude_m: 8}).label, cruise({altitude_m: 8}).disabled], ['순항 전환', undefined]);
+  // Blue goes the way of the flight: 이륙, 순항 전환, 착륙 전환, 착륙.
+  const blue = more => {cruise(more); return stripOf(s).next.label;};
+  assert.deepEqual([blue({altitude_m: 2}), blue({altitude_m: 8}), blue({altitude_m: 8, cruise_requested: true})], ['착륙', '순항 전환', '착륙 전환']);
+  s.trip = {airborne: true, wing: true}; assert.equal(blue({altitude_m: 8}), '착륙'); s.trip = null;
+  assert.equal(cruise({altitude_m: 8, cruise_requested: true}).label, '착륙 전환');
+  assert.equal(cruise({grounded: true, phase: 'ready'}).reason, '이륙 뒤 가능');
+  s.state = {...flying, flight_regime: 'transition_to_cruise', vdt: {tilt_from_vertical_deg: [40, 40]}};
+  assert.match(words(s), /40°/);
+  s.socket = s.state = null; s.destroy();
+});
+
+test('an automatic mission is taken back by hand with the step beside it', () => {
+  const {s} = studio({family: 'vdt'}), sent = online(s, {...flying, altitude_m: 30, mission: {test_phase: 'route_cruise'}, cruise_requested: true});
+  s.syncPilot();
+  assert.equal(s.canPilot, false);
+  s.toggleCruise();
+  assert.equal(sent.length, 0);
+  assert.equal(stripOf(s).steps.find(step => step.id === 'return').label, '수동 전환');
+  s.returnOrManual();
+  assert.equal(sent.at(-1).action, 'cancel_assist');
+  s.state = {...s.state, mission: {test_phase: 'manual'}};
+  assert.equal(s.canPilot, true);
+  s.socket = s.state = null; s.destroy();
+});
+
+test('the runway step says why the roll may not begin and is never sent while it may not', () => {
+  const {s} = studio({family: 'conventional'}), sent = [];
+  s.config.site.runway = {length_m: 160};
+  s.action = id => sent.push(id);
+  const show = changes => {online(s, {...flying, phase: 'ready', grounded: true, on_runway: true, along_runway_m: 137.43, altitude_m: 0, ...changes}); s.syncPilot(); return stripOf(s).next;};
+  for (const [block, why] of [['short_runway', /활주로 부족/], ['battery', /배터리/], ['heading', /활주로 방향/], ['off_runway', /활주로 밖/]]) {
+    const step = show({departure_assist_block: block});
+    assert.ok(step.disabled && why.test(step.reason), block);
+    s.takeoffOrLand(); press(s, 'Space');
+    assert.equal(sent.length, 0);
+  }
+  assert.deepEqual([show({along_runway_m: 0}).label, s.stripView.next.disabled], ['활주', false]);
+  press(s, 'Space');
+  assert.equal(show({grounded: false, phase: 'flying', departure_assist: true}).label, '직접 조종');
+  press(s, 'Space');
+  assert.deepEqual(sent, ['takeoff', 'cancel_assist']);
+  s.socket = s.state = null; s.destroy();
+});
+
+test('from its stand the one next step goes through the whole procedure, and Space lifts off only on the FATO', () => {
+  const {s} = studio({family: 'vdt'}), sent = [];
+  s.manualVdt = true; s.passengers = 2;
+  s.config.site.manual_gate = {gate: 'G5', fato: 'F1', seats: 4, north_m: 17, east_m: -41, heading_deg: 113};
+  s.model.passenger_seats = 4;
+  assert.equal(s.pose(0).east_m, -41);
+  s.passengers = 0;
+  assert.equal(s.pose(0).east_m, 0, 'without passengers it stands on the FATO');
+  s.passengers = 2;
+  s.action = (...args) => sent.push(args);
+  const at = (stage, more = {}) => {
+    const {drive, carrier, ...rest} = more;
+    online(s, {...flying, phase: 'ready', grounded: true, altitude_m: 0, time_s: 0, heading_deg: 113, ...rest,
+      ground_service: {stage, gate: 'G5', fato: 'F1', charger: 'C5', passengers: 2, on_board: 0, start_s: 0, duration_s: 0, ...(drive ? {drive} : {}), ...(carrier ? {carrier} : {})}});
+    return stripOf(s);
+  };
+  let view = at('gate');
+  assert.deepEqual([view.word.text, view.next.label], ['주기장 G5 대기', '승객 탑승']);
+  s.takeoffOrLand(); assert.deepEqual(sent, []);
+  press(s, 'Space'); assert.deepEqual(sent.pop(), ['ground', 'board']);
+  assert.equal(at('boarded', {paused: true}).next.disabled, true);
+  const drive = {bearing_deg: 113, remaining_m: 34.5, speed_mps: 1.2, can_dock: false};
+  view = at('taxi_out', {drive});
+  assert.match(view.word.text, /F1까지 3[45] m/);
+  assert.ok(s.canPilot && s.pilotGuide === 'taxi' && view.next.disabled);
+  assert.match(at('taxi_out', {drive: {...drive, remaining_m: 4.5, dock_radius_m: 6.64}}).word.text, /조종 놓고 정지/);
+  press(s, 'Space'); assert.deepEqual(sent, []);
+  assert.equal(at('taxi_out', {drive: {...drive, remaining_m: 4.5, dock_radius_m: 6.64, speed_mps: 0, can_dock: true}}).next.label, '이륙');
+  press(s, 'Space'); assert.deepEqual(sent.pop(), ['takeoff']);
+  assert.equal(at('taxi_out', {drive: {...drive, speed_mps: 0, can_dock: true}}).next.label, '위치 확정', 'an older server needs the parking first');
+  for (const [stage, action] of [['arrival', 'taxi_in'], ['unload', 'alight'], ['service', 'charge']]) {
+    assert.equal(at(stage).next.disabled, false, stage);
+    press(s, 'Space'); assert.deepEqual(sent.pop(), ['ground', action]);
+  }
+  s.socket = s.state = null; s.destroy();
+});
+
+test('the flight begins by itself once the picture stands, and only then', () => {
+  const {s} = studio({practice: true}), {sockets} = server(s);
+  s.selectModel('joby_s4');
+  s.padReady = false;
+  s.begin({modelId: 'joby_s4', name: 'Joby S4', passengers: 0});
+  assert.equal(sockets.length, 0);
+  assert.equal(stripOf(s).next.disabled, true);
+  s.padReady = true;
+  s.begin({modelId: 'joby_s4', name: 'Joby S4', passengers: 0});
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, 'ws://127.0.0.1:8766/api/v1/drone/flight');
+  s.begin(); assert.equal(sockets.length, 1, 'once');
+  assert.equal(s.craftName, 'Joby S4');
+  s.scene = null; s.destroy();
+});
+
+test('an end, a landing and a collision each show the result, and the flight is kept once for the records', () => {
+  for (const end of ['landed', 'crashed', 'left']) {
+    const {s} = studio(), {told} = server(s);
+    s.begin({modelId: 'camera', name: '촬영용 쿼드', site: 'field'});
+    told({type: 'ready', run_id: 'one'});
+    told(sample({}));
+    told(sample({phase: 'flying', grounded: false, altitude_m: 9, time_s: 10}));
+    told(sample({phase: 'flying', grounded: false, altitude_m: 9, time_s: 40, north_m: 300, battery_pct: 71}));
+    if (end === 'landed') told(sample({time_s: 45, battery_pct: 70, north_m: 300}));
+    else if (end === 'crashed') told(sample({phase: 'collision', time_s: 45, grounded: false, altitude_m: 8, north_m: 300}));
+    else s.finish();
+    const view = stripOf(s);
+    assert.ok(view.result, end);
+    assert.deepEqual(view.reads.list.map(item => item.label), ['비행 시간', '비행 거리', '남은 배터리']);
+    assert.equal(view.next.label, '다시 비행');
+    assert.ok(view.steps.some(step => step.label === '비행 기록'));
+    if (end === 'crashed') assert.match(view.word.text, /충돌/);
+    if (end === 'landed') assert.match(view.word.text, /착륙 완료/);
+    s.finish();
+    const kept = JSON.parse(s.window.localStorage.getItem('aerodt.flights.v1'));
+    assert.deepEqual([kept.length, kept[0].end, kept[0].modelId, kept[0].from, kept[0].way], [1, end, 'camera', 'field', 'free'], end);
+    assert.ok(kept[0].seconds >= 25 && kept[0].metres > 200);
+    s.scene = null; s.destroy();
+  }
+});
+
+test('leaving a flight by hand in the air pauses it and asks; staying lets it go on', () => {
+  const {s} = studio(), sent = online(s, flying);
+  s.active = true; s.events = new AbortController();
+  assert.equal(s.leaveQuestion(), null, 'nothing has flown yet');
+  s.trip = {airborne: true, time_s: 9, distance_m: 5};
+  const question = s.leaveQuestion();
+  assert.deepEqual([question.action, question.cancel, sent.at(-1).action], ['비행 종료', '취소', 'pause']);
+  s.state = {...flying, paused: true};
+  question.stay();
+  assert.equal(sent.filter(message => message.action === 'pause').length, 2);
+  s.state = {...flying, grounded: true};
+  assert.equal(s.leaveQuestion(), null, 'on the ground nobody is asked');
+  s.socket = s.state = s.trip = null; s.destroy();
+});
+
+test('a flight opens behind the aircraft, and a view chosen in flight is the first of the next one', () => {
+  const {s} = studio({practice: true});
+  s.selectModel('joby_s4');
+  s.scene = {setView() {}, setMarks() {}, reducedMotion: true, hasCabin: true};
+  online(s, {...flying, phase: 'ready', grounded: true});
+  s.showFirstView(); assert.equal(s.view, 'chase');
+  s.chooseView('pilot'); s.chooseView('chase'); s.chooseView('pilot');
+  s.view = 'chase';
+  s.scene.hasCabin = false;
+  s.showFirstView(); assert.equal(s.view, 'chase', 'the cabin is on its way');
+  s.cabinReady(); assert.equal(s.view, 'pilot');
+  s.selectModel('camera');
+  s.showFirstView(); assert.equal(s.view, 'chase', 'a drone has no seat');
+  s.socket = s.state = s.scene = null; s.destroy();
+});
+
+test('the weather card says the wind that is flown in, and a wind chosen in flight is sent at once and once', () => {
+  const {s} = studio({family: 'multirotor'}); s.openWeather();
+  const card = s.panel.conditions, start = {speed_mps: 3, from_deg: 270};
+  s.paintWeather(null);
+  assert.match(card.textContent, /비행에 적용.*서풍 3\.0 m\/s/);
+  s.paintWeather({wind: {speed_mps: 7.42, from_deg: 45, ned_mps: [-5, -5, -1.5]}});
+  assert.match(card.textContent, /북동풍 7\.4 m\/s.*1\.5/);
+  s.paintWeather({wind: {speed_mps: 0, from_deg: 0}});
+  assert.match(card.textContent, /무풍/);
+  assert.equal(s.windSetting().speed_mps, 3);
+  const sent = online(s, {...flying, live_wind: true, wind: start});
+  s.paintWeather(s.state);
+  const timers = []; s.window.setTimeout = run => {timers.push(run); return timers.length;};
+  s.windEditor.strengths[2].click();
+  timers.splice(0).forEach(run => run());
+  assert.deepEqual(sent.filter(message => message.action === 'wind').map(message => message.value.speed_mps), [6]);
+  assert.match(card.textContent, /서풍 3\.0/, 'only a reading changes the card');
+  s.socket = s.state = null; s.destroy();
+});
+
+test('an air taxi that waits of its own accord says why, once; a take-off pressed twice is asked for once', () => {
+  const {s} = studio({practice: true}), {sockets, told} = server(s);
+  s.begin({modelId: 'camera'});
+  told({type: 'ready', run_id: 'one'}); told(sample({}));
+  const actions = () => sockets[0].sent.filter(message => message.type === 'action').map(message => message.action);
+  s.takeoffOrLand(); told(sample({time_s: 1.1})); s.takeoffOrLand();
+  assert.deepEqual(actions(), ['takeoff']);
+  told(sample({time_s: 2.2})); s.takeoffOrLand();
+  assert.deepEqual(actions(), ['takeoff', 'takeoff'], 'it still stands: asked again');
+  for (const [why, said] of [['high_ground', /높은 지면, 착륙 불가/], ['way_home', /직선 복귀 고도/], ['closed_ahead', /전방 지형/]]) {
+    told(sample({phase: 'flying', grounded: false, time_s: 60})); s.notice = null;
+    told(sample({phase: 'flying', grounded: false, time_s: 61, stays_for: why}));
+    assert.match(s.notice?.text ?? '', said); s.notice = null;
+    told(sample({phase: 'flying', grounded: false, time_s: 62, stays_for: why}));
+    assert.equal(s.notice, null, why + ': said once');
+  }
+  told({type: 'notice', message: "'NoneType' object is not subscriptable"});
+  assert.equal(s.notice.text, '조종 요청 처리 실패', 'a raw exception is one short line');
+  s.scene = null; s.destroy();
+});
+
+test('the keys of a first flight go as they are used and stay away once closed', async () => {
+  const {KeyHints} = await import(new URL('solutions/aam/flight_simulation/ui/key_hints.js', repo).href);
+  const {document, window} = page(), stage = new Element('div'), storage = window.localStorage, marks = [['up', 'down', 'turn-left', 'turn-right'], ['up', 'down', 'left', 'right']];
+  const make = () => new KeyHints(document, stage, {say: ko => ko, storage});
+  const hints = make();
+  hints.show(true, marks);
+  assert.deepEqual(stage.querySelectorAll('kbd').map(node => node.textContent), ['W', 'S', 'A', 'D', '↑', '↓', '←', '→']);
+  for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft']) hints.used(code);
+  assert.equal(stage.children.length, 1);
+  hints.used('ArrowRight');
+  assert.equal(stage.children.length, 0);
+  make(); assert.equal(stage.children.length, 0, 'known from now on');
+});
+
+test('the credits stand in the frame\'s 출처 while the page is in sight, and nothing of them on the field', () => {
+  const {s, events} = studio(), made = scenes.length;
+  s.activate();
+  assert.equal(scenes.length, made + 1);
+  const shown = events.at(-1);
+  assert.deepEqual([shown.owner, shown.shown, shown.ion, shown.lines.length], ['drone_flight', true, true, 2]);
+  assert.deepEqual(shown.nodes, [s.panel.mapCredits]);
+  s.chooseView('fpv');
+  assert.deepEqual(events.at(-1).nodes, [s.panel.feedCredits], 'the onboard view credits its own picture');
+  s.deactivate();
+  assert.deepEqual(events.at(-1), {owner: 'drone_flight', shown: false});
+  assert.equal(scenes.at(-1).destroyed, 1);
+  s.destroy();
+});
+
+test('what a collision ended stays ended while the aircraft hangs where it struck', () => {
+  const room = Object.assign(Object.create(DroneStudio.prototype), {trip: null, result: null});
+  const at = (time_s, north_m, phase = 'flying') => ({time_s, north_m, east_m: 0, altitude_m: 5, battery_pct: 90, grounded: false, phase});
+  room.followTrip(at(1, 0), null); room.followTrip(at(2, 10), at(1, 0));
+  const result = room.result = {word: 'struck'};
+  room.followTrip(at(3, 12, 'collision'), at(2, 10));
+  assert.equal(room.result, result);
+  assert.equal(room.trip.distance_m, 10, 'nothing is flown after it');
 });

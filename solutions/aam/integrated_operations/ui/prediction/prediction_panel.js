@@ -1,5 +1,6 @@
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
+import {codeName} from '../../../../../platform/web/shell/interior_language.js';
 import {ROLES,MAX_FORECASTS,PHASES,uams,airborne,predicted,located,distance,scopeFor,candidates,checkedForecast,matchingForecast,pathFor,predictionEvents} from '../../../../../platform/web/prediction_data.js';
 import {predictionMap,altitudeProfile} from '../../../../../platform/web/prediction_map.js';
 import {predictionExample} from '../../../../../platform/web/prediction_examples.js';
@@ -161,10 +162,10 @@ export class PredictionPanel {
     this.mapSubtitle.textContent=this.example?'예시 데이터, 실제 운항과 독립':this.role==='psu'?`${data.ports.length}개 버티포트, ${data.network.links?.length??0}개${this.contextSource==='physical'?'보고':'저장'} 항로 구간`:'주변 교통과 미래 경로를 같은 평면에서 확인';
     this.stats.replaceChildren(...[['관측 기체',visible.length],['예측 수신',`${ready.length}/${Math.min(MAX_FORECASTS,entities.filter(predicted).length)}`]].map(([label,value])=>e('div',{},e('strong',{text:String(value)}),e('span',{text:label}))));
     // Only the map and result regions redraw; role controls and inputs retain focus.
-    const focused=this.mapHost.contains?.(this.document.activeElement)?this.document.activeElement?.getAttribute('aria-label'):null;
+    const focused=this.mapHost.contains?.(this.document.activeElement)?codeName(this.document.activeElement):null;
     this.mapHost.replaceChildren(predictionMap(this.document,{entities,ports:data.ports,network:data.network,forecasts,scope,role:this.role,
       selected,highlight:this.highlight,horizon:this.horizon,now,epoch,zoom:this.zoom,layers:this.layers,example:this.example,size:this.mapHost.getBoundingClientRect?.(),onPick:(kind,id)=>this.pick(kind,id)}));
-    if(focused)[...this.mapHost.querySelectorAll('[role=button]')].find(n=>n.getAttribute('aria-label')===focused)?.focus?.({preventScroll:true});
+    if(focused)[...this.mapHost.querySelectorAll('[role=button]')].find(n=>codeName(n)===focused)?.focus?.({preventScroll:true});
     this.mapStatus.textContent=this.example?'EXAMPLE: 경로와 이벤트는 시연용 합성 데이터':this.stale?'현재 상태 수신 지연, 예측 결과 숨김':
       !this.config?'예측 모델 설정 확인 중, 현재 위치와 항로 표시':!this.enabled?'UAM 예측 생성 꺼짐, 현재 위치와 항로 표시':ready.length?`예측 ${ready.length}대 표시 (전체 교통의 일부, 최대 ${MAX_FORECASTS}대)`:'예측 입력 준비 또는 수신 대기, 현재 위치만 표시';
     this.paintFeed(events,ready,scope,forecasts,now);

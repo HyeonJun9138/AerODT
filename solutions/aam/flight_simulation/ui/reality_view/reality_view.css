@@ -6,7 +6,6 @@
 .block-comparison {
   position:absolute; inset:0; z-index:1; width:auto; height:auto; max-width:none; max-height:none; margin:0; border:0; padding:0;
   overflow:hidden; background:var(--adt-color-bg); color:var(--adt-color-text-1); font:var(--adt-text-body)/var(--adt-leading) var(--adt-font);
-  --adt-dock-left:clamp(248px,21%,288px);
 }
 .block-comparison:not([open]) { display:none; }
 .block-comparison,.block-comparison * { box-sizing:border-box; }
@@ -37,22 +36,27 @@
   box-shadow:var(--adt-shadow-raised); font-size:var(--adt-text-small); font-weight:var(--adt-weight-semibold);
 }
 .block-comparison[data-layout=split][data-presenting] [data-observation-delay]:not([hidden]) { grid-area:1 / 2; }
-/* The flight window: what the flight is set to, the keys while it is flown by hand, its run, and how it is going. */
-.block-comparison .adt-float[data-panel=flight] { flex:none; }
-/* A long word of how the flight stands (a camera notice) gives way in the head, never the window's short name. */
-.block-comparison .adt-float__title { flex-shrink:0; }
-.block-flight { display:grid; gap:var(--adt-space-3); }
+/* The panel: what the flight is set to, the keys while it is flown by hand, and how its links go. */
+.block-comparison[data-panel=open] .block-panes { right:calc(var(--adt-panel-width) + 28px); }
+.block-comparison .block-panes { transition:right var(--adt-motion-panel) var(--adt-ease); }
+.block-comparison section { min-width:0; }
+.block-flight { display:grid; gap:var(--adt-space-4); }
 .block-settings { display:grid; gap:var(--adt-space-2); }
-.block-settings label { display:grid; grid-template-columns:minmax(3.6rem,1fr) minmax(0,2.2fr); align-items:center; gap:var(--adt-space-2); color:var(--adt-color-text-2); }
+.block-settings label { display:grid; grid-template-columns:minmax(4.4rem,1fr) minmax(0,2.4fr); align-items:center; gap:var(--adt-space-3); color:var(--adt-color-text-2); }
 .block-settings label[hidden],.block-controls [hidden] { display:none; }
-.block-settings label:is(.block-record,.block-gps-denied) { display:inline-flex; justify-self:start; color:var(--adt-color-text-1); }
+.block-settings label:is(.block-record,.block-gps-denied) { display:inline-flex; justify-self:start; min-height:30px; color:var(--adt-color-text-1); }
 .block-diagnostics div.block-visual-fix[hidden] { display:none; }
 .block-settings select { min-width:0; width:100%; }
-/* While the flight is flown the settings cannot change: they read as values, a short line each, and the flight
-   picture window under them keeps its room on a short screen. */
+/* While the flight is flown the settings cannot change: they read as values, a short line each. */
 .block-settings select:disabled { appearance:none; height:auto; padding:0; border-color:transparent; background:transparent; opacity:1; color:var(--adt-color-text-1); }
 :is(#studio-shell,.mw-root,#home,.ww-shell) .block-settings select:disabled:not([multiple]):not([size]) { padding-right:0!important; background-image:none!important; }
 .block-settings :focus-visible { outline:2px solid var(--adt-color-focus); outline-offset:-2px; }
+.block-more>summary { display:flex; align-items:center; min-height:36px; font-weight:var(--adt-weight-semibold); cursor:pointer; list-style:none; }
+.block-more>summary::-webkit-details-marker { display:none; }
+.block-more>summary::after { content:""; width:6px; height:6px; margin:-3px 4px 0 auto; border:solid currentColor; border-width:0 1.4px 1.4px 0; transform:rotate(45deg); }
+.block-more[open]>summary::after { margin-top:4px; transform:rotate(225deg); }
+.block-more { border-block:1px solid var(--adt-color-border); }
+.block-more[open] { padding-bottom:var(--adt-space-3); }
 .block-keys { display:none; margin:0; padding:0; list-style:none; grid-template-columns:repeat(2,max-content); justify-content:space-between; gap:var(--adt-space-2) var(--adt-space-3); white-space:nowrap; }
 .block-comparison[data-pilot=manual] .block-keys { display:grid; }
 /* The space bar lifts off and sets down only away from the campus, where the pilot starts on the ground. */
@@ -62,12 +66,9 @@
   display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 5px; border:1px solid var(--adt-color-border-strong);
   border-radius:var(--adt-radius-control); background:var(--adt-color-surface-raised); color:var(--adt-color-text-1); font:inherit; font-size:var(--adt-text-meta); font-weight:var(--adt-weight-semibold);
 }
-.block-keys kbd[data-held] { border-color:transparent; background:var(--adt-color-accent); color:var(--adt-color-on-accent,#fff); }
+.block-keys kbd[data-held] { border-color:transparent; background:var(--adt-color-accent); color:var(--adt-color-on-accent); }
 .block-keys span { margin-inline-start:var(--adt-space-1); }
-.block-controls { display:flex; gap:var(--adt-space-2); }
-.block-controls [data-run] { flex:1; min-width:0; }
-.block-controls [data-run] svg { width:16px; height:16px; }
-.block-diagnostics { display:grid; gap:var(--adt-space-1); margin:0; padding-top:var(--adt-space-2); border-top:1px solid var(--adt-color-border); }
+.block-diagnostics { display:grid; gap:var(--adt-space-1); margin:0; }
 /* A value too long to stand beside its name (the three rates of the camera link) takes the next line whole. */
 .block-diagnostics div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 var(--adt-space-3); }
 .block-diagnostics div:has(dd:empty) { display:none; }
@@ -76,58 +77,37 @@
 /* A line of several rates (카메라 수신) starts beside its name and breaks between the rates. */
 .block-diagnostics dd:has(> span) { flex:1 1 0; min-width:0; white-space:normal; }
 .block-diagnostics dd > span { white-space:nowrap; }
+/* The strip: where the flight stands, its readings, its run, and the way flown along its upper edge. */
+.block-strip { overflow:hidden; }
+.block-phase { flex:0 1 auto; min-width:0; max-width:220px; overflow:hidden; font-weight:var(--adt-weight-semibold); }
+.block-phase [data-phase] { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .block-comparison[data-connecting] [data-phase] { color:var(--adt-color-text-2); }
 .block-comparison[data-connection-error] [data-phase] { color:var(--adt-color-status-caution); }
-/* The flight picture as a window while the map fills the scene. A camera picture stays dark in either theme. */
-/* Short of room under the flight window, the picture gets lower rather than running off the screen. */
-.block-comparison .adt-float[data-panel=picture] { flex:0 1 auto; min-height:120px; }
-.block-comparison .adt-float[data-panel=picture]>.adt-float__body { display:flex; flex-direction:column; overflow:hidden; }
-.block-comparison .adt-float[data-unused] { display:none; }
-.block-picture { flex:0 1 auto; min-height:0; aspect-ratio:16 / 10; background:var(--adt-flight-ground); border-radius:0 0 var(--adt-radius-panel) var(--adt-radius-panel); overflow:hidden; }
-.block-picture .block-external { width:100%; height:100%; }
-/* The readings: a strip at the bottom of the scene, as DroneSim's. */
-.block-comparison .adt-float[data-panel=readings] { width:max-content; max-width:100%; }
-.block-comparison .adt-float[data-panel=readings]>.adt-float__head { display:none; }
-.block-comparison .adt-float[data-panel=readings]>.adt-float__body { padding:var(--adt-space-2) var(--adt-space-1); overflow:hidden; }
-.block-readout { display:flex; align-items:stretch; }
-.block-readings { display:flex; align-items:stretch; margin:0; white-space:nowrap; }
-.block-readings>div,.block-timeline { padding:0 var(--adt-space-3); }
-.block-readings>div+div,.block-timeline { border-inline-start:1px solid var(--adt-color-border); }
-.block-readings dt,.block-timeline>div>span { display:block; color:var(--adt-color-text-3); font-size:var(--adt-text-meta); line-height:1.4; }
-.block-readings dd { margin:0; display:flex; align-items:baseline; gap:3px; }
-.block-readings dd b { min-width:2.2ch; font-size:var(--adt-text-page); font-weight:var(--adt-weight-semibold); line-height:1.25; font-variant-numeric:tabular-nums; }
-.block-readings dd span { color:var(--adt-color-text-3); font-size:var(--adt-text-meta); }
-.block-timeline { min-width:8.5rem; }
-.block-timeline>div { display:flex; justify-content:space-between; align-items:baseline; gap:var(--adt-space-3); }
-.block-timeline time { font-size:var(--adt-text-page); font-weight:var(--adt-weight-semibold); line-height:1.25; font-variant-numeric:tabular-nums; }
-.block-readout progress { display:block; width:100%; height:3px; margin-top:var(--adt-space-1); overflow:hidden; border:0; border-radius:var(--adt-radius-pill); background:var(--adt-color-border); appearance:none; }
-.block-readout progress::-webkit-progress-bar { background:var(--adt-color-border); }
-.block-readout progress::-webkit-progress-value { background:var(--adt-color-accent); }
-.block-readout progress::-moz-progress-bar { background:var(--adt-color-accent); }
+.block-controls { display:flex; gap:var(--adt-space-2); }
+.block-controls .adt-btn { min-height:44px; white-space:nowrap; }
+.block-controls [data-run] { min-width:0; padding-inline:20px; }
+.block-controls [data-run] svg { width:18px; height:18px; }
+.block-course { position:absolute; inset:0 0 auto; }
+.block-course progress { display:block; width:100%; height:3px; border:0; background:none; appearance:none; }
+.block-course progress::-webkit-progress-bar { background:none; }
+.block-course progress::-webkit-progress-value { background:var(--adt-color-accent); }
+.block-course progress::-moz-progress-bar { background:var(--adt-color-accent); }
 /* Flown by hand there is no course to be along. */
-.block-comparison[data-pilot=manual] .block-readout progress { visibility:hidden; }
-/* Phones (2026-12-16 user request "모바일 버전 화면에도"). Held upright the windows are one sheet along the bottom
-   (design_system/studio.css) and the scene is framed into what the sheet leaves above it; side by side, the two
-   pictures stand one over the other. On a phone on its side the left windows end above the credit line. In both
-   the flight window's settings scroll while its run and how the flight goes stay in sight. */
+.block-comparison[data-pilot=manual] .block-course { visibility:hidden; }
+/* The drone's picture as a small window while the rebuilt one fills the stage. A camera picture stays dark in either theme. */
+.block-picture { position:absolute; z-index:3; left:12px; bottom:12px; width:clamp(220px,22vw,340px); aspect-ratio:16 / 10; overflow:hidden; border-radius:var(--adt-radius-panel); background:var(--adt-flight-ground); box-shadow:var(--adt-shadow-overlay); }
+.block-picture[hidden] { display:none; }
+.block-picture .block-external { width:100%; height:100%; }
+/* A phone held upright has the two pictures one over the other, with the strip under them. */
 @media (max-width:640px) {
-  .block-comparison[open] { display:flex; flex-direction:column; }
-  .block-comparison .block-panes,
-  .block-comparison:has(.adt-dock--left>.adt-float:not([hidden],[data-unused])) .block-panes { position:relative; inset:auto; flex:1 1 0; min-height:0; }
+  .block-comparison .block-panes,.block-comparison[data-panel=open] .block-panes { right:0; bottom:74px; }
   .block-comparison[data-layout=split][data-presenting] .block-panes { grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(2,minmax(0,1fr)); }
-  .block-comparison > .adt-docks { position:relative; inset:auto; flex:0 1 auto; margin:8px 8px calc(8px + var(--app-credit-room,0px)); }
-  .block-comparison > .adt-docks > .adt-dock--bottom { flex-shrink:0; }
-  .block-comparison .adt-float[data-panel=flight] { flex:0 1 auto; }
+  .block-picture { bottom:86px; width:46vw; }
+  .block-phase { max-width:86px; font-size:var(--adt-text-small); }
+  .block-strip .adt-num { min-width:0; }
+  .block-comparison .block-controls .adt-btn { padding-inline:14px; }
 }
-@media (max-height:500px) and (pointer:coarse) {
-  .block-comparison > .adt-docks > .adt-dock--left { bottom:var(--app-credit-room,0px); }
-}
-@media (max-width:640px), (max-height:500px) and (pointer:coarse) {
-  .block-comparison .adt-float[data-panel=flight] > .adt-float__body { display:flex; flex-direction:column; overflow:hidden; }
-  .block-comparison .block-flight { display:flex; flex-direction:column; min-height:0; }
-  .block-comparison .block-flight > * { flex:none; }
-  .block-comparison .block-flight > .block-settings { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-}
+@media (max-height:500px) and (pointer:coarse) { .block-picture { bottom:78px; width:180px; } }
 .reality-stage { background: var(--adt-flight-ground); outline: 0; }
 /* A page that goes with the flight (a recording, the sample, the site photographs, the training results) takes the
    scene's place inside the frame when its view is chosen in the bar (studio.js `show`). */

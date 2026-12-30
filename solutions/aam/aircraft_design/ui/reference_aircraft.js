@@ -1,196 +1,254 @@
-// KP2A and KP2A-SKID in the four steps of 설계. Their shape is given; their data, their controllers and their tests are the
-// KP-2 desk's own (aircraft_analysis/ui/vehicle_vdt/flight_sim_studio.js). The desk stands here behind a bar of this page:
-// step 2 shows its data, step 3 its controllers, step 4 its tests.
-import {FlightSimStudio} from '../../aircraft_analysis/ui/vehicle_vdt/flight_sim_studio.js';
-import {Kit,askUnder} from '../../aircraft_analysis/ui/vehicle_vdt/ui_kit.js';
-import {request} from '../../aircraft_analysis/ui/studio.js';
-import {DesignView} from './design_view.js';
-import {icon} from '../../aircraft_analysis/ui/instruments.js';
-import {openDesign} from '../../../../platform/web/shell/flight_lab_link.js';
+// KP-2A and KP-2A 스키드 in the steps 2 to 4 of 기체 설계. Their data, controllers and tests are the KP-2 desk's own
+// (aircraft_analysis/ui/vehicle_vdt/): this file keeps the chosen set-up of the aircraft, saves it by itself under a name in
+// this browser, winds changes back, and gives the parts of the desk what they ask of the page they stand on.
+import {VdtModelStudio} from '../../aircraft_analysis/ui/vehicle_vdt/model_studio.js';
+import {ControllerPanel} from '../../aircraft_analysis/ui/vehicle_vdt/controller_panel.js';
+import {readAeroXml,exportComponent,replaceComponent} from '../../aircraft_analysis/ui/vehicle_vdt/model_files.js';
+import {API,Kit,request} from '../../aircraft_analysis/ui/vehicle_vdt/ui_kit.js';
+import {ReferenceModel} from './reference_model.js';
+import {ReferenceControl} from './reference_control.js';
+import {ReferenceCheck} from './reference_check.js';
+import {askName,saveFile,sureToDelete} from './aircraft_menu.js';
 
-const MODEL='kp2a_v04';
-const SHELF='kp2a';  // the same aircraft on the shelf of 비행 시뮬레이션 (flight_choices.js)
-const LOOKS={'KP2A':{exterior:'wheels',preset:'kp2a'},'KP2A-SKID':{exterior:'skid',preset:'kp2a_skid'}};
-// What the page of step 4 shows of the desk: the conditions, the test under way or its results, the list of tests.
-const PARTS={test:'test',run:'results',results:'results',mode:'list',flight:'results'};
+const FLOWN='aerodt.design.flown.v1';
+export const MODEL='kp2a_v04';
+const CHOSEN='aerodt.vehicletwin.kp2.controller.v1/',PLACE='aerodt.vehicletwin.kp2.preset.v1/',SAVE_AFTER=900,DEPTH=60;
+const LOOK=new URL('./reference_aircraft.css',import.meta.url).href;
+export const COMPONENTS=[['airframe','질량 특성','Mass'],['motor','모터와 인버터','Motor and inverter'],['propeller','프로펠러','Propeller'],['battery','배터리','Battery']];
+const copy=value=>JSON.parse(JSON.stringify(value));
+
+// The desk's data and its rules without its drawing: the pages here draw.
+class Setups extends VdtModelStudio{
+  constructor(options,twin){super(options);this.twin=twin;}
+  render(){this.twin.redraw();}
+  refreshLibrary(){}
+  validate(){return !!this.data;}
+  note(text='',error=false){if(text&&error)this.twin.note(text,true);}
+  changed(){this.twin.edited();}
+  freeName(){
+    const taken=new Set(this.stores().map(entry=>entry.name)),word=this.twin.t('설정','Set-up');
+    let n=2;while(taken.has(word+' '+n))n++;
+    return word+' '+n;
+  }
+  // Another table is an edit of the set-up like any other.
+  swapDb(aero,imported){
+    const next={...copy(this.setup),aero};delete next.aerodb;
+    for(const key of Object.keys(this.db.coefficients))delete next.edits[key];
+    if(imported!==undefined)next.aerodb=imported;
+    return this.become(next);
+  }
+  become(next){
+    return this.task('',async current=>{
+      await this.preview(next);
+      if(!current())return;
+      const name=this.savedName;this.setDraft(next);this.savedName=name;this.changed();
+    });
+  }
+}
 
 export class ReferenceAircraft{
   constructor(host,room){
-    Object.assign(this,{host,room,document:room.document,window:room.window,t:room.t});
-    this.kit=new Kit(this.document);
+    Object.assign(this,{host,room,document:room.document,window:room.window,t:room.t,active:true,view:'model',undo:[],redo:[],controllers:new Map(),tests:null,testId:null});
     this.over=new AbortController();
-    host.innerHTML=`<div class="fd-reference">
-      <div class="fd-fixed" hidden><div class="fd-orbit"></div>
-        <aside class="fd-card"><header><h2></h2></header><div class="fd-card__body"></div></aside></div>
-      <div class="fd-desk" hidden><div class="fd-line"><div class="adt-seg" role="group" aria-label="${this.t('조건별 시험','Flight tests')}">
-        <button type="button" data-part="test">${this.t('시험 조건','Conditions')}</button>
-        <button type="button" data-part="results">${this.t('결과','Results')}</button>
-        <button type="button" data-part="list">${this.t('시험 목록','Tests')}</button></div>
-        <div class="studio-shell__slot" data-slot="views"></div><span class="fd-gap"></span><div class="studio-shell__slot" data-slot="tools"></div></div>
-        <div class="fd-desk__room"></div></div></div>`;
-    host.querySelector('.fd-line .adt-seg').addEventListener('click',event=>{
-      const part=event.target.closest('[data-part]')?.dataset.part;
-      if(part)this.part(part);
-    },{signal:this.over.signal});
-  }
-  find(css){return this.host.querySelector(css);}
-  get models(){return this.studio?.models;}
-  get modified(){return Boolean(this.models?.data&&this.models.edited);}
-
-  async open(id){
-    this.id=id;
-    const look=LOOKS[id];
-    if(!this.studio){
-      this.find('.fd-reference').dataset.waiting='';
-      this.studio=new FlightSimStudio({document:this.document,window:this.window,host:this.find('.fd-desk__room'),
-        loading:this.cover(),onView:()=>{this.paint();},
-        openFlight:async(host,prepared,onConfigure)=>{
-          const [{DroneStudio}]=await Promise.all([import('../../flight_simulation/ui/drone_studio.js'),this.engine()]);
-          return new DroneStudio({document:this.document,window:this.window,host,family:'vdt',prepared,onConfigure}).start();
-        }});
-      this.find('.fd-desk__room').studioFrame={views:this.find('[data-slot="views"]'),tools:this.find('[data-slot="tools"]'),key:'flight_design',select(){},scene(){}};
-      const started=this.studio.start();
-      this.studio.configureFlight({mode:'auto',id:MODEL,exterior:look.exterior});
-      await started;
-      if(this.over.signal.aborted)return;
-      delete this.find('.fd-reference').dataset.waiting;
-    }else{
-      if(this.studio.view==='run'||this.studio.view==='flight')this.studio.show('test');
-      this.studio.configureFlight({mode:'auto',id:MODEL,exterior:look.exterior});
+    if(![...this.document.head.children].some(node=>node.href===LOOK)){
+      const sheet=this.document.createElement('link');sheet.rel='stylesheet';sheet.href=LOOK;this.document.head.append(sheet);
     }
-    if(this.models?.data)this.drawShape();
+    this.root=room.root;this.kit=new Kit(this.document);
+    const parts={};
+    host.replaceChildren(...['model','control','check'].map(id=>{const node=parts[id]=this.document.createElement('div');node.className='fd-twin';node.dataset.part=id;node.hidden=true;return node;}));
+    const store=this.document.createElement('div');store.hidden=true;host.append(store);
+    this.models=new Setups({document:this.document,window:this.window,host:store,onBusy:()=>this.room.paintBar(),onError:text=>this.note(text,true)},this);
+    this.controllerPanel=new ControllerPanel({kit:this.kit,window:this.window,studio:this});
+    const desk=room.desk();
+    this.pages={model:new ReferenceModel(parts.model,desk,this),control:new ReferenceControl(parts.control,desk,this),check:new ReferenceCheck(parts.check,desk,this)};
   }
-  // The engine of the map comes with the program. A page opened by its address runs without it (entry.js) until a test
-  // is watched on the screen.
-  engine(){
-    if(this.window.Cesium)return null;
-    return this.fetched??=import('../../../../platform/web/startup_resources.js').then(({loadStartupEngine,loadStartupStylesheet})=>
-      Promise.all([loadStartupEngine({document:this.document}),loadStartupStylesheet({document:this.document})])).catch(error=>{this.fetched=null;throw error;});
+  // ---- what the parts of the desk ask of their page
+  get catalog(){return this.models.catalog;}
+  get model(){return this.models.model;}
+  get modelName(){return this.models.aircraft?.name??'';}
+  get busy(){return !!this.models.busy;}
+  note(text='',error=false){if(text)this.room.notify(text,error);}
+  controllerFor(model=this.model){
+    try{return this.window.localStorage.getItem(CHOSEN+model)||null;}catch{return this.controllers.get(model)??null;}
   }
-  // The fixed shape in 3D beside what the aircraft measures and carries.
-  drawShape(){
-    const {models,t}=this,{fields}=models.base,{values}=models.setup,esc=text=>{const n=this.document.createElement('i');n.textContent=text;return n.innerHTML;};
-    this.find('.fd-fixed h2').textContent=this.id;
-    const groups=[['airframe',t('질량 특성','Mass')],['motor',t('모터와 인버터','Motor and inverter')],['propeller',t('프로펠러','Propeller')],['battery',t('배터리','Battery')]];
-    const show=value=>Number(value).toLocaleString('ko-KR',{maximumFractionDigits:3});
-    const row=(label,value,unit)=>`<tr><th scope="row">${esc(label)}</th><td class="fd-n">${value}</td><td>${esc(unit??'')}</td></tr>`;
-    const body=this.find('.fd-fixed .fd-card__body');
-    body.replaceChildren(models.aircraftSpecs());
-    body.insertAdjacentHTML('beforeend',groups.map(([id,title])=>{
-      const rows=Object.entries(fields).filter(([,f])=>f.group===id&&Number.isFinite(f.value));
-      return rows.length?`<table class="fd-table"><thead><tr><th colspan="3">${title}</th></tr></thead><tbody>${rows.map(([key,f])=>{
-        const value=values[key]??f.value;return key==='soc'?row(f.label,show(value*100),'%'):row(f.label,show(value),f.unit);}).join('')}</tbody></table>`:'';
-    }).join(''));
-  }
-  async stand(){
-    const preset=this.room.book.presets.find(p=>p.id===LOOKS[this.id].preset)??this.room.book.presets.find(p=>p.id==='kp2a');
-    if(!preset||this.standing===this.id)return;
-    this.standing=this.id;
-    try{
-      this.view??=new DesignView(this.find('.fd-fixed .fd-orbit'));
-      const {signal}=this.over,design={...preset.design};
-      await this.view.load(await request('preview',{design},signal),design,null,()=>!signal.aborted&&this.standing===this.id);
-    }catch(error){if(!this.over.signal.aborted){this.standing=null;this.room.notify(error.message,true);}}
+  useController(model,id){
+    this.controllers.set(model,id);
+    try{if(id)this.window.localStorage.setItem(CHOSEN+model,id);else this.window.localStorage.removeItem(CHOSEN+model);}catch{/* kept for this visit */}
   }
 
+  // ---- opening
+  async open(id,exterior){
+    this.id=id;this.exterior=exterior;
+    if(!this.models.data){
+      this.opening??=(this.models.root?this.models.load():this.models.start()).finally(()=>{this.opening=null;});
+      await this.opening;
+      if(!this.models.data)throw Error(this.t('기체 자료 열기 실패','Aircraft data not available'));
+      this.known=this.snapshot();
+      void this.loadRecent();
+    }
+    this.models.selectAircraft(MODEL,exterior);
+    void this.match();
+  }
+  wear(id,exterior){this.id=id;this.exterior=exterior;if(this.models.data)this.models.selectAircraft(MODEL,exterior);}
+  page(step){return this.pages[step];}
   show(step){
-    this.step=step;
-    const shape=step==='shape',{studio,models}=this;
-    this.find('.fd-fixed').hidden=!shape;this.find('.fd-desk').hidden=shape;
-    this.find('.fd-desk').dataset.step=step;
-    if(shape){
-      if(models?.data)this.drawShape();
-      if(this.view)this.view.resume();
-      void this.stand();
-    }else this.view?.pause();
-    if(!shape&&models?.data){
-      if(step==='check'){if(studio.view==='model')studio.show('test');}
-      else{
-        const section=step==='control'?'controller':['controller','overview'].includes(models.section)?'aero':models.section;
-        models.section=section;
-        if(studio.view!=='model')studio.show('model');
-        if(models.panel?.dataset.section!==section)models.redraw(section);
-      }
+    for(const [id,page] of Object.entries(this.pages))if(id!==step){if(page.visible)page.hide();page.host.hidden=true;}
+    this.step=step;this.view=step==='check'?'test':'model';
+    this.pages[step].host.hidden=false;this.pages[step].show();
+  }
+  rest(){for(const page of Object.values(this.pages)){if(page.visible)page.hide();page.host.hidden=true;}}
+  resized(){this.pages[this.step]?.resized?.();}
+  redraw(){for(const page of Object.values(this.pages))if(page.visible)page.paint();}
+  async loadRecent(){
+    try{this.tests=(await request(this.window,'/tests',{signal:this.over.signal})).tests;}
+    catch(error){if(!this.over.signal.aborted)this.tests??=[];return;}
+    this.redraw();
+  }
+  get newest(){return this.own.find(test=>test.status==='done')??null;}
+  get own(){return (this.tests??[]).filter(test=>test.model===MODEL).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));}
+
+  // ---- the set-up: kept by itself, wound back step by step
+  snapshot(){return JSON.stringify({setup:this.models.setup,name:this.models.savedName??''});}
+  get name(){return this.models.data?this.models.savedName??'':'';}
+  // The program's own data comes with a tuned and flown controller. A set-up of one's own owes both after every change.
+  get owed(){
+    if(!this.models.data||this.models.pristine)return {};
+    const {controllerPanel:panel}=this;
+    return {control:!this.controllerFor()||!!panel.loadedFor&&!panel.chosen()?.matches,check:!this.verified().includes(this.stand)};
+  }
+  // The server says which controllers were tuned for the set-up as it is.
+  async match(){try{await this.controllerPanel.load();}catch{return;}if(!this.over.signal.aborted)this.room.paintBar();}
+  get stand(){
+    let sum=7;for(const c of JSON.stringify([this.models.setup,this.controllerFor()]))sum=(sum*31+c.charCodeAt(0))|0;
+    return sum;
+  }
+  verified(){try{return JSON.parse(this.window.localStorage.getItem(FLOWN))??[];}catch{return [];}}
+  // `stand` flew its conditions without a failure.
+  verify(stand){try{this.window.localStorage.setItem(FLOWN,JSON.stringify([stand,...this.verified().filter(at=>at!==stand)].slice(0,40)));}catch{}}
+  get past(){return {undo:this.undo.length>0,redo:this.redo.length>0};}
+  get modified(){return !!this.timer||!!this.failed;}
+  get kept(){
+    const {t}=this;
+    if(!this.models.data)return null;
+    if(this.failed)return {text:t('저장 실패','Not saved'),tone:'danger'};
+    return this.timer||this.writing?{text:t('저장 중','Saving'),tone:'info'}:{text:t('저장됨','Saved'),tone:'ok'};
+  }
+  edited(){
+    const {models}=this;
+    // The first change of the program's own data begins a set-up of its own.
+    if(!models.savedName&&!models.pristine){models.savedName=models.freeName();this.begun=models.savedName;}
+    const now=this.snapshot();
+    if(now===this.known)return;
+    this.undo.push(this.known);if(this.undo.length>DEPTH)this.undo.shift();
+    this.redo=[];this.known=now;this.later();this.redraw();
+  }
+  later(){this.window.clearTimeout(this.timer);this.timer=this.window.setTimeout(()=>void this.keep(),SAVE_AFTER);this.room.paintBar();}
+  async keep(){
+    this.window.clearTimeout(this.timer);this.timer=null;
+    const {models}=this,name=models.savedName;
+    if(!models.data||!name)return;
+    const setup=copy(models.setup),text=JSON.stringify(setup);
+    this.writing=true;this.room.paintBar();
+    try{
+      // The server looks at the numbers first: what cannot fly is not kept.
+      await models.preview(setup);
+      this.window.localStorage.setItem(PLACE+MODEL+'/'+encodeURIComponent(name),text);
+      this.failed=false;
+    }catch(error){if(!this.over.signal.aborted&&error.name!=='AbortError'){this.failed=true;this.note(error.message,true);}}
+    this.writing=false;this.room.paintBar();
+    void this.match();
+  }
+  forget(name){try{this.window.localStorage.removeItem(PLACE+MODEL+'/'+encodeURIComponent(name));}catch{/* no storage */}}
+  wind(way){
+    const from=this[way],to=way==='undo'?this.redo:this.undo;
+    if(!from.length||this.busy)return;
+    to.push(this.known);this.known=from.pop();
+    const {setup,name}=JSON.parse(this.known);
+    this.models.setDraft(setup);this.models.savedName=name;
+    if(!name&&this.begun)this.forget(this.begun);
+    this.failed=false;
+    if(name)this.later();else{this.window.clearTimeout(this.timer);this.timer=null;}
+    this.redraw();this.room.paintBar();
+  }
+  // Another set-up of the list, or the program's own data.
+  async pick(entry){
+    await this.keep();
+    await this.models.applyFile(entry.setup,entry.name);
+    this.undo=[];this.redo=[];this.known=this.snapshot();this.failed=false;
+    this.room.paintBar();
+  }
+  setups(){
+    const {models,t}=this;
+    if(!this.room.reference||!models.data)return [];
+    const all=models.setups();
+    if(all.length<2)return [];
+    return all.map(entry=>({label:entry.name||t('기본 설정','Standard'),checked:(models.savedName??'')===entry.name,press:()=>void this.pick(entry)}));
+  }
+  // The rows of the aircraft's list that belong to its data and its named set-up.
+  fileRows(anchor){
+    const {t,models}=this,name=this.name;
+    if(!models.data)return [];
+    return name?[{icon:'edit',label:t('설정 이름 바꾸기','Rename set-up'),press:()=>void this.rename()},{icon:'trash',label:t('설정 삭제','Delete set-up'),danger:true,press:()=>void this.remove()}]:[];
+  }
+  // What can be taken out of the reference aircraft: a second short list at the same place.
+  exportRows(design){
+    const {t,models}=this,file=(what,label,make)=>({icon:'download',label,press:()=>saveFile(this.document,'kp2a-'+what+'.json',JSON.stringify(make()))});
+    if(!models.data)return [design];
+    const chosen=this.controllerPanel.chosen();
+    return [design,file('setup',t('기체 설정','Aircraft set-up'),()=>models.setup),{icon:'download',label:t('공력표','Aerodynamic table'),press:()=>models.exportDb()},
+      ...COMPONENTS.map(([id,ko,en])=>file(id,t(ko,en),()=>exportComponent(models.setup,models.base,id))),
+      chosen?{icon:'download',label:t('제어기','Controller'),press:()=>this.kit.download(API+'/controllers/'+chosen.id+'?download=true',chosen.id+'.json')}:null].filter(Boolean);
+  }
+  async rename(){
+    const {t,models}=this,before=this.name;
+    const name=await askName(this.document,t,{title:t('설정 이름','Set-up name'),value:before,action:t('저장','Save'),taken:next=>next!==before&&models.stores().some(entry=>entry.name===next)});
+    if(!name||name===before)return;
+    models.savedName=name;await this.keep();
+    if(!this.failed)this.forget(before);
+    this.known=this.snapshot();this.undo=[];this.redo=[];this.room.paintBar();
+  }
+  async remove(){
+    const name=this.name;
+    if(!await sureToDelete(this.room,name))return;
+    this.window.clearTimeout(this.timer);this.timer=null;
+    this.models.savedName='';this.forget(name);
+    await this.pick(this.models.setups()[0]);
+  }
+  // One way in for every file of the aircraft: a set-up, an aerodynamic table (JSON, XML), a component, a controller.
+  async bringIn(file,text){
+    const {models}=this;
+    if(text.trimStart().startsWith('<')){await models.swapDb(models.setup.aero,readAeroXml(text,file.name,this.window.DOMParser,models.base.axes));return true;}
+    let data;try{data=JSON.parse(text);}catch{return false;}
+    if(!data||typeof data!=='object')return false;
+    if(data.coefficients){await models.swapDb(models.setup.aero,data);return true;}
+    if(data.preset){
+      const record=await request(this.window,'/controllers/import',{method:'POST',body:data});
+      if(record.model===MODEL)this.useController(MODEL,record.id);
+      await this.controllerPanel.load();this.redraw();return true;
     }
-    if(step==='control')this.seen=true;
-    this.paint();
-  }
-  part(part){
-    const {studio}=this;
-    if(!studio||studio.busy)return;
-    if(part==='test')studio.show('test');
-    else if(part==='list')studio.showList();
-    else{
-      // With none open, the newest stored test of this aircraft.
-      if(!studio.testId){studio.mode='auto';studio.testId=this.newest()?.id??null;}
-      studio.show('results');
+    if(data.model&&data.values){
+      if(data.model!==MODEL)return false;
+      await this.pick({setup:data,name:models.freeName()});await this.keep();return true;
     }
+    if(data.format!=='aerodt.component.v1'||!COMPONENTS.some(([group])=>group===data.group))return false;
+    await models.become(replaceComponent(models.setup,models.base,data.group,data));return true;
   }
-  newest(){
-    return (this.studio.tests??[]).filter(test=>test.model===MODEL&&test.status==='done')
-      .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0]??null;
+
+  // What the results ask for: the flights of a test that are not finished, and the list when a test is gone.
+  async computeRest(){
+    const {check}=this.pages;check.land();check.test=null;check.turnTo('run');
+    try{await request(this.window,'/tests/'+this.testId+'/run',{method:'POST'});}catch(error){this.note(error.message,true);}
+    void check.poll();
   }
-  // The bar belongs to the room: which aircraft, what is kept, what comes next.
-  paint(){
-    const {studio,room}=this;
-    if(!studio?.models||room.reference!==this)return;
-    const part=PARTS[studio.view],line=this.find('.fd-line');
-    line.hidden=this.step!=='check';
-    for(const button of line.querySelectorAll('[data-part]')){
-      button.setAttribute('aria-pressed',String(button.dataset.part===part));
-      const none=button.dataset.part==='results'?!studio.testId&&!this.newest():button.dataset.part==='list'&&part!=='list'&&studio.tests?.length===0;
-      button.disabled=none||studio.view==='run'&&!studio.reviewingRun&&button.dataset.part!=='results';
-      button.title=none?this.t('저장된 시험 없음','No stored tests'):'';
-    }
-    room.paintReference(this.state());
+  showList(){this.pages.check.turnTo('plan');}
+
+  // ---- the frame's life
+  activate(){if(this.active)return;this.active=true;this.models.activate();this.pages[this.step]?.show();void this.loadRecent();}
+  deactivate(){
+    if(!this.active)return;
+    void this.keep();this.rest();this.active=false;this.pages.check.leave();this.controllerPanel.stop();this.models.deactivate();
+    if(this.step)this.pages[this.step].host.hidden=false;
   }
-  state(){
-    const {models,studio}=this,ready=Boolean(models?.data),flown=(studio?.tests??[]).some(test=>test.model===MODEL&&test.status==='done');
-    return {marks:{shape:'done',model:'done',control:studio?.controllerFor(MODEL)?'done':'open',check:flown?'done':'open'},
-      kept:!ready?'':this.modified?this.t('저장 전','Not saved'):models.savedName||this.t('기본 설정','Default setup'),modified:this.modified};
-  }
-  go(step){return this.room.show(step);}
-  async next(){
-    const order=['shape','model','control','check'],at=order.indexOf(this.step);
-    if(at<3){await this.room.show(order[at+1]);return;}
-    openDesign(this.window,'drone',SHELF,LOOKS[this.id].exterior);
-  }
-  async save(){
-    if(!this.modified)return;
-    await this.room.show('model');
-    this.models.saveDialog(this.room.actions.querySelector('.fd-save'));
-  }
-  async mayLeave(){
-    if(!this.modified)return true;
-    const {t}=this,answer=await askUnder(this.room.root,this.room.shelf,{text:t('저장하지 않은 변경','Unsaved changes'),signal:this.over.signal,
-      answers:[[t('저장 후 이동','Save and continue'),null,true],[t('저장하지 않고 이동','Continue without saving')],[t('취소','Cancel')]]});
-    if(answer===0)await this.models.keep();
-    return answer===1||answer===0&&!this.modified;
-  }
-  // The page goes with a changed set-up (a phone keeps one page at a time): it stays in the list under a free name.
-  stow(){if(this.modified)this.models.stow();}
-  // The flight of a test seen on the screen is made ready behind this.
-  cover(){
-    let box=null;
-    const hide=()=>{box?.remove();box=null;};
-    return {
-      show:(text,{cancel}={})=>{
-        hide();
-        box=this.kit.el('div','fd-cover');box.setAttribute('role','status');
-        const label=this.kit.el('p','adt-loader__label',text),bar=this.document.createElement('progress');
-        const mark=this.kit.el('span','adt-loader__mark');mark.innerHTML=icon('plane',44);
-        bar.max=1;box.label=label;box.bar=bar;
-        const loader=this.kit.el('div','adt-loader');loader.append(mark,label,bar);
-        if(cancel)loader.append(this.kit.button(this.t('취소','Cancel'),cancel));
-        box.append(loader);this.find('.fd-desk__room').append(box);
-      },
-      say:(text,share)=>{if(box){box.label.textContent=text;box.bar.value=share;}},
-      hide,
-    };
-  }
-  activate(){this.studio?.activate();if(this.step==='shape')this.view?.resume();else this.show(this.step);}
-  deactivate(){this.view?.pause();this.studio?.deactivate();}
-  destroy(){
-    this.over.abort();this.studio?.destroy();this.studio=null;this.view?.destroy();this.view=null;
-  }
+  stow(){if(this.timer&&this.name)try{this.window.localStorage.setItem(PLACE+MODEL+'/'+encodeURIComponent(this.name),JSON.stringify(this.models.setup));}catch{/* no storage */}}
+  destroy(){this.stow();this.over.abort();for(const page of Object.values(this.pages))page.destroy();this.models.root&&this.models.destroy();this.host.replaceChildren();}
 }

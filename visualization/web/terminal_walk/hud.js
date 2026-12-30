@@ -1,149 +1,163 @@
+// What stands over the picture while one walks through a terminal, at the places every page has them: the bar with the way
+// out at its left end, the card of the building at the upper right, the plan as the small picture at the lower left, the
+// strip with the time of the day on show, and one panel at a time, the timetable or the help.
+// `parts`: the shared parts of the page that opens the walk (platform/web/design_system/parts.js).
 import {Directions} from './directions.js';
 import {WalkMap,destination} from './map.js';
 import {clock,messages,paintTimetable} from './board.js';
 
+// Whoever has walked once knows the keys: they are not shown again.
+const KEYS_KNOWN='aerodt.terminal.keys';
 const write=(element,s)=>{if(element.textContent!==s)element.textContent=s;};
-const el=(tag,cls='',text='')=>{
+const show=(element,on)=>{if(element.hidden===Boolean(on))element.hidden=!on;};
+const mark=(element,name,value)=>{if(element.getAttribute(name)!==String(value))element.setAttribute(name,String(value));};
+const el=(tag,cls='',...inside)=>{
   const node=document.createElement(tag);
-  node.className=cls;node.textContent=text;return node;
-};
-const button=(label,click,cls='')=>{
-  const b=el('button',cls,label);
-  b.type='button';b.onclick=click;return b;
-};
-const badge=(parent,tag,cls,text)=>{
-  const node=el(tag,cls,text);parent.append(node);return node;
+  if(cls)node.className=cls;
+  node.append(...inside);return node;
 };
 
 export class WalkHud {
-  constructor({floor,user,feed,icon,language,translate,close,act}) {
+  constructor({floor,user,feed,parts,language,translate,close,act}) {
     const t=(ko,en)=>language==='en'?en:ko;
-    const name=translate(floor.port.name??floor.port.id);
-    Object.assign(this,{floor,user,feed,el,button,t,translate,act,close,lang:language,name});
+    Object.assign(this,{floor,user,feed,parts,t,translate,act,close,el});
     this.nextMap=this.nextBoard=this.nextNumbers=0;
     this.savedRate=1;
     this.direction='departure';
+    const name=translate(floor.port.name??floor.port.id);
     const dialog=this.root=el('dialog','tw');
-    dialog.setAttribute('aria-label',name+' '+t('터미널 관리자 시점','Terminal manager view'));
-    const iconButton=(key,caption,action)=>{
-      const b=button('',action,'tw-icon');
-      if(icon)b.append(icon(document,key));
-      b.append(el('span','',caption));b.title=caption;b.setAttribute('aria-label',caption);
-      return b;
-    };
-    const glass=badge(dialog,'div','tw-sight');
-    this.look=glass;
-    this.shade=badge(dialog,'div','tw-shade');
-    this.loading=badge(dialog,'div','tw-loading',t('터미널 실내 불러오는 중','Preparing the terminal'));
+    dialog.setAttribute('aria-label',name+', '+t('실내 보기','Walk inside'));
+    this.look=el('div','tw-sight');
+    this.shade=el('div','tw-shade');
+    this.loading=el('div','tw-word tw-loading',t('실내 준비 중','Preparing the interior'));
     this.loading.setAttribute('role','status');
-    const bar=badge(dialog,'header','tw-bar');
-    const title=badge(bar,'div','tw-tile tw-title');
-    badge(title,'span','tw-code',floor.port.id);
-    badge(title,'strong','',name);
-    this.level=badge(title,'span','tw-level');
-    const actions=badge(bar,'div','tw-tile tw-actions');
-    this.mapKey=iconButton('map',t('안내도','Map'),()=>this.toggle('map'));
-    this.boardButton=iconButton('calendar',t('운항 안내','Flights'),()=>this.toggle('board'));
-    this.helpKey=iconButton('info',t('조작 안내','Controls'),()=>this.toggle('help'));
-    const exit=iconButton('close',t('나가기','Exit'),close);
-    exit.dataset.twExit='';actions.append(this.mapKey,this.boardButton,this.helpKey,exit);
-    const guide=badge(dialog,'div','tw-guide');
-    this.hint=badge(guide,'div','tw-tile tw-hint');
-    this.arrow=badge(this.hint,'span','tw-arrow','↑');
-    this.place=badge(this.hint,'span','tw-place');
-    this.away=badge(this.hint,'span','tw-away');
-    this.action=button('',act,'tw-act');
-    guide.append(this.action);
-    this.action.setAttribute('aria-live','polite');
-    this.progress=badge(guide,'div','tw-tile tw-progress');
-    this.step=badge(this.progress,'span','');
-    this.gauge=badge(this.progress,'progress','');this.gauge.max=1;
-    this.mapBox=badge(dialog,'section','tw-tile tw-map');
-    this.mapBox.setAttribute('aria-label',t('실내 안내도','Floor plan'));
-    const caption=badge(this.mapBox,'div','tw-map-head');
-    this.mapName=badge(caption,'strong','',t('입구','Entrance'));
-    this.aim=badge(caption,'select','tw-destination');
-    this.aim.setAttribute('aria-label',t('탑승구 선택','Choose gate'));
-    this.aim.add(new Option(t('가까운 탑승구','Nearest gate'),''));
-    for(const l of floor.lifts)this.aim.add(new Option(l.gate,l.gate));
-    this.aim.onchange=()=>{this.selectGate(this.aim.value);this.aim.blur();};
-    this.canvas=badge(this.mapBox,'canvas','');
-    this.canvas.onclick=e=>{
-      const pin=this.map.pick(e);
-      if(pin&&floor.lifts.some(l=>l.gate===pin))this.selectGate(pin);
-      else this.toggle('map');
-    };
-    this.legend=badge(this.mapBox,'div','tw-legend',t('파랑  내 위치     노랑  목적지     초록  승객','Blue  You     Gold  Goal     Green  Travellers'));
-    this.joy=badge(dialog,'div','tw-joy');
-    this.joy.setAttribute('aria-label',t('이동','Move'));
-    this.stick=badge(this.joy,'div','tw-stick');
-    const foot=badge(dialog,'div','tw-rail');
-    this.clockBox=badge(foot,'div','tw-tile tw-clock');
-    this.time=badge(this.clockBox,'strong','');
-    this.source=badge(this.clockBox,'span','');
-    this.transport=badge(foot,'div','tw-tile tw-transport');
-    this.prev=button(t('−5분','−5m'),()=>feed?.seek(-300));
-    this.pause=button('',()=>this.changeSpeed(feed.rate?0:this.savedRate));
-    this.rate=el('select');this.rate.setAttribute('aria-label',t('운항 배속','Operating speed'));
-    this.rate.onchange=()=>{this.changeSpeed(Number(this.rate.value));this.rate.blur();};
-    this.next=button(t('+5분','+5m'),()=>feed?.seek(300));
-    this.live=button(t('실시간','Live'),()=>feed?.seek('live'));
-    this.transport.append(this.prev,this.pause,this.rate,this.next,this.live);
-    this.keys=badge(foot,'div','tw-tile tw-keys',t('WASD 이동, 드래그로 둘러보기, E 이용','WASD to move, drag to look, E to interact'));
-    const stat=this.stat=badge(dialog,'section','tw-tile tw-stat');
-    const top=badge(stat,'div','tw-stat-top');
-    badge(top,'strong','',t('실내 현황','Inside'));
-    this.crowd=badge(top,'span','tw-crowd');
-    const numbers=badge(stat,'div','tw-numbers');
-    this.counts=[t('인원','People'),t('검색 대기','Queue'),t('시설 이용','Amenities'),t('탑승 대기','Waiting')].map(title=>{
-      const item=badge(numbers,'span','',title);return badge(item,'b','');
-    });
-    this.follow=badge(stat,'div','tw-follow');
-    this.follow.hidden=true;
-    this.flight=badge(this.follow,'b','');
-    this.trip=badge(this.follow,'span','');
-    this.first=button('',()=>{
-      if(Number.isFinite(this.firstVisit))feed.seek(this.firstVisit-feed.time);
-    },'tw-first');
-    this.first.title=t('이 편의 첫 승객이 입장한 시각으로 이동','Go to the first arrival at the terminal');
-    if(icon)this.first.append(icon(document,'history'));
-    this.firstText=badge(this.first,'span','');
-    this.follow.append(this.first);
-    this.follow.append(iconButton('close',t('편명 선택 해제','Stop following flight'),()=>{this.selected=null;}));
-    this.alert=badge(stat,'div','tw-alert');
-    this.board=badge(dialog,'section','tw-tile tw-board');
-    const tabs=badge(this.board,'div','tw-tabs');
-    badge(tabs,'strong','',t('운항 안내','Flight board'));
-    this.when=badge(tabs,'span','');
-    this.out=button(t('출발','Departures'),()=>this.filter('departure'));
-    this.in=button(t('도착','Arrivals'),()=>this.filter('arrival'));
-    tabs.append(this.out,this.in,iconButton('close',t('닫기','Close'),()=>this.toggle('board',false)));
-    this.body=badge(this.board,'div','tw-table');
-    this.body.setAttribute('role','table');this.body.setAttribute('aria-label',t('운항 일정','Schedule'));
-    this.note=badge(this.board,'p','tw-note');
-    this.help=badge(dialog,'section','tw-tile tw-help');
-    const helpHead=badge(this.help,'div','tw-tabs');
-    badge(helpHead,'strong','',t('관리자 시점','Manager view'));
-    helpHead.append(iconButton('close',t('닫기','Close'),()=>this.toggle('help',false)));
-    for(const [keys,ko,en] of [
-      ['W A S D','이동, Shift로 빠르게 걷기','Move, hold Shift to walk faster'],
-      ['← ↑ ↓ →','시선 이동, 화면 드래그','Look around, drag to turn'],
-      ['E','키오스크, 보안 검색대, 승강기 이용','Use kiosk, security gate or lift'],
-      ['M / B','안내도 / 운항 안내','Map / Flight board'],
-      ['Esc','안내 닫기, 실내에서 나가기','Close panel, leave walk-through']]){
-      const row=badge(this.help,'p','');
-      row.append(el('kbd','',keys),el('span','',t(ko,en)));
-    }
-    badge(this.help,'p','tw-about',t('검색대의 녹색 불빛 앞으로 이동하세요. 검색 후 안내도에서 탑승구를 고르면 승강기 방향이 표시됩니다.',
-      'Walk to the green reader. After screening, choose a gate on the map to locate its lift.'));
-    this.board.hidden=this.help.hidden=this.transport.hidden=this.stat.hidden=true;
+    dialog.append(this.look,this.shade,this.loading,this.buildBar(name),this.buildGuide(),this.buildCard(),this.buildMap(),this.buildKeys(),this.buildStick());
+    this.buildStrip();
+    this.buildPanels();
     dialog.oncancel=e=>{e.preventDefault();this.escape();};
     dialog.onclose=close;
     document.body.append(dialog);
     this.map=new WalkMap(this.canvas,floor);
     this.directions=new Directions(floor);
-    this.filter('departure');
+    this.sync();
   }
+  button(options){return this.parts.button(document,options);}
+
+  // ---- the bar: 나가기 where every inner page has its way back, the place, what can be opened
+  buildBar(name) {
+    const {t}=this;
+    const tool=(id,icon,label,text=true)=>{
+      const node=this.button({label,icon,kind:'bare',iconOnly:!text,title:label,press:()=>this.toggle(id)});
+      node.setAttribute('aria-label',label);return node;
+    };
+    const exit=this.button({label:t('나가기','Leave'),icon:'back',press:()=>this.close()});
+    exit.dataset.twExit='';
+    this.level=el('span','adt-chip');
+    this.tools={map:tool('map','map',t('안내도','Map')),
+      ...(this.feed?{board:tool('board','calendar',t('시간표','Timetable'))}:{}),help:tool('help','help',t('도움말','Help'),false)};
+    return el('header','tw-bar',exit,el('strong','',name),this.level,el('span','tw-space'),...Object.values(this.tools));
+  }
+  // ---- over the strip: where the way leads, or the one thing that can be done here
+  buildGuide() {
+    this.arrow=el('span','tw-arrow','↑');
+    this.place=el('span');this.away=el('span','tw-away');
+    this.hint=el('div','tw-word tw-hint',this.arrow,this.place,this.away);
+    this.action=this.button({label:'',kind:'main',size:'l',press:this.act});
+    this.action.append(el('kbd','','E'));
+    this.action.setAttribute('aria-live','polite');
+    this.step=el('span');
+    this.gauge=el('progress');this.gauge.max=1;
+    this.progress=el('div','tw-word tw-progress',this.step,this.gauge);
+    return el('div','tw-guide',this.hint,this.action,this.progress);
+  }
+  // ---- the card of the building: how many are inside, and the flight that is followed
+  buildCard() {
+    const {t}=this;
+    this.crowd=el('span','tw-crowd');
+    this.counts=[t('인원','People'),t('검색 대기','Queue'),t('시설 이용','Amenities'),t('탑승 대기','Waiting')].map(label=>this.parts.reading(document,label));
+    this.flight=el('b');this.trip=el('span');
+    this.first=this.button({label:'',icon:'history',size:'s',title:t('첫 승객이 들어온 때로','To the first arrival inside'),press:()=>{
+      if(Number.isFinite(this.firstVisit))this.feed.seek(this.firstVisit-this.feed.time);
+    }});
+    this.follow=el('div','tw-follow',this.flight,
+      this.button({label:t('선택 해제','Let go'),icon:'close',kind:'bare',size:'s',iconOnly:true,press:()=>{this.selected=null;}}),this.trip,this.first);
+    this.alert=el('div','tw-alert');
+    this.stat=el('section','tw-card tw-stat',el('div','tw-head',el('strong','',t('실내 현황','Inside')),this.crowd),
+      el('div','tw-numbers',...this.counts.map(item=>item.root)),this.follow,this.alert);
+    this.stat.hidden=this.follow.hidden=true;
+    return this.stat;
+  }
+  // ---- the plan of the floor
+  buildMap() {
+    const {t,floor}=this;
+    this.mapName=el('strong','',t('입구','Entrance'));
+    this.aim=el('select','adt-select adt-select--s');
+    this.aim.setAttribute('aria-label',t('주기장 선택','Choose a stand'));
+    this.aim.add(new Option(t('가까운 주기장','Nearest stand'),''));
+    for(const l of floor.lifts)this.aim.add(new Option(l.gate,l.gate));
+    this.aim.onchange=()=>{this.selectGate(this.aim.value);this.aim.blur();};
+    this.canvas=el('canvas');
+    this.canvas.onclick=e=>{
+      const pin=this.map.pick(e);
+      if(pin&&floor.lifts.some(l=>l.gate===pin))this.selectGate(pin);
+      else this.toggle('map');
+    };
+    this.mapClose=this.button({label:t('닫기','Close'),icon:'close',kind:'bare',size:'s',iconOnly:true,press:()=>this.toggle('map',false)});
+    const key=(tone,label)=>{const dot=el('i');dot.dataset.tone=tone;return el('span','',dot,label);};
+    this.mapBox=el('section','tw-card tw-map',el('div','tw-head',this.mapName,this.aim,this.mapClose),this.canvas,
+      el('div','tw-legend',key('you',t('내 위치','You')),key('goal',t('목적지','Goal')),key('people',t('승객','Passengers'))));
+    this.mapBox.setAttribute('aria-label',t('안내도','Map'));
+    return this.mapBox;
+  }
+  buildKeys() {
+    let known=false;
+    try{known=Boolean(localStorage.getItem(KEYS_KNOWN));}catch{/* shown */}
+    const {t}=this,caps=(...keys)=>keys.map(key=>el('kbd','',key));
+    this.keys=el('div','tw-card tw-keys',...caps('W','A','S','D'),el('span','',t('이동','Walk')),...caps('E'),el('span','',t('이용','Use')));
+    this.keys.hidden=known;
+    return this.keys;
+  }
+  // The first steps were taken: the keys go for good.
+  walked() {
+    if(this.keys.hidden)return;
+    this.keys.hidden=true;
+    try{localStorage.setItem(KEYS_KNOWN,'1');}catch{/* shown again next time */}
+  }
+  buildStick() {
+    this.stick=el('div','tw-stick');
+    this.joy=el('div','tw-joy',this.stick);
+    this.joy.setAttribute('aria-label',this.t('이동','Walk'));
+    return this.joy;
+  }
+  // ---- the time of the day on show: live as on 실시간 모니터링, otherwise pause and speed
+  buildStrip() {
+    const {t,feed,parts}=this,seek=delta=>()=>feed?.seek(delta);
+    this.strip=parts.bottomStrip(document,this.root,{label:t('시간','Time')});
+    this.strip.root.hidden=true;
+    this.time=parts.reading(document,'');
+    this.earlier=this.button({label:t('10분 전','10 min ago'),icon:'history',kind:'soft',press:seek(-600)});
+    this.prev=this.button({label:t('−5분','−5 min'),kind:'bare',press:seek(-300)});
+    this.pause=this.button({label:t('일시정지','Pause'),icon:'pause',kind:'bare',iconOnly:true,press:()=>this.changeSpeed(0)});
+    this.play=this.button({label:t('재생','Play'),icon:'start',kind:'bare',iconOnly:true,press:()=>this.changeSpeed(this.savedRate)});
+    this.rate=this.button({label:'×1',title:t('배속','Speed'),press:()=>parts.openMenu(this.rate,(feed.speeds??[]).map(value=>
+      ({label:'×'+value,checked:value===this.savedRate,press:()=>this.changeSpeed(value)})),{label:t('배속','Speed'),side:'above'})});
+    this.next=this.button({label:t('+5분','+5 min'),kind:'bare',press:seek(300)});
+    this.live=this.button({label:t('실시간','Live'),press:seek('live')});
+    this.strip.add(this.time.root,el('div','tw-play',this.earlier,this.prev,this.pause,this.play,this.rate,this.next,this.live));
+  }
+  // ---- the panel: the timetable, or the help in its place
+  buildPanels() {
+    const {t,parts}=this,changed=()=>this.sync();
+    this.board=parts.sidePanel(document,this.root,{title:t('시간표','Timetable'),open:false,onToggle:changed,value:'departure',
+      tabs:[{id:'departure',label:t('출발','Departures')},{id:'arrival',label:t('도착','Arrivals')}],onTab:id=>this.filter(id)});
+    this.body=this.board.body;
+    this.help=parts.sidePanel(document,this.root,{title:t('도움말','Help'),open:false,onToggle:changed});
+    this.help.body.append(...[[['W','A','S','D'],t('이동','Walk')],[['Shift'],t('빠르게 걷기','Walk faster')],
+      [['←','→','↑','↓'],t('시선, 화면 끌기','Look, or drag the picture')],[['E'],t('수속기, 검색대, 승강기 이용','Use a kiosk, a lane or a lift')],
+      [['M'],t('안내도','Map')],...(this.feed?[[['B'],t('시간표','Timetable')]]:[]),[['Esc'],t('닫기, 나가기','Close, leave')]]
+      .map(([keys,label])=>parts.line(document,label,el('span','tw-caps',...keys.map(key=>el('kbd','',key))))));
+  }
+
   show(){
     this.root.showModal();
     this.root.focus({preventScroll:true});
@@ -156,107 +170,102 @@ export class WalkHud {
   }
   filter(direction){
     this.direction=direction;this.nextBoard=0;this.body.scrollTop=0;
-    this.out.setAttribute('aria-pressed',String(direction==='departure'));
-    this.in.setAttribute('aria-pressed',String(direction==='arrival'));
   }
-  toggle(which,on) {
-    const value=on??(which==='map'?!this.expanded:this[which].hidden);
-    if(which==='map'||value)this.expanded=which==='map'&&value;
-    if(which==='board'||value)this.board.hidden=which!=='board'||!value;
-    if(which==='help'||value)this.help.hidden=which!=='help'||!value;
+  shown(which){return which==='map'?Boolean(this.expanded):this[which].isOpen;}
+  toggle(which,on=!this.shown(which)) {
+    if(which==='board'&&!this.feed)return;
+    if(which==='map'||on)this.expanded=which==='map'&&on;
+    for(const other of ['board','help'])if(other!==which&&on)this[other].close();
+    if(which!=='map')this[which].set(on);
+    this.sync();
+  }
+  sync() {
     this.mapBox.classList.toggle('tw-wide',Boolean(this.expanded));
     this.root.classList.toggle('tw-overlay',Boolean(this.overlay));
-    this.mapKey.setAttribute('aria-expanded',String(Boolean(this.expanded)));
-    this.boardButton.setAttribute('aria-expanded',String(!this.board.hidden));
-    this.helpKey.setAttribute('aria-expanded',String(!this.help.hidden));
+    for(const [id,node] of Object.entries(this.tools))mark(node,'aria-pressed',this.shown(id));
     this.nextMap=this.nextBoard=0;
   }
   escape(){
-    if(!this.board.hidden)this.toggle('board',false);
-    else if(!this.help.hidden)this.toggle('help',false);
-    else if(this.expanded)this.toggle('map',false);
+    const open=['board','help','map'].find(id=>this.shown(id));
+    if(open)this.toggle(open,false);
     else this.close();
   }
-  get overlay(){return this.expanded||!this.board.hidden||!this.help.hidden;}
+  get overlay(){return this.expanded||this.board.isOpen||this.help.isOpen;}
   changeSpeed(speed) {
     if(!this.feed||this.busy)return;
     this.busy=true;
-    Promise.resolve(this.feed.transport(speed)).catch(()=>{this.failed=true;}).finally(()=>{this.busy=false;});
+    Promise.resolve(this.feed.transport(speed)).then(()=>{this.failed=false;},()=>{this.failed=true;}).finally(()=>{this.busy=false;});
+  }
+  updateStrip() {
+    const {t,feed,parts}=this,rates=feed.speeds??[],watch=feed.kind==='watch',live=Boolean(feed.live);
+    show(this.strip.root,Number.isFinite(feed.time));
+    this.time.set(clock(feed.time));
+    write(this.time.root.firstChild,live?t('실시간','Live'):watch?t('다시 보기','Replay'):feed.kind==='single'?t('계획 비행','Planned flight'):t('다중 운용','Many flights'));
+    mark(this.time.root,'data-tone',live?'ok':watch?'caution':'');
+    if(feed.rate)this.savedRate=feed.rate;
+    write(this.rate.querySelector('.adt-btn__label'),'×'+this.savedRate);
+    show(this.earlier,rates.length&&live);
+    for(const node of [this.prev,this.next,this.live])show(node,rates.length&&watch&&!live);
+    show(this.rate,rates.length&&!live);
+    show(this.pause,rates.length&&!live&&feed.rate);show(this.play,rates.length&&!live&&!feed.rate);
+    for(const node of [this.pause,this.play,this.rate])parts.enable(node,!this.busy);
   }
   updateNumbers(reading) {
     const {t,feed}=this;
-    if(!feed){this.clockBox.hidden=true;return;}
-    const time=clock(feed.time);
-    write(this.time,time);write(this.when,time);
+    if(!feed)return;
+    this.updateStrip();
     const hasData=feed.state==='ready';
-    const rates=feed.speeds??[];
-    this.clockBox.hidden=!Number.isFinite(feed.time);
-    write(this.source,feed.live?t('실시간','Live'):feed.kind==='watch'?t('운항 기록','Replay'):
-      feed.kind==='single'?t('단일 비행','Single flight'):t('다수 운용','Operations'));
-    this.transport.hidden=!rates.length;
-    if(rates.length){
-      const speedKey=rates.join();
-      if(speedKey!==this.speedKey){
-        this.rate.replaceChildren(...rates.map(n=>new Option('×'+n,String(n))));
-        this.speedKey=speedKey;
-      }
-      if(feed.rate)this.savedRate=feed.rate;
-      if(document.activeElement!==this.rate)this.rate.value=String(this.savedRate);
-      this.prev.hidden=this.next.hidden=this.live.hidden=feed.kind!=='watch';
-      this.live.setAttribute('aria-pressed',String(!!feed.live));
-      write(this.pause,feed.rate?t('일시정지','Pause'):t('재생','Play'));
-      this.pause.disabled=this.rate.disabled=Boolean(this.busy);
-    }
-    this.stat.hidden=!hasData&&feed.state!=='error';
+    show(this.stat,hasData||feed.state==='error');
     const state=reading?.congested?'high':reading?.queue>0?'wait':'open';
-    this.crowd.dataset.level=state;
-    write(this.crowd,state==='high'?t('혼잡','Busy'):state==='wait'?t('대기 발생','Queueing'):t('여유','Quiet'));
+    mark(this.crowd,'data-level',state);
+    write(this.crowd,state==='high'?t('혼잡','Busy'):state==='wait'?t('대기 있음','Queueing'):t('여유','Quiet'));
     const values=[reading?.occupied,reading?.queue,reading?.visiting,reading?.waiting];
-    this.counts.forEach((n,i)=>write(n,hasData?String(values[i]??0):'–'));
+    this.counts.forEach((n,i)=>n.set(hasData?String(values[i]??0):'–'));
     if(this.previousTime-feed.time>43200)this.nextService=false;
     this.previousTime=feed.time;
     const trip=feed.journey?.(this.selected,reading,this.nextService);
-    this.follow.hidden=!trip;
+    show(this.follow,trip);
     if(trip){
       this.firstVisit=trip.firstVisit;
-      this.first.hidden=!Number.isFinite(trip.firstVisit);
-      if(!this.first.hidden)write(this.firstText,t('첫 승객 입장 ','First arrival ')+clock(trip.firstVisit,true));
+      show(this.first,Number.isFinite(trip.firstVisit));
+      if(!this.first.hidden)write(this.first.querySelector('.adt-btn__label'),t('첫 승객 ','First passenger ')+clock(trip.firstVisit,true));
       const stage=trip.done?t('출발','Departed'):trip.upcoming?t('예정','Scheduled'):
         trip.aboard===trip.count?t('탑승 완료','Boarded'):
-        trip.deck==='boarding'?t('탑승 중','Boarding'):trip.deck==='gathering'?t('데크 집결','At gate'):
+        trip.deck==='boarding'?t('탑승 중','Boarding'):trip.deck==='gathering'?t('데크 집결','On the deck'):
         trip.waiting?t('탑승 대기','Waiting'):t('수속','Check-in');
-      write(this.flight,[trip.flight,trip.gate,stage].filter(Boolean).join('  /  '));
+      write(this.flight,[trip.flight,trip.gate,stage].filter(Boolean).join(', '));
       write(this.trip,t('실내 ','Inside ')+trip.indoor+t('명, 탑승 ',', aboard ')+trip.aboard+' / '+trip.count+
-        (trip.delay>=3?'  +'+trip.delay+t('분',' min'):''));
+        (trip.delay>=3?t(', 지연 ',', late ')+trip.delay+t('분',' min'):''));
       if(trip.gate&&trip.gate!==this.gate&&this.floor.lifts.some(l=>l.gate===trip.gate)){
         this.gate=trip.gate;this.aim.value=trip.gate;
       }
     }
-    write(this.alert,feed.state==='error'?t('시간표 연결 재시도 중','Reconnecting to schedule'):
-      this.failed?t('재생 상태 확인 필요','Check playback controls'):
-      feed.estimate?t('좌석 수 기준 추정','Estimated from seat capacity'):'');
+    write(this.alert,feed.state==='error'?t('시간표 다시 연결 중','Reconnecting to the timetable'):
+      this.failed?t('재생 전환 실패','Playback did not change'):'');
+    const about=feed.estimate?t('좌석 수로 추정','Estimated from the seats'):'';
+    if(this.stat.title!==about)this.stat.title=about;
   }
   update(user,reading,scene,now) {
     const {t,floor,feed}=this,ride=user.ride,action=user.action();
-    this.loading.hidden=scene.status!=='loading';
+    show(this.loading,scene.status==='loading');
     const transition=ride?.lift?(ride.kind==='up'?.84:.31):0;
     const shade=transition?Math.min(1,Math.max(0,1.3-Math.abs(ride.progress-transition)*9)):0;
     this.shade.style.opacity=String(this.loading.hidden?shade:1);
-    write(this.level,user.level?t('실외 데크','Deck'):user.cleared?t('탑승 구역','Airside'):t('터미널','Terminal'));
-    write(this.mapName,user.level?t('데크','Deck'):user.cleared?t('탑승구','Gates'):t('입구','Entrance'));
+    const area=user.level?t('데크','Deck'):user.cleared?t('탑승 구역','Airside'):t('터미널','Terminal');
+    write(this.level,area);
+    write(this.mapName,user.level||user.cleared?area:t('입구','Entrance'));
     const target=this.directions.guide(user,destination(floor,user,this.gate));
-    this.progress.hidden=!ride;
-    this.hint.hidden=Boolean(action||ride||!target);
-    this.action.hidden=!action;
+    show(this.progress,ride);
+    show(this.hint,!(action||ride||!target));
+    show(this.action,action);
     if(ride){
       this.gauge.value=ride.progress;
       write(this.step,ride.kind==='screen'?ride.progress<.29?t('신분 확인','Checking ID'):
-        ride.progress<.74?t('보안 검색','Screening'):t('통과 완료','Cleared'):
-        ride.kind==='up'?t('데크로 올라가는 중','Lift to deck'):t('터미널로 내려가는 중','Lift to terminal'));
+        ride.progress<.74?t('보안 검색','Screening'):t('통과','Cleared'):
+        ride.kind==='up'?t('데크로 올라가는 중','Lift to the deck'):t('터미널로 내려가는 중','Lift to the terminal'));
     }else if(action){
-      const text=action.kind==='kiosk'?t('셀프 수속','Check in'):action.kind==='screen'?t('보안 검색 통과','Pass security'):
-        action.kind==='up'?action.lift.gate+t(' 데크로 이동',' lift to deck'):t('터미널로 복귀','Return to terminal');
-      write(this.action,(this.root.classList.contains('tw-touch')?'':'[E]  ')+text);
+      write(this.action.querySelector('.adt-btn__label'),action.kind==='kiosk'?t('셀프 수속','Check in'):action.kind==='screen'?t('보안 검색','Security'):
+        action.kind==='up'?action.lift.gate+t(' 데크로',' to the deck'):t('터미널로','To the terminal'));
     }else if(target){
       this.arrow.style.transform='rotate('+target.angle+'rad)';
       const label=user.level?t('터미널 입구','Terminal'):user.cleared?t('승강기','Lift'):t('보안 검색','Security');
@@ -276,14 +285,11 @@ export class WalkHud {
       const board=messages(feed,t,this.translate);
       const panel={...board,departures:board.departures.slice(0,5),arrivals:board.arrivals.slice(0,4)};
       scene.layer.showTerminalLife(floor.port.id,panel,{}, {roster:false});
-      if(!this.board.hidden){
-        paintTimetable(this,board);
-        write(this.note,feed?.kind==='watch'?t('시각을 누르면 해당 편 직전으로 이동합니다. 편명으로 탑승 현황과 길을 확인하세요.',
-          'Select a time to replay the lead-up. Select a flight for boarding and directions.'):feed?t('출발 편명을 누르면 탑승 현황과 승강기 방향이 표시됩니다.','Select a departure for boarding progress and directions.'):board.empty);
-      }
+      if(this.board.isOpen)paintTimetable(this,board);
     }
   }
   destroy(){
+    this.board.destroy();this.help.destroy();this.strip.destroy();
     this.root.onclose=null;
     this.root.close();this.root.remove();
   }

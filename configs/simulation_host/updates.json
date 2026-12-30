@@ -954,5 +954,23 @@
       "Set cloud cover from 0 to 100% and adjust hourly rainfall and snowfall rates in finer steps in the weather window.",
       "The pilot view now opens at 100° and widens to 130°. Saved viewing angles are preserved."
     ]
+  },
+  {
+    "ko": [
+      "AAM과 Cinema의 모든 화면을 한 틀로 재배치, 왼쪽 사이드바에서 어느 화면이든 한 번에 이동",
+      "비행 시뮬레이션은 임무 생성 하나에서 시작, 기체, 출발, 도착, 조종, 날씨를 고르고 비행 시작",
+      "실시간 모니터링, 다중 운용, 운항 결과의 단추와 창을 막대, 오른쪽 패널, 아래 띠로 정리, 하루 운항은 시간표 생성과 운항 시작 두 번으로 시작",
+      "기체, 버티포트, 항로, 통신 범위 설계를 단계별로 정리하고 자동 저장, 만든 기체는 바로 임무 생성으로 연결",
+      "비행 중 다음 할 일은 파란 단추 하나, 비행이 끝나면 결과와 비행 기록, 다시 비행, 다시 보기",
+      "단추, 아이콘, 용어, 영어 화면, 휴대폰 화면을 한 벌로 통일, 검색(Ctrl K)과 설정 창 하나로 정리"
+    ],
+    "en": [
+      "Every AAM and Cinema screen laid out anew in one frame, any screen one press away in the left sidebar",
+      "Flight simulation starts from one page, New flight: aircraft, departure, arrival, control and weather, then Start flight",
+      "Live monitoring, fleet operations and results arranged as one bar, one side panel and one strip below, a day of flights starts with two presses",
+      "Aircraft, vertiport, route and radio coverage design in clear steps with automatic saving, an own aircraft goes straight to New flight",
+      "One blue button for the next step in flight, then the result, flight records, fly again and replay",
+      "One set of buttons, icons, words, English and phone screens, search (Ctrl K) and one settings window"
+    ]
   }
 ]

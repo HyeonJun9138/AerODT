@@ -7,6 +7,8 @@
 export const TIP_DELAY_MS=350;
 // How long a finger rests on a control before its name shows (touch screens).
 export const LONG_PRESS_MS=450;
+// How long a control that cannot be used now says why, once it has been pressed.
+export const REASON_MS=2000;
 const GAP=8,EDGE=8;
 
 // Where the bubble goes: under its element, centred; above when there is no room; beside the pointer for a wide or
@@ -37,7 +39,7 @@ export function installTooltips({document=globalThis.document,window=globalThis.
   const bubble=document.createElement('div');
   bubble.className='adt-tip';bubble.setAttribute('role','tooltip');bubble.id='adt-tip';bubble.hidden=true;
   document.body.append(bubble);
-  let host=null,timer=null,pointer=null,watch=null,warm=0;
+  let host=null,timer=null,pointer=null,watch=null,warm=0,telling=null;
   const held=new WeakMap();
   const hold=element=>{
     const title=element.getAttribute('title');
@@ -53,11 +55,15 @@ export function installTooltips({document=globalThis.document,window=globalThis.
     if(!host||bubble.hidden)return;
     const rect=host.getBoundingClientRect(),size={width:bubble.offsetWidth,height:bubble.offsetHeight};
     const at=tipPlacement(rect,size,{width:window.innerWidth,height:window.innerHeight},pointer);
+    // Over the strip of a flight stands a word the pilot reads (flight_strip.js): the bubble goes above it, not onto it.
+    const word=at.side==='above'?host.closest?.('.adt-strip')?.querySelector('.flight-strip__word:not([hidden])')?.getBoundingClientRect():null;
+    if(word?.height&&at.x<word.right&&at.x+size.width>word.left&&at.y<word.bottom&&at.y+size.height>word.top)at.y=Math.max(EDGE,Math.round(word.top-GAP-size.height));
     bubble.style.left=`${at.x}px`;bubble.style.top=`${at.y}px`;bubble.dataset.side=at.side;
   };
   const show=()=>{
     timer=null;
-    if(!host||!host.isConnected)return;
+    // A button whose menu stands open has said its name: the bubble would only stick out from under the menu.
+    if(!host||!host.isConnected||host.getAttribute('aria-expanded')==='true')return;
     const text=held.get(host)??'';
     if(!tipWorthShowing(text,host))return;
     bubble.textContent=text;bubble.hidden=false;delete bubble.dataset.show;
@@ -66,13 +72,14 @@ export function installTooltips({document=globalThis.document,window=globalThis.
     window.requestAnimationFrame?.(()=>{if(!bubble.hidden)bubble.dataset.show='';})??(bubble.dataset.show='');
   };
   const leave=()=>{
+    if(telling!==null){window.clearTimeout(telling);telling=null;}
     if(timer!==null){window.clearTimeout(timer);timer=null;}
     watch?.disconnect();watch=null;
     if(!bubble.hidden){warm=Date.now();bubble.hidden=true;delete bubble.dataset.show;}
     giveBack(host);host=null;
   };
   const enter=(element,from)=>{
-    if(element===host)return;
+    if(element===host||telling!==null)return;
     leave();
     host=element;pointer=from;
     hold(element);
@@ -98,13 +105,27 @@ export function installTooltips({document=globalThis.document,window=globalThis.
     }
     return null;
   };
+  // A press on something switched off is a question too: its reason (the title) stands beside it for a moment, whether or
+  // not the pointer stays. A press on it does nothing else (parts.js enable).
+  const off=event=>(event.composedPath?.()??[]).find(node=>node.nodeType===1&&
+    (node.getAttribute?.('aria-disabled')==='true'||node.disabled===true||node.dataset?.off!==undefined)&&(node.getAttribute('title')||held.get(node)));
+  const tell=event=>{
+    if(event.type==='click'&&event.detail!==0||press?.shown)return;
+    const element=off(event);
+    if(!element)return;
+    leave();
+    host=element;pointer=null;
+    const text=hold(element);
+    bubble.textContent=text;bubble.hidden=false;place();bubble.dataset.show='';
+    telling=window.setTimeout(leave,REASON_MS);
+  };
   const noHover=window.matchMedia?.('(any-hover: none)');
   let touchFocus=false;
   const over=event=>{
     if(event.pointerType==='touch'||(noHover?.matches&&event.pointerType==='mouse'))return;
     const element=titled(event);
     pointer={x:event.clientX,y:event.clientY};
-    if(element)enter(element,pointer);else if(host)leave();
+    if(element)enter(element,pointer);else if(host&&telling===null)leave();
   };
   const focus=event=>{
     // A dialog can return focus to a touched icon with :focus-visible.
@@ -114,7 +135,7 @@ export function installTooltips({document=globalThis.document,window=globalThis.
     let visible=false;try{visible=event.target?.matches?.(':focus-visible')??false;}catch{}
     if(element&&visible)enter(element,null);
   };
-  const out=event=>{if(host&&event.relatedTarget===null)leave();};
+  const out=event=>{if(host&&telling===null&&event.relatedTarget===null)leave();};
   // A touch screen has no pointer resting on a button: a finger held still on it shows its name, the way a phone names
   // an icon, and that hold does not also press it. A finger that moves is scrolling, not asking (2026-12-16, phones).
   let press=null;
@@ -153,6 +174,8 @@ export function installTooltips({document=globalThis.document,window=globalThis.
   document.addEventListener('pointerdown',leave,options);
   document.addEventListener('pointerdown',touchDown,options);
   document.addEventListener('pointermove',touchMove,options);
+  document.addEventListener('pointerup',tell,options);
+  document.addEventListener('click',tell,options);
   document.addEventListener('pointerup',touchUp,options);
   document.addEventListener('pointercancel',cancelPress,options);
   document.addEventListener('contextmenu',holdMenu,{capture:true});
@@ -166,6 +189,7 @@ export function installTooltips({document=globalThis.document,window=globalThis.
     document.removeEventListener('focusin',focus,options);document.removeEventListener('focusout',leave,options);
     document.removeEventListener('pointerdown',leave,options);document.removeEventListener('keydown',keyDown,options);
     document.removeEventListener('pointerdown',touchDown,options);document.removeEventListener('pointermove',touchMove,options);
+    document.removeEventListener('pointerup',tell,options);document.removeEventListener('click',tell,options);
     document.removeEventListener('pointerup',touchUp,options);document.removeEventListener('pointercancel',cancelPress,options);
     document.removeEventListener('contextmenu',holdMenu,{capture:true});
     document.removeEventListener('scroll',leave,options);window.removeEventListener('blur',leave);

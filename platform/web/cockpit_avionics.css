@@ -427,3 +427,10 @@
  color:var(--ink);background:var(--adt-flight-accent-soft);border-color:var(--cyan);box-shadow:inset 0 -2px var(--cyan)
 }
 .cockpit-system .kp2-system-select button:is(:hover,:focus-visible){color:var(--ink);outline:2px solid var(--cyan);outline-offset:-2px}
+
+/* A finger finds the small keys of a display's title: the drawing stays, the place that takes the press is larger. */
+.cockpit-mfd-tools button{position:relative}
+.cockpit-mfd-tools button::before{content:"";position:absolute;inset:-40px -3px -4px}
+/* In the seat nothing of the map lies over the panel; what the strip has to say stands beside it, not on the glass. */
+body.cockpit-active :is(#camera,#flight-weather-card,.picture-window){display:none!important}
+@media(min-width:901px){body.cockpit-active .flight-strip3 .flight-strip__word{left:auto;right:calc(100% + 8px);bottom:auto;top:50%;translate:0 -50%;max-width:none;white-space:nowrap}}

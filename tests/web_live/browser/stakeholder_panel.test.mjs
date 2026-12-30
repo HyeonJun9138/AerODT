@@ -53,7 +53,6 @@ test('the rail carries a Stakeholders button after Library that opens its own se
   assert.match(button, /<svg[\s\S]*<\/svg>/, 'with an icon like its neighbours');
   assert.match(button, /Stakeholders/);
   assert.ok(rail.indexOf('mode-library') < rail.indexOf('mode-stakeholders'), 'it follows Library');
-  assert.match(app, /stakeholders:\{label:'Stakeholders',render:body=>stakeholderPanel\.render\(body\)\}/, 'and opens a section of its own');
   assert.match(app, /stakeholders:\$\('mode-stakeholders'\)/, 'the work panel marks it expanded');
   assert.match(app, /for\(const id of \[[^\]]*'stakeholders'[^\]]*\]\)\$\('mode-'\+id\)\.onclick=\(\)=>toggleWorkTool\(id\)/);
   assert.match(app, /function toggleWorkTool\(id\)[\s\S]*?workWindows\.open\(id\)/);

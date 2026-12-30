@@ -60,6 +60,8 @@ node --test tests/web_live/browser/*.test.mjs
   [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따른다.
 - 지오이드 격자는 NGA/PROJ EGM96이다. 각 지형의 `package/manifest.json`에 자료 출처와 체크섬이 있다.
   지형은 시뮬레이션 표시용이며 측량, 실제 운항 안전 판단용으로 사용하지 않는다.
+- 임무 생성 화면의 지도 그림(`solutions/aam/flight_simulation/ui/mission/maps`)은 위 두 지형의 높이로 그렸다. 수도권은 SRTM 보정 지형,
+  울산은 FABDEM이며 각 자료의 조건을 그대로 따른다. 지도 사업자의 사진은 쓰지 않는다.
 - 위성 화면의 지구와 하늘 자료는 NASA Earth Observatory, NASA/Goddard SVS 및 ESA/Gaia/DPAC에서 제공했다.
   세부 출처는 [자료 목록](data/workspace/space_assets/web/manifest.json)에 있다.
 

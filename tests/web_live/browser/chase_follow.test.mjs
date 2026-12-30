@@ -7,7 +7,6 @@ import {CHASE, ChaseFollow, FOLLOW_STYLE_KEY, FOLLOW_STYLES, HeadingSpring, SIDE
   followStyle, lookLift, turnOffset, uncoveredBelow} from '../../../visualization/web/chase_follow.js';
 import {CameraGlide} from '../../../visualization/web/camera_glide.js';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
-import {AircraftDashboard} from '../../../platform/web/aircraft_dashboard.js';
 import {ChaseOrbit, readChaseWay, saveChaseWay} from '../../../visualization/web/drone_view_angle.js';
 
 const radians = degrees => degrees * Math.PI / 180;
@@ -193,29 +192,6 @@ test('the heading followed is the one the aircraft is drawn with', () => {
   assert.ok(Number.isNaN(drawnHeading(scene, {entity: {entity_id: 'a', orientation_source: 'none', heading_deg: 45}}, 0)));
 });
 
-test('the summary strip offers the two under 추적 for UAM aircraft, and a choice follows', () => {
-  const document = {...fakeDocument, body: new FakeElement('body')};
-  const chosen = [];
-  let style = 'free';
-  const dashboard = new AircraftDashboard({document, supportsCamera: () => false, cockpitReady: () => true, following: () => false,
-    followStyle: entity => entity.kind === 'uam' ? style : null, actions: {followStyle: value => {chosen.push(value); style = value;}}});
-  dashboard.show({entity_id: 'scenario:UAM7', name: 'UAM7', source: 'scenario', kind: 'uam', latitude_deg: 37.5, longitude_deg: 126.9});
-  const group = dashboard.followStyles, [heading, free] = group.children;
-  assert.equal(group.hidden, false);
-  assert.deepEqual(group.children.map(button => button.textContent), ['진행 방향 고정', '자유 시점']);
-  assert.equal(free.getAttribute('aria-pressed'), 'true');
-  heading.click();
-  dashboard.paintFollowStyle();
-  assert.deepEqual(chosen, ['heading']);
-  assert.equal(heading.getAttribute('aria-pressed'), 'true');
-  assert.equal(free.getAttribute('aria-pressed'), 'false');
-  const menu = dashboard.menus[0].children.at(-1).children;
-  assert.ok(menu.indexOf(group) === menu.indexOf(dashboard.buttons.follow) + 1, 'right under 추적');
-  dashboard.show({entity_id: 'adsb:1', name: 'KAL1', kind: 'aircraft', latitude_deg: 37.5, longitude_deg: 126.9});
-  assert.equal(group.hidden, true, 'not for aircraft the map does not offer it for');
-  dashboard.destroy();
-});
-
 test('the map follows with it and the view menu offers it, in noun words', async () => {
   const read = path => readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
   const globe = await read('visualization/web/globe.js');
@@ -227,7 +203,7 @@ test('the map follows with it and the view menu offers it, in noun words', async
   const app = await read('platform/web/app.js');
   assert.match(app, /localStorage\.getItem\(FOLLOW_STYLE_KEY\)/);
   assert.match(app, /globe\.setFollowCover\(top,bottom\)/);
-  for (const text of [page, await read('platform/web/aircraft_dashboard.js')]) {
+  for (const text of [page]) {
     for (const words of text.match(/(자유 시점|진행 방향 고정)[^<'"]*/g) ?? []) assert.ok(!words.includes('·'), words);
   }
 });
@@ -328,7 +304,7 @@ test('the way is chosen once for every flight: the room reads the map\'s name, a
 
 test('the drone view menu offers the two under the views', async () => {
   const studio = await readFile(new URL('../../../solutions/aam/flight_simulation/ui/drone_studio.js', import.meta.url), 'utf8');
-  assert.match(studio, /viewChoices\(this\.document,[^;]+onWay: id => this\.chooseChaseStyle\(id\)/);
+  assert.match(studio, /onWay: id => this\.chooseChaseStyle\(id\)/);
   assert.match(studio, /this\.scene\.chaseOrbit\?\.setStyle\?\.\(this\.chaseStyle\)/);
   const scene = await readFile(new URL('../../../solutions/aam/flight_simulation/ui/drone_scene.js', import.meta.url), 'utf8');
   assert.match(scene, /this\.chaseOrbit\.eye\(state, time\)/);

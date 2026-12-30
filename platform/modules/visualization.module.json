@@ -198,6 +198,7 @@
     "solutions/satellite/operations/ui/space_view.js",
     "solutions/satellite/operations/ui/space_preload.js",
     "solutions/satellite/operations/ui/satellite_map_tools.js",
+    "solutions/satellite/operations/ui/map_bar.js",
     "tools/visual_assets/build_joby_refined_visual.py",
     "tools/visual_assets/refine_nasa_airframes.py",
     "tools/visual_assets/rotor_blades.py",

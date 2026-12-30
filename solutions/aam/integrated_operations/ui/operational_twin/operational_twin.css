@@ -5,7 +5,7 @@
 .ot-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;container:ot-page/inline-size;
   font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-text-1)}
 .ot-root *{box-sizing:border-box}
-.ot-root [hidden],.ot-panel-toggles[hidden]{display:none!important}
+.ot-root [hidden]{display:none!important}
 .ot-root :where(h3,h4,p,ol,ul,dl,dd){margin:0}
 .ot-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
 /* A state dot says it by its shape as well as its colour: a ring while idle, filled once live, square when failing. */
@@ -13,25 +13,14 @@
 .ot-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
   font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 
-/* The bar: the frame's one bar. A bare host without the frame keeps the same parts in a bar of its own. */
-.ot-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:var(--adt-toolbar-height);padding:8px 16px;border-bottom:1px solid var(--adt-color-border)}
-.ot-bar__spacer{flex:1}
-.ot-bar__end{display:flex;align-items:center;gap:8px;min-width:0}
-/* Where the link stands: a chip, pressed to open the source's settings. The word and the dot say it; the address follows. */
-.ot-link{min-width:0;max-width:340px;cursor:pointer}
-.ot-link:hover{border-color:var(--adt-color-border-strong);background:var(--adt-color-surface-raised-hover)}
-.ot-link:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-.ot-link__label{font-weight:var(--adt-weight-semibold)}
-.ot-link__address{min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--adt-font-mono);font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-.ot-link__address:empty{display:none}
 
 /* The views fill everything under the bar */
-.ot-body{position:relative;flex:1;min-height:0;overflow:hidden;--adt-dock-right:clamp(296px,28cqi,352px)}
+.ot-body{position:relative;flex:1;min-height:0;overflow:hidden}
 .ot-view{position:absolute;inset:0;min-height:0}
 
 /* 연결: the architecture, cut down to what exists, centred on the ground in what the detail panel leaves free */
 .ot-area{position:absolute;inset:0;display:flex;overflow:auto;padding:24px;container:ot-area/inline-size}
-.ot-view:has(>.adt-docks[data-right="open"]) .ot-area{right:calc(var(--adt-dock-right) + 12px)}
+.ot-view[data-panel=open] .ot-area{right:calc(var(--adt-panel-width) + 20px)}
 .ot-board{margin:auto;display:grid;grid-template-columns:minmax(208px,232px) minmax(104px,160px) minmax(220px,280px);align-items:stretch}
 /* A side of the architecture is a region of the picture: a broken outline, its name at the top. */
 .ot-domain{position:relative;display:flex;flex-direction:column;justify-content:center;gap:12px;min-width:0;padding:44px 16px 16px;
@@ -179,14 +168,11 @@
 .ot-empty .adt-icon{width:32px;height:32px;color:var(--adt-color-text-3)}
 .ot-empty p{font-size:var(--adt-text-strong)}
 @container ot-page (max-width:900px){.ot-twinning{grid-template-columns:minmax(0,1fr);gap:24px}}
-/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the detail is a sheet along the foot of the page
-   (design_system/studio.css), not a column at its right. While it is, operational_twin_studio.js watchSheet marks the
-   picture's place (data-sheet) with how much the sheet covers (--ot-sheet): the picture takes the width and scrolls in
-   what the sheet leaves above it. The twinning view keeps a narrower margin on a phone. */
-.ot-view[data-sheet=true] .ot-area,.ot-view[data-sheet=true]:has(>.adt-docks[data-right="open"]) .ot-area{right:0;bottom:var(--ot-sheet,0px);padding:16px}
+/* A phone: the detail is a sheet; the picture takes the width and scrolls. */
+@media (max-width:640px){.ot-view[data-panel=open] .ot-area,.ot-area{right:0;padding:16px}}
 @media (max-width:640px){.ot-twinning{padding:16px}}
 
 /* A row answers the pointer; with motion reduced it steps. */
 @media(prefers-reduced-motion:no-preference){
-  .ot-node,.ot-flow,.ot-link,.ot-kit__row,.ot-table tbody tr{transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
+  .ot-node,.ot-flow,.ot-kit__row,.ot-table tbody tr{transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
 }

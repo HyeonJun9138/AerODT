@@ -49,11 +49,9 @@ test('render and timer service a single 20 Hz control clock without replaying mi
 });
 
 test('resume waits for server acknowledgement and does not activate a disconnected session',()=>{
- // The state now travels as a token plus the sentence behind it, so the panel
- // can show one word and keep the explanation in reach.
  const sent=[],states=[];
  const session=Object.create(ManualFlightSession.prototype);
- session.panel={input:{active:true},setStatus:(state,text,detail)=>states.push([state,text,detail])};
+ session.panel={input:{active:true},setStatus:(state,text)=>states.push([state,text])};
  session.socket={readyState:1,send:s=>sent.push(JSON.parse(s))};
  session.resume();
  assert.equal(session.panel.input.active,false,'input waits for the server to acknowledge');
@@ -61,7 +59,7 @@ test('resume waits for server acknowledgement and does not activate a disconnect
  assert.equal(states.at(-1)[0],'linking');
  session.socket.readyState=3;session.resume();
  assert.equal(states.at(-1)[0],'closed');
- assert.match(states.at(-1)[2],/연결 종료/,'and the sentence behind it still says what to do');
+ assert.match(states.at(-1)[1],/연결 종료/);
 });
 
 

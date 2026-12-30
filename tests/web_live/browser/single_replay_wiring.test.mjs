@@ -3,13 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const root=new URL('../../../',import.meta.url);
 const app=readFileSync(new URL('platform/web/app.js',root),'utf8');
-test('single flight panel requests the prepared replay seat; an already prepared manual assignment enters directly',()=>{
- const block=app.slice(app.indexOf('let planPanel=createPanel(PlanPanel,'),app.indexOf("window.addEventListener('pagehide',()=>planPanel.destroy()"));
- const callback=block.match(/^\s*onCockpit:(.+),\r?$/m)[1],calls=[];
- const activate=new Function('liveGlobe','notify','return '+callback)(
-  {cockpit:{requestEntry:(now,options)=>{calls.push(options);return Number.isFinite(now);}}},
-  ()=>assert.fail('ready to request the seat'));
- activate();assert.deepEqual(calls,[{single:true}]);
+test('the view 조종석 requests the prepared replay seat; an already prepared manual assignment enters directly',()=>{
+ assert.match(app,/if\(globe\.cockpit\?\.requestEntry\(performance\.now\(\),\{single:true\}\)\)return true;/);
  assert.match(app,/if\(liveGlobe\?\.cockpit\?\.singleUsable\(\)\)\{\s*if\(!liveGlobe\.cockpit\.enterSingle\(\)\)/);
 });
 test('MFD is below application drawers and prediction windows',()=>{

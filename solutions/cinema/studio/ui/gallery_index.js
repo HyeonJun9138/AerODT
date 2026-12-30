@@ -17,7 +17,9 @@ export function withPersonalAircraft(index,models){
     spin:{nodes:m.propellers},motion:{tilt:(m.tilt?.nodes??[]).map(({name,axis,sign})=>({node:name,axis,sign}))},
     variants:[{id:m.id,label:'R'+m.revision,uri:m.model_url,clips:[]}],
   }));
-  return {...index,groups:['lab',...index.groups],assets:[...assets,...index.assets]};
+  // After the published AAM aircraft, as the choice of an aircraft on 임무 생성 has them.
+  const at=index.groups.indexOf('uam')+1;
+  return {...index,groups:[...index.groups.slice(0,at),'lab',...index.groups.slice(at)],assets:[...index.assets,...assets]};
 }
 
 // The part of the index one home domain's Library shows: the groups it names, in the index's own order, and their
@@ -28,17 +30,18 @@ export function scopeIndex(index,groups){
   return {...index,groups:(index.groups??[]).filter(id=>wanted.has(id)),assets:(index.assets??[]).filter(asset=>wanted.has(asset.group))};
 }
 
-const matches=(asset,words)=>{
-  const text=`${asset.title} ${asset.id} ${asset.set??''}${asset.group==='lab'?' '+GROUP_LABELS.lab:''}`.toLowerCase();
+const matches=(asset,words,name)=>{
+  const text=`${asset.title} ${name} ${asset.id} ${asset.set??''}${asset.group==='lab'?' '+GROUP_LABELS.lab:''}`.toLowerCase();
   const clean=s=>s.replace(/[-_‑]/gu,'');
   const compact=clean(text);
   return words.every(word=>text.includes(word)||(clean(word)&&compact.includes(clean(word))));
 };
 // The groups to list, in the index's own order, each with the models that pass the search. Empty groups are left out.
-export function listGroups(index,{query='',group=ALL}={}){
+// nameOf: the name the page shows a model under (model_names.js), searched as well as the index's own.
+export function listGroups(index,{query='',group=ALL,nameOf=()=>''}={}){
   const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return (index?.groups??[]).filter(id=>group===ALL||group===id).map(id=>({id,label:GROUP_LABELS[id]??id,
-    assets:(index.assets??[]).filter(asset=>asset.group===id&&matches(asset,words))})).filter(entry=>entry.assets.length>0);
+    assets:(index.assets??[]).filter(asset=>asset.group===id&&matches(asset,words,nameOf(asset)))})).filter(entry=>entry.assets.length>0);
 }
 export function groupCounts(index){
   const counts=Object.fromEntries((index?.groups??[]).map(id=>[id,0]));
@@ -91,7 +94,8 @@ export const FILM_SIZES=Object.freeze([
 export const STILL_QUALITY=Object.freeze({fast:{label:'빠르게',samples:4},standard:{label:'표준',samples:32},fine:{label:'정밀',samples:128},best:{label:'최고',samples:512}});
 export const FILM_QUALITY=Object.freeze({standard:{label:'표준',samples:8},fine:{label:'정밀',samples:24}});
 
-export function fileName(asset,parts,extension){
-  const safe=text=>String(text).toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
-  return `aerodt_${[asset?.id??'model',...parts].map(safe).filter(Boolean).join('_')}.${extension}`;
+// A stored file is found again by the model's name (model_names.js modelName) and what it is.
+export function fileName(name,parts,extension){
+  const safe=text=>String(text).replace(/[^\p{L}\p{N}-]+/gu,'_').replace(/^_+|_+$/g,'');
+  return ['AerODT',name||'model',...parts].map(safe).filter(Boolean).join('_')+'.'+extension;
 }

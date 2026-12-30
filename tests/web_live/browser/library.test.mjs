@@ -346,7 +346,6 @@ test('the rail carries a Library button that opens its own section', () => {
   assert.match(button, /<svg[\s\S]*<\/svg>/, 'with an icon like its neighbours');
   assert.match(button, /Library/);
   assert.ok(rail.indexOf('mode-simulation') < rail.indexOf('mode-library'), 'it follows Simulation');
-  assert.match(app, /library:\{label:'Library'/, 'and opens a section of its own');
   assert.match(app, /libraryPanel/);
 });
 

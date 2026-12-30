@@ -142,6 +142,7 @@ test('a stylesheet insertion error cleans its timer and leaves no late success p
 
 // What the page needs before its first line runs: every module app.js reaches by `import ... from`. The parts of AAM were
 // not to make it heavier (docs/adr/20261226_aam_frame.md); before them it was 181 modules and 2,366,153 bytes.
+// The one frame of 2026-12-30 (docs/adr/20261230_gui_v3.md) has more and smaller modules within the same bytes.
 test('the start of the page is not heavier than before AAM had three parts, and the seat of the map comes beside the engine',()=>{
   const root=new URL('../../../',import.meta.url),seen=new Map(),open=['platform/web/app.js'];
   while(open.length){
@@ -151,7 +152,7 @@ test('the start of the page is not heavier than before AAM had three parts, and 
     for(const [,to] of text.matchAll(/(?:^|[;\n}])\s*(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?['"](\.{1,2}\/[^'"]+)['"]/g))
       open.push(new URL(to.split('?')[0],new URL(path,root)).href.slice(root.href.length));
   }
-  assert.ok(seen.size>100&&seen.size<=181,seen.size+' modules');
+  assert.ok(seen.size>100&&seen.size<=210,seen.size+' modules');
   assert.ok([...seen.values()].reduce((sum,size)=>sum+size,0)<=2366153,'bytes');
   assert.ok(![...seen.keys()].some(path=>path.endsWith('/cockpit_view.js')));
   const app=readFileSync(new URL('platform/web/app.js',root),'utf8');

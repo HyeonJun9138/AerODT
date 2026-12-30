@@ -97,6 +97,26 @@ test('vertiport framing leaves the requested map area visible beside an editor',
  assert.equal(sphere.center.y,37);
 });
 
+test('a vertiport comes to stand in the middle of what the panel and the strip leave free',()=>{
+ let sphere;
+ class Vector {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new Vector(x,y,z);}}
+ const box=(left,top,right,bottom)=>({getBoundingClientRect:()=>({left,top,right,bottom,width:right-left,height:bottom-top})});
+ const go=(map,covers)=>{
+  const canvas={ownerDocument:{querySelectorAll:()=>covers}};
+  const host=Object.assign(Object.create(LiveGlobe.prototype),{C:{Cartesian3:Vector,Math:{toRadians:v=>v*Math.PI/180},
+   Transforms:{eastNorthUpToFixedFrame:point=>point},Matrix4:{multiplyByPoint:(origin,offset)=>new Vector(origin.x+offset.x,origin.y+offset.y,origin.z+offset.z)},
+   BoundingSphere:class{constructor(center){this.center=center;}},HeadingPitchRange:class{}},
+   motion:{cancel(){}},stopTracking(){},select(){},cue(){},
+   viewer:{canvas,container:map,scene:{},camera:{frustum:{fovy:Math.PI/3,aspectRatio:16/9},flyToBoundingSphere:target=>{sphere=target;}}}});
+  host.flyToVertiport({longitude:127,latitude:37},520);return sphere.center;
+ };
+ const desk=go(box(0,0,1600,900),[box(1240,20,1588,880)]);
+ assert.ok(desk.x>127,'a panel at the right: the camera aims right of it, so that it stands left of the middle');assert.equal(desk.y,37);
+ const phone=go(box(0,52,390,844),[box(0,420,390,844)]);
+ assert.equal(phone.x,127);assert.ok(phone.y<37,'a sheet from below: the camera aims short of it, so that it stands higher');
+ const bare=go(box(0,0,1600,900),[]);assert.equal(bare.x,127);assert.equal(bare.y,37);
+});
+
 test('default browser timers are invoked without a class receiver',()=>{
  const oldSet=globalThis.setTimeout,oldClear=globalThis.clearTimeout;
  globalThis.setTimeout=function(){assert.ok(this===undefined||this===globalThis);return 1;};

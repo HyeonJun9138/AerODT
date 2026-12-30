@@ -1,25 +1,13 @@
 import {AIR_TAXI_PLAN,PLAN_FRAME} from '../vertiport_studio/airtaxi_plan.js';
 import {failure} from '../studio_kit.js';
 import {regionOf} from './region.js';
+import {placesSketch} from './route_pictures.js';
+import {button,dialogWindow,searchField} from '../../../../../platform/web/design_system/parts.js';
 export {regionOf};
 const NS='http://www.w3.org/2000/svg';
-const deckNames={saved:'보존 도면',generated:'시설 정의로 생성'};
-const NS_SVG='http://www.w3.org/2000/svg';
-
-// An area's vertiports as dots in their places, north up: enough to tell 서울권 from 울산권 at a glance.
-function regionSketch(doc,ports,label){
-  const el=(tag,attrs)=>{const node=doc.createElementNS(NS_SVG,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
-  const lat=ports.map(p=>p.latitude),lon=ports.map(p=>p.longitude),mid=(Math.min(...lat)+Math.max(...lat))/2;
-  const k=Math.cos(mid*Math.PI/180),xs=lon.map(v=>v*k),ys=lat.map(v=>-v);
-  const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(Math.max(...xs)-x0,.01),h=Math.max(Math.max(...ys)-y0,.01),pad=Math.max(w,h)*.12;
-  const svg=el('svg',{class:'rs-region__map',viewBox:[x0-pad,y0-pad,w+2*pad,h+2*pad].join(' '),role:'img','aria-label':label,preserveAspectRatio:'xMidYMid meet'});
-  const r=Math.max(w,h)*.035;
-  for(let i=0;i<ports.length;i++)svg.append(el('circle',{cx:xs[i],cy:ys[i],r,class:'rs-region__port'}));
-  return svg;
-}
 
 // All points are in the facility's east/north frame, with its heading already applied.
-export function deckDrawing(doc,deck,name){
+function deckDrawing(doc,deck,name){
   const el=(tag,attrs,text)=>{
     const node=doc.createElementNS(NS,tag);
     for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
@@ -115,20 +103,17 @@ export function footprint(studio,port,source,liveResult){
   const h=studio.h.bind(studio),box=h('figure',{class:'rs-deck-preview'});
   let traffic,time=studio.play?.t??0,poses=studio.map?.overlay?.aircraft??[];
   if(liveResult)box.updateSurface=(at,moving)=>{time=at;poses=moving;traffic?.update(time,poses);};
-  const show=({deck,kind})=>{
-    const caption=`${port.name}, ${deckNames[kind]??deckNames.generated}, 북쪽 ↑`;
+  const show=({deck})=>{
     const overview=deckDrawing(studio.document,deck,port.name),summary=h('span',{class:'rs-deck-status'});
     if(liveResult){traffic=deckTraffic(studio,deck,port,liveResult,summary);traffic.attach(overview);}
-    const enlarge=studio.button('도면 확대',{quiet:true,onclick:()=>{
-      const dialog=h('dialog',{class:'rs-deck-dialog','aria-label':port.name+' 시설 평면도'});
-      const close=studio.button('',{icon:'close',quiet:true,title:'닫기',onclick:()=>dialog.close()});
+    const enlarge=button(studio.document,{label:'도면 확대',icon:'expand',size:'s',kind:'bare',iconOnly:true,press:()=>{
       const enlarged=deckDrawing(studio.document,deck,port.name);traffic?.attach(enlarged);traffic?.update(time,poses);
-      dialog.append(h('div',{class:'rs-catalog-head'},h('strong',{text:caption}),close),enlarged);
-      dialog.onclose=()=>{traffic?.detach(enlarged);dialog.remove();};studio.root.append(dialog);dialog.showModal();
+      const win=dialogWindow(studio.document,{title:port.name,width:'760px',className:'rs-deck-dialog',onClose:()=>{traffic?.detach(enlarged);win.root.remove();}});
+      win.body.append(enlarged);win.open();
     }});
-    box.replaceChildren(overview,h('figcaption',{},h('span',{text:caption}),enlarge),...(liveResult?[summary]:[]));traffic?.update(time,poses);
+    box.replaceChildren(overview,enlarge,...(liveResult?[summary]:[]));traffic?.update(time,poses);
   };
-  if(port.deck)show({deck:port.deck,kind:port.deck_kind});
+  if(port.deck)show({deck:port.deck});
   else{
     box.append(h('figcaption',{text:'읽는 중'}));
     const request=source?{source,id:port.id}:{facility:port};
@@ -142,124 +127,70 @@ export function footprint(studio,port,source,liveResult){
   return box;
 }
 
-export async function openCatalog(studio){
-  const h=studio.h.bind(studio),box=studio.catalogPanel;
-  if(!box.hidden){box.hidden=true;return;}
-  const session=Symbol();box.catalogSession=session;
-  if(studio.closeNew)studio.closeNew();else studio.newPanel.hidden=true;box.hidden=false;
-  const close=()=>{box.hidden=true;studio.catalogButton.focus?.();};
-  const dismiss=studio.button('',{icon:'close',quiet:true,title:'닫기',onclick:close});
-  const sourcePicker=h('select',{class:'vs-select','aria-label':'시설 자료 출처'});
-  const groups=h('select',{class:'vs-select','aria-label':'시설 그룹'});
-  const search=h('input',{class:'vs-input',type:'search',placeholder:'이름 또는 ID 검색','aria-label':'시설 검색'});
-  const rows=h('div',{class:'rs-catalog-rows'}),preview=h('div',{class:'rs-catalog-preview'}),status=h('span',{role:'status',class:'vs-note'});
-  const chosen=new Set();let facilities=[],version=0,active=null,loading=false;
-  const query=()=>facilities.filter(p=>(!groups.value||groups.value===p.group||groups.value==='region:'+regionOf(p.group))&&
-    (p.name+' '+p.id).toLowerCase().includes(search.value.trim().toLowerCase()));
-  function pick(port){
-    active=port.id;preview.replaceChildren(footprint(studio,port,sourcePicker.value));
-  }
-  async function apply(replace){
+// The areas of the installed vertiports (서울권, 울산권): each a whole network to start from. An area made of several groups
+// (울산 and 울산 실증) also offers each group on its own, and more than one area all of them together.
+export function areasOf(doc,facilities){
+  const byRegion=new Map(),area=(name,ports)=>({name,ids:ports.map(p=>p.id),picture:()=>placesSketch(doc,ports,name)});
+  for(const port of facilities){const region=regionOf(port.group);if(region)byRegion.set(region,[...(byRegion.get(region)??[]),port]);}
+  const areas=[...byRegion].flatMap(([region,ports])=>{
+    const groups=[...new Set(ports.map(p=>p.group))];
+    return [area(region,ports),...(groups.length>1?groups.map(group=>area(group,ports.filter(p=>p.group===group))):[])];
+  });
+  return byRegion.size>1?[...areas,area('전체',[...byRegion.values()].flat())]:areas;
+}
+
+// Vertiports picked one by one from a stored source: into this network, or as a new one (`fresh`).
+export async function openFacilities(studio,{fresh=false}={}){
+  const h=studio.h.bind(studio),d=studio.document;
+  const source=h('select',{class:'adt-select','aria-label':'자료'}),groups=h('select',{class:'adt-select','aria-label':'지역'});
+  const search=searchField(d,{label:'이름 찾기',onInput:()=>refresh()});
+  const rows=h('div',{class:'rs-pick__rows'}),preview=h('div',{class:'rs-pick__preview'}),status=h('span',{class:'rs-pick__count',role:'status'});
+  const chosen=new Set();let facilities=[],version=0,active=null,loading=false,open=true;
+  const win=dialogWindow(d,{title:fresh?'시설로 새 항로망':'시설에서 추가',width:'760px',onClose:()=>{open=false;win.root.remove();}});
+  const query=()=>facilities.filter(p=>(!groups.value||groups.value===p.group||groups.value==='region:'+regionOf(p.group))&&(p.name+' '+p.id).toLowerCase().includes(search.value.trim().toLowerCase()));
+  const pick=port=>{active=port.id;preview.replaceChildren(footprint(studio,port,source.value),h('p',{text:`FATO ${port.fatos}, 주기장 ${port.stands}`}));};
+  const go=button(d,{label:'추가',kind:'main',press:()=>void apply()});
+  const every=button(d,{label:'모두 선택',press:()=>{const shown=query(),all=shown.every(p=>chosen.has(p.id));for(const port of shown)if(all)chosen.delete(port.id);else chosen.add(port.id);refresh();}});
+  const fail=(word,error)=>{const {text,detail}=failure(word,error);status.textContent=text;status.title=detail||text;};
+  async function apply(){
     if(loading||!chosen.size)return;
-    const current=studio.network,ids=[...chosen],source=sourcePicker.value;
-    loading=true;lock(true);refresh();
+    const current=studio.network,ids=[...chosen];
+    loading=true;refresh();
     try{
-      const drawn=await studio.api.importFacilities({source,ids,network:replace?null:current});
-      if(studio.disposed||box.hidden||box.catalogSession!==session)return;
-      if(studio.network!==current){status.textContent='설계 변경됨, 다시 가져오기';return;}
-      const notice=`시설 ${ids.length}곳 반영`;let tip=notice;
-      if(replace){
-        if(studio.dirty)tip+=', 이전 초안은 새로 만들기에서 다시 열기';
-        studio.keepCatalogDraft();studio.load(drawn.network,drawn.checks,{traffic:structuredClone(studio.options.traffic)});
-        studio.dirty=true;studio.studySelect.value='';
-      }else{
-        studio.selected=null;studio.map.selected=null;studio.edit(()=>drawn.network);studio.map.fit();
-      }
-      close();studio.say(notice,'ok',tip);
-    }catch(error){const {text,detail}=failure('가져오기 실패',error);status.textContent=text;status.title=detail||text;}
-    finally{
-      loading=false;lock(false);for(const input of rows.querySelectorAll('input'))input.disabled=false;
-      add.disabled=replaceButton.disabled=chosen.size===0;
-    }
+      const drawn=await studio.api.importFacilities({source:source.value,ids,network:fresh?null:current});
+      if(studio.disposed||!open)return;
+      if(!fresh&&studio.network!==current){status.textContent='설계 변경됨, 다시 추가';return;}
+      win.close();
+      if(fresh)studio.load(drawn.network,drawn.checks,{traffic:structuredClone(studio.options.traffic)});
+      else{studio.selected=null;studio.map.selected=null;studio.edit(()=>drawn.network);studio.map.fit();}
+      studio.say(`버티포트 ${ids.length}곳 추가`,'ok');
+    }catch(error){fail('추가 실패',error);}
+    finally{loading=false;if(open)refresh(false);}
   }
-  const add=studio.button('설계에 추가',{onclick:()=>void apply(false)});
-  const replaceButton=studio.button('선택으로 새 항로망',{onclick:()=>void apply(true)});
-  function refresh(){
-    const filtered=query();
-    status.textContent=`${filtered.length}곳 표시, ${chosen.size}곳 선택`;status.title='';
-    add.disabled=replaceButton.disabled=loading||!chosen.size;
-    rows.replaceChildren(...filtered.map(port=>{
-      const cb=h('input',{type:'checkbox','aria-label':port.name+' 선택',onchange:()=>{
-        if(cb.checked)chosen.add(port.id);else chosen.delete(port.id);pick(port);refresh();
-      }});cb.checked=chosen.has(port.id);cb.disabled=loading;
-      return h('div',{class:'rs-catalog-row'},cb,h('button',{type:'button','aria-pressed':String(port.id===active),onclick:()=>{pick(port);refresh();}},
-        h('strong',{text:port.name}),h('small',{text:`${port.id}, ${port.group}, FATO ${port.fatos}, 주기장 ${port.stands}`})));
+  function refresh(words=true){
+    const shown=query();
+    if(words){status.textContent=`${shown.length}곳 중 ${chosen.size}곳 선택`;status.title='';}
+    go.disabled=loading||!chosen.size;every.disabled=loading;
+    rows.replaceChildren(...shown.map(port=>{
+      const box=h('input',{type:'checkbox','aria-label':port.name+' 선택',disabled:loading,onchange:()=>{if(box.checked)chosen.add(port.id);else chosen.delete(port.id);pick(port);refresh();}});box.checked=chosen.has(port.id);
+      return h('div',{class:'rs-pick__row'},box,h('button',{type:'button','aria-pressed':String(port.id===active),onclick:()=>{pick(port);refresh();}},h('span',{text:port.name}),h('small',{text:port.group})));
     }));
-    if(!filtered.length)rows.append(h('p',{class:'adt-empty',text:'맞는 시설 없음'}));
+    if(!shown.length)rows.append(h('p',{class:'dp-none',text:'맞는 시설 없음'}));
   }
-  const selectAll=studio.button('목록 전체 선택',{onclick:()=>{for(const port of query())chosen.add(port.id);refresh();}});
-  const clear=studio.button('선택 해제',{quiet:true,onclick:()=>{chosen.clear();refresh();}});
-  function lock(busy){for(const input of [sourcePicker,groups,search,selectAll,clear])input.disabled=busy;}
-  async function read(source){
-    const sequence=++version;
-    lock(true);
-    chosen.clear();facilities=[];active=null;rows.replaceChildren();preview.replaceChildren();add.disabled=replaceButton.disabled=true;
-    status.textContent='읽는 중';
+  async function read(id){
+    const sequence=++version;loading=true;chosen.clear();facilities=[];active=null;preview.replaceChildren();refresh();status.textContent='읽는 중';
     try{
-      const data=await studio.api.catalog(source);if(sequence!==version||studio.disposed||box.hidden)return;
-      sourcePicker.replaceChildren(...data.sources.map(s=>h('option',{value:s.id,text:s.name})));sourcePicker.value=data.source??source;
+      const data=await studio.api.catalog(id);if(sequence!==version||studio.disposed||!open)return;
+      source.replaceChildren(...data.sources.map(s=>h('option',{value:s.id,text:s.name})));source.value=data.source??id;
       facilities=data.facilities;
-      if((data.source??source)==='active')paintAreas(facilities);
-      const names=[...new Set(facilities.map(p=>p.group))].sort();
-      const regions=[...new Set(names.map(regionOf).filter(Boolean))];
-      groups.replaceChildren(h('option',{value:'',text:'모든 그룹'}),
-        h('optgroup',{label:'지역 전체'},...regions.map(r=>h('option',{value:'region:'+r,text:r+' 전체'}))),
-        h('optgroup',{label:'저장 그룹'},...names.map(g=>h('option',{value:g,text:g}))));
-      groups.value='';search.value='';
-      if(facilities.length)pick(facilities[0]);refresh();
-    }catch(error){if(sequence===version){const {text,detail}=failure('읽기 실패',error);status.textContent=text;status.title=detail||text;}}
-    finally{if(sequence===version)lock(false);}
+      const names=[...new Set(facilities.map(p=>p.group))].sort(),regions=[...new Set(names.map(regionOf).filter(Boolean))];
+      groups.replaceChildren(h('option',{value:'',text:'모든 지역'}),...regions.map(r=>h('option',{value:'region:'+r,text:r})),...names.map(g=>h('option',{value:g,text:g})));
+      groups.value='';search.set('');if(facilities.length)pick(facilities[0]);loading=false;refresh();
+    }catch(error){if(sequence===version)fail('읽기 실패',error);}
+    finally{if(sequence===version)loading=false;}
   }
-  sourcePicker.onchange=()=>void read(sourcePicker.value);
+  source.onchange=()=>void read(source.value);
   groups.onchange=()=>{const ports=query();if(ports.length)pick(ports[0]);else preview.replaceChildren();refresh();};
-  search.oninput=refresh;
-  // The areas: one press starts a network of every vertiport of that area with its departure and arrival paths and the
-  // routes between them, as stored on the map (the same copy 선택으로 새 항로망 makes, without picking them one by one).
-  const areas=h('div',{class:'rs-regions'});
-  async function startArea(area){
-    if(loading)return;
-    loading=true;lock(true);for(const card of areas.querySelectorAll('button'))card.disabled=true;status.textContent=`${area.name} 읽는 중`;
-    try{
-      const drawn=await studio.api.importFacilities({source:'active',ids:area.ids,network:null});
-      if(studio.disposed||box.hidden||box.catalogSession!==session)return;
-      const tip=`${area.name}: 버티포트 ${area.ids.length}곳, 입출항 경로와 항로 ${drawn.network.links.length}구간`+(studio.dirty?', 이전 초안은 새로 만들기에서 다시 열기':'');
-      studio.keepCatalogDraft();
-      studio.load({...drawn.network,name:`${area.name} 항로망`},drawn.checks,{traffic:structuredClone(studio.options.traffic),presetId:'area:'+area.name});
-      studio.studySelect.value='';close();studio.say(`${area.name} 프리셋`,'ok',tip);
-    }catch(error){const {text,detail}=failure('가져오기 실패',error);status.textContent=text;status.title=detail||text;}
-    finally{loading=false;lock(false);for(const card of areas.querySelectorAll('button'))card.disabled=false;}
-  }
-  function paintAreas(list){
-    const byRegion=new Map();
-    for(const port of list){const region=regionOf(port.group);if(!region)continue;if(!byRegion.has(region))byRegion.set(region,[]);byRegion.get(region).push(port);}
-    const cards=[];
-    const card=(name,ports,note)=>h('button',{type:'button',class:'rs-region',dataset:{area:name},title:`${name} 항로망으로 시작`,onclick:()=>void startArea({name,ids:ports.map(p=>p.id)})},
-      regionSketch(studio.document,ports,name+' 버티포트 위치'),h('strong',{text:name}),h('small',{text:`버티포트 ${ports.length}곳`+(note?`, ${note}`:'')}));
-    for(const [region,ports] of byRegion){
-      const named=[...new Set(ports.map(p=>p.group))];
-      cards.push(card(region,ports,named.length>1?named.join(', '):''));
-      // An area made of several groups (울산 and 울산 실증) also offers each group on its own.
-      if(named.length>1)for(const group of named)cards.push(card(group,ports.filter(p=>p.group===group)));
-    }
-    if(byRegion.size>1)cards.push(card('전체',list.filter(p=>regionOf(p.group))));
-    areas.replaceChildren(...cards);
-    areasPart.hidden=!cards.length;
-  }
-  const areasPart=h('section',{class:'rs-catalog-part'},h('h3',{class:'adt-section-title',text:'권역'}),areas);
-  box.replaceChildren(h('div',{class:'rs-catalog-head'},h('strong',{text:'프리셋'}),dismiss),areasPart,
-    h('h3',{class:'adt-section-title rs-catalog-subtitle',text:'시설 선택'}),
-    h('div',{class:'rs-catalog-filters'},sourcePicker,groups,search),
-    h('div',{class:'rs-catalog-actions'},selectAll,clear,status),
-    h('div',{class:'rs-catalog-content'},rows,preview),h('div',{class:'rs-catalog-actions'},add,replaceButton));
-  dismiss.focus?.({preventScroll:true});await read('active');
+  win.body.append(h('div',{class:'rs-pick__filters'},source,groups,search.root),h('div',{class:'rs-pick'},rows,preview));
+  win.foot.append(status,every,go);win.open();await read('active');
 }

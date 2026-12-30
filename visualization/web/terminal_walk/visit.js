@@ -26,7 +26,8 @@ function controls(hud,user,signal) {
   const action={KeyB:()=>hud.toggle('board'),KeyM:()=>hud.toggle('map'),Escape:()=>hud.escape(),KeyE:hud.act};
   const walking=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
   const key=e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    // An open menu holds the keys until it is closed.
+    if(e.ctrlKey||e.altKey||e.metaKey||document.querySelector('.adt-menu:not([data-leaving])'))return;
     const down=e.type==='keydown';
     if(!down)pressed.delete(e.code);
     e.stopImmediatePropagation();
@@ -35,7 +36,7 @@ function controls(hud,user,signal) {
     e.preventDefault();
     if(!down||e.repeat)return;
     if(action[e.code])action[e.code]();
-    else if(!hud.overlay)pressed.add(e.code);
+    else if(!hud.overlay){pressed.add(e.code);hud.walked();}
   };
   listen(window,'keydown',key,true);listen(window,'keyup',key,true);
   listen(window,'blur',stop);listen(document,'visibilitychange',stop);
@@ -80,8 +81,8 @@ function controls(hud,user,signal) {
   };
 }
 
-/** Walk in the installed room. The owner's render loop and flight clock stay authoritative. */
-export async function openTerminal({C,viewer,layer,id,createFeed,icon,language=document.documentElement.lang,
+/** Walk in the installed room. The owner's render loop and flight clock stay authoritative. `parts`: hud.js. */
+export async function openTerminal({C,viewer,layer,id,createFeed,parts,language=document.documentElement.lang,
   translate=x=>x,drawFrame,onClose,signal}) {
   const port=layer?.records?.get(id);
   if(!terminalAvailable(port)||!viewer?.canvas||viewer.isDestroyed?.())return null;
@@ -156,14 +157,15 @@ export async function openTerminal({C,viewer,layer,id,createFeed,icon,language=d
     document.body.dataset.terminalVisit=id;host.dataset.terminalHost='';viewer.canvas.dataset.terminalCanvas='';
     // In the flight room a contained workspace establishes its own fixed-position
     // viewport. Escape it only for the visit, keeping the same canvas and WebGL context.
-    const rect=host.getBoundingClientRect();
-    if(Math.abs(rect.left)>.5||Math.abs(rect.top)>.5||Math.abs(rect.width-innerWidth)>1){
+    // walk.css sets the picture under the walk's bar.
+    const rect=host.getBoundingClientRect(),top=parseFloat(getComputedStyle(host).top)||0;
+    if(Math.abs(rect.left)>.5||Math.abs(rect.top-top)>.5||Math.abs(rect.width-innerWidth)>1){
       slot=document.createComment('terminal viewer');
       host.before(slot);document.body.append(host);
     }
     viewer.resize?.();
     feed=createFeed?.(floor);
-    hud=new WalkHud({floor,user,feed,icon,language:language.startsWith('en')?'en':'ko',translate,close,act});
+    hud=new WalkHud({floor,user,feed,parts,language:language.startsWith('en')?'en':'ko',translate,close,act});
     hud.root.classList.toggle('tw-touch',touch);
     read=controls(hud,user,controller.signal);
     hud.show();

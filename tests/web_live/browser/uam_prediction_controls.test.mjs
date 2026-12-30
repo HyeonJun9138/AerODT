@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fakeDocument,FakeElement} from './fake_dom.mjs';
+import {fakeDocument} from './fake_dom.mjs';
+import {pageDocument} from './page_dom.mjs';
 import {UamPredictionControls} from '../../../solutions/aam/integrated_operations/ui/prediction/uam_prediction_controls.js';
 import {ManualFlightPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_panel.js';
 const values={enabled:true,model:'uam_route_mlp_comparison',short_enabled:true,mid_enabled:true,long_enabled:true};
@@ -23,9 +24,9 @@ test('Live Twin updates do not write back and comparison horizons are gated by m
  assert.equal(ui.buttons.get('mid_enabled').getAttribute('aria-pressed'),'false');assert.equal(writes,0);
 });
 test('camera focus handoff retains commands and throttle without resuming a held or closed session',()=>{
- let focus=0,pauses=0;const document={...fakeDocument,body:new FakeElement('body'),hidden:false};
+ let focus=0,pauses=0;const document=pageDocument();document.hidden=false;
  const p=new ManualFlightPanel({document,target:null,onPause:()=>pauses++});
- p.root.focus=()=>focus++;p.open();focus=0;p.input.setThrottle(.42);p.input.keys.add('ArrowUp');
+ p.open();p.root.focus=()=>focus++;p.input.setThrottle(.42);p.input.keys.add('ArrowUp');
  p.focusControls();assert.equal(focus,1);assert.equal(p.input.throttle,.42);assert.equal(p.input.active,true);
  assert.equal(p.input.keys.has('ArrowUp'),true);assert.equal(pauses,0);
  p.input.suspend();p.focusControls();assert.equal(focus,1);assert.equal(p.input.active,false);

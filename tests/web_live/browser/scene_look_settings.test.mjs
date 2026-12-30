@@ -144,7 +144,7 @@ test('flight and operations use the same rows and one choice, without passing wi
     assert.deepEqual(buttons(flight,key).map(b=>b.textContent),buttons(map,key).map(b=>b.textContent));
     assert.deepEqual(chosen(flight,key),chosen(map,key),'what was chosen on the map is found in the flight room: '+key);
   }
-  assert.deepEqual([chosen(flight,'style'),chosen(flight,'time')],[['기본'],['아침']]);
+  assert.deepEqual([chosen(flight,'style'),chosen(flight,'time')],[['사실적'],['아침']],'an old choice of the style is let go');
   press(flight,'style','사실적');press(flight,'time','밤');press(flight,'weather','눈');press(flight,'quality','경량');
   assert.equal(calls.at(-1).time,'night');
   assert.equal(calls.at(-1).weather,'snow');

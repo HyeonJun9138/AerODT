@@ -1,17 +1,14 @@
 // OperationalTwin · 착륙 보조 (ADR 20261123_uam_landing_assist).
 //
-// Three views of one landing assist, in the studio frame (DESIGN.md "바깥과 안"): the views stand
-// beside the frame's title, what the display is showing (the approach and the model) at its end.
-// The cabin display is the scene: the touch screen in the UAM cabin, as large as the page leaves
-// it, with the reconstructed view of the deck round the vehicle, what was found on it and what was
-// never seen, how fresh the sensors' data are, and the advice. Over the page float the perception
-// at work (인식) and the approaches with their conditions (시나리오), shown when wanted
-// (shell/scene_panels.js); the approach's playback stands under the display. Training flies varied
-// approaches and teaches the cell and object models; verification flies every named approach with
-// the models chosen and checks what the display said against what was there. Both are laid out on
-// the page's ground.
+// Three views of one landing assist, as tabs of the page's bar; the approach on the display is chosen beside the page's name.
+// The cabin display is the scene: the touch screen in the UAM cabin, as large as the page leaves it, with the reconstructed
+// view of the deck round the vehicle, what was found on it and what was never seen, how fresh the sensors' data are, and
+// the advice. The page's one panel holds the conditions (조건) and the perception at work (인식); the approach's playback
+// is the strip under the display. Training flies varied approaches and teaches the cell and object models; verification
+// flies every named approach with the models chosen and checks what the display said against what was there.
 import {StudioKit} from '../studio_kit.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {bottomStrip,openMenu,PHONE,sidePanel} from '../../../../../platform/web/design_system/parts.js';
+import {moreRows,stageTools} from '../../../../../platform/web/shell/stage_tools.js';
 import {showCredits,hideCredits} from '../../../../../platform/web/shell/scene_credits.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {ADVICE_TONE,CURVE_EXTRA,CURVE_SERIES,STATUS,ageText,blendPose,classBars,clockText,confusionCells,decodeFrame,frameAt,historyByStage,lossCurve,
@@ -35,20 +32,6 @@ const SPEEDS=[[.5,'0.5×'],[1,'1×'],[2,'2×'],[4,'4×']];
 const FAULTS=[['','없음'],['nose_down','전방 하향'],['belly','동체 하부'],['left','좌측'],['right','우측']];
 const CLASS_TEXT={person:'작업자',vehicle:'지상 차량',aircraft:'주기 기체',debris:'낙하물',structure:'시설물'};
 const STAGE_TEXT={start:'준비',data:'접근 비행으로 자료 모으는 중',cells:'칸 MLP 학습',objects:'종류 MLP 학습',bev:'BEV 합성곱 인식망 학습 (GPU)',flow:'생성 모델 학습 (GPU)',evaluate:'평가용 접근 비행으로 비교',verify:'시나리오 검증'};
-
-// On a phone held upright the panels and the playback are one sheet along the foot of the page (shell/scene_panels.js
-// sheet()): the display's place is marked while they are (data-sheet), with how much of it the sheet covers, from its
-// foot up to the sheet's top, in a property of its own.
-function watchSheet(window,panels,scene,name){
-  const Observer=window?.ResizeObserver;if(!Observer||!panels?.root||!scene?.style)return null;
-  const measure=()=>{
-    const sheet=panels.sheet(),cover=sheet?Math.max(0,Math.round(scene.getBoundingClientRect().bottom-panels.root.getBoundingClientRect().top)):0;
-    if(scene.dataset.sheet!==String(sheet))scene.dataset.sheet=String(sheet);
-    scene.style.setProperty(name,`${cover}px`);
-  };
-  const watch=new Observer(measure);watch.observe(panels.root);watch.observe(scene);
-  return watch;
-}
 
 function loadStyle(document){
   const head=document.head,present=head.querySelector('link[data-landing-assist-style]');
@@ -98,9 +81,8 @@ export class LandingAssistStudio extends StudioKit{
     // An approach chosen a moment before the page went has no page left to open on.
     if(this.restart)this.window.clearTimeout(this.restart);this.restart=null;
     this.document.removeEventListener?.('fullscreenchange',this.onFullscreen);
-    this.chartWatch?.disconnect();this.chartWatch=null;this.sheetWatch?.disconnect();this.sheetWatch=null;
-    this.reality?.destroy();this.reality=null;this.listNode=this.listHome=null;this.panels?.destroy();this.panels=null;
-    for(const node of this.frameNodes??[])node.remove?.();this.frameNodes=[];
+    this.chartWatch?.disconnect();this.chartWatch=null;
+    this.reality?.destroy();this.reality=null;this.listNode=this.listHome=null;this.panel?.destroy();this.panel=null;
     this.root?.remove();this.root=null;
   }
   // The deck imagery's credits are in the frame's 출처 while the display's map is in sight, never on the display
@@ -148,35 +130,19 @@ export class LandingAssistStudio extends StudioKit{
   part(name){return this.root.querySelector(`[data-part="${name}"]`);}
 
   // ---- the page
-  // The cabin display fills the page (DESIGN.md "바깥과 안"). The three views stand beside the frame's title; the
-  // panels' buttons and what the display is showing at its end. Without the frame (a test's bare host) the same parts
-  // stand in a bar of the page's own.
   build(){
     const h=this.h.bind(this),frame=this.host.studioFrame??null;
+    this.bar=frame?.bar??null;
     this.root=h('div',{class:'la-root',role:'region','aria-label':'착륙 보조',dataset:{view:this.view}});
-    this.tabs=h('div',{class:'adt-seg la-tabs',role:'tablist','aria-label':'착륙 보조 보기'},...TABS.map(([id,label],index)=>
-      h('button',{type:'button',role:'tab',text:label,'aria-selected':String(id===this.view),tabIndex:id===this.view?0:-1,dataset:{tab:id},
-        onclick:()=>this.showView(id),onkeydown:event=>this.tabKey(event,index)})));
-    // What the display is showing, the approach and the model: a quiet chip, without a status dot.
-    this.showing=h('span',{class:'adt-chip adt-chip--fit la-showing',hidden:true},this.showingText=h('span'));
-    const end=h('div',{class:'la-bar__end'});
     this.cabinView=this.buildCabin();
-    this.root.append(...(frame?[]:[h('div',{class:'la-bar'},this.tabs,h('span',{class:'la-bar__spacer'}),end)]),
-      h('div',{class:'la-body'},this.cabinView,this.buildTrain(),this.buildVerify()));
+    this.root.append(h('div',{class:'la-body'},this.cabinView,this.buildTrain(),this.buildVerify()));
     this.host.append(this.root);
-    if(frame){frame.scene();frame.views.append(this.tabs);}
-    const tools=frame?frame.tools:end;
-    // 인식 and 시나리오 float at the display's right, open at first; the playback stands under the display, always.
-    const P=this.panels=new ScenePanels({document:this.document,host:this.cabinView,toggles:tools,page:'landing_assist'});
-    P.group.className+=' la-panel-toggles';
-    P.add({id:'ai',title:'인식',icon:'eye',dock:'right',open:true,body:this.buildAi()});
-    P.add({id:'scenarios',title:'시나리오',icon:'list',dock:'right',open:true,body:this.buildScenarios(),flush:true});
-    P.docks.bottom.append(this.transport);
-    // On a phone held upright the display stands in what the sheet leaves above it (--la-sheet).
-    this.sheetWatch=watchSheet(this.window,P,this.cabinView,'--la-sheet');
-    this.divider=h('span',{class:'adt-bar-divider','aria-hidden':'true'});
-    tools.append(this.divider,this.showing);
-    this.frameNodes=frame?[this.tabs,this.divider,this.showing]:[];
+    frame?.scene();frame?.title?.('착륙 보조');
+    const conditions=this.buildConditions(),ai=this.buildAi();
+    const turn=id=>{conditions.hidden=id!=='conditions';ai.hidden=id!=='ai';};
+    this.panel=sidePanel(this.document,this.cabinView,{title:'접근 조건',open:!this.window?.matchMedia?.(PHONE)?.matches,
+      tabs:[{id:'conditions',label:'조건'},{id:'ai',label:'인식'}],onTab:turn,onToggle:()=>this.paintFrame()});
+    this.panel.body.append(conditions,ai);turn('conditions');
     this.paintFrame();this.paintStops();
     this.onFullscreen=()=>{this.paintCredits();this.paintFull();};
     this.document.addEventListener?.('fullscreenchange',this.onFullscreen);
@@ -187,27 +153,26 @@ export class LandingAssistStudio extends StudioKit{
       else if(event.key==='ArrowRight')this.seek(this.t+2);else if(event.key==='ArrowLeft')this.seek(this.t-2);
     });
   }
-  // The views are one tab stop; the arrows move between them, as in every tab list.
-  tabKey(event,index){
-    const step={ArrowRight:1,ArrowLeft:-1}[event.key];if(!step)return;
-    event.preventDefault?.();
-    const next=(index+step+TABS.length)%TABS.length;
-    this.showView(TABS[next][0]);this.tabs.children[next].focus?.();
-  }
   showView(id){
     this.view=id;this.root.dataset.view=id;
-    for(const tab of this.tabs.children){tab.setAttribute('aria-selected',String(tab.dataset.tab===id));tab.tabIndex=tab.dataset.tab===id?0:-1;}
     this.paintFrame();this.paintCredits();
     if(id==='cabin')this.window.requestAnimationFrame(()=>this.reality?.resize());
     if(id!=='cabin'&&this.playing){this.playing=false;this.paintTransport();}
     if(id==='train'){void this.readTrainer();this.paintModels();}
   }
-  // The panels' buttons and the chip belong to the display: they stand in the bar only beside it.
+  // The bar: the approach beside the name while the display is in sight, the three views, the panel. The display's own
+  // viewpoint and layers stay on it, for they are the touch screen of the cabin.
   paintFrame(){
-    const away=this.view!=='cabin';
-    if(this.panels)this.panels.group.hidden=away;
-    this.divider.hidden=away;this.showing.hidden=away||!this.showingText.textContent;
+    if(!this.bar)return;
+    const cabin=this.view==='cabin',scenarios=this.catalog?.scenarios??[],now=scenarios.find(item=>item.id===this.choice.scenario);
+    this.bar.set({
+      doc:cabin&&now?{label:now.label,title:'접근 장면',open:node=>openMenu(node,scenarios.map(item=>({label:item.label,hint:'',checked:item.id===this.choice.scenario,press:()=>this.chooseScenario(item.id)})),{label:'접근 장면'})}:null,
+      views:{kind:'tabs',label:'착륙 보조 보기',items:TABS.map(([id,label])=>({id,label})),value:this.view,onChange:id=>this.showView(id)},
+      tools:cabin?stageTools({panel:{label:'접근 조건',pressed:Boolean(this.panel?.isOpen),press:()=>this.panel.toggle()}}):[],
+      menu:()=>moreRows({document:this.document}),
+    });
   }
+  chooseScenario(id){this.choice.scenario=id;this.choice.conditions={};this.paintFrame();this.paintConditions();this.queueEpisode();}
 
   // ---- cabin display
   buildCabin(){
@@ -249,32 +214,33 @@ export class LandingAssistStudio extends StudioKit{
     speed.dataset.part='speed';
     // A ladder of speeds: each step has its own note, higher as it is faster (shell/sound/press_cues.js).
     for(const step of speed.children)step.setAttribute('data-sound','ui.step');
-    // The approach's playback: a floating bar of its own under the display, never put away.
-    this.transport=h('div',{class:'adt-float la-transport',role:'group','aria-label':'재생'},
+    // The approach's playback: the strip under the display, always there.
+    const view=h('div',{class:'la-view la-cabin',dataset:{view:'cabin'}},h('div',{class:'la-device'},screen));
+    this.transport=bottomStrip(this.document,view,{label:'재생'});this.transport.root.className+=' la-transport';
+    this.transport.add(
       // Its press is silent: play and pause are heard from togglePlay, which the space bar reaches too.
-      h('button',{type:'button',class:'adt-btn adt-btn--primary adt-icon-btn la-play',dataset:{part:'play'},'aria-label':'재생',title:'재생','data-sound':'none',onclick:()=>this.togglePlay()},this.icon('start',18)),
+      h('button',{type:'button',class:'adt-btn adt-icon-btn la-play',dataset:{part:'play'},'aria-label':'재생',title:'재생','data-sound':'none',onclick:()=>this.togglePlay()},this.icon('start',18)),
       h('span',{class:'la-time',dataset:{part:'time'},text:'0:00'}),
       h('div',{class:'la-scrub'},h('div',{class:'la-scrub__ready',dataset:{part:'ready'}}),h('div',{class:'la-scrub__marks',dataset:{part:'marks'}}),
         h('input',{type:'range',min:'0',max:'1',step:'0.01',value:'0',dataset:{part:'scrub'},'aria-label':'시각',oninput:event=>this.seek(Number(event.target.value))})),
       h('span',{class:'la-time la-time--end',dataset:{part:'duration'},text:'0:00'}),speed);
     // The touch screen stands in the middle of what the panels leave free, as large as fits, at its own proportions.
-    return h('div',{class:'la-view la-cabin',dataset:{view:'cabin'}},h('div',{class:'la-device'},screen));
+    return view;
   }
-  // 인식: the perception model, how it is made up, and what each of its stages made of the frame on the display.
+  // 인식: how the model on the display is made up, and what each of its stages made of the frame on the display.
   buildAi(){
     const h=this.h.bind(this);
     return h('div',{class:'la-ai'},
-      h('div',{class:'la-models',dataset:{part:'model-pick'}}),
       h('div',{class:'la-stack',dataset:{part:'ai-stack'}}),
       h('ol',{class:'la-pipe',dataset:{part:'pipe'},'aria-label':'이 프레임의 처리 과정'}),
       h('label',{class:'adt-check la-truth'},h('input',{type:'checkbox',dataset:{part:'compare'},onchange:event=>{this.choice.compare=event.target.checked;this.applyLayers();}}),
         h('span',{text:'실제와 비교'})));
   }
-  // 시나리오: the approach's conditions over the list of named approaches; the list scrolls, the conditions stay.
-  buildScenarios(){
+  // 조건: the perception model, then the weather and the faults the approach is flown in.
+  buildConditions(){
     const h=this.h.bind(this);
-    return h('div',{class:'la-scenario-panel'},h('div',{class:'la-conditions',role:'group','aria-label':'조건',dataset:{part:'conditions'}}),
-      h('div',{class:'la-scenarios',dataset:{part:'scenarios'}}));
+    return h('div',{class:'la-setup'},h('div',{class:'la-models',dataset:{part:'model-pick'}}),
+      h('div',{class:'la-conditions',role:'group','aria-label':'조건',dataset:{part:'conditions'}}));
   }
   async loadCatalog(){
     try{
@@ -286,7 +252,7 @@ export class LandingAssistStudio extends StudioKit{
     // The newest learned model is what the display shows when there is one; the rule is the fallback and the baseline.
     const learned=(this.catalog.models??[]).find(item=>item.id!=='rule');
     if(learned)this.choice.model=learned.id;
-    this.paintScenarios();this.paintConditions();this.paintModelPick();this.paintModels();this.paintVerifyModels();
+    this.paintFrame();this.paintConditions();this.paintModelPick();this.paintModels();this.paintVerifyModels();
     await this.openView();
     await this.openEpisode();
   }
@@ -298,15 +264,6 @@ export class LandingAssistStudio extends StudioKit{
       tagLayer:this.part('tags'),creditContainer:this.creditBox,onPick:item=>this.pick(item),sample:()=>this.sample()}).start();
     this.applyLayers();this.paintCredits();
   }
-  paintScenarios(){
-    const list=this.part('scenarios');list.replaceChildren();
-    for(const item of this.catalog.scenarios){
-      list.append(this.h('button',{type:'button',class:'la-scenario','aria-pressed':String(item.id===this.choice.scenario),title:item.line,
-        onclick:()=>{this.choice.scenario=item.id;this.choice.conditions={};this.paintScenarios();this.paintConditions();this.queueEpisode();}},
-        this.h('strong',{text:item.label}),this.h('span',{text:item.line})));
-    }
-    this.panels?.setMeta('scenarios',`${this.catalog.scenarios.length}개`);
-  }
   scenarioConditions(){
     const base=this.catalog.scenarios.find(item=>item.id===this.choice.scenario)?.conditions??{};
     return {...base,...this.choice.conditions};
@@ -314,7 +271,7 @@ export class LandingAssistStudio extends StudioKit{
   paintConditions(){
     const box=this.part('conditions');box.replaceChildren();
     const c=this.scenarioConditions();
-    // Two to a row; a name cut short for the row keeps its whole name as its tooltip.
+    // A name shortened for its row keeps its whole name as its tooltip.
     const toggle=(key,label,on,value,whole)=>this.h('label',{class:'adt-check',title:whole},
       this.h('input',{type:'checkbox',checked:Boolean(on),onchange:event=>{this.choice.conditions[key]=event.target.checked?value:(key==='link_lost'?false:0);this.queueEpisode();}}),
       this.h('span',{text:label}));
@@ -322,16 +279,16 @@ export class LandingAssistStudio extends StudioKit{
       toggle('latency_s','처리 지연 0.6초',c.latency_s>0,.6),toggle('link_lost','링크 끊김',c.link_lost,true,'버티포트 링크 끊김'));
     const fault=(c.faults??[])[0]??'';
     const select=this.dropdown(FAULTS.map(([id,label])=>({id,label})),fault,id=>{this.choice.conditions.faults=id?[id]:[];this.queueEpisode();},'센서 고장');
-    select.className='adt-select adt-select--s';
-    box.append(this.h('label',{class:'la-fault'},this.h('span',{text:'센서 고장'}),select));
+    select.className='adt-select';
+    box.append(this.h('label',{class:'adt-line'},this.h('span',{text:'센서 고장'}),select));
   }
   paintModelPick(){
     const box=this.part('model-pick');if(!box)return;box.replaceChildren();
     const models=[{id:'rule',label:'규칙'},...(this.catalog?.models??[]).filter(item=>item.id!=='rule')];
     if(!models.some(item=>item.id===this.choice.model))this.choice.model='rule';
     const select=this.dropdown(models.map(item=>({id:item.id,label:item.label})),this.choice.model,id=>{this.choice.model=id;this.queueEpisode();},'인식 모델');
-    select.className='adt-select adt-select--s la-model-select';
-    box.append(select);
+    select.className='adt-select';
+    box.append(this.h('label',{class:'adt-line'},this.h('span',{text:'인식 모델'}),select));
   }
   // How the model on the display is made up, a chip a part. The server's whole description is the tooltip.
   paintStack(model){
@@ -356,8 +313,7 @@ export class LandingAssistStudio extends StudioKit{
       this.part('duration').textContent=clockText(info.duration_s);
       const scrub=this.part('scrub');scrub.max=String(info.duration_s);scrub.value='0';
       this.paintMarks();
-      this.showingText.textContent=`${info.scenario.label}, ${info.model.label}`;this.showing.title=`접근 ${info.scenario.label}, 인식 ${info.model.label}`;
-      this.paintFrame();this.paintStack(info.model);
+      this.paintStack(info.model);
       this.t=Math.min(Math.max(seek,0),info.duration_s);this.wantPlay=play;
       void this.fetchMore(generation);
     }catch(error){if(generation===this.generation)this.setWait(said(error,'장면 만들기 실패'),error?.message);}

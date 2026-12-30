@@ -125,7 +125,7 @@ test('a press sounds by what was pressed: primary, segment, switch, card, and si
   const p = page();
   const primary = p.add(['button.adt-btn.adt-btn--primary']), plain = p.add(['button.adt-btn']), icon = p.add(['button.adt-btn.adt-icon-btn']);
   const seg = p.add(['div.adt-seg', {}, ['button', {'aria-pressed': 'true'}], ['button', {'aria-pressed': 'false'}]]);
-  const card = p.add(['button.home-card']), row = p.add(['button.app-sidebar__row']), quiet = p.add(['button.app-sidebar__row.app-sidebar__row--quiet']);
+  const card = p.add(['button.home-card']), row = p.add(['button.adt-nav__row']);
   const link = p.add(['a', {href: '#'}]), inner = p.add(['button.adt-btn.adt-btn--primary', {}, ['span']]);
   assert.deepEqual(pressCue(primary, p.document), {kind: 'ui.tick', detail: {}});
   assert.equal(pressCue(plain, p.document), null);
@@ -134,7 +134,6 @@ test('a press sounds by what was pressed: primary, segment, switch, card, and si
   assert.deepEqual(pressCue(seg.children[1], p.document), {kind: 'ui.tab', detail: {}});
   assert.equal(pressCue(card, p.document).kind, 'ui.tick');
   assert.equal(pressCue(row, p.document).kind, 'ui.tick');
-  assert.equal(pressCue(quiet, p.document), null);
   assert.equal(pressCue(link, p.document), null);
   assert.equal(pressCue(inner.children[0], p.document).kind, 'ui.tick', 'a press on what is inside a button is a press on the button');
   primary.disabled = true;

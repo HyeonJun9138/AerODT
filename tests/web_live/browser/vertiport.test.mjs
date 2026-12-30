@@ -1470,14 +1470,14 @@ test('form values become a definition with vehicle size, pattern and platform, o
   assert.equal(classed.definition.platform_height_m, 1);
   const bad = definitionFromForm({name: '', latitude: '95', longitude: '', gates: '0', vehicle_class: 'custom', vehicle_d_m: '2', platform_height_m: '-3', fatos: []});
   assert.ok(bad.errors.length >= 6);
-  for (const word of ['이름', '위도', '경도', '게이트', 'FATO', 'D값', '높이']) assert.ok(bad.errors.some(m => m.includes(word)), word);
+  for (const word of ['이름', '위도', '경도', '주기장', 'FATO', 'D값', '높이']) assert.ok(bad.errors.some(m => m.includes(word)), word);
 });
 
 test('a list row summarises pattern, design size, capacity, roles, network and position', () => {
   const text = describeVertiport(record);
   assert.match(text, /가로 일렬/);
   assert.match(text, /D 12 m/);
-  assert.match(text, /게이트 2/);
+  assert.match(text, /주기장 2/);
   assert.match(text, /FATO 2 \(이륙 1, 착륙 1\)/);
   assert.match(text, /지상 경로 1/);
   assert.match(text, /37\.5000, 127\.0000/);

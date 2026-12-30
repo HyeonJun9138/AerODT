@@ -1,4 +1,10 @@
 import {iconNode} from './icons.js';
+import {NodeLoans} from './node_loans.js';
+import {pageFrame,paintNote} from './page_frame.js';
+import {BarFit} from './page_bar.js';
+import {leavePage} from './leave_guard.js';
+import {go} from './route.js';
+import {interiorText} from './interior_language.js';
 import {CONTROLS,FLIGHT_TILE,arrangeControls,controlTile,controlsHead,openSettings} from './flight_controls_menu.js';
 
 // The map workspace's bar (2026-11-23 user request, DESIGN.md "바깥과 안"): a map workspace gets the same outside as
@@ -10,41 +16,6 @@ import {CONTROLS,FLIGHT_TILE,arrangeControls,controlTile,controlsHead,openSettin
 // exactly where they stood when it goes. A tool button presses the work-area rail's own button, so the rail keeps
 // its handlers and its open marks and the bar only reads them. The buttons are made again only when the set of
 // tools changes; otherwise each one is brought up to date where it stands and stays the same element.
-
-// Elements lent to another place and given back where they stood, focus included.
-export class NodeLoans{
-  constructor(document=globalThis.document){this.document=document;this.homes=new Map();}
-  get size(){return this.homes.size;}
-  has(node){return this.homes.has(node);}
-  // What is on loan, in the order it was first kept.
-  nodes(){return [...this.homes.keys()];}
-  // Remember where a node stands without moving it (someone else will move it).
-  keep(node){
-    if(node&&!this.homes.has(node))this.homes.set(node,{parent:node.parentNode??null,next:node.nextSibling??null});
-    return Boolean(node);
-  }
-  lend(node,place,before=null){
-    if(!node||!place||!this.keep(node))return false;
-    if(node.parentNode!==place||(before&&node.nextSibling!==before))this.move(node,place,before);
-    return true;
-  }
-  back(node){
-    const home=this.homes.get(node);if(!home)return;
-    this.homes.delete(node);
-    if(!home.parent)return;
-    const next=home.next&&home.next.parentNode===home.parent?home.next:null;
-    if(node.parentNode!==home.parent||node.nextSibling!==next)this.move(node,home.parent,next);
-  }
-  // One that is taken off the page meanwhile has no way home any more.
-  forget(node){this.homes.delete(node);}
-  // The last lent goes back first, so neighbours that were lent together land in their old order.
-  backAll(){for(const node of [...this.homes.keys()].reverse())this.back(node);}
-  move(node,place,before){
-    const focused=this.document?.activeElement,had=Boolean(focused&&focused!==node.ownerDocument?.body&&node.contains?.(focused));
-    place.insertBefore(node,before);
-    if(had&&focused.isConnected!==false&&this.document?.activeElement!==focused)focused.focus?.({preventScroll:true});
-  }
-}
 
 const hasClass=(node,name)=>node?.classList?.contains?.(name)??String(node?.className??'').split(/\s+/).includes(name);
 // What a rail button says and whether its window is open. aria-current is left out on purpose: the old rail's
@@ -83,9 +54,11 @@ export class AppTopbar{
   // translate: the name a button is shown under (the rail's names are Korean; the frame may speak English).
   // onBack: the way up from this workspace (ADR 20261129 한 길): the same first place and shape as a studio's bar.
   // english: whether the frame speaks English now (the words of the menu 비행 컨트롤, flight_controls_menu.js).
-  constructor({document=globalThis.document,window=globalThis.window,rail=null,footer=[],visible=button=>!button?.hidden,translate=label=>label,english=()=>false,onBack=null}={}){
-    Object.assign(this,{document,window,rail,footer,visible,translate,english,onBack});
-    this.root=null;this.loans=new NodeLoans(document);this.signature=null;this.titleKey=null;this.frame=null;this.observer=null;
+  constructor({document=globalThis.document,window=globalThis.window,rail=null,footer=[],visible=button=>!button?.hidden,translate=label=>label,english=()=>false,onBack=null,sidebar=null}={}){
+    Object.assign(this,{document,window,rail,footer,visible,translate,english,onBack,sidebar});
+    this.root=null;this.loans=new NodeLoans(document);this.signature=null;this.titleKey=null;this.fitting=null;this.observer=null;
+    // The pages on the map that hold the bar, the one in sight last (frame()).
+    this.frames=new Map();this.held=[];
     this.tools=new Map();this.feet=new Map();
     // Which rail button each button here presses now (the rail may make a button again under the same id), and the
     // rail buttons whose focus this bar takes while it stands (standIn).
@@ -109,7 +82,7 @@ export class AppTopbar{
     const h=this.h.bind(this);
     this.backLabel=h('span');
     this.back=h('button',{type:'button',class:'adt-btn adt-btn--quiet adt-btn--s app-topbar__back',hidden:true,
-      onclick:()=>(this.flight?.back?.go??this.onBack)?.()},
+      onclick:()=>void leavePage(()=>this.leave())},
       iconNode(this.document,'back',{size:16,className:'adt-icon'}),this.backLabel);
     this.title=h('h1',{class:'app-topbar__title',tabindex:'-1'});
     // What one flight stands beside the title while it has the bar (setFlight): its aircraft and its viewpoint.
@@ -122,10 +95,14 @@ export class AppTopbar{
     // Last at the right end on every page with a flight, as in a flight room: 시야 집중, then 전체 화면.
     this.screenSlot=h('div',{class:'app-topbar__screen'});
     this.end=h('div',{class:'app-topbar__end'},this.toolGroup,this.divider,this.layersSlot,this.footGroup,this.screenSlot);
+    // A page that has the bar (frame()): its chip and its two slots stand here, and what is of the old bar steps aside.
+    this.note=h('span',{class:'adt-bar__note',hidden:true});
+    this.pageViews=h('div',{class:'app-topbar__views'});this.pageTools=h('div',{class:'app-topbar__page'});
     this.root=h('header',{id:'app-topbar',class:'app-topbar',hidden:true,'data-fit':'full'},
-      this.back,this.title,this.flightViews,h('span',{class:'app-topbar__spacer'}),this.centre,h('span',{class:'app-topbar__spacer'}),this.end);
+      this.back,this.title,this.note,this.pageViews,this.flightViews,h('span',{class:'app-topbar__spacer'}),this.centre,h('span',{class:'app-topbar__spacer'}),this.pageTools,this.end);
     this.buildToolList();
     this.document.body.append(this.root);
+    this.barFit=new BarFit({bar:this.root,watch:[this.pageViews,this.pageTools,this.centre],page:()=>this.held.at(-1)?.bar});
     // What decides how much fits: the bar's width, the clock's words and the buttons' words.
     if(this.window?.ResizeObserver){
       this.observer=new this.window.ResizeObserver(()=>this.scheduleFit());
@@ -133,16 +110,46 @@ export class AppTopbar{
     }
     return this;
   }
+  // One page up: the way the page on the map gives, else the address its place has (domains/workspace_tasks.js pageBack).
+  leave(){
+    const own=this.held.at(-1)?.state.back?.go??this.flight?.back?.go;
+    if(own)own();else if(this.ownBack?.address)go(this.ownBack.address);else this.onBack?.();
+  }
   get shown(){return Boolean(this.root&&!this.root.hidden);}
   show({solution,item=null,name=null,back=null}={}){
     if(!this.root)this.mount();
-    this.paintTitle(solution,item,name);this.paintBack(back);
+    // The bar stands before its title is painted: the title of the browser's tab goes with it.
+    this.root.hidden=false;this.paintTitle(solution,item,name);this.paintBack(back);
     const d=this.document;
     this.loans.lend(d.getElementById?.('clock'),this.centre);
     this.loans.lend(d.getElementById?.('layers'),this.layersSlot);
     this.lendScreen();
-    if(this.root.hidden)this.root.hidden=false;
     this.sync();this.fit();
+  }
+  // The bar in the hand of one page on the map: 'watch' | 'day' | 'results' | 'flight'. The same owner gets the same
+  // frame again; release() hands the bar to the page that had it before. The page's clock is lent with clock(true).
+  frame(owner){
+    if(!this.root)this.mount();
+    let frame=this.frames.get(owner);
+    if(!frame){
+      const views=this.h('div',{class:'app-topbar__slot'}),tools=this.h('div',{class:'app-topbar__slot'});
+      frame=pageFrame({document:this.document,views,tools,stage:this.document.getElementById?.('map-stage')??null,
+        sidebar:this.sidebar,inSight:()=>this.shown&&this.held.at(-1)===frame,paint:()=>this.paintFrames(),release:()=>{this.held=this.held.filter(one=>one!==frame);this.paintFrames();}});
+      Object.assign(frame,{views,tools,owner,clock:on=>{frame.state.clock=Boolean(on);this.paintFrames();}});
+      this.pageViews.append(views);this.pageTools.append(tools);this.frames.set(owner,frame);
+    }
+    this.held=[...this.held.filter(one=>one!==frame),frame];
+    this.paintFrames();
+    return frame;
+  }
+  paintFrames(){
+    if(!this.root)return;
+    const now=this.held.at(-1)??null;
+    for(const frame of this.frames.values())frame.views.hidden=frame.tools.hidden=frame!==now;
+    put(this.root,'data-page',now?.owner??null);put(this.root,'data-clock',now&&!now.state.clock?'off':null);
+    paintNote(this.document,this.note,now?.state);
+    this.paintBack(this.ownBack);if(this.ownTitle)this.paintTitle(...this.ownTitle);
+    if(now)this.barFit.fit();else this.scheduleFit();
   }
   // Both stand in the clock, which is all 시야 집중 leaves on the screen; while there is a bar they are at its end.
   lendScreen(){
@@ -281,15 +288,17 @@ export class AppTopbar{
   paintBack(back){
     // The workspace's own way back is kept for when a flight hands the bar back.
     this.ownBack=back;
-    if(this.flight?.back?.go)back=this.flight.back;
-    const shown=Boolean(back?.label&&(this.flight?.back?.go||this.onBack));
+    const page=this.held.at(-1);
+    if(page)back=page.state.back??back;else if(this.flight?.back?.go)back=this.flight.back;
+    const shown=Boolean(back?.label&&(back.go||back.address||this.onBack));
     if(this.back.hidden===shown)this.back.hidden=!shown;
     if(!shown)return;
     text(this.backLabel,back.label);put(this.back,'title',back.title??back.label);put(this.back,'aria-label',back.title??back.label);
   }
   paintTitle(solution,item,name=null){
     this.ownTitle=[solution,item,name];
-    const label=this.flight?.title??name??item?.label??solution?.label??'',key=`${solution?.id??''}/${item?.id??''}/${label}`;
+    const label=this.held.at(-1)?.state.title??this.flight?.title??name??item?.label??solution?.label??'',key=`${solution?.id??''}/${item?.id??''}/${label}`;
+    if(this.shown)this.document.title=interiorText(label)+' | AerODT';
     if(this.titleKey===key)return;
     this.titleKey=key;
     this.title.replaceChildren(this.h('span',{class:'app-topbar__name',text:label}));
@@ -455,8 +464,8 @@ export class AppTopbar{
     if(node.disabled!==Boolean(button.disabled))node.disabled=Boolean(button.disabled);
   }
   scheduleFit(){
-    if(this.frame!==null||!this.window?.requestAnimationFrame)return;
-    this.frame=this.window.requestAnimationFrame(()=>{this.frame=null;this.fit();});
+    if(this.fitting!==null||!this.window?.requestAnimationFrame)return;
+    this.fitting=this.window.requestAnimationFrame(()=>{this.fitting=null;this.fit();});
   }
   // The clock stands in the middle of the bar. When the buttons would reach it their names fold into tooltips
   // (icons), and when even that is too wide the clock leaves the middle and takes its turn in the line (flow).
@@ -491,8 +500,8 @@ export class AppTopbar{
     this.document.removeEventListener?.('pointerdown',this.outside,true);
     this.document.removeEventListener?.('focusin',this.outside,true);
     this.document.removeEventListener?.('keydown',this.menuKey,true);
-    this.observer?.disconnect();this.observer=null;
-    if(this.frame!==null)this.window?.cancelAnimationFrame?.(this.frame);this.frame=null;
+    this.observer?.disconnect();this.observer=null;this.barFit?.destroy();
+    if(this.fitting!==null)this.window?.cancelAnimationFrame?.(this.fitting);this.fitting=null;
     this.hide();this.root?.remove();this.root=null;this.tools.clear();this.feet.clear();this.pageTiles.clear();this.signature=null;this.titleKey=null;
   }
 }

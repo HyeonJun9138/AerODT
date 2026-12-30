@@ -1,10 +1,6 @@
-// What an aircraft does at a vertiport, from the air to the air again, as one strip a person fills in: the
-// operating figures of VertiSim and TrafficSim laid out in the order they happen (도착, 주기장, 출발), each in its
-// own box with its unit beside it, and above them a bar that shows how long each part takes against the whole
-// turn. A number typed in a box is the figure the analysis uses; nothing here computes a schedule.
-//
-// Shared by both studios (route_studio requires vertiport_studio). The studio passes a kit with h(), button() and
-// numberInput() (studio_kit.js, or VertiportStudio's own helpers of the same shape).
+// What an aircraft does at a vertiport, from the air to the air again, in the order it happens (도착, 주기장, 출발): a bar
+// that shows how long each part takes against the whole turn, and under it a row for each figure. A number typed in a row
+// is the figure the run uses; nothing here computes a schedule. Shared by both design pages (design_page.js).
 const NS='http://www.w3.org/2000/svg';
 const GROUPS=['도착','주기장','출발'];
 
@@ -16,68 +12,39 @@ export function spell(seconds){
   return r?`${m}분 ${r}초`:`${m}분`;
 }
 
-// items: [{key, group (도착, 주기장, 출발), kind (air, pad, ground, stand, wait), label, value, unit, min, max, step,
-//   seconds (its share of the bar, or null), note, onChange(value), rename(text) to let the label be typed,
-//   remove() for a removable step, toggle {label, on, onChange}, blank (what an empty box means; empty then gives null),
-//   title (the tooltip), aria (the box's name for a screen reader when the label alone is not enough)}]
-export function turnaroundFlow(kit,{title='턴어라운드 절차',items,onAdd,addLabel='단계 추가',addDisabled=false,totalLabel='총 소요 시간',columns=null,totalTitle='착륙부터 이륙까지'}){
-  const h=kit.h.bind(kit);
-  const timed=items.filter(item=>Number.isFinite(item.seconds)&&item.seconds>0);
+// items: [{key, group (도착, 주기장, 출발), kind (air, pad, ground, stand, charge, wait, landing, takeoff), label, value, unit, min,
+//   max, step, seconds (its share of the bar, or null), onChange(value), rename(text) to let the name be typed, remove() for a step
+//   that can go, charger {on, onChange}, choice [{id, label}] instead of a number, blank (what an empty box means), fixed (a value
+//   that follows from others), tip}]
+export function turnaroundFlow(page,{title='턴어라운드',items,onAdd=null,addDisabled=false}){
+  const h=page.h.bind(page),timed=items.filter(item=>Number.isFinite(item.seconds)&&item.seconds>0);
   const total=timed.reduce((sum,item)=>sum+item.seconds,0);
-  // The bar: each part as wide as its share of the turn, never so thin it cannot be seen.
-  const bar=h('div',{class:'tf-bar',role:'img','aria-label':`${totalLabel} ${spell(total)}: `+timed.map(item=>`${item.label} ${spell(item.seconds)}`).join(', ')},
-    ...timed.map(item=>h('span',{class:'tf-bar__part',dataset:{kind:item.kind},style:`flex-grow:${Math.max(item.seconds,total*.035)}`,
-      title:`${item.label} ${spell(item.seconds)}`},h('span',{class:'tf-bar__text',text:item.label}))));
-  const box=item=>{
-    // A box may only show what follows from another (`fixed`): the way out at the speed typed for the way in.
-    const input=item.fixed!==undefined?h('strong',{class:'tf-item__fixed',text:item.fixed}):
-      item.choice?choose(kit,item):
-      item.blank!==undefined?blankable(kit,item):kit.numberInput(item.value,{min:item.min,max:item.max,step:item.step??1,label:item.aria??item.label,
-      onChange:item.onChange});
-    const name=item.rename?h('input',{type:'text',class:'vs-input tf-item__name',value:item.label,maxLength:30,'aria-label':`${item.label} 단계 이름`,
-      onchange:event=>{const text=event.target.value.trim();if(text)item.rename(text);else event.target.value=item.label;}}):
-      h('span',{class:'tf-item__label',text:item.label});
-    const toggle=item.toggle?h('label',{class:'tf-chip',title:item.toggle.title??''},h('input',{type:'checkbox',checked:item.toggle.on,
-      onchange:event=>item.toggle.onChange(event.target.checked)}),h('span',{text:item.toggle.label})):null;
-    const remove=item.remove?kit.button('',{icon:'close',quiet:true,title:`${item.label} 단계 빼기`,onclick:()=>item.remove()}):null;
-    return h('li',{class:'tf-item',dataset:{kind:item.kind,key:item.key},title:item.title??''},
-      h('div',{class:'tf-item__head'},name,remove),
-      h('div',{class:'tf-item__value'},input,item.fixed!==undefined||item.choice?null:h('span',{class:'vs-field__unit',text:item.unit??''})),
-      // Every box keeps its foot, empty or not: the boxes are one size and their rows line up across 도착, 주기장, 출발.
-      h('div',{class:'tf-item__foot'},item.note?h('small',{class:'tf-item__note',text:item.note}):null,toggle));
+  // Each part as wide as its share of the turn, never so thin it cannot be seen.
+  const bar=h('div',{class:'tf-bar',role:'img','aria-label':`${title} ${spell(total)}: `+timed.map(item=>`${item.label} ${spell(item.seconds)}`).join(', ')},
+    ...timed.map(item=>h('span',{class:'tf-bar__part',dataset:{kind:item.kind},style:`flex-grow:${Math.max(item.seconds,total*.02)}`,title:`${item.label} ${spell(item.seconds)}`})));
+  const small=(icon,label,press,pressed)=>h('button',{type:'button',class:'adt-btn adt-btn--bare adt-btn--s adt-icon-btn',title:label,'aria-label':label,
+    'aria-pressed':pressed===undefined?null:String(pressed),onclick:press},page.icon(icon,16));
+  const row=item=>{
+    const name=item.rename?h('input',{type:'text',class:'tf-row__name',value:item.label,maxLength:30,'aria-label':`${item.label} 이름`,
+      onchange:event=>{const text=event.target.value.trim();if(text)item.rename(text);else event.target.value=item.label;}}):h('span',{class:'tf-row__label',text:item.label});
+    const control=item.fixed!==undefined?h('b',{class:'tf-row__fixed',text:item.fixed}):item.choice?choose(h,item):page.numberBox(item);
+    return h('li',{class:'tf-row',dataset:{kind:item.kind,key:item.key},title:item.tip},name,
+      item.charger?small('bolt',item.charger.on?'충전 있음':'충전 없음',()=>item.charger.onChange(!item.charger.on),item.charger.on):null,
+      item.remove?small('close',`${item.label} 빼기`,item.remove):null,control);
   };
   const groups=GROUPS.map(group=>{
-    const own=items.filter(item=>item.group===group);
-    if(!own.length&&!(group==='주기장'&&onAdd))return null;
-    const add=group==='주기장'&&onAdd?h('li',{class:'tf-item tf-item--add'},kit.button(addLabel,{icon:'plus',quiet:true,onclick:onAdd})):null;
-    if(add)add.querySelector('button').disabled=addDisabled;
+    const own=items.filter(item=>item.group===group);if(!own.length)return null;
     const seconds=own.reduce((sum,item)=>sum+(Number.isFinite(item.seconds)?item.seconds:0),0);
-    return h('section',{class:'tf-group',dataset:{group}},h('h4',{class:'tf-group__title'},h('span',{text:group}),
-      seconds?h('small',{text:spell(seconds)}):null),h('ol',{class:'tf-items'},...own.map(box),add));
+    const add=group==='주기장'&&onAdd?h('button',{type:'button',class:'adt-btn adt-btn--soft adt-btn--s tf-add',disabled:addDisabled,onclick:onAdd},page.icon('plus',16),h('span',{text:'단계 추가'})):null;
+    return h('div',{class:'tf-group',dataset:{group}},h('h4',{},h('span',{text:group}),seconds?h('small',{text:spell(seconds)}):null),h('ol',{},...own.map(row)),add);
   });
-  return h('section',{class:'vs-card tf-card'},
-    h('div',{class:'tf-card__head'},h('h3',{class:'vs-card__title',text:title}),h('strong',{class:'tf-total',text:`${totalLabel} ${spell(total)}`,title:totalTitle})),
-    bar,h('div',{class:'tf-groups',style:columns?`--tf-columns:${columns}`:undefined},...groups.filter(Boolean)));
+  return page.part(title,spell(total),bar,...groups);
 }
-
-// A box that picks one of a few ways (도착 혼잡: 공중 대기, 출발 전 대기).
-function choose(kit,item){
-  const select=kit.h('select',{class:'vs-select','aria-label':item.label},...item.choice.map(o=>kit.h('option',{value:o.id,text:o.label})));
+// A row that picks one of a few ways (도착 혼잡: 공중 대기, 출발 전 대기).
+function choose(h,item){
+  const select=h('select',{class:'adt-select','aria-label':item.label},...item.choice.map(o=>h('option',{value:o.id,text:o.label})));
   select.value=item.value;select.onchange=()=>item.onChange(select.value);
   return select;
-}
-
-// A number box that may be left empty: empty means `blank` (제한 없음) and gives null.
-function blankable(kit,item){
-  const input=kit.h('input',{type:'number',class:'vs-input',value:item.value==null?'':String(item.value),min:item.min,max:item.max,step:item.step??1,
-    placeholder:item.blank,'aria-label':item.label});
-  input.onchange=()=>{
-    if(input.value===''){item.onChange(null);return;}
-    const raw=Number(input.value);
-    if(!Number.isFinite(raw)){input.value=item.value==null?'':String(item.value);return;}
-    const clamped=Math.min(item.max??raw,Math.max(item.min??raw,raw));input.value=String(clamped);item.onChange(clamped);
-  };
-  return input;
 }
 
 // ---- the deck, small --------------------------------------------------------------------------------------------

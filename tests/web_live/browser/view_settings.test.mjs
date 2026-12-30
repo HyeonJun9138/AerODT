@@ -51,7 +51,7 @@ test('what the pages kept before there was one record is read once, and the look
   assert.deepEqual([view.value.marks.labels,view.value.marks.portLabels,view.value.marks.routeLabels],[false,false,false],'one switch for all names, before there were three');
   assert.equal(view.value.names.percent,140);
   assert.deepEqual([view.value.wind.speed,view.value.wind.from],[4,200]);
-  assert.deepEqual(view.value.look,{style:'classic',time:'night'},'the station belongs to the monitoring');
+  assert.deepEqual(view.value.look,{time:'night'},'the station belongs to the monitoring, the former choice of a style is no longer one');
   // From now on the old names say nothing.
   view.set({buildings:{shown:true}});
   assert.equal(new ViewSettings({storage:box}).value.buildings.shown,true);

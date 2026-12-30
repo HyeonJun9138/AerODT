@@ -17,9 +17,11 @@ const NS='http://www.w3.org/2000/svg';
 export const TOOLS=Object.freeze([
   {id:'select',label:'선택',key:'v',icon:'cursor'},
   {id:'vertiport',label:'버티포트',key:'p',icon:'vertiport'},
-  {id:'waypoint',label:'지점',key:'n',icon:'node'},
-  {id:'connect',label:'항로 연결',key:'l',icon:'taxiway'},
+  {id:'waypoint',label:'경유점',key:'n',icon:'node'},
+  {id:'connect',label:'항로',key:'t',icon:'route'},
 ]);
+// The key of before, for hands that know it.
+const OLD_KEYS={l:'connect'};
 const HANDLE_M={exit:1600,entry:1000};   // beyond the point it turns
 
 export class MapView{
@@ -51,7 +53,7 @@ export class MapView{
   // The network is fitted into what the floating parts leave in sight (never less than half the map across, nor a quarter
   // of it from top to foot: a phone held upright keeps its panels in one sheet along the bottom).
   fit(){
-    const [x0,y0,x1,y1]=boundsOf(this.network,this.proj),size=this.size(),inset={left:0,right:0,top:0,bottom:0,...this.insetsOf?.()};
+    const [x0,y0,x1,y1]=boundsOf(this.partOf?.()??this.network,this.proj),size=this.size(),inset={left:0,right:0,top:0,bottom:0,...this.insetsOf?.()};
     const span=(whole,a,b,most)=>{const k=a+b>whole*most?whole*most/(a+b):1;return [a*k,whole-(a+b)*k];};
     const [left,width]=span(size.width,inset.left,inset.right,.5),[top,height]=span(size.height,inset.top,inset.bottom,.75);
     const scale=Math.min(120,width/(x1-x0),height/(y1-y0));
@@ -93,7 +95,8 @@ export class MapView{
   setReadOnly(value){this.readOnly=value;if(value)this.setTool('select');}
   // City outlines, as rings of [lon, lat]; drawn once per view change.
   setBackdrop(features){this.backdrop=features;this.render(true);}
-  commit(network){this.history.commit(network);this.onChange(network,true);this.render();}
+  // What the hand draws stays under the hand: from the first mark on the view is no longer fitted by itself.
+  commit(network){this.view.fitted=false;this.history.commit(network);this.onChange(network,true);this.render();}
   preview(network){this.history.preview(network);this.onChange(network,false);this.render();}
 
   handleAt(x,y){
@@ -219,8 +222,8 @@ export class MapView{
     if((event.ctrlKey||event.metaKey)&&lower==='y'){handled();this.onChange(this.history.redo(),true);this.render();return;}
     if(event.ctrlKey||event.metaKey||event.altKey)return;
     if(key==='Escape'){handled();if(this.from)this.from=null;else if(this.tool!=='select')this.setTool('select');else this.select(null);this.render();return;}
-    const tool=TOOLS.find(item=>item.key===lower);
-    if(tool){handled();this.setTool(tool.id);return;}
+    const tool=TOOLS.find(item=>item.key===lower)?.id??OLD_KEYS[lower];
+    if(tool){handled();this.setTool(tool);return;}
     if(lower==='0'||key==='Home'){handled();this.fit();return;}
     if(key==='+'||key==='='){handled();this.zoomBy(1.25);return;}
     if(key==='-'){handled();this.zoomBy(.8);return;}

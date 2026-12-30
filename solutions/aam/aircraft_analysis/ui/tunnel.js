@@ -252,8 +252,12 @@ export class Tunnel{
     this.size=[w,h];
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(3200000/(w*h))));
     this.renderer.setSize(w,h,false);
-    this.navigation.resize(w,h,this.rig?.mesh??this.model);
+    this.navigation.resize(w,h,this.rig?.mesh??this.model,this.covered);
     this.lastFlow=-100;this.dirty=true;
+  }
+  cover(right,below){
+    if(this.covered?.right===right&&this.covered.below===below)return;
+    this.covered={right,below};this.fit();
   }
   look(id){
     this.navigation.look(id,this.rig?.mesh??this.model);

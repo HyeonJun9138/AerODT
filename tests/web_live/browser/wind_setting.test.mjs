@@ -8,7 +8,7 @@ import {START_WIND,WIND_FROM,WIND_STRENGTHS,windName,windOf,windOfVector,windRec
 const read=path=>readFileSync(new URL(`../../../${path}`,import.meta.url),'utf8');
 
 test('every page that sets a wind has the one row, and none has a table of its own',()=>{
-  const pages={'solutions/aam/flight_simulation/ui/drone_studio.js':1,'solutions/aam/aircraft_analysis/ui/vehicle_vdt/plan_setup.js':1,
+  const pages={'solutions/aam/flight_simulation/ui/drone_studio.js':1,'solutions/aam/flight_simulation/ui/mission/mission_page.js':1,
     'solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js':1};
   for(const path of Object.keys(pages)){
     const source=read(path);

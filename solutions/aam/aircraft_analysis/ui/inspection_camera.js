@@ -34,8 +34,10 @@ export class InspectionCamera{
     this.view=id;this.walking=id==='walk';this.controls.enabled=!this.walking;
     this.onMode?.(id);
   }
-  resize(w,h,aircraft){
-    this.lens.aspect=this.nav.aspect=w/h;
+  // right, below: what lies over the picture there (the panel, the strip). The aircraft stands in the middle of the rest.
+  resize(w,h,aircraft,{right=0,below=0}={}){
+    this.lens.aspect=this.nav.aspect=w/h;this.free=Math.max(.35,1-right/w);
+    this.lens.setViewOffset(w,h,right/2,below,w,h);
     this.nav.updateProjectionMatrix();this.lens.updateProjectionMatrix();
     if(!this.walking&&this.view!=='free')this.look(this.view,aircraft,false);
     this.invalidate();
@@ -44,7 +46,7 @@ export class InspectionCamera{
     const lens=this.nav;
     const basis=new T.Matrix4().lookAt(direction,new T.Vector3(),lens.up).invert();
     basis.multiply(new T.Matrix4().makeTranslation(-target.x,-target.y,-target.z));
-    const yunit=Math.tan(lens.fov*DEG/2),xunit=yunit*lens.aspect;
+    const yunit=Math.tan(lens.fov*DEG/2),xunit=yunit*lens.aspect*(this.free??1);
     const room=id==='inlet';
     let distance=room?1.7:.75;
     // Fit the glTF, including wheels, tail and rotor tips. The room itself

@@ -1,145 +1,219 @@
+/* The panel 운항 and its parts (watch_side.js, aircraft_card.js, port_board.js): used by the monitored day and by a
+   calculated one. Then what only the monitored day has: its regions, its strip and the plates of the cities. */
+
+/* ---- The panel ---- */
+.ops-back{margin-left:-10px;padding-inline:8px 12px;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);min-width:0}
+.ops-back .adt-btn__label{overflow:hidden;text-overflow:ellipsis}
+.ops-back[hidden]{display:none}
+.adt-panel__head:has(>.ops-back:not([hidden])){justify-content:space-between}
+.adt-panel__tabs[hidden],.adt-panel__title[hidden],.ops-page[hidden],.ops-aircraft[hidden],.ops-board[hidden]{display:none}
+.ops-page,.ops-board,.ops-aircraft{display:grid;align-content:start;gap:12px;min-width:0;font-variant-numeric:tabular-nums}
+.ops-page>section{display:grid;gap:8px;margin-top:8px}
+.ops-page h3,.ops-plan__day{display:flex;align-items:baseline;gap:8px;margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.ops-plan__day>span:first-child{margin:0;font-size:inherit;font-weight:inherit;color:inherit}
+.ops-page h3>span:last-child{margin-left:auto;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-3)}
+.ops-readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;padding:12px 14px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-raised)}
+.ops-readings[hidden]{display:none}
+.ops-readings [data-level=caution] b{color:var(--adt-color-status-caution)}
+.ops-readings [data-level=critical] b{color:var(--adt-color-status-danger)}
+
+button.ops-late{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.ops-late:hover .adt-num__label{color:var(--adt-color-accent)}
+.ops-reason{display:flex;gap:6px;margin-top:-4px;font-size:var(--adt-text-small);color:var(--adt-color-status-caution)}
+.ops-reason[hidden]{display:none}
+.ops-reason button{padding:0;border:0;background:none;color:var(--adt-color-accent);font:inherit;font-weight:var(--adt-weight-semibold);cursor:pointer}
+
+/* What a late flight was planned for, and where its minutes went. */
+.ops-delay{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:10px 14px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-raised);font-size:var(--adt-text-small)}
+.ops-delay[hidden],.ops-delay p:empty{display:none}
+.ops-delay b{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-status-caution)}
+.ops-delay span{color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.ops-delay p{flex:1 0 100%;margin:0;color:var(--adt-color-text-1);text-wrap:pretty}
+/* The English words begin with a capital here, not in a row, where they go on a line. */
+.ops-delay p::first-letter{text-transform:uppercase}
+.ops-row__why{white-space:normal!important}
+
+.watch-film{border:0;font:inherit;font-size:var(--adt-text-small);font-variant-numeric:tabular-nums;cursor:pointer}
+.watch-film[hidden]{display:none}
+
+/* A quantity as a bar: the name, the bar, the number. */
+.ops-bars{display:grid;gap:2px}
+.ops-bar{display:grid;grid-template-columns:104px minmax(0,1fr) 34px;align-items:center;gap:10px;box-sizing:border-box;min-height:28px;width:100%;padding:0;border:0;background:none;color:var(--adt-color-text-2);font:inherit;text-align:left}
+.ops-bar>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ops-bar>b{text-align:right;color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold)}
+.ops-bar__track{height:6px;border-radius:var(--adt-radius-pill);background:var(--adt-color-track);overflow:hidden}
+.ops-bar__track>i{display:block;width:var(--share,0%);height:100%;border-radius:inherit;background:var(--adt-color-accent)}
+.ops-bar[data-stage=hold] i{background:var(--adt-color-status-caution)}
+.ops-bar[data-stage=ground] i{background:var(--adt-color-text-3)}
+button.ops-bar{margin-inline:-8px;width:calc(100% + 16px);padding-inline:8px;min-height:30px;border-radius:var(--adt-radius-control);cursor:pointer}
+button.ops-bar:hover{background:var(--adt-color-surface-raised);color:var(--adt-color-text-1)}
+
+/* The hours of a day: planned behind flown. */
+.ops-hours{display:flex;align-items:flex-end;gap:2px;height:84px;padding-bottom:18px;box-sizing:border-box}
+.ops-hours>span{position:relative;flex:1;height:100%;min-width:0}
+.ops-hours>span::before,.ops-hours>span>i{content:"";position:absolute;inset:auto 0 0;height:var(--plan);border-radius:3px 3px 0 0;background:var(--adt-color-accent-soft-hover)}
+.ops-hours>span>i{background:var(--adt-color-accent)}
+.ops-hours>span[data-on=true]::before{background:color-mix(in srgb,var(--adt-color-accent) 42%,transparent)}
+.ops-hours>span[data-on=true]>small{color:var(--adt-color-text-1)}
+.ops-hours small{position:absolute;top:calc(100% + 3px);left:50%;translate:-50% 0;font-size:var(--adt-text-meta);line-height:15px;color:var(--adt-color-text-3)}
+
+/* A line of a list of flights. */
+.ops-list{display:grid;margin-inline:-10px}
+.ops-row{display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:52px;padding:6px 10px;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);font:inherit;text-align:left;
+  content-visibility:auto;contain-intrinsic-size:auto 52px}
+button.ops-row{cursor:pointer}
+button.ops-row:hover{background:var(--adt-color-surface-raised)}
+.ops-row[aria-pressed=true]{background:var(--adt-color-accent-soft)}
+.ops-row__time{flex:none;width:42px;font-weight:var(--adt-weight-semibold)}
+.ops-row__main,.ops-row__end{display:grid;gap:1px;min-width:0}
+.ops-row__main{flex:1}
+.ops-row__main strong{font-weight:var(--adt-weight-semibold)}
+.ops-row__main :is(strong,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ops-row__main small,.ops-row__status{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.ops-row__end{flex:none;justify-items:end}
+.ops-row__end>b{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
+.ops-row__status[data-tone=idle]{color:var(--adt-color-text-3)}
+.ops-row__status[data-tone=caution],.ops-row__status[data-tone=caution]+b{color:var(--adt-color-status-caution)}
+
+/* ---- The chosen aircraft ---- */
+.ops-aircraft__picture{height:148px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset);overflow:hidden}
+.ops-aircraft__picture[hidden]{display:none}
+.ops-aircraft__picture>img{display:block;width:100%;height:100%;object-fit:cover}
+.ops-aircraft__name{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ops-aircraft__name>div{display:grid;gap:1px;min-width:0}
+.ops-aircraft__name strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:1.25}
+.ops-aircraft__name span:not(.adt-chip){font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.ops-aircraft__name span:empty{display:none}
+.ops-trip{display:flex;align-items:flex-end;gap:12px}
+.ops-trip[hidden]{display:none}
+.ops-trip__end{display:grid;gap:1px;flex:none;max-width:34%}
+.ops-trip__end[data-side=to]{justify-items:end;text-align:right}
+.ops-trip__end :is(b,button){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;border:0;background:none;color:var(--adt-color-text-1);font:inherit;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.ops-trip__end button{cursor:pointer}
+.ops-trip__end button:hover{color:var(--adt-color-accent)}
+.ops-trip__end span{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.ops-trip__way{flex:1;display:grid;justify-items:center;gap:6px;min-width:0;padding-bottom:8px}
+.ops-trip__left{min-height:18px;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-accent)}
+.ops-trip__track{position:relative;width:100%;height:3px;border-radius:2px;background:var(--adt-color-track)}
+.ops-trip__track>i{position:absolute;inset:0 auto 0 0;width:var(--share,0%);border-radius:2px;background:var(--adt-color-accent)}
+.ops-trip__track>.adt-icon{position:absolute;top:-6.5px;left:var(--share,0%);rotate:90deg;translate:-50% 0;color:var(--adt-color-accent)}
+.ops-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ops-actions>.adt-btn{flex:1 1 auto;padding-inline:8px}
+.ops-actions>.adt-btn[hidden]{display:none}
+.ops-fold{border-radius:var(--adt-radius-card);background:var(--adt-color-surface-raised)}
+.ops-fold>summary{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 14px;border-radius:var(--adt-radius-card);font-weight:var(--adt-weight-semibold);cursor:pointer;list-style:none}
+.ops-fold>summary::-webkit-details-marker{display:none}
+.ops-fold>summary:hover{background:var(--adt-color-surface-raised)}
+.ops-fold>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+.ops-fold[open]>summary>.adt-icon{rotate:180deg}
+.ops-fold__body{padding:0 12px 12px}
+
+/* The aircraft's own camera in its card: the picture, the five directions in one row, the recognition of aircraft. */
+.ops-fold .aircraft-camera-panel{gap:8px;padding:0;height:auto;overflow:visible;font:inherit;color:inherit}
+
+.ops-fold .ac-name{display:none}
+.ops-fold .aircraft-camera-panel button{min-height:30px;border:0;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);font-size:var(--adt-text-small)!important}
+.ops-fold .aircraft-camera-panel button:hover{background:var(--adt-color-surface-page-hover)}
+.ops-fold .aircraft-camera-panel button[aria-pressed=true]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+.ops-fold .ac-ai{flex:1;letter-spacing:0}
+.ops-fold .ac-viewport{flex:none;aspect-ratio:16/9;min-height:0;border:0;border-radius:var(--adt-radius-control)}
+.ops-fold .ac-viewport canvas{object-fit:cover}
+
+/* ---- The chosen vertiport ---- */
+.ops-board__name{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ops-board__name[hidden]{display:none}
+.ops-board__name strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:1.25}
+.ops-board__plan{padding:4px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.ops-board__plan[hidden]{display:none}
+.ops-board>.ops-readings{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ops-apron{display:block;width:100%;max-height:240px}
+.ops-apron__edge{fill:var(--adt-color-surface-float);stroke:var(--adt-color-border-strong);stroke-width:1;vector-effect:non-scaling-stroke}
+.ops-apron__lane{fill:none;stroke:var(--adt-color-border-strong);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.ops-apron__lane[data-state=occupied]{stroke:var(--adt-color-accent);stroke-width:3}
+.ops-apron__place circle{fill:var(--adt-color-surface-float);stroke:var(--adt-color-text-3);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.ops-apron__place[data-kind=fato] circle{stroke-width:2}
+.ops-apron__place text{fill:var(--adt-color-text-2);font-weight:var(--adt-weight-semibold)}
+.ops-apron__place[data-state=occupied] circle{fill:var(--adt-color-accent);stroke:var(--adt-color-accent)}
+.ops-apron__place[data-state=occupied] text{fill:var(--adt-color-on-accent)}
+.ops-apron__place[data-state=reserved] circle{fill:var(--adt-color-accent-soft);stroke:var(--adt-color-accent);stroke-dasharray:3 2.5}
+.ops-apron__place:is([data-state=closed],[data-state=conflict]) circle{stroke:var(--adt-color-status-danger)}
+
+/* ---- The monitored day ---- */
 /* Keep the browser's page zoom outside the interactive map. */
 body[data-aam-watch] #globe canvas{touch-action:none}
-.aam-watch{
-  --aw-line:1px solid var(--adt-color-border);
-  --aw-muted:var(--adt-color-text-3);
-  position:fixed;z-index:6;inset:var(--app-topbar-height,58px) 0 0 var(--rail-width,60px);pointer-events:none;
-  font:var(--adt-text-body)/1.4 var(--adt-font);font-variant-numeric:tabular-nums;
-  color:var(--adt-color-text-1)
+#map-stage>[data-resting]{display:none!important}
+.watch-regions[hidden]{display:none}
+.watch-regions b{margin-left:6px;font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+#watch-weather[data-chosen] .weather-card__does{color:var(--adt-color-status-caution)}
+#watch-strip :is(.adt-btn,.adt-num)[hidden]{display:none}
+/* The weather of now, in the corner the panel leaves free. */
+#watch-weather{position:absolute;z-index:4;top:12px;right:12px}
+[data-panel=open]>#watch-weather{right:calc(var(--adt-panel-width) + 24px)}
+.watch-state{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium)}
+.watch-state time{min-width:62px}
+.watch-state time[data-past]{color:var(--adt-color-status-caution)}
+#watch-strip .day-strip__day{flex:1;width:clamp(110px,30vw,440px);min-width:0;height:46px}
+#watch-strip .adt-num{min-width:0}
+#watch-strip .adt-icon-btn{width:40px;height:40px}
+.watch-pace{min-width:66px;font-variant-numeric:tabular-nums}
+.watch-live{color:var(--adt-color-accent)}
+.watch-live[hidden]{display:none}
+/* In the seat the picture is the cockpit's. */
+body[data-aam-seat] :is(#camera,.watch-regions,#watch-weather,#watch-strip){display:none!important}
+
+.watch-overview,.watch-overview svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+#map-stage>.watch-overview{pointer-events:none;animation:watch-overview 400ms ease}
+.watch-overview[hidden],.watch-city[hidden]{display:none}
+@keyframes watch-overview{from{opacity:0}}
+.watch-overview path{fill:none;stroke-linecap:round;stroke-width:5;stroke:var(--adt-color-accent)}
+.watch-overview [data-dots$=surface]{stroke:var(--adt-color-status-caution)}
+.watch-city{position:absolute;left:0;top:0;pointer-events:none;box-sizing:border-box;display:grid;grid-template-columns:auto auto;gap:3px 12px;padding:10px 14px;border:0;border-radius:var(--adt-radius-card);
+  background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1);font:inherit;font-family:var(--adt-font);text-align:left}
+.watch-city strong{grid-column:1/-1;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.watch-city span{display:flex;align-items:center;gap:6px;font-size:var(--adt-text-small)}
+.watch-city span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--adt-color-accent)}
+.watch-city span:last-of-type::before{background:var(--adt-color-status-caution)}
+.watch-city small{grid-column:1/-1;font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
+.watch-city small:empty{display:none}
+.watch-city:focus-visible{outline:2px solid var(--adt-color-focus)}
+
+/* A narrow stage beside the open panel: the weather goes under the regions. */
+@media(min-width:641px) and (max-width:1500px){
+  body[data-aam-watch]:has(#watch-strip:not([hidden])) .stage-credit{bottom:86px}
 }
-.aam-watch *{box-sizing:border-box}
-.aam-watch[hidden],.aam-watch [hidden]{display:none!important}
-.aam-watch button,.aam-watch select{white-space:nowrap;font-size:var(--adt-text-body)}
-.aam-watch .adt-btn{min-height:32px;padding:5px 10px;gap:6px}
-.aam-watch .adt-icon-btn{min-width:32px;padding:5px}
-.aam-watch button[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
-.aam-watch>:is(aside,footer,.aw-controls){
-  pointer-events:auto;position:absolute;background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
-  border:var(--aw-line);border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-overlay)
+@media(min-width:641px) and (max-width:1100px){
+  [data-panel=open]>#watch-weather{top:70px;right:auto;left:12px}
+  [data-panel=open]>#watch-strip{gap:8px;padding-inline:10px}
 }
-.aw-controls{top:12px;left:14px;display:flex;gap:4px;padding:4px;z-index:1}
-.aw-regions{display:flex;gap:4px}
-.aw-controls [aria-expanded=true]{color:var(--adt-color-accent);border-color:var(--adt-color-accent)}
-.aw-overview,.aw-overview svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
-.aw-overview{animation:aw-overview 400ms ease}
-@keyframes aw-overview{from{opacity:0}}
-.aw-overview path{stroke-linecap:round;stroke-width:5;stroke:var(--adt-color-accent);filter:drop-shadow(0 0 1px white) drop-shadow(0 1px 2px #071422)}
-.aw-overview [data-dots$=surface]{stroke:var(--adt-color-status-caution)}
-.aam-watch .aw-city{position:absolute;left:0;top:0;pointer-events:none;box-shadow:var(--adt-shadow-overlay);
-  display:grid;grid-template-columns:auto auto;gap:3px 12px;padding:8px 12px;text-align:left;
-  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);border:var(--aw-line)}
-.aw-city strong{grid-column:1/-1;width:100%;font-size:var(--adt-text-strong)}
-.aw-city strong::after{content:'›';float:right;color:var(--adt-color-text-2)}
-.aw-city span{display:flex;align-items:center;gap:4px;font-size:var(--adt-text-small)}
-.aw-city span::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--adt-color-accent)}
-.aw-city span:last-of-type::before{background:var(--adt-color-status-caution)}
-.aw-city small{grid-column:1/-1;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);white-space:normal}
-.aw-city::before{content:'';position:absolute;right:100%;width:15px;top:50%;border-top:1px solid var(--adt-color-surface-float)}
-.aw-city[data-side=left]::before{left:100%;right:auto}
-.aam-watch .aw-city:focus-visible{border-color:var(--adt-color-accent);background:var(--adt-color-surface-raised-hover)}
-.aw-regions .adt-btn{background:transparent;border-color:transparent;color:var(--adt-color-text-2)}
-.aw-regions .adt-btn:hover{background:var(--adt-color-surface-raised-hover)}
-.aw-regions b{font-size:var(--adt-text-small);min-width:2ch;font-weight:600}
-.aw-regions [aria-pressed=true] b{color:var(--adt-color-accent)}
-.aw-weather{display:flex;gap:12px;align-items:center;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.aw-weather b{font-size:var(--adt-text-strong);color:var(--adt-color-text-1)}
-.aam-watch aside{top:12px;right:14px;max-height:calc(100% - 26px);width:min(365px,96%);display:flex;flex-direction:column;min-height:0;overflow:hidden;border-left:var(--aw-line);background:var(--adt-color-frame)}
-.aam-watch aside[data-view=schedule]{width:min(428px,96%);height:min(730px,100%)}
-.aw-tabs{display:flex;align-items:center;gap:5px;padding:12px;border-bottom:var(--aw-line)}
-.aw-tabs .adt-btn:not(.adt-icon-btn){flex:1}
-.aw-tabs .adt-icon-btn{background:transparent;border-color:transparent}
-.aw-tabs .adt-btn:not(.adt-icon-btn){padding-inline:6px}
-.aw-plan{display:flex;flex:1;min-height:0;flex-direction:column;padding:12px;gap:9px;font-size:var(--adt-text-small)}
-.aw-plan-period,.aw-plan-ports,.aw-plan-pages{display:flex;align-items:center;gap:6px}
-.aw-plan-period button,.aw-plan-ports select{flex:1;min-width:0}
-.aw-plan-search{display:flex;gap:6px}
-.aw-plan-search .adt-input{flex:1;min-width:0}
-.aw-plan-search select{width:124px;font-size:var(--adt-text-small)}
-.aw-plan .aw-line{color:var(--adt-color-text-2);padding-top:3px}
-.aw-plan .aw-line strong{font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-.aw-plan-columns,.aw-plan-row{display:grid;grid-template-columns:70px minmax(0,1fr) 70px;align-items:center;gap:6px;padding:0 5px}
-.aw-plan-columns{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-.aw-plan-list{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin;border-block:var(--aw-line)}
-.aw-plan-row{padding-block:9px}
-.aw-plan-row+.aw-plan-row{border-top:var(--aw-line)}
-.aw-plan-row b{font-size:var(--adt-text-strong)}
-.aw-plan-row strong{font-size:var(--adt-text-body);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
-.aw-plan-row small{display:block;color:var(--adt-color-text-2);font-size:var(--adt-text-meta);margin-top:3px}
-.aw-plan-row>span,.aw-plan-columns>span:last-child{text-align:right}
-.aw-plan-row[data-status=planned]>span{color:var(--adt-color-accent)}
-.aw-plan-row[data-status=parked]>span{color:var(--adt-color-status-ok)}
-.aw-plan-pages{justify-content:space-between}
-.aw-plan-pages button:disabled,.aw-plan-ports button:disabled{opacity:.5;cursor:default}
-.aw-inside,.aw-fleet [data-w=rows]{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.aw-inside{padding:16px}
-.aw-line,.aam-watch h3{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.aw-line strong,.aam-watch h3{font-size:var(--adt-text-strong);font-weight:650}
-.aam-watch h3{padding-top:16px;border-top:var(--aw-line);margin:16px 0 12px}
-.aw-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.aw-metrics>div{display:grid;gap:2px}
-.aw-metrics span{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.aw-metrics b{font-size:var(--adt-text-page);font-weight:600;line-height:1.25}
-.aw-now{margin:16px 0 8px}
-.aw-now b{font-size:var(--adt-text-display)}
-.aw-now>div:first-child b{color:var(--adt-color-accent)}
-.aw-now>div:nth-child(2) b{color:var(--adt-color-status-caution)}
-.aw-stack{display:flex;overflow:hidden;height:5px;background:var(--adt-color-track);border-radius:var(--adt-radius-pill)}
-.aw-stack i,.aw-ports i:before{background:var(--adt-color-accent)}
-.aw-stack i:nth-child(2){background:var(--adt-color-status-caution)}
-.aw-stack i:nth-child(3){background:var(--aw-muted)}
-.aam-watch p{margin:9px 0 0;color:var(--aw-muted);font-size:var(--adt-text-small);line-height:1.55;word-break:keep-all}
-.aw-totals{grid-template-columns:1fr 1fr;row-gap:12px}
-.aw-ports{display:grid;gap:9px}
-.aw-ports>div{display:grid;gap:10px;grid-template-columns:42% auto 35px;align-items:center;text-align:right;word-break:keep-all;overflow-wrap:anywhere}
-.aw-ports>div::first-line{font-weight:500}
-.aw-ports i{display:block;border-radius:var(--adt-radius-pill);height:6px;background:var(--adt-color-track);overflow:hidden}
-.aw-ports i:before{display:block;content:'';width:var(--share);height:100%;opacity:.82}
-.aw-inside [data-w=source]{font-size:var(--adt-text-meta);margin-top:16px;overflow-wrap:anywhere}
-.aw-fleet{min-height:0;padding:12px;display:flex;flex-direction:column;gap:10px}
-.aw-fleet input{width:100%;flex:none}
-.aw-fleet [data-id]{display:grid;width:100%;grid-template-columns:1fr auto;gap:4px;text-align:left;background:transparent;
-  padding:10px;border:1px solid transparent;border-bottom:var(--aw-line);color:inherit;border-radius:var(--adt-radius-control)}
-.aw-fleet [data-id]:hover{background:var(--adt-color-surface-raised-hover)}
-.aw-fleet [data-id] span{color:var(--adt-color-accent)}
-.aw-fleet small{grid-column:1/-1;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.aam-watch footer{bottom:18px;left:50%;transform:translateX(-50%);width:min(960px,95%);padding:10px 18px;display:grid;gap:5px;min-width:0}
-.aw-play{display:flex;gap:6px;align-items:center}
-.aw-play select{width:78px}
-.aw-graph-key{display:flex;align-items:center;gap:8px;margin-left:12px;font-size:var(--adt-text-small)}
-.aw-graph-key:before{content:'';height:3px;width:16px;background:var(--adt-color-accent)}
-.aam-watch [data-do=peak]{margin-left:auto}
-.aw-chart{position:relative;height:50px;background:repeating-linear-gradient(to right,var(--adt-color-border) 0 1px,transparent 1px 12.5%);border-bottom:var(--aw-line)}
-.aw-chart svg{display:block;width:100%;height:100%;fill:var(--adt-color-accent-soft);stroke:var(--adt-color-accent);stroke-width:1.4}
-.aw-chart path{vector-effect:non-scaling-stroke}
-.aw-chart input[type=range]{position:absolute;inset:0;margin:0;appearance:none;width:100%;height:100%;cursor:pointer;
-  background:linear-gradient(to right,transparent calc(var(--progress) - 1px),var(--adt-color-text-1) var(--progress),transparent calc(var(--progress) + 2px));padding:0;border:0}
-.aw-chart input::-webkit-slider-thumb{appearance:none;background:var(--adt-color-text-1);width:10px;height:10px;border-radius:50%;box-shadow:var(--adt-shadow-thumb)}
-.aw-scale{display:flex;justify-content:space-between;color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
-@media(max-width:940px),(max-height:530px){
-  .aw-graph-key{display:none}
-  .aam-watch footer{padding:7px 10px;gap:3px;bottom:10px}
-  .aw-chart{height:34px}
+@media(max-height:500px){.ops-aircraft__picture{display:none}}
+/* A phone: the curve takes a line of its own under the numbers; a chosen aircraft leaves half of the map in sight. */
+@media(max-width:640px){
+  #watch-weather,[data-panel=open]>#watch-weather{top:68px;right:auto;left:8px;max-width:calc(100% - 16px)}
+  .watch-regions{top:8px;left:8px}
+  #map-stage>#watch-strip{flex-wrap:wrap;overflow:visible;row-gap:6px;padding:10px 12px}
+  #watch-strip .day-strip__day{order:9;flex:1 0 100%;width:auto;height:44px}
+  #watch-strip .watch-pace,#watch-strip .adt-btn:last-child{margin-left:auto}
+  #watch-strip .watch-pace+.watch-live{margin-left:0}
+  #watch-panel:is([data-view=card],[data-view=board]){max-height:46%}
+  /* The colour of the time says whether it is now. In its place stands what the day waits for, or how long is recorded. */
+  .watch-state .adt-chip:not(.watch-film,[data-tone=idle]),.watch-state:has(.watch-film:not([hidden]),.adt-chip[data-tone=idle]) time{display:none}
+  .adt-bar__state .watch-state :is(.watch-film,.adt-chip[data-tone=idle]){width:auto;gap:6px;padding-inline:8px;font-size:var(--adt-text-small)}
+  .watch-state time{min-width:0}
+  /* Who is followed is read whole: the tools give way to it. */
+  body[data-aam-watch] .adt-bar__note{flex:none}
+  body[data-aam-watch]:has(#watch-strip:not([hidden])) :is(#camera,.stage-credit){bottom:136px}
+  /* Over the open sheet the mark of the map stands under the weather. */
+  body[data-aam-watch]:has(#map-stage[data-panel=open] #watch-strip) .stage-credit{top:calc(var(--app-topbar-height,52px) + 136px);bottom:auto}
+  .ops-aircraft__picture{display:none}
 }
-@media(max-width:870px){
-  .aam-watch aside{top:60px;max-height:calc(100% - 68px)}
+@media(hover:none) and (pointer:coarse){
+  .ops-trip__end button,button.ops-late{min-height:44px}
+  .ops-fold>summary,.watch-regions button,#watch-panel .adt-seg button,#watch-strip .adt-btn,body[data-aam-watch] #camera button{min-height:44px}
+  .watch-regions,#watch-panel .adt-seg{height:auto}
+  #watch-panel .adt-panel__head .adt-btn{min-width:44px;min-height:44px}
 }
-@media(max-width:760px){
-  .aw-play{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-  .aw-play .adt-btn,.aw-play .adt-select{width:100%;min-width:0;padding-inline:3px;font-size:var(--adt-text-small)}
-  .aw-play [data-do=sync],.aw-play [data-do=peak]{grid-column:span 2}
-  .aw-play:has([data-do=overtime]:not([hidden])) [data-do=peak]{grid-column:span 1}
-  .aw-play:has([data-do=overtime]:not([hidden])) :is([data-do=peak],[data-do=reset]) svg{display:none}
-  .aw-play [data-do=fold]{grid-row:1;grid-column:5}
-  .aw-scale span:nth-child(even){display:none}
-  .aw-weather{font-size:var(--adt-text-meta);gap:2px 7px;flex-wrap:wrap}
-  .aw-city small{max-width:136px}
-  .aw-controls{left:8px;top:8px}
-  .aw-controls .adt-btn,.aw-tabs .adt-btn{padding-inline:6px;font-size:var(--adt-text-small)}
-  .aam-watch aside{right:8px;top:56px;max-height:calc(100% - 64px)}
-}
-@media(max-width:440px){
-  .aw-tabs .adt-btn:not(.adt-icon-btn) svg{display:none}
-  .aw-plan-columns,.aw-plan-row{grid-template-columns:55px minmax(0,1fr) 60px}
-  .aw-plan{overflow:auto}
-  .aw-plan-list{min-height:104px}
+@media(prefers-reduced-motion:reduce){#map-stage>.watch-overview{animation:none}}
+@media(prefers-reduced-motion:no-preference){
+  .ops-bar__track>i{transition:width var(--adt-motion-page) var(--adt-ease)}
+  .ops-row,button.ops-bar{transition:background var(--adt-motion-hover) ease}
 }

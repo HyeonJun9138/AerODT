@@ -1,4 +1,4 @@
-/* What the map is still waiting for, in the clock's place in the bar: a few words behind a softly breathing dot, gone as
+/* What the map is still waiting for, in the clock's place in the bar: a few words behind a dot, gone as
    soon as all is well. Nothing of it lies over the map (DESIGN.md 상태 말).
    Two things speak there, in the same dress. The connection of a monitored day is the clock's own tag (#clock[data-waiting],
    app.js paintClock), because without it there is no time to show. What is being fetched round the place on screen
@@ -26,7 +26,7 @@
 @container studio-bar (max-width:890px){
   #app-topbar .destination-loading[data-active=true],#app-topbar #clock[data-waiting] #clock-mode{
     position:fixed;z-index:3;top:calc(var(--adt-bar-height) + 60px);left:50%;translate:-50% 0;display:inline-flex;height:28px;padding:0 12px;
-    border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay)}
+    border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 }
 /* The clock's own box, once its two buttons stand at the end of the bar (app_topbar.js): the same room on both sides of
    its words, and no ring round nothing where a narrow bar has put the words away. */
@@ -46,6 +46,4 @@ body[data-focus] #clock:has(>.destination-loading[data-active=true]) #state-time
   .destination-loading{transition:opacity var(--adt-motion-leave) ease,visibility 0s var(--adt-motion-leave)}
   .destination-loading[data-active=true]{transition:opacity var(--adt-motion-panel) ease}
   #clock :is(#clock-mode,#state-time){transition:opacity var(--adt-motion-panel) ease}
-  .destination-loading[data-active=true] .destination-loading-spinner,#clock[data-waiting] #clock-mode::before{animation:wait-breath 1.9s ease-in-out infinite alternate}
 }
-@keyframes wait-breath{from{opacity:1}to{opacity:.3}}

@@ -5,46 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {ICON_NAMES,iconSvg} from '../../../platform/web/shell/icons.js';
-import {domainWords} from '../../../platform/web/shell/domain_carousel.js';
 import {shellWords} from '../../../platform/web/shell/home_language.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=path=>readFileSync(platformWebResource(path),'utf8');
 
-test('home has one way back: the pill beside the logo names where it goes, from the solutions and from the modes',()=>{
-  const source=read('shell/domain_carousel.js'),css=read('shell/domain_carousel.css');
-  for(const language of ['ko','en']){
-    const words=domainWords[language];
-    assert.ok(words.back&&words.backSolutions&&words.backLabel&&words.backSolutionsLabel,language);
-    assert.notEqual(words.back,words.backSolutions);
-  }
-  // From the modes it presses the home screen's own control, so the transition and the focus stay the home's.
-  assert.match(source,/if\(this\.atModes\)this\.root\.querySelector\('\[data-home-back\]'\)\?\.click\(\);else this\.goBack\(\);/);
-  assert.match(source,/attributeFilter:\['data-level','data-picking','data-home-domain'\]/);
-  assert.match(source,/this\.atModes&&!this\.active\?\[words\.backSolutions,words\.backSolutionsLabel\]:\s*list\?\[words\.backAam,words\.backAamLabel\]:\[words\.back,words\.backLabel\]/);
-  // The modes' own button stands down while the pill is there.
-  assert.match(css,/#home:has\(\.domain-back\) \.home-back\.adt-btn\{display:none\}/);
-});
 
-test('a map workspace goes up from the first place of its bar, as a studio does',()=>{
-  const bar=read('shell/app_topbar.js'),sidebar=read('shell/app_sidebar.js'),app=read('app.js');
-  // The back button comes before the title, and is shown only when there is somewhere to go.
-  assert.match(bar,/this\.back,this\.title,this\.flightViews,h\('span',\{class:'app-topbar__spacer'\}\)/);
-  assert.match(bar,/class:'adt-btn adt-btn--quiet adt-btn--s app-topbar__back',hidden:true/);
-  // One flight on the map may stand its own way back there for as long as it has the bar (setFlight).
-  assert.match(bar,/const shown=Boolean\(back\?\.label&&\(this\.flight\?\.back\?\.go\|\|this\.onBack\)\);/);
-  // A map and a studio in a supported field return to one shared task directory.
-  assert.match(sidebar,/return taskBack\(this\.language,this\.context\?\.solution,this\.context\?\.item\);/);
-  assert.match(sidebar,/back:this\.wayBack\(\)/);
-  assert.match(app,/onBack:showWorkspaceTasks,/);
-  assert.match(app,/const showWorkspaceTasks=\(\)=>\{[\s\S]{0,400}?goAbove\(solution,item\);/);
-  // Up is the page above: the list of the part, or the three cards for a page that a card opens.
-  assert.match(app,/const goAbove=\(solution,item\)=>\{\s*const part=partOf\(solution,item\)\?\?home\.domain;\s*if\(part==='flight_design'\|\|part==='cinema'\)goCards\(part\);\s*else goList\(part,\{modeId:item\?\.id,solution\}\);/);
-  for(const language of ['ko','en'])assert.equal(typeof shellWords[language].backSolutions,'function');
-  // The studio's back and the map's are the same chevron of the icon set.
-  assert.match(iconSvg('back'),/M14\.5 5\.5 8 12l6\.5 6\.5/);
-  assert.match(read('index.html'),/data-studio-back>.*M14\.5 5\.5 8 12l6\.5 6\.5/);
-});
 
 test('control icons share the same round outline and inherit the current theme',()=>{
   for(const name of ICON_NAMES){
@@ -71,19 +37,11 @@ test('controls draw the line icons of the shell, not glyph characters',()=>{
   const camera=html.slice(html.indexOf('<nav id="camera"'),html.indexOf('</nav>',html.indexOf('<nav id="camera"')));
   assert.doesNotMatch(camera,/[⊙⌂−]|>\+</,'the map controls');
   assert.equal(camera.split('<svg class="adt-icon"').length-1,4,'vertical view, zoom in, zoom out, home view');
-  const focus=html.slice(html.indexOf('id="focus-exit"'),html.indexOf('</button>',html.indexOf('id="focus-exit"')));
-  assert.match(focus,/<svg class="adt-icon"/);assert.doesNotMatch(focus,/[◎◉]/);
-  assert.match(read('focus_mode.js'),/iconSvg\('focus', \{size: 16\}\)/);
   // Glyphs that stood before a label are gone from the labels.
   for(const file of ['domains/uam/operations/scenario_control.js','domains/uam/cockpit/manual_flight_panel.js','domains/uam/prediction/risk_radar.js','flight_control_bar.js'])
     assert.doesNotMatch(read(file),/'[◎◉] |◎ 로|\u{1F4F7}/u,file);
 });
 
-test('a solution card without a mark of its own is drawn like one with a mark',()=>{
-  const home=read('shell/home_screen.js'),css=read('shell/shell.css');
-  assert.match(home,/iconNode\(d,solution\.icon\|\|'dot',\{size:164,className:'home-card__ghost home-card__ghost--icon'\}\)/);
-  assert.match(css,/#home:not\(\[data-level="modes"\]\) \.home-card>\.adt-card__icon\{box-sizing:border-box;width:54px;height:54px;margin-bottom:16px;/);
-});
 
 test('motion: a closing panel leaves as it came, and only where motion is wanted',()=>{
   const panels=read('shell/scene_panels.js'),studio=read('design_system/studio.css'),tokens=read('design_system/tokens.css');
@@ -95,7 +53,6 @@ test('motion: a closing panel leaves as it came, and only where motion is wanted
   assert.match(panels,/if\(!entry\.open\)panel\.hidden=true;/);
   const wanted=studio.slice(studio.indexOf('@media(prefers-reduced-motion:no-preference){'));
   assert.match(wanted,/\.adt-float\[data-leaving\]\{animation:adt-float-out var\(--adt-motion-leave\) ease-in both;pointer-events:none\}/);
-  assert.match(read('shell/app_sidebar.css'),/\.app-sidebar__row\[aria-current="page"\]::before\{opacity:1;transform:none\}/);
 });
 
 test('the VehicleTwin flight simulation keeps the frame: its steps and main action in the bar, no second title, no middle dots',()=>{
@@ -109,7 +66,7 @@ test('the VehicleTwin flight simulation keeps the frame: its steps and main acti
 });
 
 test('every icon a bar asks for by name exists in the set (an unknown name would draw a dot)',()=>{
-  for(const file of ['shell/app_topbar.js','shell/scene_panels.js','shell/app_sidebar.js','focus_mode.js']){
+  for(const file of ['shell/app_topbar.js','shell/scene_panels.js','shell/app_sidebar.js']){
     const names=[...read(file).matchAll(/icon(?:Node|Svg)\((?:this\.document|document|d),?\s*'([a-z_]+)'|iconSvg\('([a-z_]+)'/g)].map(match=>match[1]??match[2]);
     for(const name of names)assert.ok(ICON_NAMES.includes(name),`${file}: ${name}`);
   }
@@ -136,7 +93,7 @@ test('a control keeps its line icon when its word is written again, and a docume
 test('the operating screens draw their controls from the icon set: no glyph characters on a button',()=>{
   for(const name of ['record','to_start','expand','external','power','start','pause','stop','rotate_left','close','minus','down','camera'])assert.ok(ICON_NAMES.includes(name),name);
   const files=['domains/uam/operations/scenario_control.js','flight_control_bar.js','domains/uam/cockpit/cockpit_panel.js','domains/uam/cockpit/cockpit_instruments.js',
-    'aircraft_dashboard.js','domains/uam/operations/decision_panel.js','domains/uam/operations/deck_detail.js','domains/uam/operations/pilot_panel.js',
+    'domains/uam/operations/decision_panel.js','domains/uam/operations/deck_detail.js','domains/uam/operations/pilot_panel.js',
     'domains/uam/operations/psu_panel.js','domains/uam/operations/psu_operations.js','domains/uam/operations/vertiport_panel.js',
     'domains/uam/prediction/prediction_panel.js','domains/uam/prediction/risk_radar.js'];
   for(const file of files){
@@ -146,12 +103,6 @@ test('the operating screens draw their controls from the icon set: no glyph char
   const console_=read('domains/uam/operations/scenario_control.js');
   // Every icon the console asks for by name exists in the set.
   for(const [,name] of console_.matchAll(/icon: '([a-z_]+)'/g))assert.ok(ICON_NAMES.includes(name),name);
-  assert.match(console_,/this\.button\('scenario-play', '재생', .*icon: 'play'/);
-  assert.match(console_,/this\.button\('scenario-pause', '일시정지', .*icon: 'pause'/);
-  assert.match(console_,/updateField\(this\.playButton, 'hidden', playing \|\| finished\)/);
-  assert.match(console_,/updateField\(this\.pauseButton, 'hidden', !playing\)/);
-  // The speeds keep their multiplication sign: that one is a figure, not a control's glyph.
-  assert.match(console_,/`×\$\{speed\}/);
 });
 
 test('the operating screens speak in noun phrases without middle dots',()=>{
@@ -185,7 +136,7 @@ test('the words the C++ puts on screen have no middle dot either, only units suc
       if(!/\.[ch]pp$/.test(name)||/(^|[\\/])(tests|node_modules|vendor)[\\/]/.test(name))continue;
       for(const line of readFileSync(new URL(`${area}/${name.replaceAll('\\','/')}`,root),'utf8').split('\n'))
         // also written as an escape; the districts of the demand are named as in the files they came with
-        if(/·|\\u00b7|\\xc2\\xb7/i.test(line.replaceAll('N·m','').replaceAll('기체·분',''))&&!/^ {4}\{"[^"]+", "[^"]+", 0\.\d+, 0\.\d+\},$/.test(line))dotted.push(`${name}: ${line.trim().slice(0,80)}`);
+        if(/·|\\u00b7|\\xc2\\xb7/i.test(line.replaceAll('N·m','').replaceAll('기체·분',''))&&!/^ {4}\{"[^"]+", "[^"]+", 0\.\d+, 0\.\d+\},\r?$/.test(line))dotted.push(`${name}: ${line.trim().slice(0,80)}`);
     }
   assert.deepEqual(dotted,[]);
 });

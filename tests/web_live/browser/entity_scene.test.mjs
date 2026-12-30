@@ -707,16 +707,16 @@ test('UAM status survives name-only toggle and updates the same label on new sna
  const e={...entity,entity_id:'scenario:UAM45',source:'scenario',kind:'uam',flight_phase:'hold',position_ecef_m:[0,0,36000]};
  const {scene}=lodHarness([e],20000);scene.updateLod(e.entity_id);
  const item=scene.items.get(e.entity_id),label=item.label;
- assert.equal(label.text,'UAM45\n체공');
+ assert.equal(label.text,'UAM45\n공중 대기');
  scene.setDisplayOptions('uam',{labels:false,status:true});scene.updateLod(e.entity_id);
- assert.equal(item.label,label);assert.equal(label.text,'체공');assert.equal(scene.layers.uam.labels.show,true);
+ assert.equal(item.label,label);assert.equal(label.text,'공중 대기');assert.equal(scene.layers.uam.labels.show,true);
  scene.replace({sequence:2,state_time:11,entities:[{...e,flight_phase:'cruise'}]});scene.updateLod(e.entity_id);
- assert.equal(item.label,label);assert.equal(label.text,'항로 비행');
+ assert.equal(item.label,label);assert.equal(label.text,'순항');
  scene.setDisplayOptions('uam',{labels:true,status:false});scene.updateLod(e.entity_id);
  assert.equal(label.text,'UAM45');
  scene.setDisplayOptions('uam',{labels:false,status:false});scene.updateLod(e.entity_id);assert.equal(item.label,null);
  scene.setLayerVisible('uam',false);scene.setLayerVisible('uam',true);scene.updateLod(e.entity_id);assert.equal(item.label,null);
- scene.setDisplayOptions('uam',{labels:false,status:true});scene.updateLod(e.entity_id);assert.equal(item.label.text,'항로 비행');
+ scene.setDisplayOptions('uam',{labels:false,status:true});scene.updateLod(e.entity_id);assert.equal(item.label.text,'순항');
 });
 
 // Twelve aircraft on one deck, seen from close enough that each is a model. The scan orders

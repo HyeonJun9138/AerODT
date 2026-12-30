@@ -53,7 +53,7 @@ test('forecast distinguishes per-pad landing order from request number and missi
  assert.match(view.inspector.textContent,/접수 번호 #7/);
  assert.match(view.inspector.textContent,/예상 접지 순서: F1 2번째/);
  assert.match(view.inspector.textContent,/예상 추가 대기 77초, 예상 접지 잔량 18.2%/);
- assert.match(view.flightRows.textContent,/패드 내 예상 2번째/);
+ assert.match(view.flightRows.textContent,/FATO 내 예상 2번째/);
  assert.match(view.flightRows.textContent,/추가 대기 77초/);
  assert.match(view.flightRows.textContent,/예상 접지 잔량 18.2%/);
  assert.match(view.inspector.textContent,/예비 잔량 기준 20% 미달 예상/);
@@ -66,7 +66,7 @@ test('forecast distinguishes per-pad landing order from request number and missi
  assert.match(view.inspector.textContent,/예상 접지 잔량 미산출/);
  assert.doesNotMatch(view.inspector.textContent,/미달 예상/);
  row.phase='gate_in';view.update(data,{});
- assert.match(view.inspector.textContent,/최근 접지 예측/);assert.doesNotMatch(view.flightRows.textContent,/패드 내 예상 2번째/);
+ assert.match(view.inspector.textContent,/최근 접지 예측/);assert.doesNotMatch(view.flightRows.textContent,/FATO 내 예상 2번째/);
  view.destroy();
 });
 test('sidebar stays a short summary; full operational data opens in Control Panel',()=>{

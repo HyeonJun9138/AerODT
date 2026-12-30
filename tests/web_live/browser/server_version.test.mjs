@@ -8,15 +8,14 @@ import {readFileSync} from 'node:fs';
 const root = new URL('../../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
 
-test('every page that shows the version takes it from the server, the home screen\'s foot included', () => {
+test('every page that shows the version takes it from the server, the settings window included', () => {
   const home = read('platform/web/index.html');
-  assert.match(home, /<p class="home-foot">\s*<span>AERODT \/ KADA<\/span>\s*<button[^>]+id="home-updates"[^>]*>[\s\S]*?<span data-server-version><\/span>/);
+  assert.match(read('platform/web/view_settings_window.js'), /data-server-version/, 'the settings window, 정보');
   assert.match(home, /<script type="module" src="\/static\/shell\/server_notice\.js"><\/script>/);
   for (const page of ['index.html', 'hosting/login.html', 'hosting/account.html', 'hosting/monitor.html'])
     assert.ok(!/\bv\d+\.\d+\.\d+\b/.test(read(`platform/web/${page}`)), `${page} writes no version of its own`);
   assert.match(read('platform/web/shell/server_notice.js'),
     /document\.querySelectorAll\('\[data-server-version\]'\)\.forEach\(el => \{ el\.textContent = 'v' \+ version; \}\);/);
-  assert.match(read('platform/web/shell/shell.css'), /\.home-foot \[data-server-version\]\{font:inherit\}/);
 });
 
 test('the native build reads the same release base', () => {

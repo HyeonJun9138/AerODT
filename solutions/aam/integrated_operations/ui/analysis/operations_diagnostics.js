@@ -3,7 +3,7 @@ import {renderPlanFit} from './operations_plan_fit.js';
 
 const BASE='/api/simulation/analysis/diagnostics';
 const LEVEL={observed:'관측 사실',hypothesis:'검토 가설',insufficient:'자료 부족'};
-const CAUSES={terminal_protection:'출발과 접근 보호',pad_occupancy:'패드 차단',ground_conflict:'지상 경로',destination_admission:'목적지 수용',arrival_stand:'도착 주기장',slot_sequence:'슬롯 순서',charging:'충전 자원',airborne_hold:'공중 대기',mixed:'복합 (원인 중첩)',unknown:'원인 불명 (마지막 지시)'};
+const CAUSES={terminal_protection:'출발과 접근 보호',pad_occupancy:'FATO 차단',ground_conflict:'지상 경로',destination_admission:'목적지 수용',arrival_stand:'도착 주기장',slot_sequence:'슬롯 순서',charging:'충전 자원',airborne_hold:'공중 대기',mixed:'복합 (원인 중첩)',unknown:'원인 불명 (마지막 지시)'};
 const blank=()=>({vertiport:'',aircraft:'',origin:'',destination:'',seats:''});
 
 // Derived report only. No timer, simulation commands, or current-state ownership.
@@ -94,8 +94,8 @@ export class OperationsDiagnostics {
           label,value(r.count),minutes(r.mean_s),minutes(r.p50_s),minutes(r.p80_s),minutes(r.p95_s),minutes(r.max_s)]))),
       v.card('기록된 대기 원인','동시 원인은 복합으로 합산, 원인 변경 뒤 미확인 지시는 불명',
         v.table(['분류','중복 제외 합계'],d.cause_rows.map(r=>[CAUSES[r.code]||r.code,minutes(r.total_s)]))),
-      v.card('이착륙장 진입 대기','출발과 접근을 따로 집계합니다. 위 대기 합계와 겹칩니다.',
-        v.table(['버티포트 / 이착륙장','용도','합계','편 / 기체','평균 / P95','최대','진행 중'],d.fato_rows.map(r=>[
+      v.card('FATO 진입 대기','출발과 접근을 따로 집계합니다. 위 대기 합계와 겹칩니다.',
+        v.table(['버티포트 / FATO','용도','합계','편 / 기체','평균 / P95','최대','진행 중'],d.fato_rows.map(r=>[
           `${v.portName(r.vertiport)} / ${r.fato||'—'}`,r.operation==='departure'?'출발':'접근',minutes(r.total_s),`${r.affected_sorties} / ${r.affected_aircraft}`,
           `${minutes(r.observed.mean_s)} / ${minutes(r.observed.p95_s)}`,minutes(r.observed.max_s),`${r.ongoing_sorties}편`]))));
     for(const f of d.findings){

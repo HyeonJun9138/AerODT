@@ -1,0 +1,35 @@
+/* The two cards that open on the map beside what was pressed: a vertiport being placed or adjusted (platform/web/place_menu.js)
+   and a waypoint or route of the installed network (route_card.js). Flat, in the design system's own colours and sizes. */
+:is(.place-menu,.route-card){
+  --vp-editor-surface:var(--adt-color-surface-inset);--vp-editor-muted:var(--adt-color-text-2);--vp-editor-fill:var(--adt-color-surface-pressed);
+  --vp-editor-accent:var(--adt-color-accent);--glass-border:var(--adt-color-border);
+  box-sizing:border-box;border:0;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);
+  box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-body);scrollbar-width:thin}
+.place-menu{width:320px;padding:16px;gap:16px}
+:is(.place-menu,.route-card) header{display:flex;align-items:center;gap:8px;background:inherit;border:0}
+.place-menu header{top:-16px;margin:-16px 0 0;padding:12px 0 4px}
+:is(.place-menu,.route-card) header strong{flex:1;min-width:0;color:inherit;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+:is(.place-menu,.route-card) button{min-height:var(--adt-control-m);border:0;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);
+  color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);cursor:pointer}
+:is(.place-menu,.route-card) button:hover:not(:disabled){background:var(--adt-color-surface-raised-hover)}
+:is(.place-menu,.route-card) .place-close{display:grid;place-items:center;flex:none;width:30px;min-width:30px;min-height:30px;padding:0;background:none;color:var(--adt-color-text-2)}
+.place-menu .place-confirm{background:var(--adt-color-accent);color:var(--adt-color-on-accent)}
+.place-menu .place-confirm:hover:not(:disabled){background:var(--adt-color-accent-hover)}
+:is(.place-menu,.route-card) .sim-danger{background:none;color:var(--adt-color-status-danger)}
+:is(.place-menu,.route-card) .sim-danger[data-armed=true]{background:color-mix(in srgb,var(--adt-color-status-danger) 14%,var(--adt-color-surface-raised))}
+.place-menu .place-actions{display:flex;gap:8px;bottom:-16px;margin:0 0 -16px;padding:8px 0 16px;background:inherit}
+.place-menu .place-actions>button{flex:1}
+.place-menu .vp-height-editor{gap:12px}
+.place-menu :is(.vp-height-control,.place-layout){padding:0;border:0;background:none}
+.place-menu .vp-height-diagram{max-height:160px;border-radius:var(--adt-radius-card);font:12px var(--adt-font)}
+.place-menu :is(.vp-height-control-head,.vp-height-control small,.vp-height-altitude,.place-layout summary,.place-note,.place-tool-head,.place-pattern,.place-count){
+  font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.place-menu .vp-height-control-head{color:var(--adt-color-text-1)}
+.place-menu .place-layout summary{min-height:var(--adt-control-m);display:flex;align-items:center;justify-content:space-between;color:var(--adt-color-text-1);font-weight:var(--adt-weight-medium)}
+.place-menu .place-turns{display:flex;gap:4px}
+.place-menu .place-turns>button{flex:1;min-width:0;padding:0}
+.route-card .route-tag{border:0;border-radius:var(--adt-radius-tag);font-size:var(--adt-text-meta);letter-spacing:0}
+@media(max-width:640px),(max-height:500px) and (pointer:coarse){
+  :is(.place-menu,.route-card) :is(button,select,input[type=number]){min-height:44px}
+  :is(.place-menu,.route-card) .place-close{width:44px;min-width:44px}
+}

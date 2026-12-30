@@ -664,7 +664,7 @@ test('the sheet keeps the house rules: tokens only, no motion of its own, nothin
   assert.ok(own.has('--osc-original') && own.has('--osc-ask'));
   // Type only by the token sizes, and none of them under 11 px; radii only by the radius tokens.
   for (const [, value] of bare.matchAll(/font-size:([^;}]+)/g)) assert.match(value, /^var\(--adt-text-(meta|small|body)\)$/);
-  for (const size of ['meta', 'small', 'body']) assert.ok(Number(new RegExp(`--adt-text-${size}:(\\d+)px`).exec(tokens)[1]) >= 11, size);
+  for (const size of ['meta', 'small', 'body']) assert.ok(Number(new RegExp(`--adt-text-${size}:([\\d.]+)px`).exec(tokens)[1]) >= 11, size);
   for (const [, value] of bare.matchAll(/border-radius:([^;}]+)/g)) assert.match(value, /^var\(--adt-radius-(tag|control|panel|pill)\)$/);
   // Every selector stands under the page's root.
   assert.ok(preludes.length > 40);

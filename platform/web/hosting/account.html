@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>내 계정 | AeroDT</title>
+  <title>내 계정 | AerODT</title>
   <link rel="icon" href="/account/brand.webp">
   <link rel="stylesheet" href="/account/tokens.css">
   <link rel="stylesheet" href="/account/server_notice.css">
@@ -12,9 +12,9 @@
   <script type="module" src="/account/status.js"></script>
 </head>
 <body>
-  <main class="account">
+  <main class="account account--own">
     <header>
-      <img class="brand" src="/account/brand.webp" alt="AeroDT">
+      <img class="brand" src="/account/brand.webp" alt="AerODT">
       <small data-server-version></small>
       <form action="/account/logout" method="post"><button>로그아웃</button></form>
     </header>
@@ -26,19 +26,19 @@
       <dl>
         <div><dt>화면 렌더링 설정</dt><dd id="graphics">—</dd></div>
         <div><dt>CPU 한도</dt><dd id="cpu">—</dd></div>
-        <div><dt>메모리 사용량 / 한도</dt><dd id="memory">—</dd></div>
-        <div><dt>실행 공간 / 한도</dt><dd id="capacity">—</dd></div>
+        <div><dt>메모리 사용량과 한도</dt><dd id="memory">—</dd></div>
+        <div><dt>실행 공간과 한도</dt><dd id="capacity">—</dd></div>
       </dl>
     </section>
     <section>
       <h2>이번 로그인에서 연 창</h2>
-      <p>사용을 마친 창을 먼저 닫아 주세요. 공간을 반납해도 저장한 설계와 기록은 남습니다.</p>
+      <p>창을 닫은 뒤 반납, 저장한 설계와 기록은 유지</p>
       <ul id="slots"></ul>
     </section>
     <p id="status" role="status" aria-live="polite"></p>
     <footer><button id="refresh">새로고침</button>
       <a id="recent" hidden download href="/api/v1/host/flight-log">최근 비행 CSV</a>
-      <a class="primary" href="/">AeroDT 열기</a></footer>
+      <a class="primary" href="/">AerODT 열기</a></footer>
   </main>
 </body>
 </html>

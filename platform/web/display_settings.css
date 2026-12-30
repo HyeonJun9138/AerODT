@@ -1,6 +1,6 @@
 /* Browser text stays native and is never transformed with the WebGL buffer. The one line the settings keep for a
    browser that cannot store them: */
-.performance-note{margin:4px 0;color:var(--lt-text-b7cdd7ff,#b7cdd7);font-size:var(--adt-text-meta);line-height:1.6}
+.performance-note{margin:4px 0;color:var(--adt-color-text-2);font-size:var(--adt-text-meta);line-height:1.6}
 /* The look of the scene: three rows of choices, each a group of which one is on.
    A row that has nothing to choose (time and weather under the plain look) is dimmed, not removed,
    so the panel does not jump when the look is switched. */
@@ -41,14 +41,7 @@
   .scene-fold[data-off=true]{transition:grid-template-rows .2s var(--adt-ease,ease),visibility 0s .2s}
 }
 /* Everything a person rarely touches, behind one fold. */
-.settings-advanced{margin-top:10px;border-top:1px solid var(--adt-color-border)}
-.settings-advanced>summary{display:flex;align-items:baseline;gap:8px;padding:10px 0 6px;cursor:pointer;list-style:none;font-size:calc(11px * var(--display-text-scale,1));font-weight:600;color:var(--adt-color-text-1)}
-.settings-advanced>summary::-webkit-details-marker{display:none}
-.settings-advanced>summary::before{content:"";flex:none;width:6px;height:6px;margin-right:2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
-  transform:translateY(-2px) rotate(-45deg);transition:transform var(--adt-motion-hover,.14s ease)}
-.settings-advanced[open]>summary::before{transform:translateY(-3px) rotate(45deg)}
-.settings-advanced>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.scene-choices button,.settings-advanced>summary::before{transition:none}}
+@media(prefers-reduced-motion:reduce){.scene-choices button{transition:none}}
 
 /* The sky preview and the UAM launch conditions share one strip. The
    settings dock can be narrower than a tablet, even on a wide desktop. */
@@ -110,8 +103,8 @@
 :is(.scene-weather,.mx-tools__scene) .scene-row{display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
   min-height:var(--adt-control-m);padding:2px 0;font-size:var(--adt-text-body)}
 :is(.scene-weather,.mx-tools__scene) .scene-row-label{flex:none;font-weight:400;color:var(--adt-color-text-1);white-space:normal;word-break:keep-all}
-:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices{display:flex;flex-wrap:nowrap;gap:2px;padding:2px;border:1px solid var(--adt-color-border);
-  border-radius:var(--adt-radius-control);background:var(--adt-color-track)}
+:is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices{display:flex;flex-wrap:nowrap;gap:2px;padding:3px;border:0;
+  border-radius:11px;background:var(--adt-color-track)}
 :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding:0 6px;border-radius:var(--adt-radius-tag);
   font:inherit;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:1.15;color:var(--adt-color-text-2);overflow:hidden;text-overflow:ellipsis}
 :is(.scene-weather,.mx-tools__scene) .scene-row .scene-choices button:hover:where(:not(:disabled)){background:transparent;box-shadow:inset 0 0 0 1px var(--adt-color-border-strong);color:var(--adt-color-text-1)}
@@ -152,38 +145,8 @@ html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="we
    One name column for all of them, so that every control starts on the same line whatever its group; what is read and
    chosen is 13, a line of state 12; every control 36 high; a slider ends in its value, a switch stands at the right end
    (2026-12-17, the owner: "글씨 크기가 안 맞아, 얼라인 맞춰줘"). */
-.view-settings{padding-bottom:16px}
-.view-settings__group[hidden]{display:none}
-.view-settings__group>h3{margin:16px 0 4px;padding:0;border:0;font:inherit;font-weight:var(--adt-weight-semibold);line-height:1.4;letter-spacing:0;text-transform:none;color:var(--adt-color-text-1)}
-.view-settings__group:not([hidden])~.view-settings__group{border-top:1px solid var(--adt-color-border);margin-top:10px}
-.view-settings__group>h3{margin-top:12px}
-.view-settings__group{scroll-margin-top:47px}
-.view-settings .scene-look{margin-top:0}
-.view-settings .adt-sound{padding:0;gap:0}
 /* The group 소리 begins with its own switch 소리: that line is the title. */
-.view-settings__group[data-settings-group="sound"]>h3{display:none}
-.view-settings .adt-sound__switch{margin-top:6px;font-weight:var(--adt-weight-semibold)}
-.view-settings :is(.setting-row,.view-settings__row){display:grid;grid-template-columns:var(--settings-name) minmax(0,1fr);align-items:center;gap:var(--adt-space-1) var(--adt-space-3);
-  min-height:var(--adt-control-m);margin:0;padding:2px 0;font-size:var(--adt-text-body);line-height:1.35;color:var(--adt-color-text-1)}
-.view-settings .setting-row[hidden],.view-settings .view-settings__row[hidden]{display:none}
-.view-settings .setting-row-range{grid-template-columns:var(--settings-name) minmax(0,1fr) 44px}
-.view-settings .setting-row>span{min-width:0;word-break:keep-all}
-.view-settings .setting-row select{box-sizing:border-box;width:100%;max-width:none;height:var(--adt-control-m);padding:0 8px;border:1px solid var(--adt-color-field-border);
-  border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-1);font:inherit;text-overflow:ellipsis;cursor:pointer}
-.view-settings .setting-row select option{background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1)}
-.view-settings .setting-row input[type=range]{box-sizing:border-box;width:100%;min-width:0;height:20px;margin:0;accent-color:var(--adt-color-accent);cursor:pointer}
-.view-settings .setting-row input[type=range]:disabled{opacity:.45;cursor:default}
-.view-settings .setting-row .setting-value{font-size:var(--adt-text-body);min-width:0;text-align:right;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.view-settings :is(select,input,button,summary):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-.view-settings .map-background-toggle{padding-inline:0;border-radius:var(--adt-radius-tag)}
-.view-settings .map-background-toggle:hover{background:transparent}
-.view-settings .performance-note{margin:8px 0 0;font-size:var(--adt-text-small);line-height:1.5;color:var(--adt-color-status-caution)}
-.view-settings .performance-note:empty{display:none}
-.view-settings .motion-setting{margin:0;padding:0;border:0}
 /* The fold is named as a group is; there is nothing beside its name. */
-.view-settings .settings-advanced>summary{min-height:var(--adt-control-m);align-items:center;margin:0;padding:4px 0 0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
-.view-settings .settings-advanced>summary::before{margin:0 2px;transform:rotate(-45deg)}
-.view-settings .settings-advanced[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
 /* The wind (wind_setting.js), the same row in a room, before a planned flight and among the departure's conditions: how
    strong as every choice of a few, under it where from and both as numbers. In a window of settings it stands on that
    window's name column. */
@@ -191,11 +154,14 @@ html:lang(en) :is(.scene-weather,.mx-tools__scene) .scene-row[data-scene-row="we
 .wind-setting[hidden],.wind-setting__line[hidden],.wind-setting__line:not(:has(>:not([hidden],:empty))),.wind-setting__why[hidden]{display:none}
 .wind-setting__why{color:var(--adt-color-text-2)}
 .wind-setting>:not(.scene-row-label){grid-column:2;min-width:0}
-.wind-setting>.adt-seg{display:flex}
+.wind-setting>.adt-seg{display:flex;justify-self:stretch}
 .wind-setting>.adt-seg>button{flex:1 1 0;min-width:0;min-height:calc(var(--adt-control-m) - 6px);padding-inline:4px;font-size:var(--adt-text-body);white-space:nowrap}
 .wind-setting__line{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0}
 .wind-setting__line>select{flex:1 1 0;min-width:0;height:var(--adt-control-m);font-size:var(--adt-text-body)}
 .wind-setting__line>:is(select,.adt-btn)[hidden]{display:none}
+.wind-setting__exact[hidden]{display:none}
+.wind-setting__exact>summary{width:fit-content;padding:4px 0;color:var(--adt-color-text-2);font-size:var(--adt-text-small);cursor:pointer}
+.wind-setting__exact>div{padding:4px 0}
 .wind-setting__number{display:flex;align-items:center;gap:var(--adt-space-1);flex:0 0 auto;box-sizing:border-box;width:80px;height:var(--adt-control-m);padding:0 8px;
   border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);background:var(--adt-color-field);color:var(--adt-color-text-2)}
 .wind-setting__number>input{flex:1 1 auto;width:0;min-width:0;height:100%;box-sizing:border-box;padding:0;border:0;background:none;color:var(--adt-color-text-1);

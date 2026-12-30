@@ -160,7 +160,7 @@ test('the map and the page are wired to let the day go', () => {
 });
 
 test('leaving a page releases the tab, never closes or unloads its scheduled day',()=>{
-  const exit=app.slice(app.indexOf("window.addEventListener('pagehide'",app.indexOf('scenarioControl.setManualPanel')),app.indexOf('const demandSummary='));
+  const from=app.indexOf("window.addEventListener('pagehide'",app.indexOf('scenarioControl.setManualPanel')),exit=app.slice(from,app.indexOf('scenarioControl.destroy();',from));
   assert.match(exit,/release_control/);
   assert.doesNotMatch(exit,/close_control|unload\(|\.close\(/);
   assert.match(app,/X-AeroDT-Console/);

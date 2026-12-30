@@ -70,7 +70,7 @@ export function twinningStages(report,rate=null){
   const modes=Object.entries(alignment.modes??{}).map(([mode,number])=>`${ESTIMATION_MODES[mode]??mode} ${number}`).join(', ');
   const stage=(id,title,value,note,level)=>({id,title,value,note,level:flowing?level:'idle'});
   return [
-    stage('p2d','P2D 인터페이스',!flowing?'대기':rate===null?`수락 ${count(counters.accepted)}`:`${fixed(rate,1)} 패킷/초`,
+    stage('p2d','센서 자료 수신',!flowing?'대기':rate===null?`수락 ${count(counters.accepted)}`:`${fixed(rate,1)} 패킷/초`,
       `수락 ${count(counters.accepted)}, 누락 ${count(counters.missing_packets)}`,live==='receiving'?'ok':'caution'),
     stage('identity','식별 확인',`거부 ${count(counters.rejected)}, 중복 ${count(counters.duplicates)}`,
       sources?`출처 ${sources}곳`:'출처 확인 중',counters.rejected?'caution':'ok'),
@@ -117,7 +117,7 @@ export function packetRate(previous,report,seconds){
 
 // The architecture's two sides and its blocks, by the names the picture and its detail panel use.
 export const DOMAINS=Object.freeze({physical:'운용 현장',twin:'디지털 트윈'});
-export const BLOCKS=Object.freeze({source:'운용 감시 서버',p2d:'P2D 인터페이스',twinning:'트위닝 모듈',state:'현재 상태'});
+export const BLOCKS=Object.freeze({source:'운용 감시 서버',p2d:'센서 자료 수신',twinning:'상태 추정',state:'현재 상태'});
 // What each arrow of the architecture carries, and where the sender finds its rules.
 export const FLOWS=Object.freeze([
   {id:'sensor',title:'센서 자료',request:'GET /api/v1/telemetry',required:true,every:'약 0.1초마다',

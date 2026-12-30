@@ -7,17 +7,10 @@
   container:la-page/inline-size;font-size:var(--adt-text-small);line-height:var(--adt-leading);color:var(--adt-color-text-1)}
 :root[data-theme="light"] .la-root{--la-series-1:#2a78d6;--la-series-2:#eb6834}
 .la-root *{box-sizing:border-box}
-.la-root [hidden],.la-panel-toggles[hidden],.la-showing[hidden]{display:none!important}
+.la-root [hidden]{display:none!important}
 .la-root :where(h3,h4,p,ol,ul,dl,dd){margin:0}
 .la-root :focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
 
-/* The bar: the frame's one bar. A bare host without the frame keeps the same parts in a bar of its own. */
-.la-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:var(--adt-toolbar-height);padding:8px 16px;border-bottom:1px solid var(--adt-color-border)}
-.la-bar__spacer{flex:1}
-.la-bar__end{display:flex;align-items:center;gap:8px;min-width:0}
-/* What the display is showing: a quiet chip, its words only, for it is not a status. */
-.la-showing{max-width:min(360px,34cqi);color:var(--adt-color-text-2)}
-.la-showing::before{display:none}
 
 /* The three views fill everything under the bar; one at a time. */
 .la-body{position:relative;flex:1;min-height:0;overflow:hidden}
@@ -31,19 +24,16 @@
 .la-unit{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
 
 /* ---- 객실 화면: the device in the middle of what the panels leave free; the playback floats under it */
-.la-cabin{--adt-dock-right:clamp(288px,25cqi,344px)}
-.la-device{position:absolute;top:12px;left:12px;right:12px;bottom:calc(var(--adt-control-m) + 42px);display:flex;align-items:center;justify-content:center;
+.la-device{position:absolute;inset:16px 16px 88px;display:flex;align-items:center;justify-content:center;
   container:la-device/size}
-.la-cabin:has(>.adt-docks[data-right="open"]) .la-device{right:calc(var(--adt-dock-right) + 24px)}
-/* 인식 keeps its height; 시나리오 takes what is left of the dock and scrolls inside. */
-.la-cabin .adt-float[data-panel="ai"]{flex-shrink:0}
+.la-cabin[data-panel=open] .la-device{right:calc(var(--adt-panel-width) + 24px)}
 /* The cabin's touch screen: dark in both themes (a flight display), the frame's sizes and corners. Its ground, words,
    lines and pressed faces are the flight set (tokens.css --adt-flight-*); its glass, lighter over the camera's
    picture, and its brighter status colours are the device's own. */
 .cd-screen{position:relative;width:min(100cqw,calc(100cqh*16/10));aspect-ratio:16/10;border-radius:var(--adt-radius-panel);overflow:hidden;background:var(--adt-flight-ground);
   box-shadow:0 0 0 6px #10141b,0 0 0 7px rgba(255,255,255,.08),0 18px 48px rgba(0,0,0,.45);color:var(--adt-flight-text-1);font-size:var(--adt-text-strong);
   container:cd-screen/inline-size;
-  --cd-glass:rgba(12,17,26,.68);--cd-line:var(--adt-flight-border);--cd-ok:#3ccf8e;--cd-caution:#f0b429;--cd-danger:#ff5e48;--cd-info:#7cc4ff;
+  --cd-glass:var(--adt-flight-surface);--cd-line:var(--adt-flight-border);--cd-ok:#3ccf8e;--cd-caution:#f0b429;--cd-danger:#ff5e48;--cd-info:#7cc4ff;
   --cd-text-1:var(--adt-flight-text-1);--cd-text-2:var(--adt-flight-text-2);--cd-text-3:var(--adt-flight-text-3);
   --cd-press:var(--adt-flight-raised);--cd-press-strong:var(--adt-flight-raised-hover)}
 .cd-map{position:absolute;inset:0}
@@ -51,14 +41,14 @@
 /* The imagery's credits are not on the display: they are in the frame's 출처 (shell/scene_credits.js). */
 .cd-map .cesium-viewer-bottom,.cd-map .cesium-widget-credits{display:none}
 .cd-full{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:var(--adt-pill-height);height:var(--adt-pill-height);
-  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
   color:var(--cd-text-1);cursor:pointer}
 .cd-full:hover{background:var(--cd-press-strong)}
 .cd-screen:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0;box-shadow:none}
 .cd-top{position:absolute;left:16px;right:16px;top:16px;display:flex;align-items:flex-start;gap:12px;pointer-events:none}
 .cd-top>*{pointer-events:auto}
 .cd-status{display:flex;align-items:center;gap:12px;min-width:220px;padding:8px 16px 8px 12px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);
-  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+  background:var(--cd-glass)}
 .cd-status__dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--cd-caution);box-shadow:0 0 0 4px rgba(240,180,41,.18)}
 .cd-status[data-tone=ok] .cd-status__dot{background:var(--cd-ok);box-shadow:0 0 0 4px rgba(60,207,142,.2)}
 .cd-status[data-tone=danger] .cd-status__dot{background:var(--cd-danger);box-shadow:0 0 0 4px rgba(255,94,72,.25)}
@@ -68,14 +58,14 @@
 .cd-status__text span{font-size:var(--adt-text-small);color:var(--cd-text-2);font-variant-numeric:tabular-nums}
 .cd-alerts{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .cd-alert{max-width:100%;padding:8px 14px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
+  font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-alert[data-level=warning]{background:rgba(160,36,24,.82);border-color:rgba(255,120,100,.7)}
 .cd-alert[data-level=caution]{color:#ffd77a}
 .cd-alert[data-level=advisory]{color:#cfe3f5;font-weight:var(--adt-weight-medium)}
 @keyframes cd-in{from{opacity:0;transform:translateY(-4px)}}
 .cd-sensors{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+}
 /* Before the first frame there is no sensor to list and no rate or decision height to say: no empty glass, no lone rule. */
 .cd-sensors:empty,.cd-height__rate:empty,.cd-height__decision:empty{display:none}
 .cd-sensor{display:flex;align-items:center;gap:8px;font-size:var(--adt-text-small);color:var(--cd-text-2);white-space:nowrap}
@@ -85,7 +75,7 @@
 .cd-sensor[data-tone=danger] i{background:var(--cd-danger)}
 .cd-sensor[data-tone=danger] span{color:#ff9c8c;text-decoration:line-through}
 .cd-height{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;min-width:96px;padding:12px 16px;
-  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
   font-variant-numeric:tabular-nums}
 .cd-height__label{font-size:var(--adt-text-small);color:var(--cd-text-3)}
 .cd-height strong{font-size:var(--adt-text-display);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
@@ -95,13 +85,13 @@
 .cd-bottom{position:absolute;left:16px;right:16px;bottom:32px;z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:12px;pointer-events:none}
 .cd-bottom>*{pointer-events:auto}
 .cd-views{display:flex;gap:4px;padding:4px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+}
 .cd-views button{min-width:48px;min-height:var(--adt-pill-height);padding:0 12px;border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--cd-text-2);
   font:inherit;font-size:var(--adt-text-body);cursor:pointer}
 .cd-views button:hover{background:var(--cd-press);color:var(--cd-text-1)}
 .cd-views button[aria-pressed=true]{background:rgba(124,196,255,.22);color:#fff}
 .cd-advice{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:260px;max-width:100%;padding:8px 24px;
-  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
   text-align:center}
 .cd-advice strong{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold)}
 .cd-advice span{font-size:var(--adt-text-body);color:var(--cd-text-2);font-variant-numeric:tabular-nums}
@@ -112,7 +102,7 @@
 /* What the deck's colours mean, under the advice, on a strip of the display's glass so it reads over any imagery.
    A key is a cell of the grid: square. */
 .cd-legend{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:16px;padding:2px 10px;border-radius:var(--adt-radius-tag);
-  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  background:var(--cd-glass);
   font-size:var(--adt-text-small);color:var(--cd-text-2);pointer-events:none;white-space:nowrap}
 /* In the browser's full screen the sidebar's 출처 is out of sight: the credits keep to the display's corner, small, in one
    line (Cesium's logo, then the providers' own words); the words give way first. */
@@ -139,7 +129,7 @@
 .cd-tag[data-tone=danger]{border-color:rgba(255,94,72,.8);color:#ffc0b5}
 .cd-tag[data-remembered=true]{opacity:.6;border-style:dashed}
 .cd-popover{position:absolute;right:16px;bottom:112px;width:272px;padding:12px 16px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:rgba(12,17,26,.86);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+}
 .cd-popover__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .cd-popover__head strong{font-size:var(--adt-text-title)}
 .cd-popover__close{display:grid;place-items:center;width:var(--adt-control-m);height:var(--adt-control-m);border:0;border-radius:var(--adt-radius-control);background:var(--cd-press);
@@ -153,14 +143,15 @@
 .cd-bar span:last-child{text-align:right;color:var(--cd-text-1)}
 /* Waiting for the approach: a word and the frame's thin loading bar, in the display's own colours. A failure keeps the word only. */
 .cd-wait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 16px;
-  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:var(--cd-glass);
   font-size:var(--adt-text-body);text-align:center}
 .cd-wait__bar{display:block;width:96px;height:3px;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--cd-line)}
 .cd-wait__bar::after{content:"";display:block;width:40%;height:100%;border-radius:inherit;background:var(--cd-info);animation:adt-loader-sweep 1.2s ease-in-out infinite alternate}
 .cd-wait[title]:not([title=""]) .cd-wait__bar{display:none}
 
 /* The playback: a floating bar of its own under the display (shell/scene_panels.js' bottom dock), never put away. */
-.la-cabin .adt-dock--bottom>.la-transport{--adt-float-width:960px;flex-direction:row;align-items:center;gap:12px;max-height:none;padding:8px 12px}
+.la-cabin>.la-transport{width:min(860px,calc(100% - 28px))}
+.la-cabin[data-panel=open]>.la-transport{width:min(860px,calc(100% - var(--adt-panel-width) - 52px))}
 .la-play{flex:none}
 .la-time{flex:none;min-width:40px;font-family:var(--adt-font-mono);font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
 .la-time--end{text-align:right}
@@ -176,10 +167,10 @@
 .la-scrub input{position:absolute;left:0;right:0;bottom:0;width:100%;height:20px;margin:0;accent-color:var(--adt-color-accent)}
 .la-transport .adt-seg{flex:none}
 .la-transport .adt-seg button{padding:0 8px}
+@media(pointer:coarse){.la-transport .adt-seg button{min-width:36px;min-height:40px}}
 
 /* 인식: the model, its make-up as tags, and what each stage made of the frame on the display */
 .la-ai{display:flex;flex-direction:column;gap:12px;min-width:0}
-.la-model-select{width:100%}
 .la-stack{display:flex;flex-wrap:wrap;gap:4px;cursor:help}
 .la-stack:empty{display:none}
 .la-stack__part{display:inline-flex;align-items:baseline;gap:6px;min-height:24px;padding:2px 8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
@@ -195,21 +186,7 @@
 .la-pipe li[data-stage=generate]::before{background:#b08cff}
 .la-truth{align-self:flex-start}
 
-/* 시나리오: the conditions stay at the top, two to a row; the approaches scroll under them */
-.adt-float__body:has(>.la-scenario-panel){display:flex;flex-direction:column;overflow:hidden}
-.la-scenario-panel{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
-.la-conditions{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:8px 14px;border-bottom:1px solid var(--adt-color-border)}
-.la-conditions .adt-check{min-width:0}
-.la-conditions .adt-check span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.la-fault{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;min-height:var(--adt-control-m);
-  font-size:var(--adt-text-body);color:var(--adt-color-text-1)}
-.la-scenarios{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px}
-.la-scenario{flex:none;display:flex;flex-direction:column;gap:2px;width:100%;padding:8px 10px;border:1px solid transparent;border-radius:var(--adt-radius-control);background:transparent;
-  color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer}
-.la-scenario strong{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
-.la-scenario span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.la-scenario:hover{background:var(--adt-color-surface-raised-hover)}
-.la-scenario[aria-pressed=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
+.la-setup,.la-conditions{display:grid;gap:4px}
 
 /* ---- 학습 · 검증: laid out on the page's ground (no box round a box), in a column no wider than reads well */
 .la-train,.la-verify{overflow:auto}
@@ -329,11 +306,11 @@
 /* The things to show, behind one button (a row of six covered the advice on a small cabin screen). */
 .cd-layers{position:relative}
 .cd-layers__toggle{display:flex;align-items:center;gap:8px;min-height:var(--adt-pill-height);padding:0 16px;border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);
-  background:var(--cd-glass);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));color:var(--cd-text-1);font:inherit;font-size:var(--adt-text-body);cursor:pointer}
+  background:var(--cd-glass);color:var(--cd-text-1);font:inherit;font-size:var(--adt-text-body);cursor:pointer}
 .cd-layers__toggle:hover{background:var(--cd-press-strong)}
 .cd-layers__toggle[aria-expanded=true]{background:rgba(12,17,26,.9);border-color:var(--cd-info);color:#fff}
 .cd-layers__menu{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;flex-direction:column;gap:2px;min-width:176px;padding:6px;
-  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:rgba(12,17,26,.9);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur))}
+  border:1px solid var(--cd-line);border-radius:var(--adt-radius-panel);background:rgba(12,17,26,.9)}
 .cd-layers__menu[hidden]{display:none}
 .cd-layers__menu button{position:relative;min-height:var(--adt-pill-height);padding:0 12px 0 36px;border:0;border-radius:var(--adt-radius-control);background:transparent;
   color:var(--cd-text-2);font:inherit;font-size:var(--adt-text-body);text-align:left;cursor:pointer}
@@ -398,28 +375,45 @@
   .cd-popover{top:8px;right:8px;bottom:8px;z-index:5;width:min(272px,calc(100% - 16px));max-height:none;padding:8px 12px}
 }
 
-/* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): 인식, 시나리오 and the playback are one sheet
-   along the foot of the page (design_system/studio.css). While they are, landing_assist_studio.js watchSheet marks the
-   display's place (data-sheet) with how much the sheet covers (--la-sheet): the display takes the width and stands in
-   what the sheet leaves above it, and the playback's scrubber takes a row of its own. The sheet stops short of the
-   display at the page's full width (16:10 of the width less its margins), and the playback never gives way in it. */
-.la-cabin[data-sheet=true] .la-device,.la-cabin[data-sheet=true]:has(>.adt-docks[data-right="open"]) .la-device{right:12px;bottom:calc(var(--la-sheet,0px) + 12px)}
-.la-cabin[data-sheet=true]>.adt-docks{max-height:min(62%,calc(100% - 72px - var(--app-credit-room,0px)),calc(100% - (100cqw - 24px) * .625 - 32px - var(--app-credit-room,0px)))}
-.la-cabin[data-sheet=true]>.adt-docks>.adt-dock--bottom{flex-shrink:0}
-.la-cabin[data-sheet=true] .adt-float[data-panel="ai"]{flex-shrink:1}
-.la-cabin[data-sheet=true] .adt-dock--bottom>.la-transport{flex-wrap:wrap;row-gap:4px}
-.la-cabin[data-sheet=true] .la-scrub{order:-1;flex-basis:100%}
-.la-cabin[data-sheet=true] .la-time--end{margin-left:auto}
-/* A phone on its side: the playback starts clear of the credit line at the bottom left (shell/app_sidebar.css). */
-@media (max-height:500px) and (pointer:coarse) and (min-width:640.02px){
-  .la-cabin .adt-docks .adt-dock--bottom{left:calc(var(--app-credit-room,0px) + 8px)}
+/* A phone: the display takes the width and stands above the strip, and the panel comes up as a sheet. */
+@media (max-width:640px){
+  .la-cabin .la-device,.la-cabin[data-panel=open] .la-device{right:12px;bottom:92px}
+  .la-cabin>.la-transport{width:calc(100% - 16px)}
+  .la-transport .la-time--end,.la-transport .adt-seg button:first-child{display:none}
 }
-
-/* Things arrive and answer the pointer only where motion is allowed; the loading bar breathes in place otherwise. */
+/* Held upright the display is as tall as its place, and what is pressed on it is a finger wide. */
+@media (max-width:640px) and (min-height:600px){
+  .la-cabin .cd-screen{width:100cqw;height:100cqh;aspect-ratio:auto}
+  .la-cabin .cd-bottom{flex-wrap:wrap;justify-content:space-between;bottom:30px}
+  .la-cabin .cd-advice{order:-1;flex:1 0 100%;box-sizing:border-box}
+  .la-cabin .cd-views button{min-width:44px;min-height:44px;padding:0 10px}
+  .la-cabin .cd-layers__toggle{min-width:44px;min-height:44px;justify-content:center}
+  .la-cabin .cd-layers__menu button{min-height:44px}
+  .la-cabin .cd-full{width:44px;height:44px}
+  .la-cabin .cd-wait{top:66%}
+  .la-cabin .cd-alert{white-space:normal}
+}
+/* Held on its side the display is as wide as its place, so its parts have room. */
+@media (max-height:500px){
+  .la-cabin .cd-screen{width:100cqw;height:100cqh;aspect-ratio:auto}
+  .la-cabin .cd-wait{top:42%}
+  .la-cabin .cd-top{left:8px;right:8px;top:8px}
+  .la-cabin .cd-status{min-width:0;padding:4px 10px 4px 6px}
+  .la-cabin .cd-status__text strong,.la-cabin .cd-advice strong{font-size:var(--adt-text-strong)}
+  .la-cabin .cd-status__text span,.la-cabin .cd-advice span,.la-cabin .cd-sensor{font-size:var(--adt-text-meta)}
+  .la-cabin .cd-sensors{gap:0;padding:4px 8px}
+  .la-cabin .cd-sensor{line-height:1.2}
+  .la-cabin .cd-height{display:grid;grid-template-columns:auto auto;align-items:baseline;gap:0 6px;left:8px;min-width:0;padding:4px 8px}
+  .la-cabin .cd-height strong{font-size:var(--adt-text-title)}
+  .la-cabin .cd-height__rate{font-size:var(--adt-text-small)}
+  .la-cabin .cd-height__decision{margin:0;padding:0;border:0;font-size:var(--adt-text-meta)}
+  .la-cabin .cd-bottom{left:8px;right:8px;bottom:28px}
+  .la-cabin .cd-advice{min-width:0;padding:4px 12px}
+}
 @media(prefers-reduced-motion:no-preference){
   .cd-alert,.cd-popover,.cd-layers__menu:not([hidden]){animation:cd-in var(--adt-motion-panel) var(--adt-ease)}
   .la-progress__bar i{transition:width var(--adt-motion-panel) var(--adt-ease)}
-  .cd-full,.cd-views button,.cd-layers__toggle,.cd-layers__menu button,.la-scenario,.la-model,.la-block{
+  .cd-full,.cd-views button,.cd-layers__toggle,.cd-layers__menu button,.la-model,.la-block{
     transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
 }
 @media(prefers-reduced-motion:reduce){.cd-wait__bar::after{animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto}}

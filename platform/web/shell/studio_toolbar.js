@@ -9,8 +9,9 @@ const designPages=new Set(['routes','infrastructure','psu','vertiport']);
 const flightPages=new Set(['vehicle_vdt','drone_flight','drone_conventional','flight_design','flight_plan','flight_records']);
 
 export class StudioToolbar {
-  constructor(document,bar,title,views,tools){
-    Object.assign(this,{document,bar,title,views,tools});
+  // owned(): the page in sight uses the frame's own bar (page_bar.js), which gives way by itself.
+  constructor(document,bar,title,views,tools,owned=()=>false){
+    Object.assign(this,{document,bar,title,views,tools,owned});
     this.spacer=bar?.querySelector?.('.studio-shell__spacer');
     this.outside=event=>{
       const target=event.target;
@@ -39,6 +40,7 @@ export class StudioToolbar {
   }
   // Whether the line overflows: the tools pushed past the bar's end, or the views cut short in their place.
   fitLine(){
+    if(this.owned()){this.apply('wide');return;}
     const bar=this.bar,width=bar?.clientWidth??0;
     if(!(width>0))return;
     if(this.mode==='wide'){
@@ -59,7 +61,7 @@ export class StudioToolbar {
     this.menu.setAttribute('aria-label',label);
   }
   fit(width){
-    this.apply(width<710?'all':width<1050?'views':'wide');
+    this.apply(this.owned()?'wide':width<710?'all':width<1050?'views':'wide');
   }
   apply(next){
     if(next===this.mode)return;
@@ -132,7 +134,7 @@ export class StudioToolbar {
   unfold(){
     if(this.mode==='wide')return;
     this.close();
-    this.views.remove();this.title.after(this.views);
+    this.views.remove();(this.note?.after?this.note:this.title).after(this.views);
     if(this.mode==='all'){this.tools.remove();this.spacer.after(this.tools);}
     this.trigger.remove();this.menu.remove();
     this.trigger=this.caption=this.menu=null;this.mode='wide';

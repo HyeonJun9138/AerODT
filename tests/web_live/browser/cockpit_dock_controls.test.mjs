@@ -116,14 +116,11 @@ test('pressing a picker asks for the next value, and only when it may', () => {
 
 test('the panels that cover the view can be closed from themselves', () => {
   // Reaching back down to the handle a panel was opened from is the one thing
-  // nobody tries, so both the dock and the joystick window carry their own ×.
+  // nobody tries, so the dock carries its own ×.
   const panel = readFileSync(new URL('../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_panel.js', import.meta.url), 'utf8');
   assert.match(panel, /this\.dockClose=iconLabel\(this\.document,this\.button\('','dock-close',\(\)=>this\.setDockExpanded\(false\)\),'close'\)/);
   assert.match(panel, /aria-label','조작 패널 닫기'/);
   assert.match(panel, /class:'cockpit-dock-head'/, 'and it sits in a header of its own');
-
-  const joystick = readFileSync(new URL('../../../platform/web/joystick_setup_panel.js', import.meta.url), 'utf8');
-  assert.match(joystick, /button\('×',\(\)=>this\.close\(\),\{class:'joy-close','aria-label':'조이스틱 설정 닫기'/);
 
   const css = readFileSync(new URL('../../../platform/web/cockpit_avionics.css', import.meta.url), 'utf8');
   assert.match(css, /\.cockpit-pick-value\{[^}]*font-weight:600/, 'the selected value is the loud part');

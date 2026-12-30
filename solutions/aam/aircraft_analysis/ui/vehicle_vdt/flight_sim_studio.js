@@ -15,6 +15,7 @@ import {profileSketch, pilotSketch} from './profile_diagram.js';
 import {prefersTouch} from '../../../../../platform/web/shell/touch_sticks.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {SimulationDisplay} from '../../../../../platform/web/shell/simulation_display.js';
+import {moreRows} from '../../../../../platform/web/shell/stage_tools.js';
 import {openDesign} from '../../../../../platform/web/shell/flight_lab_link.js';
 
 const STYLE = new URL('./flight_sim.css', import.meta.url).href;
@@ -72,7 +73,8 @@ export class FlightSimStudio {
     frame?.scene?.();
     this.steps = kit.el('nav', 'fs-steps'); this.steps.setAttribute('aria-label', '진행 단계');
     this.actions = kit.el('div', 'fs-actions');
-    if (frame?.views && frame?.tools) {frame.views.append(this.steps); frame.tools.append(this.actions);}
+    if (frame?.bar?.set) this.watchBar(frame.bar);
+    else if (frame?.views && frame?.tools) {frame.views.append(this.steps); frame.tools.append(this.actions);}
     else {const bar = kit.el('header', 'fs-bar'); bar.append(this.steps, this.actions); this.root.prepend(bar);}
     this.controllerPanel = new ControllerPanel({kit, window: this.window, studio: this});
     this.models = new VdtModelStudio({document: this.document, window: this.window, host: this.modelHost,
@@ -123,6 +125,31 @@ export class FlightSimStudio {
   }
 
   // --- the bar ---------------------------------------------------------------------------------------------
+  // The page's steps and its actions, said in the studio's one bar: the steps as steps, the main action as the bar's own.
+  watchBar(bar) {
+    this.bar = bar;
+    const Observer = this.window.MutationObserver;
+    if (!Observer) return;
+    this.barWatch = new Observer(() => this.paintBar());
+    for (const node of [this.steps, this.actions]) this.barWatch.observe(node, {childList: true, subtree: true, attributes: true, characterData: true});
+  }
+  paintBar() {
+    // A flight in sight has the bar to itself.
+    if (!this.bar || !this.active || this.stage || this.view === 'flight') return;
+    const steps = [...this.steps.querySelectorAll('.fs-step')], buttons = [...this.actions.querySelectorAll('button')];
+    const main = buttons.find(node => node.classList.contains('adt-btn--primary')), icons = {'시험 목록': 'list', '다시 조회': 'link', '결과 보기': 'forward', '중단': 'stop', '새 시험': 'plus'};
+    const names = steps.map(node => node.querySelector('.fs-step__word').textContent), meta = this.view === 'test' ? this.testMeta?.textContent : '';
+    this.bar.set({
+      doc: null,
+      views: steps.length ? {kind: 'steps', label: '진행 단계', value: String(steps.findIndex(node => node.getAttribute('aria-current') === 'step')),
+        items: names.map((label, index) => ({id: String(index), label, disabled: steps[index].disabled && steps[index].getAttribute('aria-current') !== 'step'})),
+        onChange: id => steps[Number(id)].onclick?.()} : null,
+      state: meta ? {text: meta, tone: 'idle'} : null,
+      tools: buttons.filter(node => node !== main).map(node => ({id: node.textContent, icon: icons[node.textContent] ?? 'forward', label: node.textContent, text: true, disabled: node.disabled, press: () => node.click()})),
+      menu: () => moreRows({document: this.document}),
+      primary: main ? {label: main.textContent, icon: this.view === 'test' ? 'start' : 'forward', disabled: main.disabled, press: () => main.click()} : null,
+    });
+  }
   paintSteps() {
     const kit = this.kit;
     this.steps.replaceChildren();
@@ -477,6 +504,7 @@ export class FlightSimStudio {
     this.note(this.loading ? '' : label);
     const stage = this.stage = kit.el('div', 'vdt-flight-host');
     stage.inert = true;
+    this.bar?.set({doc: null, views: null, state: null, tools: [], menu: null, primary: null});
     if (frame?.views && frame?.tools) {
       stage.studioFrame = {...frame, views: kit.el('div', 'studio-shell__slot'), tools: kit.el('div', 'studio-shell__slot')};
     }
@@ -513,8 +541,9 @@ export class FlightSimStudio {
       soundCue('trn.enter', {}, this.document);
       this.paintSteps();this.paintActions();
       this.steps.inert=false;
-      if (stage.studioFrame) {frame.views.append(stage.studioFrame.views); frame.tools.prepend(stage.studioFrame.tools);}
-      this.display=new SimulationDisplay(this.document,frame?.displayHost??frame?.tools??stage);
+      if (stage.studioFrame && !(frame.bar?.set && !stage.studioFrame.views.children.length && !stage.studioFrame.tools.children.length)) {frame.views.append(stage.studioFrame.views); frame.tools.prepend(stage.studioFrame.tools);}
+      // In the frame the flight's own menu has the full screen.
+      this.display=frame?.bar?.set?null:new SimulationDisplay(this.document,frame?.displayHost??frame?.tools??stage);
       this.note();
       this.loading?.hide();
       stage.dataset.pad='ready';
@@ -741,6 +770,7 @@ export class FlightSimStudio {
     this.results?.destroy();
     this.testSetup?.destroy();
     this.models.destroy();
+    this.barWatch?.disconnect(); this.bar = null;
     this.steps.remove(); this.actions.remove();
     this.root.remove();
   }

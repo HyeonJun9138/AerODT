@@ -1,0 +1,21 @@
+/* The card of wind and weather over the picture of a flight (weather_card.js): the sky in bold, the wind and the sight under
+   it. A press opens the one window of the weather. */
+.weather-card{box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 12px;min-height:56px;max-width:100%;padding:9px 16px 9px 14px;border:0;
+  border-radius:var(--adt-radius-card);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1);font:var(--adt-text-body)/1.35 var(--adt-font);
+  font-variant-numeric:tabular-nums;text-align:left;cursor:pointer}
+.weather-card[hidden]{display:none}
+.weather-card:hover{background:var(--adt-color-surface-page-hover)}
+.weather-card__does{grid-column:1/-1;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.weather-card__does:empty{display:none}
+.weather-card__open{grid-area:2/3/span 2;color:var(--adt-color-text-3)}
+.weather-card__icon{grid-column:1;grid-row:span 2;display:grid;color:var(--adt-color-accent)}
+.weather-card__sky{font-weight:var(--adt-weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weather-card__air{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.weather-card__arrow{display:grid;color:var(--adt-color-accent)}
+.weather-card__arrow[hidden]{display:none}
+.weather-card[data-shifting="true"] .weather-card__wind{min-width:12.5em}
+.weather-card__wind:not(:empty)+.weather-card__sight::before{content:"";display:inline-block;width:1px;height:10px;margin-right:8px;margin-left:2px;background:var(--adt-color-border-strong)}
+@media(hover:none) and (pointer:coarse),(max-width:640px){
+  .weather-card{min-height:48px;padding:6px 12px 6px 10px;gap:0 8px;font-size:var(--adt-text-small)}
+  .weather-card__air{font-size:var(--adt-text-meta)}
+}

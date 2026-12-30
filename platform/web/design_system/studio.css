@@ -14,25 +14,21 @@
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 :where(#studio-shell) :where(button,input,select,textarea){font-family:inherit}
 :where(#studio-shell) :where(h1,h2,h3,h4){letter-spacing:-.01em}
-:where(#studio-shell) :where(input[type=checkbox],input[type=radio]){width:16px;height:16px;margin:0;cursor:pointer}
 :where(#studio-shell) :where(label:has(>input[type=checkbox]),label:has(>input[type=radio])){color:var(--adt-color-text-1)}
-:where(#studio-shell) :where(select:not([class]),input:not([type]):not([class]),input[type=text]:not([class]),input[type=number]:not([class])){
-  height:var(--adt-control-s);padding:0 8px;border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);
-  background:var(--adt-color-field);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
+:where(#studio-shell,.mw-root,.scene-weather) :where(input:not([type]):not([class]),input[type=text]:not([class]),input[type=number]:not([class]),input[type=search]:not([class]),textarea:not([class])){
+  box-sizing:border-box;height:var(--adt-control-m);padding:0 12px;border:0;border-radius:var(--adt-radius-control);box-shadow:inset 0 0 0 1px var(--adt-color-field-border);
+  background:var(--adt-color-field);color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
+:where(#studio-shell,.mw-root,.scene-weather) :where(select:not([class])){
+  box-sizing:border-box;height:var(--adt-control-m);padding:0 12px;border:0;border-radius:var(--adt-radius-control);
+  background-color:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);cursor:pointer}
 :where(#studio-shell) :where(input,select,textarea):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
 /* A drawing that takes the keyboard (a plan, a map) shows no frame round the whole scene after a mouse click. */
 :where(#studio-shell) :where(svg[tabindex],canvas[tabindex]):focus:not(:focus-visible){outline:none}
 :where(#studio-shell) ::selection{background:var(--adt-color-accent-soft)}
-/* Every drop-down wears the same small caret in its own text colour, not the system's arrow (DESIGN.md 부품). The caret
-   is set with weight so a page's own `background` for the box cannot take it away while the system arrow is off. */
-:is(#studio-shell,.mw-root,#home,.ww-shell,.scene-weather) select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;padding-right:24px!important;
-  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%)!important;
-  background-position:calc(100% - 13px) calc(50% + 1px),calc(100% - 9px) calc(50% + 1px)!important;background-size:4px 4px,4px 4px!important;background-repeat:no-repeat!important}
-
 /* The frame (DESIGN.md "바깥과 안"): the sidebar and one bar along the top are the outside, one surface. The page's own
    controls stand in that bar (its views beside the title, its tools at the end); a scene page fills everything under it. */
 #studio-shell .studio-shell__bar{flex:none;position:relative;z-index:40;gap:var(--adt-space-2);min-width:0;min-height:var(--adt-bar-height);
-  padding:0 var(--adt-space-3) 0 var(--adt-space-2);background:var(--adt-color-frame);border-bottom:1px solid var(--adt-color-border);
+  padding:0 var(--adt-space-3) 0 var(--adt-space-2);background:var(--adt-color-frame);
   container:studio-bar/inline-size}
 #studio-shell .studio-shell__title{flex:none;font-size:var(--adt-text-title);white-space:nowrap}
 #studio-shell .studio-shell__title .studio-brand__mark{width:26px;height:26px}
@@ -51,8 +47,8 @@
 .studio-tools-popover:not([hidden]){
   position:absolute;inset:calc(100% + 6px) 8px auto auto;z-index:4;box-sizing:border-box;
   display:grid;gap:var(--adt-space-3);width:min(430px,100cqi);max-height:calc(100dvh - var(--adt-bar-height) - 24px);
-  padding:var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-raised);
+  padding:var(--adt-space-3);border:0;border-radius:var(--adt-radius-card);
+  background:var(--adt-color-surface-float);color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-overlay);
   overflow:auto;overscroll-behavior:contain
 }
 .studio-tools-popover .studio-shell__views,.studio-tools-popover .studio-shell__tools{
@@ -92,13 +88,13 @@
 #studio-shell[data-layout="scene"] .studio-shell__body{padding:0}
 /* A page that is not a scene yet keeps its sheet, clear of the bar. */
 #studio-shell:not([data-layout="scene"]) .studio-shell__body{padding:var(--adt-space-3)}
-#studio-shell .studio-shell__page[data-layout="scene"]{position:relative;border:0;border-radius:0;background:transparent;box-shadow:none;
-  -webkit-backdrop-filter:none;backdrop-filter:none}
+#studio-shell .studio-shell__page[data-layout="scene"]{position:relative;border:0;border-radius:0;background:transparent;box-shadow:none}
 /* What stands in the bar: a short status word, a divider, the panels' buttons. */
 .studio-shell__bar .adt-bar-divider{flex:none;width:1px;height:20px;background:var(--adt-color-border)}
 .studio-shell__bar .adt-bar-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
 
-/* Floating panels (shell/scene_panels.js): docks at the scene's edges, glass panels in them, buttons in the bar. */
+/* Floating panels (shell/scene_panels.js): docks at the scene's edges, buttons in the bar. The same white panel as
+   .adt-panel (parts.css): 12 px from the edges, no outline, its head without a line, coming in from its side. */
 .adt-docks{position:absolute;inset:12px;z-index:20;pointer-events:none;--adt-dock-side:clamp(264px,24%,360px)}
 .adt-dock{position:absolute;display:flex;flex-direction:column;gap:12px;min-height:0;pointer-events:none}
 .adt-dock--left{top:0;bottom:0;left:0;width:var(--adt-dock-left,var(--adt-dock-side));align-items:stretch}
@@ -111,29 +107,26 @@
 .adt-docks[data-right="open"] .adt-dock--bottom{right:calc(var(--adt-dock-right,var(--adt-dock-side)) + 12px)}
 .adt-dock--bottom>.adt-float{width:min(100%,var(--adt-float-width,720px));max-height:min(44%,360px)}
 .adt-float{pointer-events:auto;box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;min-height:0;max-height:100%;min-width:0;
-  border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:linear-gradient(var(--adt-color-surface-float),var(--adt-color-surface-float)),var(--adt-color-surface-under);
-  box-shadow:var(--adt-shadow-overlay);
-  color:var(--adt-color-text-1);font-size:var(--adt-text-small);line-height:var(--adt-leading)}
+  border:0;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);
+  color:var(--adt-color-text-1);font-size:var(--adt-text-body);line-height:var(--adt-leading)}
 .adt-float[hidden]{display:none}
 /* A panel of one line (an empty state) never gives way to a longer one in its dock: the long one scrolls instead.
    A page may mark any short panel the same way (data-compact). */
 .adt-dock>.adt-float:is([data-compact],:has(>.adt-float__body>.adt-empty:only-child)){flex-shrink:0}
-.adt-float__head{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 4px 0 14px;border-bottom:1px solid var(--adt-color-border)}
+.adt-float__head{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 8px 0 18px}
 /* The name keeps its length while a long meta beside it gives way; it ends in an ellipsis only short of the × (2026-12-16). */
 .adt-float__title{flex:1 0 auto;min-width:0;max-width:calc(100% - 44px);margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);letter-spacing:0}
+  font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1);letter-spacing:0}
 /* Short of room, the meta gives way before the name. */
 .adt-float__meta{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .adt-float__meta:empty{display:none}
 .adt-float__close{flex:none;color:var(--adt-color-text-2)}
-.adt-float__body{min-height:0;overflow:auto;padding:12px 14px;scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
+.adt-float__body{min-height:0;overflow:auto;padding:2px 18px 18px;scrollbar-width:thin;scrollbar-color:var(--adt-color-border-strong) transparent}
 .adt-float__body--flush{padding:0}
 .adt-float-toggles{display:flex;align-items:center;gap:2px}
 .adt-float-toggles:empty,.adt-float-toggles[hidden],.adt-float-toggle[hidden]{display:none}
 .adt-float-toggle{color:var(--adt-color-text-2)}
-.adt-float-toggle[aria-pressed="true"]{border-color:transparent;background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-.adt-float-toggle[aria-pressed="true"] .adt-icon{color:var(--adt-color-accent)}
+.adt-float-toggle[aria-pressed="true"]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
 /* A narrow bar keeps the buttons' icons; their names stay in the tooltips. */
 @container studio-bar (max-width:1180px){.adt-float-toggle__label{display:none}.adt-float-toggle{width:var(--adt-control-s);padding:0}}
 /* A phone held upright (2026-12-16 user request "모바일 버전 화면에도"): the docks become one sheet at the bottom of the
@@ -148,7 +141,6 @@
   .adt-docks>.adt-dock:not(:has(>:not([hidden]))){display:none}
   .adt-docks[data-left="open"] .adt-dock--bottom,.adt-docks[data-right="open"] .adt-dock--bottom{left:auto;right:auto}
   .adt-dock>.adt-float,.adt-dock--bottom>.adt-float{width:100%;max-height:100%}
-  .adt-float__head{min-height:44px}
 }
 /* A phone on its side has little height: the side docks are narrower, a panel along the bottom takes at most half,
    and one panel is open at a time (ScenePanels). */
@@ -163,19 +155,19 @@
   .adt-docks:not([data-left="open"]) .adt-dock--bottom{left:var(--app-credit-width,0px)}
 }
 @media(prefers-reduced-motion:no-preference){
-  .adt-float:not([hidden]){animation:adt-float-in var(--adt-motion-panel) var(--adt-ease) both}
+  .adt-float:not([hidden]){--adt-from-x:0px;--adt-from-y:28px;animation:adt-float-in var(--adt-motion-slide) var(--adt-snap) both}
+  .adt-dock--right>.adt-float{--adt-from-x:36px;--adt-from-y:0px}.adt-dock--left>.adt-float{--adt-from-x:-36px;--adt-from-y:0px}
   .adt-float[data-leaving]{animation:adt-float-out var(--adt-motion-leave) ease-in both;pointer-events:none}
   /* A page's views and tools arrive with the page; a pressed toggle and a chosen view change in one beat. */
   .studio-shell__views:not([hidden]),.studio-shell__tools:not([hidden]){animation:adt-bar-in var(--adt-motion-panel) var(--adt-ease) both}
-  .adt-float-toggle,.adt-float-toggle .adt-icon{transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease)}
+  .adt-float-toggle,.adt-float-toggle .adt-icon{transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
 }
-@keyframes adt-float-out{to{opacity:0;transform:translateY(6px)}}
+@keyframes adt-float-out{to{opacity:0;transform:translate(calc(var(--adt-from-x,0px)*.4),calc(var(--adt-from-y,6px)*.4))}}
 @keyframes adt-bar-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
-@keyframes adt-float-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes adt-float-in{from{opacity:0;transform:translate(var(--adt-from-x,0px),var(--adt-from-y,0px))}to{opacity:1;transform:none}}
 
 /* A page that is still opening shows the studio's mark and a bar, never an empty frame. */
 .studio-shell__page[data-loading]{position:relative}
-.studio-shell__loading{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:var(--adt-color-surface-overlay-solid);
+.studio-shell__loading{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:var(--adt-color-bg);
   opacity:1;transition:opacity var(--adt-motion-panel) ease}
 .studio-shell__loading[data-leaving]{opacity:0;pointer-events:none}
-.studio-shell__loading .studio-brand__mark{width:44px;height:44px}

@@ -104,6 +104,12 @@ body[data-domain="satellite"] #satellite-display-menu :focus-visible{outline:2px
 .space-view-pop[hidden]{display:none}
 .space-view-pop .map-background-toggle,body[data-domain="satellite"] #satellite-scene-layers .map-background-toggle{min-height:var(--adt-control-m);font-size:var(--adt-text-body)}
 
+/* In the map's panel (map_bar.js) the sheet lies flat: the panel is its face, its tab its heading. */
+body[data-domain="satellite"] .adt-panel #satellite-display-menu.space-tools-menu{position:static;display:block;width:auto;max-width:none;max-height:none;padding:0;border:0;
+  background:none;box-shadow:none;animation:none}
+.adt-panel .space-tools-heading{display:none}
+.adt-panel .sat-ws{height:auto;padding:0;overflow:visible}
+
 /* ---- the satellite map's work windows: names, values and states on the window's own surface ---- */
 .sat-ws{box-sizing:border-box;height:100%;overflow:auto;padding:var(--adt-space-4);background:transparent;color:var(--adt-color-text-1);
   font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:var(--adt-leading)}

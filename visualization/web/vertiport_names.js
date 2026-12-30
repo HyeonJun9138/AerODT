@@ -29,7 +29,7 @@ const STYLES=Object.freeze({
   from:{ground:'rgba(7,32,32,.92)',edge:'#87f3d3',line:1.5,name:'#c6fbea',number:'#87f3d3'},
   to:{ground:'rgba(38,27,9,.92)',edge:'#ffcf85',line:1.5,name:'#ffe7c2',number:'#ffcf85'},
 });
-const WEIGHT=Object.freeze({rest:0,hover:400,scope:300,from:500,to:500,selected:600});
+const WEIGHT=Object.freeze({rest:0,hover:400,scope:300,from:500,to:500,selected:600}),CHOSEN=300;
 const FONT='"Pretendard Variable",Pretendard,"Segoe UI","Malgun Gothic",sans-serif';
 
 const clamp=(value,low,high)=>Math.max(low,Math.min(high,value));
@@ -72,7 +72,7 @@ export function arrangeNames(ports,{rest=true,look=rest,taken=[]}={}){
   const at=(port,side)=>{const place=besideRing(side,port.width,port.height,port.ring,port.flat);
     return {x:port.at.x+place.x,y:port.at.y+place.y,width:port.width,height:port.height};};
   const free=(port,box,room,all)=>!plates.some(plate=>meets(box,plate,room))&&
-    (!all||!lights.some(light=>light.port!==port&&meets(box,light,0))&&!taken.some(other=>meets(box,other,2)));
+    (!all||(all==='plates'||!lights.some(light=>light.port!==port&&meets(box,light,0)))&&!taken.some(other=>meets(box,other,2)));
   for(const port of order){
     let side=null;
     if(port.on&&port.side){
@@ -83,6 +83,8 @@ export function arrangeNames(ports,{rest=true,look=rest,taken=[]}={}){
     if(!side&&(rest||look&&!port.on)){
       const room=rest?3:8;
       side=(rest||!port.side?SIDES:[port.side]).find(name=>free(port,at(port,name),room,true))??null;
+      // One that was chosen is always named: where every side is taken by the lights of others it lies over them.
+      if(!side&&rest&&port.weight>=CHOSEN)side=SIDES.find(name=>free(port,at(port,name),room,'plates'))??null;
     }
     chosen.set(port,side);
     if(side)plates.push(at(port,side));

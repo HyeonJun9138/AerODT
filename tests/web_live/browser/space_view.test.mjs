@@ -25,8 +25,8 @@ function fakeWindow(){
 function menuElement(tag){
   const node=new FakeElement(tag);
   node.prepend=(...nodes)=>{for(const child of nodes.reverse()){child.parent=node;node.children.unshift(child);}};
-  node.classList={add:name=>node.setAttribute('class',`${node.getAttribute('class')??''} ${name}`.trim()),
-    remove:name=>node.setAttribute('class',(node.getAttribute('class')??'').split(/\s+/).filter(c=>c!==name).join(' '))};
+  Object.defineProperty(node,'classList',{configurable:true,value:{add:name=>node.setAttribute('class',`${node.getAttribute('class')??''} ${name}`.trim()),
+    remove:name=>node.setAttribute('class',(node.getAttribute('class')??'').split(/\s+/).filter(c=>c!==name).join(' '))}});
   return node;
 }
 

@@ -1,0 +1,281 @@
+/* The frame of every page (shell/app_sidebar.js, shell/app_topbar.js, shell/studio_shell.js): the sidebar and the bar are
+   one surface without a line, and the stage begins in it with a rounded corner. Tokens only. */
+body[data-app-sidebar]{--app-sidebar-width:248px}
+body[data-app-sidebar="collapsed"]{--app-sidebar-width:60px}
+/* The stage of a map: what the old rail gave its place now follows the sidebar. */
+body[data-app-sidebar][data-app-surface]{--rail-width:var(--app-sidebar-width);--left-offset:var(--rail-width)}
+body[data-app-sidebar][data-app-surface="map"]{--app-topbar-height:var(--adt-bar-height)}
+body[data-app-sidebar][data-app-surface="map"] #rail,body[data-app-sidebar] #domain-badge{display:none!important}
+/* The map's centre and drawing buffer belong to the visible part of the window. */
+body[data-app-surface="map"][data-workspace-mode="operations"] #globe{inset:var(--app-topbar-height,0px) 0 0 var(--app-sidebar-width,0px)}
+body[data-app-sidebar] #studio-shell{left:var(--app-sidebar-width)}
+
+/* Sidebar */
+.adt-nav{position:fixed;inset:0 auto 0 0;z-index:95;width:248px;background:var(--adt-color-frame);color:var(--adt-color-text-2);
+  font:var(--adt-weight-medium) var(--adt-text-body)/1.3 var(--adt-font);-webkit-font-smoothing:antialiased;transition:width 240ms var(--adt-ease)}
+.adt-nav[hidden],.adt-nav-open[hidden]{display:none}
+.adt-nav[data-collapsed="true"]{width:60px}
+/* The rounded upper left corner of the stage: the frame's own colour round a quarter circle, over the picture. The picture
+   itself is never clipped, so a WebGL scene costs nothing more. */
+.adt-nav::after{content:"";position:absolute;left:100%;top:var(--adt-bar-height);width:var(--adt-radius-panel);height:var(--adt-radius-panel);pointer-events:none;
+  background:radial-gradient(circle at 100% 100%,transparent calc(var(--adt-radius-panel) - .5px),var(--adt-color-frame) calc(var(--adt-radius-panel) + .5px))}
+.adt-nav__in{display:flex;flex-direction:column;box-sizing:border-box;height:100%;padding:0 10px 10px;overflow:hidden}
+.adt-nav :is(button,img){box-sizing:border-box}
+.adt-nav button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.adt-nav :focus-visible,.adt-nav-open:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.adt-nav__icon{flex:none;color:var(--adt-color-text-3);transition:color var(--adt-motion-hover)}
+.adt-nav__label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.adt-nav__top{display:flex;align-items:center;justify-content:space-between;flex:none;height:var(--adt-bar-height)}
+.adt-nav__brand{display:flex;align-items:center;height:36px;padding:0 8px;border-radius:var(--adt-radius-control);transition:background var(--adt-motion-hover)}
+.adt-nav__logo{height:18px;width:auto}
+.adt-nav__logo--light{display:var(--adt-logo-light-display)}
+.adt-nav__logo--dark{display:var(--adt-logo-dark-display)}
+.adt-nav__fold{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:var(--adt-radius-control);transition:background var(--adt-motion-hover)}
+.adt-nav :is(.adt-nav__brand,.adt-nav__fold,.adt-nav__foot):hover{background:var(--adt-color-surface-raised)}
+.adt-nav__fold:hover .adt-nav__icon,.adt-nav__foot:hover .adt-nav__icon{color:var(--adt-color-text-1)}
+.adt-nav__switch{display:flex;align-items:center;gap:10px;flex:none;width:100%;height:44px;margin-bottom:8px;padding:0 10px 0 8px;border-radius:var(--adt-radius-card);
+  background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised);transition:box-shadow var(--adt-motion-hover),transform var(--adt-motion-spring) var(--adt-spring)}
+.adt-nav__switch .adt-nav__label{color:var(--adt-color-text-1);font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.adt-nav__switch img,.adt-nav__choice img{flex:none;width:34px;height:28px;object-fit:contain}
+.adt-nav__search{display:flex;align-items:center;gap:10px;flex:none;width:100%;height:36px;padding:0 8px 0 10px;border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-raised);transition:background var(--adt-motion-hover)}
+.adt-nav__search .adt-nav__label{color:var(--adt-color-text-3)}
+.adt-nav__search:hover{background:var(--adt-color-surface-raised-hover)}
+.adt-nav__search kbd{padding:2px 6px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-float);color:var(--adt-color-text-2);font:var(--adt-weight-semibold) var(--adt-text-meta) var(--adt-font)}
+.adt-nav__list{position:relative;flex:1;min-height:0;margin:0 -10px;padding:0 10px 12px;overflow:hidden auto;scrollbar-width:none;anchor-scope:--adt-nav-here}
+.adt-nav__list ul{margin:0;padding:0;list-style:none}
+.adt-nav__title{display:flex;align-items:center;height:30px;margin:8px 0 0;padding:4px 10px 0;color:var(--adt-color-text-3);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);white-space:nowrap}
+.adt-nav__row{position:relative;z-index:1;display:flex;align-items:center;gap:11px;width:100%;height:36px;padding:0 10px;border-radius:var(--adt-radius-control);transition:background var(--adt-motion-hover),color var(--adt-motion-hover)}
+.adt-nav__row:hover{background:var(--adt-color-surface-raised);color:var(--adt-color-text-1)}
+.adt-nav__row[aria-current]{color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised)}
+.adt-nav__row[aria-current] .adt-nav__icon{color:var(--adt-color-accent)}
+/* The ground of the open page slides to the next one. */
+@supports (anchor-scope:--a){
+  .adt-nav__row[aria-current]{anchor-name:--adt-nav-here;background:none;box-shadow:none}
+  .adt-nav__list:has([aria-current])::before{content:"";position:absolute;z-index:0;position-anchor:--adt-nav-here;left:anchor(left);top:anchor(top);width:anchor-size(width);height:anchor-size(height);
+    border-radius:var(--adt-radius-control);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised)}
+}
+/* A new mission is the first thing one comes for: its plus stands on the accent. */
+.adt-nav__row[data-kind="new"] .adt-nav__icon{width:20px;height:20px;margin:0 -1px;padding:3px;border-radius:var(--adt-radius-tag);background:var(--adt-color-accent);color:var(--adt-color-on-accent);stroke-width:2.4}
+.adt-nav__live{flex:none;width:7px;height:7px;margin-right:4px;border-radius:50%;background:#1fa968;box-shadow:0 0 0 3px rgba(31,169,104,.18)}
+.adt-nav__foot{display:flex;align-items:center;gap:10px;flex:none;width:100%;height:44px;padding:0 10px;border-radius:var(--adt-radius-control);transition:background var(--adt-motion-hover)}
+.adt-nav__foot .adt-nav__label{color:var(--adt-color-text-1)}
+.adt-nav__foot[data-account="false"]{flex-direction:row-reverse;justify-content:flex-end}
+.adt-nav__face{display:grid;place-items:center;flex:none;width:28px;height:28px;margin-left:-2px;border-radius:50%;background:var(--adt-color-accent);color:var(--adt-color-on-accent);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-bold)}
+.adt-nav__face[hidden]{display:none}
+.adt-menu .adt-nav__choice{min-height:44px}
+.adt-nav__switch[aria-expanded="true"]{box-shadow:var(--adt-shadow-overlay)}
+
+/* Folded: pictures only, the names are tips, a heading is a thin rule. Every picture keeps its place while it folds. */
+.adt-nav[data-collapsed="true"]{
+  & .adt-nav__brand,& .adt-nav__label,& kbd,& .adt-nav__switch>.adt-nav__icon,& .adt-nav__title span,& .adt-nav__foot[data-account="true"]>.adt-nav__icon{display:none}
+  & .adt-nav__top{justify-content:center}
+  & .adt-nav__switch{padding:0 3px}
+  & .adt-nav__title{height:1px;margin:9px 8px 8px;padding:0;background:var(--adt-color-border)}
+  & .adt-nav__group:first-child .adt-nav__title{background:none}
+  & .adt-nav__foot{padding:0 8px;&[data-account="false"]{padding:0 11px}}
+  & .adt-nav__face{margin:0 -4px}
+  & .adt-nav__live{position:absolute;top:8px;right:8px;margin:0;box-shadow:0 0 0 2px var(--adt-color-frame)}
+}
+.adt-nav[data-filled][data-collapsed="true"] .adt-nav__list{visibility:hidden}
+
+/* The button of the drawer: phones only. */
+.adt-nav-open{display:none}
+
+/* Cesium ion's logo small at the lower left of the stage, and the list of credits. */
+.stage-credit{position:fixed;left:calc(var(--app-sidebar-width,0px) + 10px);bottom:8px;z-index:71;display:block;padding:4px 6px;border:0;border-radius:var(--adt-radius-tag);background:none;cursor:pointer;opacity:.85}
+.stage-credit[hidden],body[data-app-sidebar][data-app-surface="map"] #attribution{display:none}
+.stage-credit:hover{opacity:1}
+/* A page of its own lies over the map: the logo of what that page draws lies over the page. */
+body[data-app-surface="studio"] .stage-credit{z-index:91}
+/* A phone's sheet covers the foot of the map, and the logo with it. */
+@media(max-width:640px){body:has(#map-stage[data-panel="open"]) .stage-credit{visibility:hidden}}
+.stage-credit:focus-visible{outline:2px solid var(--adt-color-focus)}
+.stage-credit img{display:block;height:14px;width:auto;filter:drop-shadow(0 0 1px rgba(0,0,0,.55)) drop-shadow(0 0 2px rgba(0,0,0,.35))}
+.app-credits{position:fixed;left:calc(var(--app-sidebar-width,248px) + 12px);bottom:12px;z-index:120;box-sizing:border-box;display:flex;flex-direction:column;
+  width:min(380px,calc(100vw - var(--app-sidebar-width,248px) - 24px));max-height:min(70vh,560px);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);
+  box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-2);font:var(--adt-text-small)/1.55 var(--adt-font)}
+.app-credits[hidden]{display:none}
+.app-credits__list{display:grid;gap:10px;min-height:0;padding:0 18px 12px;overflow:auto}
+.app-credits__group{display:grid;gap:4px}
+.app-credits__group+.app-credits__group{padding-top:10px;border-top:1px solid var(--adt-color-border)}
+.app-credits a{color:var(--adt-color-text-1);text-decoration:underline;text-underline-offset:2px}
+.app-credits__group>ul{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.app-credits__group>ul>li{display:block;margin:0;padding:0}
+.app-credits__group>p{margin:0}
+.app-credits__group img{max-width:100%;height:auto}
+.app-credits__maker{margin:0;padding:0 18px 14px;color:var(--adt-color-text-3);font-size:var(--adt-text-meta)}
+/* Cesium's own blocks, moved here as they are: plain lines in the panel's tones, without the glow they have on imagery. */
+.app-credits :is(.cesium-widget-credits,.cesium-credit-textContainer,.cesium-credit-logoContainer){display:block!important;position:static!important;
+  max-width:none!important;padding:0!important;color:inherit!important;font-size:var(--adt-text-small)!important;line-height:1.55!important;white-space:normal!important}
+.app-credits .cesium-credit-logoContainer img{max-width:110px;height:auto;vertical-align:middle;margin:2px 0}
+.app-credits :is(.cesium-credit-expand-link,.cesium-credit-lightbox-overlay){display:none!important}
+.app-credits .cesium-credit-delimiter{display:none}
+.app-credits :is(.cesium-widget-credits,.cesium-widget-credits *){text-shadow:none!important}
+.app-credits .cesium-credit-textContainer>*{display:block}
+.app-credits__group>#preview-credits{display:block!important}
+.app-credits #preview-credits .cesium-credit-logoContainer{display:none!important}
+.app-credits #map-credits{max-width:none;opacity:1;text-align:left}
+.app-credits #map-credits .cesium-credit-logoContainer img{width:auto;height:20px}
+:root[data-theme="light"] .app-credits .cesium-credit-logoContainer img{filter:invert(.78) hue-rotate(180deg) saturate(.6)}
+
+/* Bar: the same over a map and over a studio page. */
+#studio-shell .studio-shell__bar,.app-topbar{display:flex;align-items:center;gap:var(--adt-space-2);box-sizing:border-box;height:var(--adt-bar-height);min-height:var(--adt-bar-height);min-width:0;
+  padding:0 12px 0 14px;border:0;background:var(--adt-color-frame);color:var(--adt-color-text-1);font:var(--adt-text-body)/var(--adt-leading) var(--adt-font);-webkit-font-smoothing:antialiased}
+.app-topbar{position:fixed;inset:0 0 auto var(--app-sidebar-width,248px);z-index:80;container:studio-bar/inline-size}
+.app-topbar[hidden]{display:none}
+#studio-shell .studio-shell__title,.app-topbar__title{flex:0 1 auto;min-width:0;margin:0 6px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-title);
+  font-weight:var(--adt-weight-semibold);line-height:1.4;letter-spacing:-.01em;color:var(--adt-color-text-1);outline:none}
+@media(hover:none) and (pointer:coarse){.adt-bar__views .adt-seg button{min-height:40px}}
+.studio-shell__back,.app-topbar__back{flex:none;margin-left:-6px;gap:4px;color:var(--adt-color-text-2)}
+:is(.studio-shell__back,.app-topbar__back)[hidden]{display:none}
+:is(.studio-shell__back,.app-topbar__back):is(:hover,:focus-visible){color:var(--adt-color-text-1)}
+.adt-bar__note{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 12px;border-radius:var(--adt-radius-pill);
+  background:var(--adt-color-surface-raised);color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.adt-bar__note[hidden]{display:none}
+.app-topbar__views,.app-topbar__page,.app-topbar__slot{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0}
+.app-topbar__slot[hidden],:is(.app-topbar__views,.app-topbar__page):not(:has(>:not([hidden]))){display:none}
+/* While a page has the bar, the tools the bar used to mirror from the rail are not in it. */
+.app-topbar[data-page] :is(.app-topbar__end,.app-topbar__flight),.app-topbar[data-clock="off"] .app-topbar__centre{display:none!important}
+/* What a page puts over the map is of the map alone: it steps away with it. */
+body:not([data-app-surface="map"]) #map-stage{display:none}
+
+/* Stage of a studio page: it begins at the bar and ends at the window's edges, without a sheet or a margin. */
+#studio-shell .studio-shell__body{padding:0;background:var(--adt-color-bg)}
+#studio-shell .studio-shell__page{position:relative;border:0;border-radius:0;box-shadow:none;background:var(--adt-color-bg)}
+
+@media(prefers-reduced-motion:no-preference){
+  .adt-nav__switch:active,.adt-nav__search:active,.adt-nav__foot:active{transform:scale(.98)}
+  .adt-nav__list::before{transition:top var(--adt-motion-spring) var(--adt-spring)}
+  .adt-nav__label,.adt-nav__title span,.adt-nav__brand,.adt-nav kbd{animation:adt-fade var(--adt-motion-panel) var(--adt-ease)}
+  :is(.app-topbar__back,.studio-shell__back) .adt-icon{transition:translate var(--adt-motion-hover)}
+  :is(.app-topbar__back,.studio-shell__back):is(:hover,:focus-visible) .adt-icon{translate:-2px 0}
+  .app-credits{animation:adt-grow var(--adt-motion-panel) var(--adt-snap)}
+}
+@media(prefers-reduced-motion:reduce){.adt-nav{transition:none}}
+
+/* A narrow window keeps the folded sidebar beside the page; unfolded it lies over it. */
+@media(max-width:1024px){
+  body[data-app-sidebar]{--app-sidebar-width:60px}
+  .adt-nav[data-collapsed="false"]{box-shadow:var(--adt-shadow-overlay)}
+}
+/* A phone: the sidebar is a drawer over a scrim, its button the first place of the bar. */
+@media(max-width:640px),(max-height:500px) and (pointer:coarse){
+  body[data-app-sidebar]{--app-sidebar-width:0px;--app-menu-width:44px;--app-credit-room:30px;--app-credit-width:90px}
+  .adt-nav,.adt-nav[data-collapsed="true"]{width:min(300px,84vw);transition:transform 240ms var(--adt-ease),visibility 240ms}
+  .adt-nav::after{display:none}
+  .adt-nav[data-collapsed="true"]{transform:translateX(-102%);visibility:hidden;box-shadow:none}
+  /* Closed it is off the screen, not folded: its words stay for the way out. */
+  .adt-nav[data-collapsed="true"]{
+    & .adt-nav__brand,& .adt-nav__label,& .adt-nav__switch>.adt-nav__icon,& .adt-nav__title span{display:revert}
+  }
+  .adt-nav__in{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .adt-nav__fold,.adt-nav__search kbd{display:none}
+  .adt-nav__row,.adt-nav__search{height:44px}
+  .adt-nav__foot{height:48px}
+  .adt-nav__top{height:56px}
+  body[data-app-sidebar="expanded"]::after{content:"";position:fixed;inset:0;z-index:94;background:var(--adt-color-scrim)}
+  .adt-nav-open:not([hidden]){position:fixed;top:4px;left:4px;z-index:93;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);cursor:pointer}
+  .adt-nav-open .adt-nav__icon{color:inherit}
+  body[data-app-sidebar] :is(.app-topbar,#studio-shell .studio-shell__bar){padding:0 6px 0 50px;gap:4px}
+  :is(.studio-shell__back,.app-topbar__back){min-width:40px;min-height:40px;margin-left:0;padding:0;justify-content:center}
+  :is(.studio-shell__back,.app-topbar__back) span{display:none}
+  .app-credits{left:8px;right:8px;bottom:8px;width:auto}
+  /* The strip has the foot of a phone's screen: the logo stands on it. */
+  body:has(:is(#map-stage,.studio-shell__page:not([hidden])) .adt-strip:not([hidden])) .stage-credit{bottom:84px}
+  .stage-credit{left:4px}
+}
+
+/* The chip beside the name with its way out, and the mark of a row. */
+.adt-bar__note{display:inline-flex;align-items:center;gap:4px}
+.adt-bar__note>span{overflow:hidden;text-overflow:ellipsis}
+.adt-bar__note>button{display:grid;place-items:center;flex:none;width:20px;height:20px;margin-right:-7px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+.adt-bar__note>button:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
+.adt-nav__badge{flex:none;padding:1px 7px;border-radius:var(--adt-radius-pill);background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;
+  &[data-tone="danger"]{background:var(--adt-color-danger-soft);color:var(--adt-color-status-danger)}
+  &[data-tone="caution"]{background:var(--adt-color-caution-soft);color:var(--adt-color-status-caution)}
+  &[data-tone="ok"]{background:var(--adt-color-ok-soft);color:var(--adt-color-status-ok)}
+}
+.adt-nav[data-collapsed="true"] .adt-nav__badge{position:absolute;top:7px;right:7px;width:8px;height:8px;padding:0;overflow:hidden;color:transparent;background:var(--adt-color-accent);
+  &[data-tone="danger"]{background:var(--adt-color-status-danger)}&[data-tone="caution"]{background:var(--adt-color-status-caution)}&[data-tone="ok"]{background:var(--adt-color-status-ok)}
+}
+/* Cinema's models have the middle: one search is enough, and they scroll above the foot. */
+.adt-nav[data-filled] .adt-nav__search{display:none}
+.adt-nav[data-filled] .adt-nav__list{display:flex;flex-direction:column}
+.adt-nav[data-filled] .adt-nav__list>*{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none}
+/* A bar that gives way (page_bar.js BarFit). */
+[data-fold]:not([data-fold="0"]) :is(.adt-bar__tools .adt-btn__label,.adt-bar__value,.adt-bar__tools .adt-btn__down){display:none}
+[data-fold]:not([data-fold="0"]) .adt-bar__tools .adt-btn{width:var(--adt-control-m);padding:0;background:none}
+:is([data-fold="3"],[data-fold="4"],[data-main]) .adt-bar__state .adt-chip{width:22px;gap:0;padding:0 7px;overflow:hidden;font-size:0}
+:is([data-fold="3"],[data-fold="4"],[data-main]) .adt-bar__name .adt-btn__label{max-width:120px}
+:is(.app-topbar,.studio-shell__bar)[data-title-gives]:has(:is([data-fold="4"],[data-main]):not([hidden])) h1{display:none}
+/* The narrowest line, data-main says what the main button still shows (its word, its short word, its picture): the name gives
+   way, cut short, and the choice of the views stays whole beside it. */
+[data-main] :is(.adt-bar__doc,.adt-bar__name){flex:0 1 auto;min-width:0}
+[data-main="word"] .adt-bar__name{min-width:76px}
+[data-main="short"] .adt-bar__name{min-width:56px}
+[data-main] .adt-bar__name{padding:0 8px}
+[data-main] .adt-bar__name .adt-btn__label{flex:0 1 auto;min-width:0}
+[data-main] :is(.adt-bar__views,.adt-bar__choice){flex:none}
+[data-main="short"] .adt-bar__end .adt-btn--primary{padding:0 12px}
+[data-main="short"] .adt-bar__end .adt-btn--primary>.adt-icon{display:none}
+[data-main="icon"] .adt-bar__end .adt-btn--primary:has(.adt-icon){width:44px;padding:0}
+[data-main="icon"] .adt-bar__end .adt-btn--primary .adt-icon~.adt-btn__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.adt-bar__choice{background:var(--adt-color-surface-raised)}
+:is(.studio-shell__views,.studio-shell__tools,.studio-shell__slot,.app-topbar__slot,.app-topbar__views,.app-topbar__page){display:flex;align-items:center;gap:var(--adt-space-2);flex:0 1 auto;min-width:0}
+:is(.studio-shell__tools,.app-topbar__page){flex:none}
+/* The tools stand at the right end, also where a narrow bar has given up its title and its spacers. */
+.app-topbar__page{margin-left:auto}
+/* The map's tools are the same three on every page: nearer, farther, all of it. Straight down, north up and 2D are rows of 시점. */
+#camera>:is(#north,#top,#scene-mode,#zoom,span){display:none}
+
+/* The code of 연구실 (research_access.js). */
+.research-access{width:min(320px,calc(100vw - 32px));padding:0;box-sizing:border-box;border:0;border-radius:var(--adt-radius-panel);color:var(--adt-color-text-1);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);font-family:var(--adt-font)}
+.research-access::backdrop{background:var(--adt-color-scrim)}
+.research-access form{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 22px 22px;text-align:center}
+.research-access form>.adt-icon{color:var(--adt-color-accent)}
+.research-access h2{margin:0;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold)}
+.research-access label{color:var(--adt-color-text-2);font-size:var(--adt-text-body)}
+.research-access input{box-sizing:border-box;width:100%;height:52px;margin-top:8px;padding:0 0 0 16px;border:1px solid var(--adt-color-border-strong);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);color:inherit;font-size:24px;letter-spacing:16px;text-align:center}
+.research-access input:focus{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.research-access p{min-height:18px;margin:0;color:var(--adt-color-status-danger);font-size:var(--adt-text-body)}
+.research-access form>div{align-self:stretch;display:flex;gap:8px}
+.research-access button{flex:1;justify-content:center;min-height:40px}
+
+/* 연구실: its rooms as pictures. */
+.lab-list{box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));grid-auto-rows:max-content;align-content:start;gap:20px;height:100%;padding:28px;overflow:auto}
+.lab-list__room{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0;border:0;background:none;color:var(--adt-color-text-1);font:var(--adt-weight-semibold) var(--adt-text-strong)/1.4 var(--adt-font);text-align:left;cursor:pointer}
+.lab-list__picture{position:relative;display:grid;flex:none;place-items:center;width:100%;aspect-ratio:16/10;border-radius:var(--adt-radius-panel);overflow:hidden;background:var(--adt-color-accent-soft);color:var(--adt-color-accent);box-shadow:var(--adt-shadow-raised);transition:box-shadow var(--adt-motion-hover),translate var(--adt-motion-hover)}
+.lab-list__picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lab-list__name{padding:0 4px}
+.lab-list__room:hover .lab-list__picture{box-shadow:var(--adt-shadow-overlay);translate:0 -2px}
+.lab-list__room:focus-visible{outline:none}.lab-list__room:focus-visible .lab-list__picture{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+@media(max-width:640px),(hover:none) and (pointer:coarse){
+  /* A finger's size for everything in the bar; the last pixel on each side is reach alone (base.css). */
+  :is(.adt-bar__doc,.adt-bar__views,.adt-bar__tools,.adt-bar__end) .adt-btn{height:44px;min-width:42px}
+  :is(.studio-shell__tools,.app-topbar__page,.studio-shell__views,.app-topbar__views,.studio-shell__slot,.app-topbar__slot,.adt-bar__tools,.adt-bar__end){gap:4px}
+}
+/* The word of the map's loading, while it says nothing, must not make a phone's page wider than its screen. */
+.destination-loading:not([data-active="true"]){left:auto;right:0}
+@media(max-width:640px){.lab-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:16px 12px 48px}
+  /* The chip of what is followed takes the title's place. */
+  :is(.app-topbar,.studio-shell__bar):has(.adt-bar__note:not([hidden])) h1{display:none}
+  .adt-bar__note{padding-inline:8px}
+}
+
+/* 전체 화면 (stage_only.js): the stage alone. The logo of the map, the strip and the weather stay. */
+.stage-only-exit{display:none}
+body[data-stage-only]{--app-sidebar-width:0px!important;--app-topbar-height:0px!important;
+  & :is(.adt-nav,.adt-nav-open,.app-topbar,.studio-shell__bar,.adt-panel,.app-credits),&::after{display:none!important}
+  /* The panel is away: the strip stands in the middle again. */
+  @media(min-width:641px) and (min-height:501px){& [data-panel="open"]>.adt-strip{left:50%;max-width:calc(100% - 24px)}}
+  & .stage-only-exit{position:fixed;top:12px;right:12px;z-index:130;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;
+    background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1);cursor:pointer}
+  & .stage-only-exit:hover{background:var(--adt-color-surface-raised-hover)}
+  & .stage-only-exit:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
+}
+/* A page comes in place of the one before it by a short fade; the sidebar and the bar stand still. */
+@media(prefers-reduced-motion:no-preference){
+  #studio-shell[data-page-entry]:not([hidden]) .studio-shell__page:not([hidden]){animation:adt-fade 250ms var(--adt-ease) both}
+}
+#studio-shell:not([data-layout="scene"]) .studio-shell__body{padding:0}

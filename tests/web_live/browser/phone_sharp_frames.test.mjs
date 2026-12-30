@@ -72,15 +72,6 @@ test('what the monitoring waits for is said in the clock once it has lasted, and
   assert.match(app, /new DestinationLoading\(\{document,host:\$\('clock'\)\}\)/);
 });
 
-test('the strip writes each of its route lines once a report, with what it will show', () => {
-  const strip = read('platform/web/aircraft_dashboard.js');
-  const paint = strip.slice(strip.indexOf('  paintMission() {'), strip.indexOf('  paintMission() {') + 4200);
-  assert.equal(paint.match(/text\(this\.timing,/g).length, 1);
-  assert.equal(paint.match(/text\(this\.eta,/g).length, 1);
-  assert.match(paint, /text\(this\.timing, replayed \|\| byHand \? '' : overview\.timing\);/);
-  assert.match(paint, /const replayed=Boolean\(this\.entity\?\.monitor_replay\)/);
-});
-
 test('the AirTaxi has an exterior of its own: paint, glass and turning blades on the rig\'s moving nodes, a fraction of its draws', () => {
   const folder = 'models/visual_assets/aircraft/civilian/projectairsim_airtaxi/';
   const flight = JSON.parse(read(folder + 'asset.json')).flight_visual;

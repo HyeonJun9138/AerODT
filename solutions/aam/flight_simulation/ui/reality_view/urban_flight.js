@@ -78,7 +78,7 @@ export class UrbanFlight {
     const across=new T.Box3().setFromObject(aircraft).getSize(new T.Vector3());
     this.symbolScale=Math.max(1,2.35/Math.max(across.x,across.z,.01));
     canvas.setAttribute('aria-label',text('비행 화면, 드래그로 회전, 휠 또는 두 손가락으로 확대','Flight view, drag to orbit, scroll or pinch to zoom'));
-    canvas.title=canvas.getAttribute('aria-label');canvas.style.cursor='grab';
+    canvas.style.cursor='grab';
     this.orbit=new OrbitControls(this.view,canvas);this.orbit.enablePan=false;
     this.orbit.minDistance=.65;this.orbit.maxDistance=45;this.orbit.minPolarAngle=.015;
     this.orbit.maxPolarAngle=Math.PI-.03;

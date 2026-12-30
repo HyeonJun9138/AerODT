@@ -1,24 +1,15 @@
-// How home moves, so that it never just cuts from one screen to the next (2026-11-19, the
-// operator's request): the domain card carries itself into its domain's solutions and back,
-// home fades in over the work and away from it, and a change of domain that has to open the
-// page again leaves on the card and arrives on it instead of on the loading screen.
+// How home moves, so that it never just cuts from one screen to the next: the card that was pressed opens over the
+// whole screen and stands there while its first page is made ready, then gives way to it. A change of solution that has
+// to load the program again leaves on the card and arrives on it instead of on the loading screen.
 //
-// The moves are view transitions (document.startViewTransition). Which element plays which
-// part is said by home_transitions.css while html[data-home-transition] names the move:
-//   entering   ring -> solutions    the front card's picture and name fly to the domain header,
-//                                    its glass spreads into the row of solution cards, the side
-//                                    cards fall away, and the solution cards rise in turn
-//   leaving    solutions -> ring    the same, backwards
-//   departing  ring -> arrival      the front card opens into the whole screen before the reload
-//   arriving   arrival -> solutions after the reload the picture flies from the arrival screen
-//                                    to the domain header
-// A still screen (the motion setting says reduce, or a browser without view transitions) is
-// given the same screens without the moves.
+// The moves are view transitions (document.startViewTransition). home_transitions.css says which element plays which
+// part while html[data-home-transition] names the move: `departing` (card to cover) and `arriving` (cover to page). A
+// still screen (the motion setting says reduce, or a browser without view transitions) is given the same screens
+// without the moves.
 const STYLE=new URL('./home_transitions.css',import.meta.url).href;
 export const ARRIVAL_KEY='aerodt.home.arrival.v1';
 // An arrival older than this is not the one just left for: a reload by hand later starts as usual.
 export const ARRIVAL_FRESH_MS=30000;
-const RISE_MS=1500;
 
 // What the screen motion setting says now (design_system/motion.js answers matchMedia).
 export function motionAllowed(document){
@@ -42,16 +33,6 @@ export function morph(document,kind,update){
   transition.ready?.catch?.(()=>{});
   const finished=Promise.resolve(transition.finished).then(()=>{clear();return true;},()=>{clear();return false;});
   return {finished,skipTransition:()=>transition.skipTransition?.()};
-}
-
-// The solution cards rise one after another into the screen they arrive in.
-export function riseCards(root,{setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}={}){
-  const cards=Array.from(root?.querySelector?.('.home-cards')?.children??[]);
-  cards.forEach((card,index)=>card.style?.setProperty?.('--rise',String(index)));
-  if(root.riseTimer!==undefined)clearTimer(root.riseTimer);
-  root.dataset.arrival='domain';
-  root.riseTimer=setTimer(()=>{delete root.dataset.arrival;root.riseTimer=undefined;},RISE_MS);
-  return cards.length;
 }
 
 // The screen a change of domain leaves on and arrives on: the domain's picture and name over
@@ -91,9 +72,8 @@ function loadStyle(document){
 }
 
 export class HomeTransitions{
-  constructor({document=globalThis.document,style=loadStyle,Observer=globalThis.MutationObserver,
-    setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}={}){
-    Object.assign(this,{document,style,Observer,timers:{setTimer,clearTimer}});
+  constructor({document=globalThis.document,style=loadStyle,Observer=globalThis.MutationObserver}={}){
+    Object.assign(this,{document,style,Observer});
     // Drawn by the page's first script when this page was opened for a change of domain.
     this.stage=document?.querySelector?.('.domain-arrival[data-arrival-page]')??null;
     this.observer=null;
@@ -128,14 +108,13 @@ export class HomeTransitions{
     }
     paint();
   }
-  // Shows home over the arrival: the picture flies from it into the domain header.
+  // What the arrival led to stands behind it (a page, or home): it gives way.
   arrive(update){
     if(!this.stage){update();return Promise.resolve(false);}
-    const stage=this.stage,root=this.document.getElementById?.('home');
+    const stage=this.stage;
     return morph(this.document,'arriving',()=>{
       update();
       stage.hidden=true;
-      if(root)riseCards(root,this.timers);
     }).finished.then(moved=>{this.dropStage();return moved;});
   }
   dropStage(){

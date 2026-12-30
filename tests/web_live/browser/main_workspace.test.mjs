@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
-import {MainWorkspace,mainWorkspaceLayout,mapCentreX,fittedHeight,SIDE_UNAVAILABLE} from '../../../platform/web/main_workspace.js';
+import {MainWorkspace,mainWorkspaceLayout,fittedHeight,SIDE_UNAVAILABLE} from '../../../platform/web/main_workspace.js';
 
 // The work window floats at the right of the map, like an artifact beside a chat (DESIGN.md "작업공간 사이드바"):
 // its right edge 12 px from the screen's, the map's strip between the rail (or sidebar) and the window.
@@ -305,39 +305,6 @@ test('지도와 함께 that cannot take effect on this screen is off and says wh
   assert.match(css,/\.mw-header \.mw-modes \.mw-mode:disabled\{opacity:\.45;cursor:default\}/);
   assert.match(css,/\.mw-root\[data-settling\]\{transition:none\}/);
 });
-
-test('a vertiport the work window points at is flown to the middle of the map strip beside it',()=>{
-  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
-  assert.match(app,/const r=panel&&!panel\.hidden&&panel\.dataset\.mode==='side'\?panel\.getBoundingClientRect\(\):null;/);
-  assert.match(app,/const viewport=liveGlobe\.viewer\.canvas\.getBoundingClientRect\(\);/);
-  assert.match(app,/const screenX=mapCentreX\(viewport,mainWorkspace\.rail\?\.getBoundingClientRect\?\.\(\),r\);/);
-  assert.match(app,/flyToVertiport\(record\.layout\?\.frame \?\? record,520,\{screenX\}\)/);
-  for(const inset of [0,60,248]){
-    const viewport={left:inset,width:1280-inset};
-    const x=mapCentreX(viewport,{right:248},{left:688});
-    assert.equal(Math.round(viewport.left+x*viewport.width),468,'halfway between rail and work window');
-    assert.equal(mapCentreX(viewport,{right:248},null),.5);
-  }
-  assert.doesNotMatch(app,/screenX:Math\.min\(\.88/);
-});
-
-test('opening and folding the setup page do not end the day on the map',async()=>{
-  const {ScenarioControl}=await import('../../../solutions/aam/integrated_operations/ui/operations/scenario_control.js');
-  const {workspace,body}=page(), calls=[];
-  const status={loaded:true,state:'playing',flights:2,scenario_id:'stay'};
-  const control=new ScenarioControl({document:{...fakeDocument,body},mount:body,
-    api:{control:async b=>{calls.push(b.action);return status;},status:async()=>status}});
-  await control.open();
-  body.querySelector('.sc-surface').getBoundingClientRect=()=>({width:720,height:96,top:60,bottom:156,left:240,right:960});
-  const {node}=workspace.create({kind:'work-simulation',label:'시뮬레이션 설정',minWidth:640});
-  workspace.minimize({focus:false});workspace.reveal(node);workspace.minimize({focus:false});
-  body.querySelector('#scenario-close').click();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(control.minimised,true);
-  assert.deepEqual(calls,['open_control']);
-  control.destroy(); workspace.destroy();
-});
-
 
 test('setup tabs keep the same width, use no enlargement controls and preserve drafts on Escape',()=>{
   const {workspace,root}=page({width:1280,height:720});

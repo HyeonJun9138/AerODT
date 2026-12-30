@@ -15,13 +15,18 @@ export function rememberHomeLanguage(language, storage) {
     (storage ?? globalThis.localStorage)?.setItem(preference, language);
   } catch { /* The selection still applies for this visit. */ }
 }
+// Chosen in the settings or in the menu behind the gear: every page follows at once (LANGUAGE_EVENT).
+export function setLanguage(language, {document = globalThis.document, storage} = {}) {
+  rememberHomeLanguage(language, storage);
+  document?.dispatchEvent?.(new (document.defaultView?.CustomEvent ?? globalThis.CustomEvent)(LANGUAGE_EVENT, {detail: {language}}));
+}
 
 export const homeWords = {
   ko: {
     title: '제품 선택', workspaces: '작업 선택', language: '언어', back: '메인 화면', backLabel: '메인 화면으로 돌아가기', close: '작업으로 돌아가기',
     light: '밝은 화면으로', dark: '어두운 화면으로', retry: '다시 시도',
     ready: '사용 가능', locked: '잠김', needs_link: '연결 필요', not_installed: '모듈 없음', planned: '준비 중',
-    catalogError: detail => `솔루션 목록 수신 실패 (${detail})`,
+    catalogError: '솔루션 목록 수신 실패',
     opening: label => `${label} 여는 중…`, operationsLoading: 'AAM 시뮬레이션 준비 중…',
     environmentError: '버티포트와 항로 수신 실패', openError: detail => `열기 실패 (${detail})`,
   },
@@ -29,7 +34,7 @@ export const homeWords = {
     title: 'Choose a product', workspaces: 'Choose a task', language: 'Language', back: 'Home', backLabel: 'Back to home', close: 'Return to workspace',
     light: 'Switch to light theme', dark: 'Switch to dark theme', retry: 'Try again',
     ready: 'Available', locked: 'Locked', needs_link: 'Connection required', not_installed: 'Module missing', planned: 'Coming soon',
-    catalogError: detail => `Solutions unavailable (${detail})`,
+    catalogError: 'Solutions unavailable',
     opening: label => `Opening ${label}…`, operationsLoading: 'Preparing the AAM simulator…',
     environmentError: 'Vertiports and routes unavailable', openError: detail => `Could not open (${detail})`,
   },
@@ -43,7 +48,7 @@ export const shellWords = {
     home: '홈', homeLabel: '홈, 작업 목록', nav: '작업 탐색', credits: '출처', creditsClose: '출처 닫기', close: '닫기',
     fold: '사이드바 접기', unfold: '사이드바 펼치기', domain: '솔루션 바꾸기', soon: '준비 중',
     light: '밝은 화면', dark: '어두운 화면', toLight: '밝은 화면으로', toDark: '어두운 화면으로',
-    preparing: '화면 준비 중…', loading: label => `${label} 준비 중`, openFailed: label => `${label} 열기 실패`, backTitle: label => `${label} 모드 선택으로`,
+    preparing: '화면 준비 중', loading: label => `${label} 준비 중`, openFailed: label => `${label} 열기 실패`, backTitle: label => `${label} 모드 선택으로`,
     backSolutions: label => `${label} 솔루션 선택으로`,
     closePanel: title => `${title} 닫기`, panels: '패널', windows: '작업 창', screen: '화면 설정',
     // The parts of AAM and the other fields, as the cards, the side bar and the way back name them.
@@ -53,7 +58,7 @@ export const shellWords = {
     home: 'Home', homeLabel: 'Home, tasks', nav: 'Workspaces', credits: 'Credits', creditsClose: 'Close credits', close: 'Close',
     fold: 'Collapse sidebar', unfold: 'Expand sidebar', domain: 'Switch solution', soon: 'Soon',
     light: 'Light theme', dark: 'Dark theme', toLight: 'Switch to light theme', toDark: 'Switch to dark theme',
-    preparing: 'Preparing workspace…', loading: label => `Preparing ${label}`, openFailed: label => `Could not open ${label}`, backTitle: label => `Back to ${label} modes`,
+    preparing: 'Preparing the page', loading: label => `Preparing ${label}`, openFailed: label => `Could not open ${label}`, backTitle: label => `Back to ${label} modes`,
     backSolutions: label => `Back to ${label} solutions`,
     closePanel: title => `Close ${title}`, panels: 'Panels', windows: 'Work windows', screen: 'Display',
     domains: { aam: 'AAM', flight_design: 'Design', drone: flightLabel.en, uam: 'Operations', flight_lab: 'Research Lab', satellite: 'Satellite' },
@@ -78,7 +83,7 @@ const englishCards = {
   'uam/flight_design/control': ['Controller tuning', 'Tune the controller gains and compare.'],
   'uam/flight_design/check': ['Verification flight', 'Test flights by condition and their results.'],
   'uam/flight_map': ['Flight simulation', 'Planned flights between two vertiports and their records.'],
-  'uam/flight_map/plan': ['Planned flight', 'Automatic or manual flight between two vertiports.'],
+  'uam/flight_map/plan': ['New flight', 'Aircraft, start, destination and weather of one flight.'],
   'uam/flight_map/records': ['Flight records', 'Flight replay and record comparison.'],
   'uam/flight_map/flight': ['Planned flight', 'A planned flight on the map.'],
   'uam/flight_lab': ['Research Lab', 'Virtual wind tunnel and thrust test.'],
@@ -97,6 +102,7 @@ const englishCards = {
   'uam/flight_test_twin/monitor': ['Live Monitoring', 'Watch the linked aircraft on the map with its instruments.'],
   'uam/flight_test_twin/residual': ['Model Comparison', 'Compare measured states with model predictions and inspect the residuals.'],
   'uam/flight_test_twin/history': ['Reception Records', 'Review reception history and run records from test flights.'],
+  'uam/operations_twin/sources': ['Received data', 'Reception, estimation models, sensor calibration and library'],
   'uam/operations_twin/twinning': ['Operational Twinning', 'Connect an operations system and align what it reports into the current state.'],
   'satellite/orbit_sim': ['OrbitSim', 'Design orbits and constellations, then simulate operations to verify them.'],
   'satellite/satellite_twin': ['SatelliteTwin', 'Connect engineering models and operate simulated and real computing together.'],

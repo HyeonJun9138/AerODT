@@ -7,42 +7,11 @@ import {emptyNetwork,starterNetwork,addVertiport,addWaypoint,updateVertiport,con
 import {positionsAt,clockOfDay,waysOf} from '../../../solutions/aam/integrated_operations/ui/route_studio/traffic_playback.js';
 import {MapView,backdropFrom} from '../../../solutions/aam/integrated_operations/ui/route_studio/map_view.js';
 import {surfaceHistory} from '../../../solutions/aam/integrated_operations/ui/route_studio/facility_catalog.js';
-import {RouteStudio} from '../../../solutions/aam/integrated_operations/ui/route_studio/route_studio.js';
 import {StudioShell} from '../../../platform/web/shell/studio_shell.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {parseRoute,formatRoute} from '../../../platform/web/shell/route.js';
 
 const read=path=>readFileSync(new URL('../../../'+path,import.meta.url),'utf8');
-
-test('the existing environment is a copyable preset that retains a dirty draft and the saved study options',async()=>{
-  const existing={...emptyNetwork(),name:'기존 운항망'},draft={...emptyNetwork(),name:'편집 중인 배치'};
-  const traffic={daily_flights:50},studio=Object.create(RouteStudio.prototype);
-  const calls=[];
-  Object.assign(studio,{document:fakeDocument,options:{traffic},traffic:{daily_flights:5},
-    history:{present:draft,reset(network){this.present=network;}},studyId:'RD001',studyLoadSeq:0,dirty:true,
-    studySelect:new FakeElement('select'),status:new FakeElement('span'),nameInput:new FakeElement('input'),
-    catalogPanel:new FakeElement('section'),newPanel:new FakeElement('section'),saveButton:new FakeElement('button'),
-    map:{selected:null,setOverlay(){},fit(){}},renderAll(){},stopPlayback(){},checkTimer:null,checkSeq:0,
-    api:{studies:async()=>({studies:[{id:'RD001',name:'보존 연구',vertiports:1}]}),
-      existing:async()=>{calls.push('existing');return {network:existing,checks:[]};},
-      create:async body=>{calls.push('create');return {study:{id:'RD002',name:body.network.name}};}}});
-
-  await studio.refreshStudies();
-  assert.deepEqual(studio.studySelect.children.map(option=>option.value),['','existing','RD001']);
-  assert.equal(studio.studySelect.disabled,false);
-  await studio.openStudy('existing');
-  assert.equal(studio.network.name,'기존 운항망');
-  assert.equal(studio.studySelect.value,'existing');
-  assert.equal(studio.studyId,null);
-  assert.deepEqual(studio.catalogDrafts,[{network:draft,traffic:{daily_flights:5},studyId:'RD001',presetId:undefined}]);
-  assert.deepEqual(studio.traffic,traffic);
-  assert.notEqual(studio.traffic,traffic);
-  assert.match(studio.status.textContent,/기존 시뮬레이션 환경 사본/);
-  await studio.save();
-  assert.deepEqual(calls,['existing','create']);
-  assert.equal(studio.studyId,'RD002');
-  assert.equal(studio.studySelect.value,'RD002');
-});
 
 test('map links and replay share the imported FATO offset while older studies use the centre',()=>{
   const network=addVertiport(emptyNetwork(),{latitude:60,longitude:127}).network,v=network.vertiports[0];
@@ -266,75 +235,14 @@ test('the studio shell opens one page a mode, keeps it, and hands the way back',
   assert.equal(shell.can({opens:'vertiport'}),true);assert.equal(shell.can({opens:'simulation'}),false);
   assert.equal(await shell.open(solution,{id:'x',label:'없음',opens:'simulation'}),null);assert.equal(root.hidden,true);
   const first=await shell.open(solution,{id:'vertiport',label:'버티포트',opens:'vertiport'});
-  assert.equal(root.hidden,false);assert.equal(title.textContent,'버티포트 설계');assert.equal(back.querySelector('span').textContent,'운용');
-  assert.equal(back.title,'운용으로 돌아가기');
+  assert.equal(root.hidden,false);assert.equal(title.textContent,'버티포트');
   await shell.open(solution,{id:'routes',label:'운항 항로',opens:'routes'});
-  assert.equal(back.querySelector('span').textContent,'운용');
-  assert.equal(back.title,'운용으로 돌아가기');
   assert.equal(body.children.length,2);assert.deepEqual(body.children.map(c=>c.hidden),[true,false]);
   assert.equal(await shell.open(solution,{id:'vertiport',label:'버티포트',opens:'vertiport'}),first,'the same page comes back, not a new one');
   assert.equal(made.length,2);assert.deepEqual(body.children.map(c=>c.hidden),[false,true]);
   back.onclick();
   assert.equal(root.hidden,true);assert.deepEqual(returned,['design_analysis']);assert.ok(events.includes('v:off'));
   shell.destroy();assert.ok(events.includes('v:gone')&&events.includes('r:gone'));
-});
-
-test('in the studio frame the map fills the page: the bar holds the document and the steps, the panels float, the credits go to the frame',()=>{
-  const credits=[];
-  const listening=node=>{node.addEventListener=()=>{};node.removeEventListener=()=>{};return node;};
-  const document={...fakeDocument,createElement:tag=>listening(new FakeElement(tag)),createElementNS:(_namespace,tag)=>listening(new FakeElement(tag)),
-    dispatchEvent:event=>{credits.push(event.detail);return true;}};
-  const host=new FakeElement('div'),views=new FakeElement('div'),tools=new FakeElement('div');let scene=0;
-  host.studioFrame={views,tools,key:'routes',scene:()=>{scene++;}};
-  const s=new RouteStudio({document,window:{},host,api:{}});
-  assert.equal(scene,1,'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.vs-bar'),null,'no second bar inside the page');
-  assert.deepEqual(views.querySelector('.vs-doc').children,[s.nameInput,s.newButton,s.saveButton,s.catalogButton]);
-  assert.deepEqual(views.querySelector('.vs-modes').children.map(button=>button.getAttribute('title')),['항로 설계','교통 설정','분석']);
-  const toggles=tools.querySelectorAll('.adt-float-toggle');
-  assert.deepEqual(toggles.map(button=>button.title),['항로망','분석 결과','재생']);
-  assert.ok(tools.querySelector('.vs-frame__primary').children.includes(s.runButton));
-  assert.equal(s.layoutPanels.isOpen('inspector'),true);
-  assert.equal(s.inspectorPanel.head.querySelector('.adt-float__title').textContent,'항로망 전체');
-  toggles[0].click();assert.equal(s.layoutPanels.isOpen('inspector'),false);toggles[0].click();
-  // The map carries no credit and no 출처 button: the city outlines' sources go to the frame while they are drawn.
-  assert.equal(s.root.querySelector('.adt-sources'),null);assert.equal(s.board.querySelector('.rs-sources'),null);
-  s.activate();assert.equal(credits.length,1);assert.equal(credits[0].shown,false,'nothing to credit before the outlines are drawn');
-  s.backdropReady=true;s.credit();
-  assert.deepEqual(credits.at(-1),{owner:'routes',shown:true,nodes:[s.sources],ion:false,lines:[]});
-  assert.match(s.sources.textContent,/통계청 SGIS.*CC BY 4\.0/);
-  s.deactivate();assert.deepEqual(credits.at(-1),{owner:'routes',shown:false});
-  // 교통 설정 is a form on the page: the step's panels and their buttons go.
-  s.activate();s.setMode('operate');
-  assert.deepEqual([s.layoutPanels.root.hidden,s.analysisPanels.root.hidden,s.catalogButton.hidden],[true,true,true]);
-  assert.equal(s.operatePane.parent,s.page);
-  assert.deepEqual(credits.at(-1),{owner:'routes',shown:false},'the form shows no map, so it credits none');
-  s.setMode('analysis');
-  assert.equal(credits.at(-1).shown,true,'back on the map, its credits are back');
-  assert.deepEqual(['results','transport'].map(id=>s.analysisPanels.panels.get(id).toggle.hidden),[false,true],'no replay before a result');
-  s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length],[0,0]);
-  assert.deepEqual(credits.at(-1),{owner:'routes',shown:false},'leaving takes its credits from the frame');
-});
-
-test('places outside the criteria are named with a press that turns the points to their traffic',()=>{
-  const document={...fakeDocument,createElement:tag=>{const node=new FakeElement(tag);node.addEventListener=()=>{};return node;},
-    createElementNS:(_namespace,tag)=>{const node=new FakeElement(tag);node.addEventListener=()=>{};node.removeEventListener=()=>{};return node;},dispatchEvent:()=>true};
-  const timers=[],s=new RouteStudio({document,window:{},host:new FakeElement('div'),api:{footprint:()=>new Promise(()=>{})},setTimer:fn=>timers.push(fn),clearTimer(){}});
-  const network=line(126.9,127,127.1),exit=fixOf(network,'VP001','exit').id,turned=turnFix(network,exit,0);
-  const press=()=>s.checkList.querySelectorAll('button').find(button=>button.textContent.includes('이착륙 방향 맞춤'));
-  s.load(turned,[{level:'warning',code:'criteria_turn',message:'가 출항점 선회각 122°, 기준 120° 이하',ids:[exit]}]);
-  assert.match(s.checkList.textContent,/항로 기준.*가 출항점 선회각 122°/);
-  assert.match(s.steps.textContent,/항로 기준1곳 기준 밖/);
-  press().click();
-  assert.deepEqual(points(s.network,'VP001','exit'),points(network,'VP001','exit'));assert.equal(s.history.canUndo,true);
-  // A finding that no turning helps has no button.
-  s.load(network,[{level:'warning',code:'criteria_turn',message:'지점 선회각',ids:[exit]}]);assert.equal(press(),undefined);
-  // The panel shows a bearing for every direction, and changes the one it stands for.
-  s.selected='VP002';s.renderInspector();
-  const field=label=>s.inspector.querySelectorAll('input').filter(input=>input.getAttribute('aria-label')===label);
-  assert.deepEqual([field('나가는 쪽 방위').length,field('들어오는 쪽 방위').length],[2,2]);
-  s.destroy();
 });
 
 test('an address can name a mode, and the route studio is wired as OpsSim\'s second mode',()=>{

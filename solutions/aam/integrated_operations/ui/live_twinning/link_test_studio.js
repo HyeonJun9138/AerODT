@@ -3,12 +3,10 @@
 //
 // The receiver, its polling and its 60 second record are TwinningTestPanel's, unchanged.
 // This file gives them a frame drawn with the design system and the life of a studio page.
-// The airframe alone on an empty ground fills the page (DESIGN.md "바깥과 안"), turned and
-// articulated to what it reports, with each part's reading set beside it and joined to the
-// part by a line. What is asked of the receiver stands in the studio's bar: the airframe
-// beside the title; the panels' buttons, 시험 모드, where the receiver stands and the one
-// action at its end. The link, the instruments, the streams heard and the last minute float
-// over the ground as panels (shell/scene_panels.js); only the link is open at first.
+// The airframe alone on an empty ground fills the page, turned and articulated to what it reports, with each part's
+// reading set beside it and joined to the part by a line. The studio's bar names the airframe and where the receiver
+// stands, and holds the one action; the page's one panel holds the link, the instruments, the streams heard and the
+// last minute.
 // The map is the monitoring page's (vehicle_monitor_studio.js), which watches the same
 // receiver; so leaving this page does not stop it. It is stopped by its own button, and
 // when the browser page itself goes away.
@@ -18,7 +16,8 @@
 // receiver's own copies are kept in a hidden holder, so it writes them as it always has.
 import {TwinningTestPanel} from './twinning_test_panel.js';
 import {GROUP_TITLES,SURFACE_NODES,chartExtent,facingOf,layoutOf,partReading,partsOf,receiverStatus,streamRows,systemFacts} from './link_test_parts.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {ask,openMenu,PHONE,sidePanel} from '../../../../../platform/web/design_system/parts.js';
+import {moreRows,stageTools} from '../../../../../platform/web/shell/stage_tools.js';
 import {showCredits,hideCredits} from '../../../../../platform/web/shell/scene_credits.js';
 import {iconSvg} from '../../../../../platform/web/shell/icons.js';
 
@@ -34,20 +33,6 @@ const TRANSPORT_NOTES={
 const ON_INSPECTOR=new Set(['imu','gps']);
 // The side columns need this much of the ground the panels leave free; a narrower one shows the airframe alone.
 const ELBOW=18,NARROW=540;
-
-// On a phone held upright the panels are one sheet along the foot of the page (shell/scene_panels.js sheet()): the
-// ground is marked while they are (data-sheet), with how much of it the sheet covers, from its foot up to the sheet's
-// top, in a property of its own.
-function watchSheet(window,panels,scene,name){
-  const Observer=window?.ResizeObserver;if(!Observer||!panels?.root||!scene?.style)return null;
-  const measure=()=>{
-    const sheet=panels.sheet(),cover=sheet?Math.max(0,Math.round(scene.getBoundingClientRect().bottom-panels.root.getBoundingClientRect().top)):0;
-    if(scene.dataset.sheet!==String(sheet))scene.dataset.sheet=String(sheet);
-    scene.style.setProperty(name,`${cover}px`);
-  };
-  const watch=new Observer(measure);watch.observe(panels.root);watch.observe(scene);
-  return watch;
-}
 
 // The page's own stylesheet, asked for once and waited for so the frame is not seen bare.
 function loadStyle(document){
@@ -73,7 +58,6 @@ const FRAME=`
     </div>
   </section>
   <div class="lts-tools">
-    <button type="button" class="adt-btn adt-btn--s adt-icon-btn" data-tt="camera" aria-label="처음 시점으로" title="처음 시점으로">${iconSvg('locate',{size:16})}</button>
     <div class="lts-devices" data-tt="devices" role="group" aria-label="보내는 기기"></div>
     <span class="lts-tools__state" data-tt="model-status" role="status">준비 중</span>
   </div>
@@ -81,25 +65,21 @@ const FRAME=`
   <div hidden><span data-tt="gps-map-status"></span><select data-tt="view"><option value="locked"></option></select>
     <div data-tt="attitude-values"></div><div data-tt="applied"></div><span data-tt="horizon-wait"></span><div data-tt="acceleration-values"></div><span data-tt="acceleration-frame"></span><div data-tt="metrics"></div></div>
 </div>
-<div class="lts-bar__views" data-lts="bar-views">
-  <select class="adt-select adt-select--s lts-asset" data-tt="asset" aria-label="시험 비행체" title="시험 비행체"></select>
-</div>
-<div class="lts-bar__end" data-lts="bar-tools">
-  <span class="adt-chip lts-status" data-tt="status" data-tone="idle" role="status">확인 중</span>
-  <label class="adt-check lts-mode" title="켜면 수신 시작 가능, 끄면 수신 중지"><input data-tt="mode" type="checkbox"><span>시험 모드</span></label>
-  <button type="button" class="adt-btn adt-btn--primary adt-btn--s" data-tt="start">수신 시작</button>
-  <button type="button" class="adt-btn adt-btn--s" data-tt="stop" hidden>중지</button>
+<div data-lts="hand" hidden>
+  <button type="button" data-tt="camera"></button><select data-tt="asset" aria-label="기체"></select>
+  <span data-tt="status" data-tone="idle">확인 중</span><input data-tt="mode" type="checkbox">
+  <button type="button" data-tt="start">수신 시작</button><button type="button" data-tt="stop" hidden>수신 중지</button>
 </div>
 <div class="lts-link" data-lts="link">
   <div class="lts-fields">
-    <label class="lts-field"><span>수신 방식</span><select class="adt-select adt-select--s" data-tt="transport" aria-label="수신 방식"><option value="jsonl_tcp">JSON (TCP)</option><option value="mavlink_udp">MAVLink (UDP)</option></select></label>
-    <label class="lts-field"><span>수신 IP</span><input class="adt-input adt-input--s" data-tt="host" value="0.0.0.0" aria-label="수신 IP" title="0.0.0.0: 이 PC의 모든 IPv4 주소. 암호화와 인증 없음, 믿을 수 있는 내부망 전용"></label>
-    <label class="lts-field"><span>포트</span><input class="adt-input adt-input--s" data-tt="port" type="number" min="1024" max="65535" value="5005" aria-label="포트"></label>
+    <label class="lts-field"><span>수신 방식</span><select class="adt-select" data-tt="transport" aria-label="수신 방식"><option value="jsonl_tcp">JSON (TCP)</option><option value="mavlink_udp">MAVLink (UDP)</option></select></label>
+    <label class="lts-field"><span>수신 IP</span><input class="adt-input" data-tt="host" value="0.0.0.0" aria-label="수신 IP" title="0.0.0.0: 이 PC의 모든 IPv4 주소. 암호화와 인증 없음, 믿을 수 있는 내부망 전용"></label>
+    <label class="lts-field"><span>포트</span><input class="adt-input" data-tt="port" type="number" min="1024" max="65535" value="5005" aria-label="포트"></label>
   </div>
   <div class="lts-fields">
-    <label class="lts-field"><span>모델 기수 정렬</span><select class="adt-select adt-select--s" data-tt="mount" aria-label="모델 기수 정렬"><option value="0">기본</option><option value="90">+90°</option><option value="180">180°</option><option value="270">−90°</option></select></label>
+    <label class="lts-field"><span>모델 기수 정렬</span><select class="adt-select" data-tt="mount" aria-label="모델 기수 정렬"><option value="0">기본</option><option value="90">+90°</option><option value="180">180°</option><option value="270">−90°</option></select></label>
   </div>
-  <button type="button" class="adt-btn adt-btn--s" data-tt="calibrate" title="지금 받은 자세를 모델의 수평 기준으로">현재 자세를 기준으로</button>
+  <button type="button" class="adt-btn" data-tt="calibrate" title="지금 받은 자세를 모델의 수평 기준으로">현재 자세를 기준으로</button>
   <section class="lts-path" aria-label="수신 경로">
     <h3 title="보내는 쪽의 내부 상태는 보이지 않음, 실제 운항 상태는 바뀌지 않음">수신 경로</h3>
     <div class="lts-flow__nodes" data-tt="flow-nodes" data-pulse="none"><span data-tt="flow-tcp">TCP 대기</span><b aria-hidden="true">→</b><span data-tt="flow-parse">정상해석 대기</span><b aria-hidden="true">→</b><span data-tt="flow-twin">트윈 표시 대기</span></div>
@@ -160,7 +140,7 @@ export class LinkTestStudio extends TwinningTestPanel{
     super({document,...receiver});
     Object.assign(this,{window,host,style,loadAircraft});
     this.parts=[];this.partsKey=null;this.labels=new Map();this.facing='behind';this.edges=null;this.started=null;this.inspecting=false;
-    this.places=null;this.panels=null;this.barNodes=[];this.creditBox=null;
+    this.places=null;this.panel=null;this.tab='link';this.barKey='';this.creditBox=null;
     // The receiver asks for "the preview"; on this page that is the airframe on an empty ground.
     this.loadPreview=()=>this.loadAircraft().then(module=>({TwinningPreview:module.TwinningAircraftView}));
   }
@@ -171,38 +151,53 @@ export class LinkTestStudio extends TwinningTestPanel{
     return root;
   }
   part(key){return this.dialog?.querySelector(`[data-lts=${key}]`);}
-  // The ground fills the page (DESIGN.md "바깥과 안"). The airframe choice stands beside the studio's title; the
-  // panels' buttons, 시험 모드, where the receiver stands and the one action at the bar's end. Without the studio
-  // (a test's bare host) the same parts stand in a bar of the page's own.
+  // The ground fills the page. What the receiver writes for a bar of its own (its status, its buttons, the list of
+  // airframes) is kept in a hidden holder, and the studio's bar says it in the frame's own parts (paintBar).
   attach(root){
     const own=key=>root.querySelector(`[data-lts=${key}]`),frame=this.host.studioFrame??null;
     // Every part the receiver names, wherever it is about to stand (TwinningTestPanel.place).
     this.places=new Map(NAMES.map(key=>[key,root.querySelector(`[data-tt=${key}]`)]));
-    const body=own('body'),views=own('bar-views'),tools=own('bar-tools');
+    const body=own('body');
     // Cesium writes the airframe view's credits here; the box itself is shown in the studio's 출처 (present()).
-    this.creditBox=own('credits');
-    for(const node of [views,tools,this.creditBox])node.remove();
+    this.creditBox=own('credits');this.creditBox.remove();
     this.host.append(root);
-    let toggles;
-    if(frame){frame.scene();frame.views.append(views);toggles=frame.tools;}
-    else{
-      const bar=this.el('header'),spacer=this.el('span');bar.className='lts-bar';spacer.className='lts-bar__spacer';
-      bar.append(views,spacer);body.before(bar);toggles=bar;
-    }
-    // The link is what is needed first; the instruments, the streams heard and the last minute a button away.
-    const P=this.panels=new ScenePanels({document:this.document,host:body,toggles,page:PAGE,sceneTools:true});
-    P.add({id:'link',title:'연결',icon:'link',dock:'right',open:true,body:own('link')});
-    P.add({id:'instruments',title:'계기',icon:'gauge',dock:'right',open:false,body:own('instruments')});
-    P.add({id:'received',title:'수신 항목',icon:'list',dock:'left',open:false,body:own('received')});
-    P.add({id:'history',title:'최근 60초',icon:'chart',dock:'left',open:false,body:own('history')});
-    // On a phone held upright the airframe keeps to what the sheet leaves above it (--lts-sheet).
-    this.sheetWatch=watchSheet(this.window,P,body,'--lts-sheet');
-    const divider=this.el('span');divider.className='adt-bar-divider';divider.setAttribute('aria-hidden','true');
-    toggles.append(divider,tools);
-    this.barNodes=frame?[views,divider,tools]:[];
+    this.bar=frame?.bar??null;frame?.scene();frame?.title?.('실측 연결');
+    const parts={link:own('link'),instruments:own('instruments'),received:own('received'),history:own('history')};
+    const turn=id=>{this.tab=id;for(const [key,node] of Object.entries(parts))node.hidden=key!==id;};
+    this.panel=sidePanel(this.document,body,{title:'수신',open:!this.window?.matchMedia?.(PHONE)?.matches,
+      tabs:[{id:'link',label:'연결'},{id:'instruments',label:'계기'},{id:'received',label:'항목'},{id:'history',label:'기록'}],
+      onTab:id=>{turn(id);this.syncParts();},onToggle:()=>{this.paintBar(true);}});
+    this.panel.body.append(...Object.values(parts));turn('link');
     const tt=key=>this.places.get(key);
     tt('transport').addEventListener('change',()=>{tt('port').value=String(PORTS[tt('transport').value]);this.paintTransport();this.syncParts();});
     tt('asset').addEventListener('change',()=>this.syncParts());
+  }
+  // The bar: the airframe beside the page's name, where the receiver stands, the whole view, the panel, and the one
+  // action. Written again only when something it says has changed.
+  paintBar(always=false){
+    if(!this.bar||!this.dialog)return;
+    const asset=this.$('asset'),choices=[...asset.children].map(node=>({id:node.value,label:node.textContent.replace('KP2A','KP-2A')})),now=choices.find(item=>item.id===asset.value);
+    const status=this.$('status'),on=Boolean(this.state?.enabled),open=Boolean(this.panel?.isOpen);
+    const key=[asset.value,choices.length,asset.disabled,status.textContent,status.dataset.tone,on,this.busy,open].join('|');
+    if(key===this.barKey&&!always)return;
+    this.barKey=key;
+    const choose=id=>{asset.value=id;if(globalThis.Event)asset.dispatchEvent?.(new Event('change',{bubbles:true}));else asset.onchange?.();this.paintBar(true);};
+    this.bar.set({
+      doc:now&&!asset.disabled?{label:now.label,title:'기체',open:node=>openMenu(node,choices.map(item=>({label:item.label,checked:item.id===asset.value,press:()=>choose(item.id)})),{label:'기체'})}:null,
+      state:{text:status.textContent,tone:status.dataset.tone},
+      tools:stageTools({view:{icon:'focus',label:'전체 보기',text:false,press:()=>this.$('camera').click()},
+        panel:{label:'수신',pressed:open,press:()=>this.panel.toggle()}}),
+      menu:()=>moreRows({document:this.document}),
+      primary:on?{label:'수신 중지',icon:'stop',press:()=>void this.control('stop'),busy:Boolean(this.busy)}
+        :{label:'수신 시작',icon:'start',press:()=>void this.begin(),busy:Boolean(this.busy),disabled:!asset.value,reason:'기체 목록 없음'},
+    });
+  }
+  // The port is opened to every address of this computer, without a password: said, and asked, at the press.
+  async begin(){
+    const host=this.$('host').value.trim(),wide=!host||host==='0.0.0.0';
+    if(!await ask(this.document,{title:wide?'모든 네트워크에서 수신':`${host}에서 수신`,detail:`포트 ${this.$('port').value}, 암호화와 인증 없음`,action:'수신 시작'}))return;
+    if(!this.dialog)return;
+    this.$('mode').checked=true;this.buttons();this.$('start').click();
   }
   present(){
     // The credits go to the studio's 출처 (shell/scene_credits.js), not onto the ground. The empty ground draws
@@ -212,9 +207,7 @@ export class LinkTestStudio extends TwinningTestPanel{
   }
   detach(root){
     hideCredits(this.document,PAGE);
-    this.sheetWatch?.disconnect();this.sheetWatch=null;
-    this.panels?.destroy();this.panels=null;
-    for(const node of this.barNodes)node.remove();this.barNodes=[];
+    this.panel?.destroy();this.panel=null;this.barKey='';
     root.remove();this.places=null;this.creditBox=null;
     this.labels=new Map();this.parts=[];this.partsKey=null;this.edges=null;this.facing='behind';this.streamsKey=null;this.inspecting=false;
   }
@@ -248,7 +241,7 @@ export class LinkTestStudio extends TwinningTestPanel{
   syncParts(){
     if(!this.dialog)return;
     this.parts=partsOf(this.$('asset').value,this.transport());
-    this.inspecting=this.panels?.isOpen('instruments')??false;
+    this.inspecting=this.showsInstruments;
     const key=`${this.parts.map(part=>part.id).join()}|${this.inspecting}`;
     if(key!==this.partsKey){
       this.partsKey=key;this.labels=new Map();this.edges=null;
@@ -322,7 +315,8 @@ export class LinkTestStudio extends TwinningTestPanel{
     this.edges={width,height,until:now+1000,edges,offset:{x:drawn.left-frame.left,y:drawn.top-frame.top}};
   }
   // The instruments panel was opened or shut since the readings were set out.
-  inspectorMoved(){return (this.panels?.isOpen('instruments')??false)!==this.inspecting;}
+  get showsInstruments(){return Boolean(this.panel?.isOpen)&&this.tab==='instruments';}
+  inspectorMoved(){return this.showsInstruments!==this.inspecting;}
   // Called once a frame by the aircraft view: each line follows its part as the airframe moves.
   placeParts(){
     if(!this.dialog)return;
@@ -372,7 +366,7 @@ export class LinkTestStudio extends TwinningTestPanel{
   paintChip(){
     const chip=this.$('status');if(!chip)return;
     const status=receiverStatus(this.state);
-    this.text(chip,status.text);chip.dataset.tone=status.tone;if(chip.title)chip.title='';
+    this.text(chip,status.text);chip.dataset.tone=status.tone;if(chip.title)chip.title='';this.paintBar();
   }
   // A receiver that does not answer is a link that failed: said once, by the chip, the reason on hover. The error
   // line is left to what an action met.
@@ -383,16 +377,16 @@ export class LinkTestStudio extends TwinningTestPanel{
   }
   unanswered(){
     const chip=this.$('status'),line=this.$('error');if(!chip)return;
-    this.text(chip,'연결 실패');chip.dataset.tone='danger';chip.title=this.failure?.line||'수신부 응답 없음';
+    this.text(chip,'연결 실패');chip.dataset.tone='danger';chip.title=this.failure?.line||'수신부 응답 없음';this.paintBar();
     if(line?.textContent){line.textContent='';line.title='';}
   }
-  // A button that cannot be pressed says why on hover (DESIGN.md 버튼과 상태).
+  // A button that cannot be pressed says why on hover.
   buttons(){
     super.buttons();
     if(!this.dialog)return;
-    const start=this.$('start'),calibrate=this.$('calibrate');
-    start.title=start.disabled&&!this.busy?(!this.$('mode').checked?'시험 모드 켜기 필요':!this.$('asset').value?'시험 비행체 없음':''):'';
+    const calibrate=this.$('calibrate');
     calibrate.title=calibrate.disabled&&!this.busy?'자세 수신 중에만 설정':'지금 받은 자세를 모델의 수평 기준으로';
+    this.paintBar();
   }
   text(node,value){if(node&&node.textContent!==value)node.textContent=value;}
   // Name and value pairs, written only where they changed.
@@ -426,8 +420,6 @@ export class LinkTestStudio extends TwinningTestPanel{
   }
   paintStreams(){
     const s=this.state,rows=streamRows(s),box=this.part('streams'),f=(value,digits=1)=>Number.isFinite(value)?value.toFixed(digits):'—';
-    // How many of the streams are arriving is the panel's figure, beside its name.
-    this.panels?.setMeta('received',`${rows.filter(row=>row.status==='receiving').length} / ${rows.length}`);
     const key=rows.map(row=>`${row.name}|${row.status}|${row.rate}|${row.age}`).join();
     if(key!==this.streamsKey){
       this.streamsKey=key;

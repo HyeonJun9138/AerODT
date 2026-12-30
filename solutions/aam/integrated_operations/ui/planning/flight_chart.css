@@ -23,10 +23,3 @@
 .fc[data-size="large"] .fc-tick { font-size: 12px; }
 .fc[data-size="large"] .fc-line { stroke-width: 2.4; }
 
-/* The buttons of these pages in the bar (.fc-bar): on a phone they stay in sight, and the way back keeps its arrow. */
-@container studio-bar (max-width: 560px) {
-  #studio-shell .studio-shell__bar:has(.studio-shell__slot:not([hidden]) .fc-bar) .studio-shell__back { width: 30px; padding-inline: 0; }
-  #studio-shell .studio-shell__bar:has(.studio-shell__slot:not([hidden]) .fc-bar) .studio-shell__back span { display: none; }
-  .fc-bar { padding-inline: var(--adt-space-3); }
-  .fc-bar .adt-icon { display: none; }
-}

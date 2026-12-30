@@ -1,11 +1,10 @@
-import {gridOptions,volumeNote} from './volume_display.js';
 import {pressureTints} from './volume_projection.js';
 import {inflowScale,inflowColours} from './disk_inflow.js';
 import {wakeGrid} from './section_wake.js';
 import {wakePlane} from './wake_sections.js';
 import {isDriven} from './powered_wake.js';
 import {updatePowered} from './powered_controls.js';
-import {num,smart,hint,check,choices,btn,line} from './instruments.js';
+import {num,smart,hint,choices,btn,line} from './instruments.js';
 
 // The server already provides the complete one-degree polar. While a
 // handle is held, interpolate only the display between adjacent samples.
@@ -21,31 +20,28 @@ export function previewTunnel(d,r,{alpha,speed}){
     lift_n:q*d.area_m2*cl,drag_n:q*(r.geometry.wing?d.area_m2*cd:r.drag_area_m2)}};
 }
 
-export function visualization(v){
-  const {t,stats:r}=v;
-  if(!v.stage)return '';
-  const wind=r.tunnel.speed>.04;
-  const volume=v.stage.volume;
-  const gpu=v.flow&&volume?.enabled&&!v.inSection;
-  const groups=[['overview',t('간결하게','Compact')],['all',t('전체','All')],['body',t('동체','Body')]];
-  if(r.geometry.wing)groups.push(['wing',t('주익과 날개 끝','Wing and tips')],['tail',t('꼬리날개','Tail')]);
-  groups.push(['boom',t('붐','Arms')],['rotor',t('로터','Rotors')]);
-  const thrust=v.spin&&v.drive?.power>0;
-  const front=thrust&&r.geometry.motors.some((m,i)=>m.x>0&&!m.pusher&&isDriven(m,i,v.drive.target));
-  if(front)groups.push(['front',t('전방 후류','Front wake')]);
-  const disk=!wind||v.rake==='rotor';
-  const modes=[['line',t('유선','Lines')],['smoke',t('연무','Smoke')]];
-  modes.push(['off',t('끄기','Off')]);
-  const selector=choices('tracer',modes,v.flow?v.flowStyle:'off','fl-flow-style');
-  return selector+(v.spin?'':check(gpu?t('표면 압력','Surface pressure'):t('표면 압력 (Cp)','Surface pressure (Cp)'),v.pressure,'pressure'))+
-    (!v.spin&&v.pressure&&gpu?choices('map',[['grid',t('3D 압력','3D pressure')],['cp',t('압력계수 Cp','Pressure Cp')]],volume.pressure?'grid':'cp'):'')+
-    (v.flow&&!v.inSection?gridOptions(t,volume):'')+
-    (v.flow&&wind&&!['front','rotor'].includes(v.rake)?'<div class="fl-wake-label"></div>':'')+
-    (v.flow&&(wind||front)?`<label class="fl-text fl-drive fl-subject">${t('표시 영역','Show')}
-      <select data-choice="rake">${(wind?groups:[groups[1],groups.at(-1)]).map(([id,label])=>
-        '<option value="'+id+'" '+(id===v.rake?'selected':'')+'>'+label+'</option>').join('')}</select></label>`:'')+
-    (gpu?volumeNote(t):'')+
-    (v.flow&&disk&&v.rake!=='front'&&!thrust&&!wind?hint(t('송풍과 모터 정지','Blower and motors off')):'');
+// What the skin can be coloured by in the test in hand, and what it is coloured by now. The menu 표시 lists it.
+export function pressureKinds(v){
+  const {t,stage}=v,none=['off',t('없음','None')];
+  if(v.tab==='flight')return {list:[['cp',t('대기압 대비','Gauge pressure')],none],value:v.flightPressure?'cp':'off'};
+  if(v.piece)return {list:[['cp',t('압력계수 Cp','Pressure Cp')],none],value:v.pressure?'cp':'off'};
+  const grid=Boolean(stage?.volume?.enabled&&v.flow&&!v.inSection),wind=v.options.speed>.04;
+  const list=[...(grid?[['grid',t('3D 압력','3D pressure')]]:[]),...(wind||!v.spin?[['cp',t('압력계수 Cp','Pressure Cp')]]:[]),
+    ...(v.spin?[['change',t('모터 후류 영향','Change by the motor wake')]]:[]),none];
+  const value=!v.pressure?'off':grid&&stage.volume.pressure?'grid':v.spin&&(v.drive.difference||!wind)?'change':'cp';
+  return {list,value};
+}
+
+// The parts of the aircraft the drawn air can start from. None while nothing flows.
+export function flowRegions(v){
+  const {t,stats:r}=v,wind=r.tunnel.speed>.04;
+  if(!v.stage||v.tab!=='tunnel'||v.piece||!v.flow)return [];
+  const front=v.spin&&v.drive?.power>0&&r.geometry.motors.some((m,i)=>m.x>0&&!m.pusher&&isDriven(m,i,v.drive.target));
+  if(!wind&&!front)return [];
+  const all=['all',t('전체','All')],rotor=['rotor',t('로터','Rotors')];
+  return wind?[['overview',t('간결하게','Compact')],all,['body',t('동체','Body')],
+    ...(r.geometry.wing?[['wing',t('주익과 날개 끝','Wing and tips')],['tail',t('꼬리날개','Tail')]]:[]),
+    ['boom',t('붐','Arms')],rotor,...(front?[['front',t('전방 후류','Front wake')]]:[])]:[all,['front',t('전방 후류','Front wake')]];
 }
 
 // Integrate along the projected chord, including the short cosine-spaced
@@ -183,12 +179,11 @@ export function showSurface(v){
   updatePowered(v);
   const bar=v.query('.fl-cp-scale'),section=v.query('.fl-section-output'),tools=v.query('.fl-pressure-actions');
   const {t,stage,stats:r}=v;
-  const node=v.query('.fl-wake-label'),slice=v.query('[data-do="view:section"]');
-  if(slice&&v.piece)slice.disabled=false;
+  const node=v.query('.fl-wake-label');
+  if(node&&!v.wakeEnabled)refresh(node,'');
   if(node&&v.wakeEnabled&&!v.piece){
     const analysis=stage?.surface;
     const cut=wakePlane(analysis?.result,v.rake,r.tunnel.speed);
-    if(slice)slice.disabled=!cut;
     const label=cut?.horizontal?t('수평 단면','Horizontal cut'):cut?.wing?t('주익','Wing'):
       cut?.role==='tail'?t('꼬리날개','Tail'):cut?.role==='boom'?t('붐','Boom'):t('동체','Body');
     const description=analysis?.busy?t('단면 계산 중','Computing section'):cut?
@@ -259,7 +254,7 @@ export function showSurface(v){
   const means=(paired?num(base.mean)+t('에서',' to')+' ':'')+num(selected.mean)+' Pa';
   const button=btn('cp-base',v.cpBase?t('비교 해제','Clear reference'):t('기준 고정','Pin reference'),'','',
     `aria-pressed="${!!v.cpBase}"`);
-  refresh(tools,`<div class="fl-row">${button}${btn('cp-plot',t('단면 압력','Section plot'),'chart')}</div>`+
+  refresh(tools,`<div class="fl-row">${button}</div>`+
     (paired?line(meanLabel,means):''));
   const stations=profiles.slice().sort((a,b)=>a.fraction-b.fraction).map(p=>
     [stationKey(p),p.wing?(data.inlet?t(p.z<0?'좌 ':'우 ',p.z<0?'L ':'R '):'')+

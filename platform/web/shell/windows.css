@@ -1,0 +1,106 @@
+/* The program's own windows: settings (view_settings_window.js), search (command_palette.js), the shortcut's guide
+   (install_window.js). Their frame is .adt-dialog (design_system/parts.css); tokens only. */
+
+/* Settings: the tabs at the left, what is chosen at the right, one height for every tab so that nothing jumps. */
+.set-window>.adt-dialog__body{display:grid;grid-template-columns:168px minmax(0,1fr);gap:var(--adt-space-6);flex:1;min-height:0;box-sizing:border-box;padding:var(--adt-space-1) 0 0 var(--adt-space-3);overflow:hidden}
+:is(.set-window,.search-window,.install-window):focus{outline:0}
+.set-window{height:min(470px,calc(100dvh - 32px))}
+.set-tabs{display:grid;align-content:start;gap:2px;padding-bottom:var(--adt-space-4)}
+.set-tab{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;min-height:var(--adt-control-m);padding:0 var(--adt-space-3);border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-2);
+  font:inherit;font-weight:var(--adt-weight-medium);text-align:left;white-space:nowrap;cursor:pointer;transition:background var(--adt-motion-hover),color var(--adt-motion-hover)}
+.set-tab .adt-icon{flex:none;color:var(--adt-color-text-3)}
+.set-tab:hover{background:var(--adt-color-surface-raised);color:var(--adt-color-text-1)}
+.set-tab[aria-selected="true"]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold)}
+.set-tab[aria-selected="true"] .adt-icon{color:inherit}
+.set-tab:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.set-pane{min-height:0;overflow:auto;padding:0 var(--adt-space-6) var(--adt-space-6) var(--adt-space-1);outline:0;scrollbar-width:thin}
+.set-rows{display:grid;gap:var(--adt-space-2)}
+.set-rows>.adt-line{min-height:var(--adt-pill-height)}
+.set-rows>:is(.adt-slide,.adt-switch){min-height:var(--adt-pill-height)}
+/* Every row starts on one line and ends on one line, whatever stands in it. */
+.set-pane .adt-switch{display:flex;justify-content:space-between;width:100%;padding:0;border:0;background:none;color:var(--adt-color-text-2);font:inherit;text-align:left}
+.set-pane .adt-slide{grid-template-columns:minmax(104px,1fr) minmax(120px,220px) 46px}
+.set-pane :is(.setting-row,.map-background-toggle){min-height:var(--adt-pill-height);margin:0}
+.set-pane .setting-row>:is(label,span){font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
+.set-pane select{height:var(--adt-control-m);min-width:0;box-sizing:border-box;padding:0 var(--adt-space-2);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-float);color:var(--adt-color-text-1);font:inherit}
+.set-fold{border-top:1px solid var(--adt-color-border);padding-top:var(--adt-space-1)}
+.set-fold>summary{display:flex;align-items:center;justify-content:space-between;min-height:var(--adt-pill-height);color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);list-style:none;cursor:pointer}
+.set-fold>summary::-webkit-details-marker{display:none}
+.set-fold>summary::after{content:"";width:7px;height:7px;margin:0 6px 4px 0;border:solid var(--adt-color-text-3);border-width:0 1.6px 1.6px 0;rotate:45deg}
+.set-fold[open]>summary::after{rotate:-135deg;margin-bottom:-4px}
+.set-fold>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:var(--adt-radius-tag)}
+.set-head{margin:var(--adt-space-3) 0 0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.set-updates{display:grid;gap:var(--adt-space-4)}
+.set-update h4{display:flex;align-items:baseline;justify-content:space-between;gap:var(--adt-space-3);margin:0;font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
+.set-update time{color:var(--adt-color-text-3);font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium)}
+.set-update ul{display:grid;gap:var(--adt-space-1);margin:var(--adt-space-1) 0 0;padding:0 0 0 var(--adt-space-4);color:var(--adt-color-text-2);line-height:1.55;word-break:keep-all}
+.set-none{margin:0;color:var(--adt-color-text-3)}
+
+/* Search: the field at the top of the page, what was found under it. */
+.search-window{width:min(620px,calc(100vw - 32px));height:fit-content;max-height:min(620px,76dvh);margin:12vh auto auto}
+.search-window[open]{display:flex;flex-direction:column}
+.search-window .adt-search{flex:none;height:56px;padding:0 var(--adt-space-3) 0 var(--adt-space-4);border-radius:0;background:none;border-bottom:1px solid var(--adt-color-border)}
+.search-window .adt-search:is(:hover,:focus-within){background:none;box-shadow:inset 0 -1px 0 var(--adt-color-border)}
+.search-window .adt-search>input{font-size:var(--adt-text-title)}
+.search-list{flex:1;min-height:0;overflow:auto;padding:var(--adt-space-2);scrollbar-width:thin}
+.search-list h3{margin:0;padding:var(--adt-space-3) var(--adt-space-3) var(--adt-space-1);color:var(--adt-color-text-3);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
+.search-row{display:flex;align-items:center;gap:var(--adt-space-3);box-sizing:border-box;width:100%;min-height:44px;padding:4px var(--adt-space-3);border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer}
+.search-row:is(:hover,:active){background:none}
+.search-row[aria-selected="true"]{background:var(--adt-color-accent-soft)}
+.search-row__mark{display:grid;flex:none;place-items:center;width:44px;height:34px;overflow:hidden;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-raised);color:var(--adt-color-text-2)}
+.search-row__mark img{width:100%;height:100%;object-fit:contain}
+.search-row__mark img[data-photo]{object-fit:cover}
+.search-row__name{flex:none;max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--adt-weight-semibold)}
+.search-row small{flex:0 1 auto;margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
+.search-none{margin:0;padding:var(--adt-space-6);color:var(--adt-color-text-2);text-align:center}
+
+/* The shortcut's guide: each press a line, its number on the corner of the phone's drawn screen. The pictures are
+   install_guide.js's; the size of the words in them is the picture's own. */
+.install-window>.adt-dialog__body{display:grid;gap:var(--adt-space-4)}
+.install__head{display:flex}
+.install__device{padding:2px 10px;border-radius:var(--adt-radius-tag);background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
+.install__steps{display:grid;gap:var(--adt-space-4);margin:0;padding:0;list-style:none;counter-reset:install}
+.install__step{position:relative;display:grid;grid-template-columns:minmax(148px,11fr) minmax(0,10fr);align-items:center;gap:var(--adt-space-3);counter-increment:install}
+.install__step::before{content:counter(install);position:absolute;left:-6px;top:-7px;z-index:1;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--adt-color-accent);color:var(--adt-color-on-accent);
+  font-size:var(--adt-text-small);font-weight:var(--adt-weight-bold);font-variant-numeric:tabular-nums}
+.install__picture{line-height:0;color:var(--adt-color-text-2)}
+.install__words{display:grid;gap:6px;justify-items:start;min-width:0;word-break:keep-all}
+.install__name{font-weight:var(--adt-weight-semibold)}
+.install__note{color:var(--adt-color-status-caution);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
+.install__link{text-decoration:none}
+.install__opener{margin:0}
+.install__done{display:flex;align-items:center;gap:10px;margin:0;padding-top:var(--adt-space-3);border-top:1px solid var(--adt-color-border);font-weight:var(--adt-weight-semibold);word-break:keep-all}
+.install__app{flex:none;width:32px;height:32px;border-radius:var(--adt-radius-control)}
+.install__start{width:100%;min-height:var(--adt-pill-height)}
+.install-pic{display:block;width:100%;height:auto}
+.install-pic .pic-screen{fill:var(--adt-color-surface-raised);stroke:var(--adt-color-border);stroke-width:1}
+.install-pic :is(.pic-line,.pic-on){fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.install-pic .pic-line{opacity:.6}
+.install-pic .pic-on{stroke:var(--adt-color-accent);stroke-width:1.9}
+.install-pic .pic-ring{fill:color-mix(in srgb,var(--adt-color-accent) 15%,transparent);stroke:var(--adt-color-accent);stroke-width:1.2}
+.install-pic .pic-chosen{fill:color-mix(in srgb,var(--adt-color-accent) 14%,transparent)}
+.install-pic .pic-press{fill:var(--adt-color-accent)}
+.install-pic .pic-fill{fill:currentColor;opacity:.24}
+.install-pic .pic-text{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;opacity:.2}
+.install-pic .pic-text--on{opacity:.5}
+.install-pic .pic-sheet{fill:var(--adt-color-surface-float);stroke:var(--adt-color-border);stroke-width:1;vector-effect:non-scaling-stroke}
+.install-pic .pic-word{font-weight:600;fill:currentColor;stroke:none;opacity:.92}
+.install-pic .pic-word--mid{text-anchor:middle}.install-pic .pic-word--quiet{opacity:.5}.install-pic .pic-word--strong{font-weight:700;opacity:1}
+.install-pic .pic-word--on{fill:var(--adt-color-accent);opacity:1}.install-pic .pic-word--press{fill:var(--adt-color-on-accent);opacity:1}
+
+/* A phone: the tabs above, in one row that can be drawn sideways. */
+@media(max-width:640px){
+  .set-window>.adt-dialog__body{display:flex;flex-direction:column;gap:var(--adt-space-3);padding:0}
+  .set-window{height:min(500px,calc(100dvh - 16px))}
+  .set-tabs{display:flex;flex:none;gap:var(--adt-space-1);padding:0 var(--adt-space-3);overflow-x:auto;scrollbar-width:none}
+  .set-tab{flex:1 0 auto;justify-content:center;width:auto;min-height:44px;padding:0 var(--adt-space-3)}
+  .set-tab .adt-icon{display:none}
+  .set-pane{flex:1;padding:0 18px 18px}
+  .set-pane .adt-slide{grid-template-columns:minmax(96px,auto) minmax(80px,1fr) 46px}
+  .set-pane .adt-line:has(.adt-seg){flex-wrap:wrap;gap:var(--adt-space-1) var(--adt-space-3);padding-block:var(--adt-space-1)}
+  .set-pane .adt-line .adt-seg{flex:1 1 220px}.set-pane .adt-line .adt-seg button{flex:1 1 auto;min-height:38px;padding-inline:8px}
+  .search-window{width:calc(100vw - 16px);max-height:calc(100dvh - 24px);margin:8px auto auto}
+}
+@media(max-height:520px){
+  .search-window{margin-top:8px;max-height:calc(100dvh - 16px)}
+}

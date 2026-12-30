@@ -1,11 +1,11 @@
 import {browserResourceFile} from './web_resource_paths.mjs';
-// How home moves between its screens: the named moves, the rise of the solution cards, and the
+// How home moves between its screens: the named moves, and the
 // arrival a change of domain leaves on and arrives on across the reload.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
-import {ARRIVAL_KEY,HomeTransitions,arrivalStage,morph,motionAllowed,rememberArrival,riseCards} from '../../../platform/web/shell/home_transitions.js';
+import {ARRIVAL_KEY,HomeTransitions,arrivalStage,morph,motionAllowed,rememberArrival} from '../../../platform/web/shell/home_transitions.js';
 
 const read=name=>readFileSync(browserResourceFile('/static/'+name),'utf8');
 const css=read('shell/home_transitions.css'),source=read('shell/home_transitions.js');
@@ -27,11 +27,6 @@ function page({reduce=false,transitions=true}={}){
   };
   return {document,moves};
 }
-const timers=()=>{
-  const held=[];
-  return {held,setTimer:(fn,ms)=>{const timer={fn,ms};held.push(timer);return timer;},
-    clearTimer:timer=>{const at=held.indexOf(timer);if(at>=0)held.splice(at,1);}};
-};
 
 test('a move names itself while it runs and lets the page change only once the old screen is kept',async()=>{
   const {document,moves}=page();
@@ -78,19 +73,6 @@ test('a move the browser drops still changes the page, and a later move keeps it
   assert.equal(refusing.document.documentElement.dataset.homeTransition,undefined);
 });
 
-test('the solution cards rise in turn, once per arrival',()=>{
-  const root=new FakeElement('dialog'),cards=new FakeElement('div');
-  cards.className='home-cards';cards.append(new FakeElement('button'),new FakeElement('button'),new FakeElement('button'));root.append(cards);
-  const clock=timers();
-  assert.equal(riseCards(root,clock),3);
-  assert.deepEqual(cards.children.map(card=>card.style['--rise']),['0','1','2']);
-  assert.equal(root.dataset.arrival,'domain');
-  assert.equal(riseCards(root,clock),3);
-  assert.equal(clock.held.length,1,'a second arrival replaces the first one\'s end');
-  clock.held[0].fn();
-  assert.equal(root.dataset.arrival,undefined);assert.equal(root.riseTimer,undefined);
-});
-
 test('the arrival screen is the domain\'s picture and name over its tone, hidden from assistive technology',()=>{
   const stage=arrivalStage(fakeDocument,satellite);
   assert.equal(stage.className,'domain-arrival');assert.equal(stage.dataset.domain,'satellite');
@@ -124,9 +106,8 @@ function arrivedPage({reduce=false}={}){
   document.getElementById=id=>ids[id]??null;
   const observers=[];
   class Observer{constructor(fn){this.fn=fn;this.watched=[];this.disconnected=false;observers.push(this);}observe(node,options){this.watched.push({node,options});}disconnect(){this.disconnected=true;}}
-  const clock=timers();
-  const transitions=new HomeTransitions({document,Observer,style:async()=>{},...clock});
-  return {document,moves,stage,loading,progress,step,home,body,observers,clock,transitions,changed:()=>observers[0].fn()};
+  const transitions=new HomeTransitions({document,Observer,style:async()=>{}});
+  return {document,moves,stage,loading,progress,step,home,body,observers,transitions,changed:()=>observers[0].fn()};
 }
 
 test('a page opened for a change of domain carries the arrival and shows the loading on it',()=>{
@@ -147,14 +128,13 @@ test('a page opened for a change of domain carries the arrival and shows the loa
   assert.equal(quiet.transitions.arriving,false);
 });
 
-test('home arrives over it: the page changes inside the move, the solutions rise, then the arrival is gone',async()=>{
-  const {transitions,moves,stage,home,body,clock}=arrivedPage();
+test('home arrives over it: the page changes inside the move, then the arrival is gone',async()=>{
+  const {transitions,moves,stage,body}=arrivedPage();
   let shown=0;
   const arrived=transitions.arrive(()=>{shown++;});
   assert.equal(shown,0);assert.equal(moves[0].during.homeTransition,'arriving');
   await moves[0].run();
   assert.equal(shown,1);assert.equal(stage.hidden,true,'hidden inside the move, so the picture flies out of it');
-  assert.equal(home.dataset.arrival,'domain');assert.equal(clock.held.length,1);
   assert.equal(await arrived,true);
   assert.equal(transitions.arriving,false);assert.equal(body.children.includes(stage),false);
   // Without an arrival, or on a still screen, home is shown at once.
@@ -197,30 +177,23 @@ function split(text,opening){
 test('every move is inside the motion query; a still screen gets the same screens without them',()=>{
   const {inside,outside}=split(css,'@media(prefers-reduced-motion:no-preference){');
   const rules=outside.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g,'');
-  assert.doesNotMatch(rules,/transition:|animation|view-transition-name/,'outside the query only the keyframes and the departure');
-  assert.match(rules,/#home\[data-departing\] \.home-shell\{display:none\}/);
-  assert.match(inside,/@starting-style\{/,'home fades in over the work');
-  assert.match(inside,/#home\[data-phase="leaving"\]::backdrop\{opacity:0/,'and away from it');
-  // Every part the moves name is given by the stylesheet, and every move it animates is named.
+  assert.doesNotMatch(rules,/transition:|animation|view-transition-name/,'outside the query only the keyframes');
+  // Every part the moves name is given by the stylesheet, and every part it animates is named.
   const named=new Set([...inside.matchAll(/view-transition-name:([a-z-]+)/g)].map(match=>match[1]));
-  assert.deepEqual([...named].sort(),['aam-drone','aam-operations','domain-art','domain-name','domain-side-left','domain-side-right','domain-surface','home-title']);
-  const animated=new Set([...inside.matchAll(/::view-transition-(?:group|image-pair|old|new)\(([a-z-]+)\)/g)].map(match=>match[1]).filter(name=>name!=='root'));
-  assert.deepEqual([...animated].filter(name=>!named.has(name)),[]);
-  const movers=source+read('shell/domain_carousel.js');
-  for(const kind of ['entering','leaving','departing','arriving'])assert.match(movers,new RegExp(`'${kind}'`),kind);
-  for(const kind of ['leaving','departing','arriving'])assert.match(inside,new RegExp(`html\\[data-home-transition="${kind}"\\]\\{--home-move:`),kind);
+  assert.deepEqual([...named].sort(),['home-art','home-name','home-surface']);
+  const animated=[...inside.matchAll(/::view-transition-(?:group|image-pair|old|new)\(([a-z-]+)\)/g)].map(match=>match[1]).filter(name=>name!=='root');
+  assert.deepEqual(animated.filter(name=>!named.has(name)),[]);
+  const movers=source+read('shell/home.js');
+  for(const kind of ['departing','arriving'])assert.match(movers,new RegExp(`'${kind}'`),kind);
   // Every keyframe used is defined.
-  const used=new Set([...css.matchAll(/animation:([a-z-]+)/g)].map(match=>match[1]));
-  for(const name of used)assert.match(css,new RegExp(`@keyframes ${name}\\{`),name);
+  for(const [,name] of css.matchAll(/animation:(home-[a-z-]+)/g))assert.match(css,new RegExp(`@keyframes ${name}\\{`),name);
   assert.doesNotMatch(css,/#[0-9a-f]{3,8}\b/i,'tokens only');
 });
 
 test('the arrival screen sits over the loading screen and its picture stays where it is drawn',()=>{
   const loading=read('loading.css');
-  assert.match(loading,/#loading \{[\s\S]*?z-index:100;/);
+  assert.match(loading,/#loading ?\{[^}]*z-index:100;/);
   assert.match(loading,/\.domain-arrival\{position:fixed;inset:0;z-index:101;/);
   assert.match(loading,/\.domain-arrival\[hidden\]\{display:none\}/);
-  const motion=loading.lastIndexOf('@media(prefers-reduced-motion:no-preference){');
-  assert.ok(motion>loading.indexOf('.domain-arrival{'));
-  assert.doesNotMatch(loading.slice(loading.indexOf('.domain-arrival{'),motion),/transition|animation/);
+  assert.match(loading,/\.domain-arrival__art\{display:block;[^}]*object-fit:contain\}/);
 });

@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from communication.python.manual_runtime import ManualRuntime
-from communication.web.domains.uam.manual_routes import create_manual_router,validate_command
+from communication.web.domains.uam.manual_routes import create_manual_router,from_the_pad,heading_out,validate_command
 
 class ManualFlightTests(unittest.TestCase):
  def test_native_takeoff_direction_and_both_transitions(self):
@@ -63,4 +63,12 @@ class ManualFlightTests(unittest.TestCase):
      time.sleep(.05);cmd={'sequence':1,'throttle':.36,'roll':0,'pitch':0,'flight_mode':'multirotor'};ws.send_json(cmd);state=ws.receive_json();self.assertGreater(state['sample']['time_s'],0)
      ws.send_json(cmd);self.assertEqual(ws.receive_json()['type'],'error')
    logs=list(Path(directory).glob('logs/runs/*/events.jsonl'));self.assertEqual(len(logs),1);self.assertIn('battery_low',logs[0].read_text(encoding='utf-8'))
+ def test_a_flight_without_passengers_begins_on_the_fato(self):
+  gate,pad,out=[127.0,37.0,30],[127.001,37.0,30],[127.001,37.01,330]
+  plan={'legs':[{'stage':'taxi_out','path':[gate,pad]},{'stage':'takeoff','path':[pad,[*pad[:2],60]]},{'stage':'climb','path':[[*pad[:2],60],out]}]}
+  self.assertAlmostEqual(heading_out(plan),90,places=3)
+  begun=from_the_pad(plan)
+  self.assertEqual([leg['stage'] for leg in begun['legs']],['takeoff','climb']);self.assertEqual(len(plan['legs']),3)
+  self.assertAlmostEqual(heading_out(begun),0,places=3)
+  self.assertIs(from_the_pad(begun),begun)
 if __name__=='__main__':unittest.main()

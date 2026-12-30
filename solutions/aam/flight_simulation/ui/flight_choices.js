@@ -1,5 +1,5 @@
 import {labId} from '../../../../platform/web/shell/flight_lab_link.js';
-import {conceptName} from '../../integrated_operations/ui/planning/single_flight_aircraft.js';
+import {conceptName,craftName} from '../../integrated_operations/ui/planning/single_flight_aircraft.js';
 
 // A small projection of the same catalog that the selected flight will validate again.
 // Neither a flight, a 3D viewer nor a control connection is started here.
@@ -16,7 +16,7 @@ const FIRST_MODEL='kp2a';
 
 // How an aircraft is flown (DESIGN 2.3). An aircraft that cannot be flown one way is grey there and says why.
 const WAYS=[['free','자유 비행','Free flight'],['plan','계획 비행','Planned flight'],['together','동시 접속 비행','Shared flight']];
-const LIMITS={free:['계획 비행 전용','Planned flight only'],plan:['계획 비행 미지원','No planned flight'],together:['KP2 계열 전용','KP2 line only']};
+const LIMITS={free:['계획 비행 전용','Planned flight only'],plan:['계획 비행 미지원','No planned flight'],together:['KP-2A, KP-2A 스키드 전용','KP-2A and KP-2A Skid only']};
 const PLANNED=new Set(['kp2a','projectairsim_airtaxi','joby_s4','amvlab_evtol']);
 export const TOGETHER_URL='/api/v1/uam/vehicle-twin/vdt/together';
 const PLAN_OPTIONS_URL='/api/simulation/plans/options';
@@ -89,7 +89,7 @@ export function placeChoices(sites,en,storage){
     items:listed.map(site=>{
       const name=en?site.name_en||site.name:site.name,area=placeArea(site,en);
       const label=(en?site.short_en:site.short)||name;
-      return {id:site.id,name,area,vertiport:site.vertiport,preview:placePreview(site),
+      return {id:site.id,name,area,vertiport:site.vertiport,longitude:site.longitude,latitude:site.latitude,preview:placePreview(site),
         label:site.vertiport?label.replace(/\s+(?:버티포트|Vertiport)$/i,''):label,
         hint:[area,site.vertiport,en?site.highlight_en:site.highlight].filter(Boolean).join(', ')};
     }),
@@ -99,6 +99,8 @@ export function placeChoices(sites,en,storage){
 // The AAM line-up in the order of its shelf; an aircraft that is not named here stands at its end.
 const AAM_ORDER=['kp2a','projectairsim_airtaxi','joby_s4','amvlab_evtol','volocity'];
 export const aamPlace=id=>{const at=AAM_ORDER.indexOf(id);return at<0?AAM_ORDER.length:at;};
+// A slow line keeps the list waiting. Given up too soon, KP-2A would be missing and another aircraft stand in its place.
+const CATALOG_WAIT_MS=20000;
 export async function loadFlightChoices(tasks,language,signal,request=globalThis.fetch,storage){
   if(signal?.aborted)return null;
   const en=language==='en',word=pair=>pair[en?1:0];
@@ -111,7 +113,7 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
   ];
   const [lab,aam,vertical,runway]=groups;
   const answer=async url=>{
-    const deadline=AbortSignal.timeout(6000);
+    const deadline=AbortSignal.timeout(CATALOG_WAIT_MS);
     const response=await request(url,{signal:signal?AbortSignal.any([signal,deadline]):deadline});
     return response.ok?response.json():null;
   };
@@ -139,7 +141,7 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
       const looks=Array.isArray(model.exteriors)&&model.exteriors.length?model.exteriors:[model];
       for(const look of looks){
         if(!look)continue;
-        const name=en?look.name_en||look.name:look.name;
+        const written=en?look.name_en||look.name:look.name,name=owned||typeof written!=='string'?written:craftName(written,language);
         if(typeof name!=='string'||!name.trim()||typeof look.preview_url!=='string'||
            !allowed(look))continue;
         const plan=owned||PLANNED.has(model.id)?model.id+(look.exterior==='skid'?'_skid':''):null;
@@ -147,7 +149,7 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
           plan,vdt:vdt?{id:vdt,exterior:look.exterior}:null,
           limits:{plan:plan?'':word(LIMITS.plan),together:vdt?'':word(LIMITS.together)},
           purpose:en?model.purpose_en:model.purpose,preview:look.preview_url,modelUrl:look.model_url??model.model_url,
-          keywords:[name,name.replace(/^KP2/,'KP-2'),model.id,model.id==='kp2_mini'?'KP-2 Mini KP2 Mini 목재':'',
+          keywords:[name,name.replace(/^KP-2/,'KP2'),model.id,model.id==='kp2_mini'?'KP-2 Mini KP2 Mini 목재':'',
             group.label,hint,model.aam_practice?'AAM 조종 연습 AAM practice':''].filter(Boolean).join(' ')});
       }
     }
@@ -197,8 +199,8 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
     together:{
       label:en?'Nickname':'닉네임',max:NICKNAME_MAX,value:rememberedNickname(storage),
       remember:value=>rememberNickname(value,storage),
-      title:en?'Departure gates':'출발 게이트',
-      free:count=>en?(count===1?'1 free gate':count+' free gates'):'빈 게이트 '+count+'곳',
+      title:en?'Departure stands':'출발 주기장',
+      free:count=>en?(count===1?'1 free stand':count+' free stands'):'빈 주기장 '+count+'곳',
       summary:async stop=>{
         const response=await request(TOGETHER_URL,{signal:stop});
         if(!response.ok)throw new Error('HTTP '+response.status);
@@ -206,7 +208,7 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
         return {count:Number(body.count)||0,capacity:Number(body.capacity)||0,pilots:Array.isArray(body.pilots)?body.pilots:[]};
       },
       say:summary=>!summary?(en?'Connection not checked':'접속 확인 불가')
-        :summary.capacity&&summary.count>=summary.capacity?(en?'No free gate':'빈 게이트 없음')
+        :summary.capacity&&summary.count>=summary.capacity?(en?'No free stand':'빈 주기장 없음')
         :en?(summary.count===1?'1 online':summary.count+' online'):'접속 '+summary.count+'명',
     },
     // The planned flight's own list is read when that way is chosen: its concept aircraft, and which designs it can fly.
@@ -220,10 +222,10 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
       const shown=new Set(items().map(item=>item.plan).filter(Boolean));
       return planned.filter(model=>!shown.has(model.id)&&model.electric_design!==true&&/^[a-z0-9_]{1,64}$/.test(model.id??''))
         .map(model=>{
-          const name=conceptName(model.name,language);
+          const name=conceptName(model.name,language,model.id);
           return {task:planTask,modelId:model.id,name,concept:true,plan:model.id,limits:{plan:'',free:word(LIMITS.free),together:word(LIMITS.together)},
             preview:'/visual-assets/aircraft/civilian/'+model.id+'/practice.webp',
-            hint:en?'Planned flight':'계획 비행',keywords:[name,model.id,en?'Concept aircraft':'개념 기체'].join(' ')};
+            hint:en?'Planned flight':'계획 비행',keywords:[name,model.name,model.id,en?'Concept aircraft':'개념 기체'].join(' ')};
         });
     })(),
   };

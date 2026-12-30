@@ -36,7 +36,7 @@ export function labelSizeSetting({document, storage, view = viewSettingsOf(docum
   input.value = String(percent);
   // The row names the size shortly and says what it is for on hover: the map's
   // own names, not the place names, which are painted into the map tiles.
-  const row = el('div', {class: 'setting-row setting-row-range', title: description},
+  const row = el('div', {class: 'setting-row setting-row-range', title: description, 'data-settings-own': ''},
     el('span', {text: label}), input, readout);
   const show = next => {
     percent = normalizeScale(next, range);

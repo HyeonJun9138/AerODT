@@ -257,8 +257,12 @@ def cached_osm(cache, bounds):
         "note": "보존된 OSM 높이 태그 우선, 층수만 있으면 층당 3 m로 추정한다."}
 
 
-def prepare_area(workspace, area_id, name, bounds, *, dem_directory=None, mbtiles_path=None):
-    """Return an installed grid or synchronously install a selected, bounded study."""
+def prepare_area(workspace, area_id, name, bounds, *, dem_directory=None, mbtiles_path=None, shared=None):
+    """Return an installed grid or synchronously install a selected, bounded study.
+
+    `shared` is the host's workspace: a map view (its id is its extent) fetched once is kept there, so that
+    a later workspace takes it from this computer instead of fetching the same ground again.
+    """
     store = RadioAreas(workspace)
     if isinstance(area_id, str) and area_id in AREAS:
         if list(bounds) != list(AREAS[area_id][2]):
@@ -271,8 +275,23 @@ def prepare_area(workspace, area_id, name, bounds, *, dem_directory=None, mbtile
     try:
         area = store.get(area_id)
     except KeyError:
-        return build(workspace, area_id, name=name, bounds=bounds, dem_directory=dem_directory,
+        kept = RadioAreas(shared) if shared is not None and is_view_area(area_id) else None
+        if kept is not None:
+            try:
+                area = kept.get(area_id)
+                if area["bounds"] == list(bounds):
+                    store.install_custom(area)
+                    return area
+            except (KeyError, ValueError):
+                pass  # not kept yet, or a damaged copy: fetched again
+        area = build(workspace, area_id, name=name, bounds=bounds, dem_directory=dem_directory,
                      mbtiles_path=mbtiles_path)
+        if kept is not None:
+            try:
+                kept.install_custom(area)
+            except (OSError, ValueError, sqlite3.Error):
+                pass  # this workspace has it; only the next one fetches again
+        return area
     if area["bounds"] != list(bounds):
         raise ValueError("Area id already identifies a different extent; choose a new id")
     return area

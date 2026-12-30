@@ -286,6 +286,13 @@ export class CockpitFascia {
     if(id==='dim')this.panel.root.style.setProperty('--cockpit-brightness',String(levels[this.levels.dim]));
     this.light();
   }
+  // The two knobs of light as one choice (시점, 조종석): 'full', 'middle' or 'low'.
+  get brightness(){return ['full','full','middle','low','low'][Math.max(this.levels.dim,this.levels.panel)];}
+  set brightness(id){
+    const level={full:0,middle:2,low:4}[id];
+    if(level===undefined)return;
+    for(const knob of ['dim','panel'])this.adjust(knob,level-this.levels[knob]);
+  }
   paint(state){
     if(!this.active)return;
     this.lamps=annunciation(state);this.stale=this.lamps.stale;

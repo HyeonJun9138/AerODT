@@ -55,6 +55,14 @@
           "module": "landing_assist",
           "icon": "pad",
           "line": "객실 화면의 주변과 사각지대 재구성, 인식 모델 학습과 검증"
+        },
+        {
+          "id": "sources",
+          "label": "수신 자료",
+          "opens": "live_sources",
+          "module": "twinning",
+          "icon": "layers",
+          "line": "수신 상태, 추정 모델, 센서 보정, 라이브러리"
         }
       ]
     }

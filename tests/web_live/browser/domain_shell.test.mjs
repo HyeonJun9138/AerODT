@@ -85,5 +85,5 @@ test('domain switch shares the topbar glass style and the operations guide is re
  assert.match(html,/id="domain-reveal" data-phase="idle" hidden aria-hidden="true"/);
  assert.match(css,/#domain-reveal\[data-phase="revealing"\]\{opacity:0;transition:opacity \.95s/);
  assert.doesNotMatch(html,/id="welcome"/,'home replaced the domain chooser');
- assert.match(html,/<dialog id="home" class="adt-ambient"/);
+ assert.match(html,/<dialog id="home"/);
 });

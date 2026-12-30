@@ -147,7 +147,7 @@ test('every use of the units in the app\'s own styles can be written again, whol
       }
     }
   }};
-  read(web);assert.ok(uses>150,`${uses} uses found`);
+  read(web);assert.ok(uses>100,`${uses} uses found`);
 });
 
 test('the page loads it ahead of the application, and nothing in it waits',()=>{

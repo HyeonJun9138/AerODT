@@ -171,13 +171,19 @@ export function laterFiles(index,language,domain){
 }
 
 const SKIP='script,style,textarea,[contenteditable],[translate="no"],[data-language="keep"]';
-// What a person sees. `aria-label` stays as the code wrote it: window chrome and styles find buttons by it
-// (window_workspace.js, window_workspace.css), and the visible `title` beside it is said in English.
-const ATTRIBUTES=['title','placeholder','alt','label'];
+// What a person sees or hears.
+const ATTRIBUTES=['title','placeholder','alt','label','aria-label'];
+// Names by which window chrome and styles find their buttons (window_workspace.js, window_workspace.css,
+// street_view.css): these stay as the code wrote them, and the visible `title` beside them is said in English.
+const CODE_NAMES=new Set(['정보 창 숨기기','레이더 접기','의사결정 로직 닫기','버티포트 상세 닫기','버티포트 정보 닫기','설정 닫기','지도 시점',
+  ...['조종사 컨트롤','PSU 컨트롤'].flatMap(name=>['닫기','접기','펼치기'].map(end=>name+' '+end))]);
 
 let current=null;
 // For text that never becomes a DOM node (a canvas label): the English when the page is in English, else as given.
 export function interiorText(text){return current?.active?current.book.translate(text):text;}
+// The name the code gave an element, also while the page says it in English: how a redrawn panel finds the control that
+// had the keyboard.
+export const codeName=element=>current?.codeName(element)??element?.getAttribute?.('aria-label')??null;
 // The page's layer, for a check that asks what it could not say (`misses()`).
 export function interiorLanguageState(){return current;}
 
@@ -208,7 +214,7 @@ export function installInteriorLanguage({document=globalThis.document,window=glo
     const now=element.getAttribute(name);
     const kept=attributes.get(element)?.[name];
     if(now===null||(kept&&kept.english===now))return;
-    if(!HANGUL.test(now)||skipped(element))return;
+    if(!HANGUL.test(now)||(name==='aria-label'&&CODE_NAMES.has(now))||skipped(element))return;
     const english=book.translate(now);
     if(english===now)return;
     if(!attributes.has(element))attributes.set(element,{});
@@ -295,7 +301,10 @@ export function installInteriorLanguage({document=globalThis.document,window=glo
   }
   document.addEventListener(LANGUAGE_EVENT,follow);
   window.addEventListener?.('hashchange',()=>{if(state.active)state.ready=load(languageDomain(window.location?.hash));});
+  // A part of the page said in English at once: whoever measures its words cannot wait for the observer.
+  state.turn=root=>{if(state.active&&root)sweep(root);};
   state.follow=follow;state.misses=()=>[...book.misses];
+  state.codeName=element=>{const kept=element&&attributes.get(element)?.['aria-label'];return kept&&kept.english===element.getAttribute('aria-label')?kept.korean:null;};
   current=state;
   follow();
   return state;

@@ -1,3 +1,4 @@
+import {loadingWord} from './loading.js';
 // A completed launch hands over immediately. Only a degraded launch has
 // a warning to read before the next screen appears.
 const WARNING_HOLD_MS = 900;
@@ -34,7 +35,8 @@ export class LoadingScreen {
       this.progress.setAttribute('data-percent',readable);this.readable=readable;
     }
   }
-  setStatus(message) {
+  setStatus(words) {
+    const message=loadingWord(words);
     if(!this.disposed && this.root.dataset.phase==='loading' && this.status.textContent!==message)this.status.textContent=message;
   }
   cancel() {

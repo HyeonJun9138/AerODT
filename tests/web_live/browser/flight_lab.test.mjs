@@ -6,12 +6,12 @@ import {chamberLighting} from '../../../solutions/aam/aircraft_analysis/ui/chamb
 import {cameraFraction,chamber,confineCamera} from '../../../solutions/aam/aircraft_analysis/ui/section_geometry.js';
 import {FlightLab,sampleAt} from '../../../solutions/aam/aircraft_analysis/ui/studio.js';
 import {drawing} from '../../../solutions/aam/aircraft_design/ui/drafting.js';
-import {field,graph,num,designValue,inputs} from '../../../solutions/aam/aircraft_analysis/ui/instruments.js';
+import {field,graph,num,inputs} from '../../../solutions/aam/aircraft_analysis/ui/instruments.js';
 import {withPersonalAircraft} from '../../../solutions/cinema/studio/ui/gallery_index.js';
 import {loadFlightChoices} from '../../../solutions/aam/flight_simulation/ui/flight_choices.js';
 import {plannedAircraft} from '../../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js';
 import {openDesign,wantedDesign,wantedPick} from '../../../platform/web/shell/flight_lab_link.js';
-import {AAM_CARDS,SOLUTION_CARDS,domainArt} from '../../../platform/web/shell/domain_carousel.js';
+import {SOLUTIONS} from '../../../platform/web/shell/home.js';
 
 import {solveContours,prepareContours} from '../../../solutions/aam/aircraft_analysis/ui/potential_flow.js';
 import {makeSpecimen,validFoil,airfoil,specimenSolution,specimenPaths,specimenWakePaths} from '../../../solutions/aam/aircraft_analysis/ui/tunnel_specimens.js';
@@ -19,8 +19,8 @@ import {sectionWake,containsPoint} from '../../../solutions/aam/aircraft_analysi
 import {wakePlane,wakeSections} from '../../../solutions/aam/aircraft_analysis/ui/wake_sections.js';
 import {rotorCurl,propellerTraces} from '../../../solutions/aam/aircraft_analysis/ui/powered_traces.js';
 import {inletVector} from '../../../solutions/aam/aircraft_analysis/ui/section_geometry.js';
-import {specimenPanel} from '../../../solutions/aam/aircraft_analysis/ui/test_article.js';
-import {sectionPressure,pressureReference,showProbe,visualization} from '../../../solutions/aam/aircraft_analysis/ui/pressure_display.js';
+import {specimenConditions,specimenResults} from '../../../solutions/aam/aircraft_analysis/ui/test_article.js';
+import {sectionPressure,pressureReference,showProbe,pressureKinds} from '../../../solutions/aam/aircraft_analysis/ui/pressure_display.js';
 import {airframeBarrier,buildSkinBarrier,clearStep} from '../../../solutions/aam/aircraft_analysis/ui/airframe_clearance.js';
 import {wakeAt,withoutSource} from '../../../solutions/aam/aircraft_analysis/ui/powered_wake.js';
 import {solveState,projectPressure} from '../../../solutions/aam/aircraft_analysis/ui/surface_sections.js';
@@ -36,19 +36,15 @@ const craft={id,name:'한강',revision:2,ready:true,electric_design:true,passeng
   propellers:[{node:'Rotor_0',axis:'y',turn:-1}],tilt:{nodes:[{name:'Tilt_0',axis:'z',sign:-1}]}};
 
 test('AAM is parted into design, flight simulation and operations',()=>{
-  assert.deepEqual(SOLUTION_CARDS.map(x=>x.id),['aam','satellite','cinema']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.id),['flight_design','drone','uam']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.label.ko),['설계','비행 시뮬레이션','운용']);
-  assert.deepEqual(AAM_CARDS.map(x=>x.label.en),['Design','Flight simulation','Operations']);
-  assert.ok(domainArt('flight_lab').endsWith('kp2_flow.png'));
+  assert.deepEqual(SOLUTIONS.map(x=>x.id),['aam','satellite','cinema']);
 });
 
 test('what was made in 설계 is picked on the shelf of flights, also after the page is loaded anew',()=>{
   const store=new Map(),urls=[],heard=[];let reloads=0;
   const win={sessionStorage:{setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),getItem:k=>store.get(k)??null},
-    location:{reload(){reloads++;}},history:{replaceState:(_,__,route)=>urls.push(route)}};
+    location:{reload(){reloads++;}},history:{pushState:(_,__,route)=>urls.push(route)}};
   openDesign(win,'drone','kp2a','skid');
-  assert.deepEqual([urls,reloads],[['#/drone'],1]);
+  assert.deepEqual([urls,reloads],[['#/uam/flight_map/plan'],1]);
   assert.deepEqual(wantedPick(win),{modelId:'kp2a',exterior:'skid'},'an aircraft of the program with its exterior');
   assert.equal(wantedPick(win),null,'once');
   openDesign(win,'drone',id);
@@ -67,7 +63,7 @@ test('what was made in 설계 is picked on the shelf of flights, also after the 
 test('a handoff is addressed to one view in one tab and expires',()=>{
   const store=new Map(),urls=[];
   const win={sessionStorage:{setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),getItem:k=>store.get(k)},
-    location:{reload(){}},history:{replaceState:(_,__,route)=>urls.push(route)}};
+    location:{reload(){}},history:{pushState:(_,__,route)=>urls.push(route)}};
   openDesign(win,'drone','bad-key');
   openDesign(win,'constructor',id);
   assert.equal(urls.length,0);
@@ -77,7 +73,7 @@ test('a handoff is addressed to one view in one tab and expires',()=>{
   assert.equal(wantedDesign(win,'other'),null);
   assert.equal(wantedDesign(win,'drone'),id);
   assert.equal(wantedDesign(win,'drone'),null);
-  assert.deepEqual(urls,['#/drone']);
+  assert.deepEqual(urls,['#/uam/flight_map/plan']);
   openDesign(win,'test','preset_alto');
   assert.equal(wantedDesign(win,'test'),null);
   openDesign(win,'test',id);openDesign(win,'design',id);
@@ -110,6 +106,7 @@ test('the three destinations select the immutable owner model, and do not expose
   const index=withPersonalAircraft(stock,[bogus,craft]);
   assert.equal(stock.assets.length,0);
   assert.equal(index.assets.length,1);
+  assert.deepEqual(withPersonalAircraft({assets:[],groups:['uam','drone']},[craft]).groups,['uam','lab','drone'],'after the published AAM aircraft');
   const asset=index.assets[0];
   assert.equal(asset.public,false);
   assert.equal(asset.variants[0].uri,craft.model_url);
@@ -452,13 +449,6 @@ test('section comparison integrates unequal chord spacing, excluding unsupported
   close(pressureReference(v).profiles[0].offset,3.3,1e-6);
   v.stats.tunnel.dynamic_pa=0;
   assert.equal(pressureReference(v),null);
-});
-
-test('proposed changes keep the displayed percentage and use physical units',()=>{
-  const labels=inputs((ko,en)=>en);
-  assert.equal(designValue(labels,'tail_ratio',.234),'23.400%');
-  assert.equal(designValue(labels,'wing_pct',45.2),'45.200%');
-  assert.equal(designValue(labels,'span_m',12.7),'12.700 m');
 });
 
 test('the wind tunnel samples both sides of a high tail independently of the wing',()=>{
@@ -1245,9 +1235,9 @@ test('the wake accompanies lines and smoke, independently of Cp and the slice ca
     v.piece=piece;
     for(const style of ['smoke','line']){
       v.flowStyle=style;v.flow=true;
-      const html=piece?specimenPanel(v):visualization(v);
-      assert.ok(html.includes('tracer:'+style)&&html.includes('data-do="pressure"'));
-      assert.ok(!html.includes('tracer:vortex'));
+      // The menu 표시 offers a colour for the skin whichever way the air is drawn.
+      const {list,value}=pressureKinds(v);
+      assert.deepEqual([list.map(row=>row[0]),value],[['cp','off'],'cp']);
       assert.ok(v.wakeEnabled&&!v.inSection&&v.pressure);
       v.stage.navigation.view='section';
       assert.ok(v.inSection&&v.pressure);

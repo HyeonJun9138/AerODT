@@ -7,11 +7,11 @@
 // crowded deck fit beside one another where two-line boxes pushed each other
 // out, which is most of what made names come and go.
 //
-// The plate is two pictures side by side: the name and the status. A fleet has
-// as many names as aircraft and a status has about sixteen words, so the atlas
-// holds a hundred and fifty small pictures however long the day runs. One
-// picture per name-and-status pair would grow with every phase every aircraft
-// passed through.
+// The plate is two pictures side by side: the name and the status. A status has
+// about sixteen words and a name is that of a flight, or of an aircraft at its
+// stand: one small picture for each that was near enough to be read. One picture
+// per name-and-status pair would grow with every phase every flight passed
+// through. Under a screen copy (below) names of one width share an empty plate.
 //
 // It follows the theme like every panel over the scene (DESIGN.md "바깥과 안"):
 // a light plate on the light theme, a dark one on the dark, both opaque so the
@@ -39,9 +39,9 @@ const OWNED_PREFIX = '내 조종 ';
 
 // The tone of a status word: what the dot beside it says before it is read.
 const TONES = {
-  flying: ['이륙', '상승', '항로 비행', '순항', '접근', '접근 재개', '착륙', '비행 중'],
-  ground: ['출발 지상이동', '도착 지상이동'],
-  waiting: ['체공 진입', '체공', '지상 대기', '지상 이동 감속'],
+  flying: ['이륙', '순항 전환', '순항', '착륙 전환', '접근 재개', '착륙', '비행 중', '수직 비행', '전환 중'],
+  ground: ['지상 이동', '출발 지상이동', '도착 지상이동'],
+  waiting: ['공중 대기', '지상 대기', '지상 이동 감속'],
   charging: ['충전', '충전 중'],
   ready: ['충전 완료'],
 };
@@ -250,7 +250,9 @@ export class NameplateCollection {
   // ---- drawing -------------------------------------------------------------
   image(kind, text, {caps, owned = false, marked = false}) {
     const palette = this.colours();
-    const id = `plate:${palette.key}:${this.generation}:${kind}:${caps}:${owned ? 1 : 0}${marked ? 1 : 0}:${text}`;
+    // Nobody reads the drawn plate under its copy: a phone keeps one for each width, not one for each flight of the day.
+    const blank = Boolean(this.layer) && kind === 'name', shape = blank ? this.textWidth(text, NAME_FONT, 12) + ' wide' : text;
+    const id = `plate:${palette.key}:${this.generation}:${kind}:${caps}:${owned ? 1 : 0}${marked ? 1 : 0}:${shape}`;
     if (this.images.has(id)) return this.images.get(id);
     let canvas = null;
     try {canvas = this.document?.createElement?.('canvas') ?? null;} catch {}
@@ -291,7 +293,7 @@ export class NameplateCollection {
     context.textBaseline = 'middle'; context.textAlign = 'left';
     if (kind === 'name') {
       context.font = `${NAME_FONT} ${palette.font}`; context.fillStyle = filled ? palette.onAccent : palette.name;
-      context.fillText(text, PAD, PLATE_HEIGHT / 2 + .5);
+      if (!blank) context.fillText(text, PAD, PLATE_HEIGHT / 2 + .5);
     } else {
       const start = caps === 'right' ? SEAM : PAD;
       if (caps === 'right') {context.fillStyle = palette.seam; context.fillRect(0, 5, 1, PLATE_HEIGHT - 10);}

@@ -13,7 +13,7 @@ test('the dashboard preloads the exact module it will import, only in the globe 
   assert.equal(html.split(hint).length,2);
   const code=html.match(/<\/template>\s*<script>([^<]*?globe-preloads[\s\S]*?)<\/script>/)[1];
   for(const [hash,studio] of [['',undefined],['#/aircraft',undefined],['#/aam',undefined],['#/uam/design_analysis/infrastructure','comm'],
-      ['#/uam/flight_lab','flight_lab'],['#/uam/flight_lab/tunnel','flight_lab'],['#/flight_lab','flight_lab']]){
+      ['#/uam/flight_lab',undefined],['#/uam/flight_lab/tunnel','flight_lab'],['#/uam/flight_lab/thrust','flight_lab']]){
     const dataset={},hints=[];
     const document={documentElement:{dataset},head:{append:e=>hints.push(e)},getElementById:id=>({content:id})};
     new Function('document','location',code)(document,{hash});

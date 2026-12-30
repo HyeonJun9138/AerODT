@@ -131,8 +131,9 @@ test('the layer is installed once for the page, follows the home\'s language and
   const start=source.slice(source.indexOf('const start=()=>'),source.indexOf('const stop=()=>'));
   assert.match(start,/new window\.MutationObserver/);assert.match(start,/load\(/);
   assert.equal(source.split('new window.MutationObserver').length,2);
-  // aria-label is how window chrome finds its buttons: never rewritten.
-  assert.match(source,/const ATTRIBUTES=\['title','placeholder','alt','label'\];/);
+  // What is heard is said in English too, but for the names by which window chrome finds its buttons.
+  assert.match(source,/const ATTRIBUTES=\['title','placeholder','alt','label','aria-label'\];/);
+  assert.match(source,/CODE_NAMES\.has\(now\)/);
   assert.match(read('window_workspace.js'),/button\[aria-label="조종사 컨트롤 닫기"\]/);
   // What a person typed or named is never rewritten.
   assert.match(source,/textarea,\[contenteditable\],\[translate="no"\],\[data-language="keep"\]/);

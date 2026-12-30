@@ -18,9 +18,8 @@ async function page(t,{home=true}={}){
   const body=holder('body'),dialog=holder('home');
   const box={...part(),setAttribute(){},contains:()=>false,querySelector:name=>parts[name]??=part(),remove(){this.parentNode=null;}};
   const world={front:dialog,health:200,session:200,box,parts,sockets,asked,body,dialog,listeners};
-  const history={addEventListener(){},querySelector:()=>part(),close(){}};
   const values={
-    document:{body,getElementById:id=>home?{'home-updates':{},'release-history':history}[id]??null:null,
+    document:{body,dispatchEvent(){},getElementById:id=>home&&id==='home'?{}:null,
       createElement:()=>box,querySelectorAll:()=>[],elementFromPoint:()=>world.front},
     window:{innerWidth:1440,addEventListener:(type,run)=>{listeners[type]=run;}},
     location:{protocol:'http:',href:'http://127.0.0.1:8766/'},

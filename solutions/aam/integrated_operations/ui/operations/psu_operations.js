@@ -20,7 +20,7 @@ export function clearanceState(row) {
     if(row.phase==='gate_out')return {id:'taxi',label:'출발 지상 이동'};
     if(row.phase!=='gate_in')return {id:'ground',label:row.phase==='charge'?'충전 중':'주기 중'};
   }
-  if(row.phase==='gate_in')return {id:'taxi',label:'패드 이탈'};
+  if(row.phase==='gate_in')return {id:'taxi',label:'FATO 이탈'};
   if(row.phase==='hold_return')return {id:'approach',label:'접근 재개'};
   if(['hold','hold_exit'].includes(row.phase)||row.instruction?.clearance==='hold'
     ||['yield','wait_clear'].includes(row.instruction?.action))return {id:'hold',label:
@@ -94,7 +94,7 @@ export class PsuOperations {
     this.timeline=e('div',{class:'psu-timeline'});
     this.flightRows=e('tbody');
     const table=e('table',{class:'psu-flight-table'},e('thead',{},e('tr',{},
-      ...['접수 번호','기체 / 비행편','버티포트와 패드','실제 지시','도착 ETA','착륙 슬롯'].map(text=>e('th',{scope:'col',text})))),this.flightRows);
+      ...['접수 번호','기체 / 비행편','버티포트와 FATO','실제 지시','도착 ETA','착륙 슬롯'].map(text=>e('th',{scope:'col',text})))),this.flightRows);
     this.count=e('span',{class:'ops-note'});
     this.prev=this.button('이전',()=>{this.page--;this.paintFlights();},{'aria-label':'이전 관제 기체'});
     this.next=this.button('다음',()=>{this.page++;this.paintFlights();},{'aria-label':'다음 관제 기체'});
@@ -196,7 +196,7 @@ export class PsuOperations {
         e('td',{},e('span',{class:'psu-state','data-state':status.id,text:status.label})),
         e('td',{},e('strong',{text:until(r.eta_s,now)}),e('small',{text:clock(r.eta_s)})),
         e('td',{},e('strong',{text:until(r.cleared_s,now)}),e('small',{text:clock(r.cleared_s)}),
-          ...(Number.isInteger(forecast?.order)?[e('small',{text:`패드 내 예상 ${forecast.order}번째`})]:[]),
+          ...(Number.isInteger(forecast?.order)?[e('small',{text:`FATO 내 예상 ${forecast.order}번째`})]:[]),
           ...(Number.isFinite(forecast?.expected_wait_s)?[e('small',{text:`추가 대기 ${Math.round(forecast.expected_wait_s)}초`})]:[]),
           ...(Number.isFinite(forecast?.touchdown_soc_pct)?[e('small',{text:`예상 접지 잔량 ${forecast.touchdown_soc_pct.toFixed(1)}%`})]:[])));
     }));
@@ -211,7 +211,7 @@ export class PsuOperations {
     this.timeline.hidden=!rows.length;
     const shown=[...groups].slice(0,this.deckId?6:3);
     this.timeline.replaceChildren(e('div',{class:'psu-timeline-title'},e('strong',{text:'착륙 슬롯 전망'}),
-      e('span',{text:this.deckId?'다음 10분, 마커는 예정 시각':'다음 10분, 가까운 슬롯 3개 패드'})),
+      e('span',{text:this.deckId?'다음 10분, 마커는 예정 시각':'다음 10분, 가까운 슬롯 3개 FATO'})),
       e('div',{class:'psu-timeline-axis'},e('span',{text:'지금'}),e('span',{text:'+5분'}),e('span',{text:'+10분'})),
       ...shown.map(([key,flights])=>e('div',{class:'psu-slot-lane'},e('span',{class:'psu-slot-name',text:`${this.name(flights[0].vertiport)} ${flights[0].fato}`}),
         e('div',{class:'psu-slot-track'},...flights.map(r=>this.button('',()=>this.selectFlight(r.flight_id),
@@ -239,7 +239,7 @@ export class PsuOperations {
     this.replace(this.inspector,JSON.stringify([r,blocker,now,this.stale,this.facilities]),()=>[e('div',{class:'psu-section-label',text:'선택 기체의 최근 지시'}),
       e('div',{class:'psu-aircraft-heading'},e('h3',{text:r.aircraft_id}),e('span',{class:'psu-state','data-state':s.id,text:s.label})),
       e('p',{class:'ops-note',text:`${r.flight_id}, 접수 번호 #${r.sequence??'—'}`}),
-      e('div',{class:'psu-assignment'},...[[this.name(r.vertiport),'도착 버티포트'],[r.fato,'착륙 패드'],
+      e('div',{class:'psu-assignment'},...[[this.name(r.vertiport),'도착 버티포트'],[r.fato,'착륙 FATO'],
         [assignment.planned_stand??'미제공','계획 주기장'],[assignment.assigned_stand??'미확보','배정 주기장']]
         .map(([value,label])=>e('div',{},e('small',{text:label}),e('strong',{text:value})))),
       ...(forecast?[e('div',{class:'psu-arrival-forecast'},

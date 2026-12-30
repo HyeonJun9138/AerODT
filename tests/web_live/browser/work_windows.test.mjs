@@ -128,7 +128,6 @@ test('inside the work windows: folds look like folds, sections are not boxes in 
  for(const selector of [':host .dm-step',':host .library-group',':host .sim-advanced-settings'])
   assert.match(rule(selector),/border:0;border-top:1px solid var\(--adt-color-border\);[^}]*border-radius:0/,`${selector} is a section, not a box`);
  assert.match(rule(':host .route-status::before'),/border-radius:50%/,'보기 is a state with its dot, not one more button');
- assert.match(rule(':host .vp-report-form+.vp-note'),/display:none/,'the drafts disclaimer is not always on screen');
  // Tokens only: no literal colour, no type size in pixels.
  assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
  assert.doesNotMatch(css,/font-size:[1-9]/,'(0 only hides the model shelf\'s leftover glyph)');

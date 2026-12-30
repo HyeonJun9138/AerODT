@@ -106,6 +106,10 @@ export class BoardingWalk{
     if(aboard)void this.load();
   }
   get busy(){return this.ready&&this.target!==this.aboard;}
+  // The aircraft moves off: whoever is still on the way is where he was going, and the steps are gone.
+  finish(aboard){
+    this.set(aboard);this.aboard=aboard;this.seated=aboard?this.count:0;
+  }
   // dt seconds on. Returns how many are in their seats (a count the stage shows the model's seated figures by), or
   // null when the figures could not be fetched (the stage then seats people in turn, as it did before).
   update(dt){

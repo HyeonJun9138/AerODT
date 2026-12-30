@@ -49,7 +49,7 @@ def test_the_server_image_holds_every_module(tmp_path):
 
 
 # Work surfaces the browser shell knows how to open (shell/stage_rail.js).
-SURFACES = {"environment", "simulation", "stakeholders", "prediction", "analysis", "live", "library", "vertiport", "routes", "infrastructure", "psu", "operations", "operations_watch", "link_test", "operational_twin", "landing_assist", "vehicle_monitor", "vehicle_vdt", "orbit_design", "sdc_operations", "sdc_hybrid", "sdc_sync", "isdc_concept", "odt_scenario", "drone_flight", "drone_conventional", "drone_reality_view", "model_gallery",
+SURFACES = {"environment", "simulation", "stakeholders", "prediction", "analysis", "live", "library", "vertiport", "routes", "infrastructure", "psu", "operations", "operations_watch", "link_test", "operational_twin", "live_sources", "landing_assist", "vehicle_monitor", "vehicle_vdt", "orbit_design", "sdc_operations", "sdc_hybrid", "sdc_sync", "isdc_concept", "odt_scenario", "drone_flight", "drone_conventional", "drone_reality_view", "model_gallery",
             "flight_design", "flight_plan", "flight_records", "operations_flight"}
 STATES = {"ready", "needs_link", "not_installed", "planned"}
 # An item may also be locked: the feature exists but is being reshaped for that solution.
@@ -197,7 +197,8 @@ def test_operationaltwin_offers_only_what_exists_its_link_and_twinning():
     items = [item for stage in solution["stages"] for item in stage["items"]]
     assert [(item["id"], item["opens"], item["module"], item["state"]) for item in items] == [
         ("twinning", "operational_twin", "twinning", "ready"),
-        ("landing_assist", "landing_assist", "landing_assist", "ready")]
+        ("landing_assist", "landing_assist", "landing_assist", "ready"),
+        ("sources", "live_sources", "twinning", "ready")]
     assert all(item["line"] for item in items)
 
 

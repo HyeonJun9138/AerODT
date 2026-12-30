@@ -35,9 +35,8 @@
 .day-strip__day[data-reading=true] :is(.day-strip__tip,.day-strip__seen){opacity:1}
 .day-strip__live{flex:none;align-self:center;min-height:32px;padding:5px 12px;font-size:var(--adt-text-small);white-space:nowrap}
 .day-strip__live[hidden]{display:none}
-/* An open panel of the watch keeps its side of the map. */
-.aam-watch:is([data-view=analysis],[data-view=fleet]) .day-strip{right:calc(var(--right-offset,0px) + 393px)}
-.aam-watch[data-view=schedule] .day-strip{right:calc(var(--right-offset,0px) + 456px)}
+/* The busiest hour of the day, behind the curve. */
+.day-strip__busy{position:absolute;top:0;bottom:14px;border-radius:4px;background:var(--adt-color-accent-soft);pointer-events:none}
 /* The strip of a calculated day is there with its console. */
 body:not([data-scenario-console]) .day-strip--scenario{display:none}
 /* Whoever follows an aircraft reads its strip there. */
@@ -59,8 +58,8 @@ body:has(.aircraft-dashboard[data-open=true]) .day-strip{opacity:0;visibility:hi
   .day-strip__now>div:not(:first-child){display:none}
   .day-strip__now>div{display:flex;align-items:baseline;gap:6px;min-width:0}
   .day-strip__now dd{font-size:var(--adt-text-strong);line-height:20px}
-  .day-strip__day svg{height:100%}
-  .day-strip__hours{display:none}
+  .day-strip .day-strip__day svg{height:100%}
+  .day-strip .day-strip__hours{display:none}
   .day-strip__live{position:relative;min-height:24px;padding:2px 9px;font-size:var(--adt-text-meta)}
   .day-strip__live::after{content:"";position:absolute;inset:-9px -12px}
 }

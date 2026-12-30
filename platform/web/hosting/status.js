@@ -1,10 +1,15 @@
+// The look of the program, light or dark, as it was chosen there (design_system/theme.js); without a choice the device's.
+let theme = null;
+try { theme = localStorage.getItem('aerodt.theme.v1'); } catch { /* a browser that keeps nothing */ }
+document.documentElement.dataset.theme = theme === 'light' || theme === 'dark' ? theme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
 const field = id => document.getElementById(id);
 const gib = n => n == null ? '—' : (n / 2 ** 30).toFixed(2) + ' GiB';
 
 async function get(url) {
   const reply = await fetch(url, {cache:'no-store'});
   if (reply.status === 401) location.replace('/account/login');
-  if (!reply.ok) throw new Error('상태를 가져오지 못했습니다. 잠시 후 새로고침해 주세요.');
+  if (!reply.ok) throw new Error('상태 확인 실패, 새로고침 필요');
   return reply.json();
 }
 
@@ -16,14 +21,14 @@ async function release(handle, button) {
     });
     if (response.status === 401) return location.replace('/account/login');
     if (response.status === 409) {
-      field('status').textContent = '아직 연결된 창이나 실행 중인 작업이 있습니다.';
+      field('status').textContent = '연결된 창이나 실행 중인 작업 있음';
       return;
     }
     if (!response.ok) throw new Error();
     await refresh();
-    field('status').textContent = '공간을 반납했습니다.';
+    field('status').textContent = '반납 완료';
   } catch {
-    field('status').textContent = '반납하지 못했습니다. 사용 중인 창을 확인해 주세요.';
+    field('status').textContent = '반납 실패, 사용 중인 창 확인 필요';
   } finally {
     button.disabled = false;
   }
@@ -57,7 +62,7 @@ async function refresh() {
       row.append('창 ' + label, button);
       return row;
     }));
-    if (!user.slots.length) field('slots').textContent = '연 창이 없습니다.';
+    if (!user.slots.length) field('slots').textContent = '연 창 없음';
   } catch (error) {
     field('status').textContent = error.message;
   } finally {

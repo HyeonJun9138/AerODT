@@ -180,7 +180,7 @@ export class DeckDetail {
     if (!rows.length) list.append(e('li', {class: 'deck-empty', text: '이 버티포트로 오는 기체 없음'}));
     for (const row of rows) {
       const note = [phaseLabel(row.phase)];
-      if(row.order!==null)note.push(`${row.fato??'패드'} 예상 ${row.order}번째`);
+      if(row.order!==null)note.push(`${row.fato??'FATO'} 예상 ${row.order}번째`);
       if(row.sequence!==null)note.push(`접수 ${row.sequence}번`);
       if (row.stand) note.push(row.stand);
       if (row.wait_s > 0) note.push(`대기 ${seconds(row.wait_s)}`);

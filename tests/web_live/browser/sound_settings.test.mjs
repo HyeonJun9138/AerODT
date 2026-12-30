@@ -4,11 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {miniDocument} from './shell_dom.mjs';
+import {miniEvent} from './shell_dom.mjs';
+import {pageDocument} from './page_dom.mjs';
 import {SETTINGS_KEY, SOUND_DEFAULTS, SOUND_ITEMS, SoundSettings, droneLevels, formerSettings, interfaceGain, mapLevels,
   readSoundSettings, soundSettings, soundSettingsOf} from '../../../platform/web/shell/sound/sound_settings.js';
 import {SoundPanel} from '../../../platform/web/shell/sound/sound_panel.js';
-import {AppSidebar} from '../../../platform/web/shell/app_sidebar.js';
 import {InterfaceSound} from '../../../platform/web/shell/sound/interface_sound.js';
 import {EntitySoundControls} from '../../../solutions/aam/integrated_operations/ui/audio/entity_sound_controls.js';
 
@@ -80,114 +80,31 @@ test('a change is kept and told to everyone watching at once; a page has one set
   assert.notEqual(soundSettingsOf({}), soundSettingsOf(document), 'another page has its own');
 });
 
-test('the control shows the set as a switch and five levels, in the one order, and changes it', () => {
-  const document = miniDocument(), set = new SoundSettings({storage: store()});
+test('the control shows the set as a switch, one level and four folded ones, in the one order, and changes it', () => {
+  const document = pageDocument(), set = new SoundSettings({storage: store()});
   const panel = new SoundPanel({document, settings: set});
-  const rows = [...panel.rows.values()];
+  const shown = () => [...panel.rows.values()].map(({root}) => [root.children[0].textContent, root.querySelector('input').value]);
   assert.equal(panel.switch.getAttribute('role'), 'switch');
   assert.equal(panel.switch.getAttribute('aria-checked'), 'true');
-  assert.equal(panel.switch.textContent, '소리');
-  assert.deepEqual(rows.map(({name, input, readout}) => [name.textContent, input.value, readout.textContent]),
-    [['전체', '60', '60%'], ['조작음과 알림', '70', '70%'], ['기체', '100', '100%'], ['주변 기체', '65', '65%'], ['환경', '60', '60%']]);
-  assert.deepEqual(rows.map(({input}) => [input.type, input.min, input.max]), Array(5).fill(['range', '0', '100']));
+  assert.deepEqual(shown().map(([name, value]) => [name, String(value)]), [['크기', '60'], ['조작음과 알림', '70'], ['기체', '100'], ['주변 기체', '65'], ['환경', '60']]);
+  assert.equal(panel.fold.querySelectorAll('.adt-slide').length, 4, 'the kinds of sound are folded under 세부');
   // A row moved is the set changed.
-  rows[4].input.value = '35'; rows[4].input.oninput();
+  const ambient = panel.rows.get('ambient').root.querySelector('input');
+  ambient.value = '35'; ambient.dispatchEvent(miniEvent('input'));
   assert.equal(set.value.ambient, .35);
-  assert.equal(rows[4].readout.textContent, '35%');
   // Changed anywhere else, it is shown here.
   set.set({interface: .2});
-  assert.equal(rows[1].input.value, '20');
+  assert.equal(String(shown()[1][1]), '20');
   // The switch is the whole sound; off, the levels are out of use.
-  panel.switch.onclick();
+  panel.switch.click();
   assert.equal(set.value.enabled, false);
   assert.equal(panel.switch.getAttribute('aria-checked'), 'false');
-  assert.ok(rows.every(({input}) => input.disabled));
-  panel.switch.onclick();
-  assert.ok(rows.every(({input}) => !input.disabled));
+  assert.ok([...panel.rows.values()].every(({root}) => root.querySelector('input').disabled));
+  panel.switch.click();
   panel.setLanguage('en');
-  assert.deepEqual([panel.switch.textContent, ...rows.map(({name}) => name.textContent)], ['Sound', 'Overall', 'Interface', 'Aircraft', 'Other aircraft', 'Surroundings']);
+  assert.deepEqual(shown().map(([name]) => name), ['Volume', 'Interface', 'Aircraft', 'Other aircraft', 'Surroundings']);
   // Gone, it follows nothing.
   panel.destroy();
-  set.set({master: .1});
-  assert.equal(rows[0].readout.textContent, '60%');
-});
-
-test('the sidebar carries a 소리 row in every domain it stands in, and the row opens the one control', () => {
-  const document = miniDocument(), set = new SoundSettings({storage: store()});
-  const catalog = {solutions: [{id: 'drone_sim', domain: 'drone', order: 1, state: 'ready', entry: 'modes', label: 'DroneSim',
-    stages: [{id: 'modes', items: [{id: 'multirotor', label: 'Multi-Rotor Sim', opens: 'drone_multirotor', state: 'ready'}]}]}]};
-  const make = sound => new AppSidebar({document, window: {innerWidth: 1440}, storage: {getItem: () => null, setItem() {}}, catalog: () => catalog, sound}).mount();
-  const sidebar = make(set), solution = catalog.solutions[0];
-  sidebar.show({surface: 'studio', solution, item: solution.stages[0].items[0]});
-  assert.deepEqual([...sidebar.foot.children].map(node => node.textContent), ['소리 설정', '밝은 화면'], 'the settings dialog is distinct from the mute toggle');
-  const row = sidebar.soundButton, panel = sidebar.soundPanel;
-  assert.equal(row.title, '소리 켬'); assert.equal(row.dataset.on, 'true');
-  assert.equal(panel.hidden, true);
-  row.onclick();
-  assert.equal(panel.hidden, false); assert.equal(row.getAttribute('aria-expanded'), 'true');
-  assert.equal(panel.querySelector('h2').textContent, '소리');
-  assert.equal(panel.querySelectorAll('.adt-sound__row').length, 5);
-  // The row says whether sound is on.
-  sidebar.soundControls.switch.onclick();
-  assert.equal(set.value.enabled, false);
-  assert.equal(row.title, '소리 끔'); assert.equal(row.dataset.on, 'false');
-  assert.equal(sidebar.foot.children[0], row, 'the row is the same element, so it keeps its place and its focus');
-  // Escape and the row itself close it; leaving the sidebar closes it.
-  sidebar.soundKey({key: 'Escape', stopPropagation() {}});
-  assert.equal(panel.hidden, true);
-  row.onclick(); row.onclick();
-  assert.equal(panel.hidden, true);
-  row.onclick(); sidebar.hide();
-  assert.equal(panel.hidden, true);
-  sidebar.setLanguage('en');
-  sidebar.show({surface: 'studio', solution, item: solution.stages[0].items[0]});
-  assert.equal(row.textContent, 'Sound settings'); assert.equal(row.title, 'Sound off');
-  sidebar.destroy();
-  assert.equal(set.watchers.size, 0, 'nothing of the sidebar is left watching');
-  // A sidebar given no set (the tests of the shell alone) is as it was.
-  const plain = make(null);
-  plain.show({surface: 'studio', solution, item: solution.stages[0].items[0]});
-  assert.deepEqual([...plain.foot.children].map(node => node.textContent), ['밝은 화면']);
-  plain.destroy();
-  // The page hands it the one set, and the map's settings show the same five rows under the same names.
-  const root = new URL('../../../platform/web/', import.meta.url);
-  const app = readFileSync(new URL('app.js', root), 'utf8'), html = readFileSync(new URL('index.html', root), 'utf8');
-  assert.match(app, /const soundSettings=soundSettingsOf\(document\);/);
-  assert.match(app, /new InterfaceSound\(\{document,window,cues:soundCues,settings:soundSettings\}\)/);
-  assert.match(app, /new EntitySoundControls\(\{audio:new SelectedEntityAudio\(\),readSample:soundMoment,settings:soundSettings\}\)/);
-  assert.match(app, /footer:\[[^\]]*\],sound:soundSettings,/);
-  // The settings window of every page carries the same panel, not rows of its own (view_settings_window.js).
-  assert.doesNotMatch(html, /class="sound-settings"|id="sound-volume"/);
-  assert.match(readFileSync(new URL('view_settings_window.js', root), 'utf8'), /page\.sound=new SoundPanel\(\{document,settings:soundSettingsOf\(document\),language/);
-});
-
-test('the interface\'s sounds follow the set: its level, the overall level and the switch', () => {
-  const document = miniDocument(), set = new SoundSettings({storage: store()});
-  const gain = {value: null, setTargetAtTime(value) {this.value = value;}};
-  const context = {state: 'running', currentTime: 0, destination: {}, createGain: () => ({gain, connect() {}, disconnect() {}}),
-    suspend() {this.state = 'suspended'; return Promise.resolve();}, resume() {this.state = 'running'; return Promise.resolve();}, close: () => Promise.resolve()};
-  const kept = store(), sound = new InterfaceSound({document, window: {}, storage: kept, cues: {}, createContext: () => context, settings: set}).start();
-  assert.equal(sound.silent, false);
-  assert.equal(sound.wake(), true);
-  near(gain.value, 1, 'at the defaults the tones are played as drawn');
-  set.set({interface: .35});
-  near(gain.value, .5);
-  set.set({master: .3});
-  near(gain.value, .25);
-  // Its own setter writes to the set and nowhere else.
-  sound.setLevel(.7);
-  assert.equal(set.value.interface, .7);
-  assert.equal(kept.map.size, 0, 'nothing is kept under the old key');
-  // Switched off anywhere, it is silent and lets go of the device.
-  set.set({enabled: false});
-  assert.equal(sound.silent, true);
-  assert.equal(context.state, 'suspended');
-  assert.equal(sound.wake(), false);
-  set.set({enabled: true, master: 0});
-  assert.equal(sound.silent, true, 'overall at nothing is silence too');
-  set.set({master: .6});
-  assert.equal(sound.silent, false);
-  sound.destroy();
   assert.equal(set.watchers.size, 0);
 });
 

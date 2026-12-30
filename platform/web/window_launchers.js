@@ -29,7 +29,6 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
  // not what the multi-flight console does and not what an operator watching a
  // replay wants to chase around the screen.
  decision(s.decisionPanel);deck(s.psuDeckView);pilot(s.pilotPanel);port(s.vertiportPanel);psu(s.psuPanel);
- repeat(s.demandSummary,{kind:'demand',label:'운항 조건 확인'});
  repeat(s.aiModelLibrary,{kind:'ai-library',label:'AI 모델'});
  repeat(s.riskRadar,{kind:'risk',label:'주변 교통 레이더',method:'select',closeMethod:'hide',feedMethods:['observe','setConfig']});
  const openRadar=s.riskRadar.select;s.riskRadar.select=entity=>entity?openRadar(entity):undefined;
@@ -41,18 +40,17 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
    let c;const routeCard=new RouteCard({document,mount:document.body}),card=new RouteCard({document,mount:document.body});
    const menu=new PlaceMenu({document,mount:document.body,onChange:(name,value)=>c.toolChanged(name,value),onPlace:()=>c.placeWithTools(),onResume:()=>c.resumeTools()});
    const r=copyPanel(s.routePanel,{card:routeCard});
-   const d=environmentOnly?null:copyPanel(s.demandPanel);
    let p;
-   if(!environmentOnly)p=copyPanel(s.planPanel,{demandPanel:d,onSample:sample=>onSample(p,sample),onPlan:plan=>onPlan?.(p,plan),onFollow:(sample,options)=>onFollow?.(p,sample,options)});
+   if(!environmentOnly)p=copyPanel(s.planPanel,{onSample:sample=>onSample(p,sample),onPlan:plan=>onPlan?.(p,plan),onFollow:(sample,options)=>onFollow?.(p,sample,options)});
    const syncSize=()=>{
      node.dataset.simulationFlow=environmentOnly?'network':c.flow;
      if(!environmentOnly)onOperationsPanel(c.flow);
      mainWorkspace?.updateLayout?.();
    };
    c=copyPanel(s.simulationPanel,{environmentOnly,routePanel:r,planPanel:p??null,card,placeMenu:menu});
-   let body=null;const controller={render:host=>{body=host;c.render(host);syncSize();},setAssets:catalog=>p?.setAssets(catalog),activate:()=>{if(!c.body&&body)c.render(body);syncSize();onSimulationActive(c,p??null);c.armMap();},escape:()=>c.escape(),
+   let body=null;const controller={render:host=>{body=host;c.render(host);syncSize();},activate:()=>{if(!c.body&&body)c.render(body);syncSize();onSimulationActive(c,p??null);c.armMap();},escape:()=>c.escape(),
      deactivate:()=>c.leave(),close:()=>{c.leave();c.body=null;},destroy:()=>{c.leave();p?.destroy();routeCard.close();card.close();menu.close?.();},panel:c,plan:p??null};
-   if(work.assets)p?.setAssets(work.assets);return controller;
+   return controller;
  };
  const work=new WorkWindows({document,workspace:mainWorkspace??workspace,labelPrefix:'UAM / ',singleton:true,activeOnly:Boolean(mainWorkspace),factories:{
   live:({node})=>{let c;const ai=ownAi(()=>c);c=copyPanel(s.livePanel,{aiLibrary:ai,isVisible:()=>mainWorkspace?mainWorkspace.isVisible(node):node.isConnected});return {
@@ -73,5 +71,6 @@ export function installWindowLaunchers({document,workspace,mainWorkspace,focusMo
   simulation:options=>planningController(options),
   environment:options=>planningController(options,true),
  },onActivate:(kind,c)=>{if(kind==='simulation'||kind==='environment'||kind==='analysis'||kind==='stakeholders')c.activate?.();}});
- return {work,destroy(){work.destroy();for(const g of groups)g.destroy();for(const item of retained)item.destroy?.();}};
+ // The editor of the vertiports and the routes in use, for a panel of a page (day_page.js).
+ return {work,network:node=>planningController({node},true),destroy(){work.destroy();for(const g of groups)g.destroy();for(const item of retained)item.destroy?.();}};
 }

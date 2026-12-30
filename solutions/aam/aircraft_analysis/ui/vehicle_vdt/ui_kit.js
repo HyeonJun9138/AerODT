@@ -155,7 +155,10 @@ export class Kit {
 // The server's answer, or an Error carrying its own words.
 export async function request(window, path, {method = 'GET', body, signal} = {}) {
   const response = await window.fetch(API + path, {method, signal,
-    ...(body === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
+    ...(body === undefined ? {} : {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})}).catch(error => {
+    if (error instanceof TypeError) error.message = '서버 연결 확인 필요';  // the browser's own words say nothing to the reader
+    throw error;
+  });
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok) throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : '서버 응답 오류'),

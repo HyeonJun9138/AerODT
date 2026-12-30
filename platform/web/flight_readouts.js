@@ -1,5 +1,5 @@
 // What the strip of the followed aircraft says, for every mode: the quantities, their order, units and words, and
-// when a battery is low. The map (aircraft_dashboard.js, flight_control_bar.js) and the flight rooms
+// when a battery is low. The map (flight_control_bar.js) and the flight rooms
 // (drone_studio.js) both read it, so one aircraft reads the same on every page.
 import {batteryLevel} from './flight_instruments.js';
 import {buildElement, updateAttribute as attribute, updateReadout as write} from './dom_builder.js';
@@ -13,15 +13,29 @@ export const figure = (value, digits = 0) => finite(value)
 // The stages in which an aircraft stands or rolls on a deck.
 // How fast a flight runs, on every page: the steps, how one is written, and the words.
 export const FLIGHT_SPEEDS = Object.freeze([1, 2, 4, 8]);
-// A mass as every page writes it: whole kilograms, and the decimals only for what weighs less than 100.
-export const massText = (kg, language = 'ko') => kg.toLocaleString(language, {maximumFractionDigits: kg < 10 ? 2 : kg < 100 ? 1 : 0}) + ' kg';
 export const speedWord = speed => '×' + speed;
-export const FLIGHT_WORDS = Object.freeze({speed: ['배속', 'Speed'], pause: ['일시정지', 'Pause'], resume: ['재개', 'Resume']});
 export const STANDING = new Set(['parked', 'gate_out', 'gate_in', 'charge']);
 
 // The height over the ground as every page takes it: an aircraft that stands is at 0, whatever it stands on.
 export const heightOverGround = ({altitude_m, ground_m, standing}) => standing ? 0
   : finite(altitude_m) && finite(ground_m) ? Math.max(0, altitude_m - ground_m) : null;
+
+// The ground the height of a flight is taken from. A vertiport may stand on a building: over its deck that deck is the
+// ground, so an aircraft lifts off from 0, and away from it the deck passes over into the land below.
+// decks: [{latitude, longitude, top}], top null while the deck is not drawn.
+const DECK_NEAR_M = 150, DECK_FAR_M = 600, DEGREE_M = 111320;
+export function groundUnder({latitude, longitude}, land, decks = []) {
+  let near = null, reach = DECK_FAR_M;
+  for (const deck of decks) {
+    if (!finite(deck.top)) continue;
+    const away = Math.hypot((deck.latitude - latitude) * DEGREE_M, (deck.longitude - longitude) * DEGREE_M * Math.cos(latitude * Math.PI / 180));
+    if (away < reach) {reach = away; near = deck;}
+  }
+  if (!near) return land;
+  if (!finite(land)) return reach <= DECK_NEAR_M ? near.top : null;
+  const t = Math.min(1, Math.max(0, (reach - DECK_NEAR_M) / (DECK_FAR_M - DECK_NEAR_M))), share = t * t * (3 - 2 * t);
+  return near.top + (land - near.top) * share;
+}
 
 // The three figures of the strip, height, speed and battery, each {key, label, value, unit, sub, level}. An air
 // taxi's speed is read in km/h, with m/s and knots below; a small drone's in m/s. Height over the ground is the large
@@ -35,7 +49,7 @@ export function flightReadings({height_m = null, altitude_m = null, speed_mps = 
       value: figure(over ? height_m : altitude_m, over ? digits : 0), unit: 'm',
       sub: !finite(altitude_m) ? '' : over ? `${say('고도', 'Altitude')} ${figure(altitude_m)} m` : `${figure(altitude_m / FOOT)} ft`,
       level: low ? 'critical' : null},
-    {key: 'speed', label: airspeed ? say('대기속도', 'Airspeed') : say('속력', 'Speed'),
+    {key: 'speed', label: airspeed ? say('대기속도', 'Airspeed') : say('속도', 'Speed'),
       value: figure(finite(speed_mps) ? speed_mps * (small ? 1 : KMH) : null, small ? 1 : 0), unit: small ? 'm/s' : 'km/h',
       sub: !finite(speed_mps) ? '' : small ? `${figure(speed_mps * KMH)} km/h`
         : `${figure(speed_mps, 1)} m/s, ${figure(speed_mps / KNOT)} kt`, level: slow ? 'critical' : null},

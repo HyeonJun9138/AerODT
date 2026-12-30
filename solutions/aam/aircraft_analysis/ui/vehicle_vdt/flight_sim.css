@@ -50,34 +50,6 @@
 .fs-actions:empty, .fs-steps:empty { display: none; }
 .fs-test-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* The flight room shares the drone scene. Allow for the extra return button and fifth viewpoint. */
-.vdt-dynamics { border-block: 1px solid var(--drs-border); padding-block: 4px; }
-.vdt-dynamics > summary { width: 100%; min-height: var(--adt-control-s); }
-.vdt-dynamics > summary span { margin-left: auto; font-weight: var(--adt-weight-semibold); color: var(--drs-text-1); }
-.vdt-dynamics > :is(.drs-row, .drs-transition-controls) { margin-block: 6px; }
-.vdt-dynamics > .drs-row > .adt-select { min-width: 0; }
-.vdt-dynamics > label.drs-row:has(.adt-select) { flex-wrap: wrap; row-gap: 4px; }
-.vdt-dynamics > label.drs-row > .adt-select { max-width: 100%; flex: 1 1 160px; }
-.vdt-flight-host .drs-vtol-controls > .drs-transition-status { grid-column: 1 / -1; }
-.vdt-flight-host .drs-flight:has(.vdt-dynamics) { gap: var(--adt-space-2); }
-.vdt-flight-host .drs-flight .drs-phase { flex: none; }
-.vdt-flight-host .vdt-dynamics + .drs-mission:has(> p[hidden] + p[hidden] + .drs-progress[hidden]) { display: none; }
-@container drs (max-width: 680px) {
-  .vdt-flight-host .drs-stage .adt-docks[data-left="open"] .adt-dock--left { bottom: 118px; }
-  .vdt-flight-host .drs-stage .adt-docks[data-left="open"] .adt-dock--bottom {
-    left: 0; right: calc(var(--drs-map) + var(--adt-space-3)); align-items: flex-start;
-  }
-  .vdt-flight-host .drs-setup .drs-side-body { gap: 8px; padding-block: 6px; }
-  .vdt-flight-host .drs-setup .drs-side-foot { padding-bottom: 8px; }
-  .vdt-flight-host .drs-setup .drs-models { grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr)); }
-  .vdt-flight-host .drs-setup .drs-model { grid-template-columns: 48px minmax(0, 1fr); row-gap: 0; }
-  .vdt-flight-host .drs-setup .drs-model img { width: 48px; grid-row: span 2; }
-  .vdt-flight-host .drs-setup .drs-section-title { display: none; }
-  .vdt-flight-host .drs-flight .drs-pilot-pad { grid-template-columns: repeat(auto-fit, minmax(min(100%, 192px),1fr)); }
-  .vdt-flight-host .drs-pilot-hand + .drs-pilot-hand { margin-top: 0; }
-  .vdt-flight-host .drs-flight .drs-pilot-hint { grid-column: 1 / -1; }
-}
-
 /* Shared small parts. */
 .fs-hint { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 5px; border-radius: 50%; vertical-align: 1px;
   color: var(--adt-color-text-3); border: 1px solid var(--adt-color-border-strong); font-size: var(--adt-text-meta); font-weight: 700; line-height: 1; cursor: help; }
@@ -540,23 +512,12 @@
   .fs-mode:active { transform: scale(.995); }
 }
 
-.drs-readiness { margin: var(--adt-space-2) 0; display: grid; gap: var(--adt-space-1); font-size: var(--adt-text-small); }
-.drs-readiness > div { display: flex; gap: 4px; align-items: baseline; justify-content: space-between; }
-.drs-readiness dd { margin: 0; color: var(--adt-color-text-3); font-variant-numeric: tabular-nums; }
-.drs-readiness dd[data-ready="true"] { color: var(--adt-color-accent); font-weight: 600; }
-
-
 .vdt-flight-host .drs-world[data-assembling="true"] { pointer-events: none; }
 .vdt-flight-host .drs-world[data-assembling="true"]::after {
   content: ""; position: absolute; inset: 0; background: var(--adt-color-surface, #253347); opacity: .75;
   backdrop-filter: blur(18px);
 }
 @media (max-height: 610px) { .vdt-flight-host .drs-side-foot { max-height: 42%; overflow: auto; } }
-
-
-.vdt-flight-host .drs-test .drs-2-col { display: flex; flex-wrap: wrap; gap: 6px; }
-.vdt-flight-host .drs-test .drs-2-col > button { flex: 1 0 auto; }
-
 
 /* Two paths into the same selected model, then the archive for earlier tests. */
 .fs-modes{box-sizing:border-box;min-width:0;grid-template-columns:minmax(0,1fr);gap:clamp(16px,2cqi,28px)}

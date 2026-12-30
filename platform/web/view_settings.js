@@ -74,7 +74,8 @@ export function formerChoices(storage){
 // The flight rooms' own look counts only for somebody who never chose one on the map: the map must not turn dark
 // because a night was once tried in a room.
 function readLook(storage){
-  const {schema_version,station,...look}=readRecord(storage,LOOK_KEY)??readRecord(storage,'aerodt.drone.look')??{};
+  // How the sky is drawn (표현) and the smoothing of far edges are the system's since 2026-12-30: an old choice is let go.
+  const {schema_version,station,style,softEdges,...look}=readRecord(storage,LOOK_KEY)??readRecord(storage,'aerodt.drone.look')??{};
   return look;
 }
 

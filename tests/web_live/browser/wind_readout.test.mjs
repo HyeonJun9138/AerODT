@@ -14,27 +14,17 @@ registerHooks({resolve(specifier, context, next) {
 const {skyReadout, weatherReadout} = await import(new URL('platform/web/shell/weather_card.js', repo).href);
 const SKY = {name: '낮, 맑음', visibility: '시정 60 km'};
 const wind = (speed_mps, from_deg, up, profile) => ({speed_mps, from_deg, ned_mps: [0, 0, -up], profile});
-const parts = readout => {
-  const line = readout.button.querySelector('.drs-air-line');
-  const [, direction, speed, vertical] = line.children;
-  return {line, direction, speed, vertical};
-};
-const room = node => node.getAttribute('data-room').split('\n');
-// The number alone, as it is with every digit the same.
-const figures = (text, digit) => text.replace(/^\D+ /, '').replace(/\d/g, digit);
+const part = (readout, name) => readout.button.querySelector('.weather-card__' + name);
 
-test('a shifting wind keeps the room of the longest form of every reading, in both languages', () => {
-  for (const language of ['ko', 'en']) {
-    const readout = weatherReadout(fakeDocument, () => {}), p = parts(readout);
-    for (const speed of [0, .04, .3, 9.94, 9.96, 24.6, 41.2]) for (let from = 0; from < 360; from += 3) for (const up of [-11.8, -.4, 0, .04, 7.9]) {
-      readout.update(wind(speed, from, up, 'turbulence'), SKY, '', language);
-      for (const node of [p.direction, p.speed, p.vertical]) for (const digit of '0123456789') {
-        const text = node.textContent, number = figures(text, digit);
-        assert.ok(room(node).some(line => line.length >= text.length && (!/\d/.test(text) || line.endsWith(number))), language + ' ' + text);
-      }
-    }
-    assert.equal(p.line.dataset.shifting, 'true');
+test('a shifting wind says so, for the room of its longest reading, and a steady one does not', () => {
+  const readout = weatherReadout(fakeDocument, () => {});
+  for (const [kind, shifting, draft] of [['steady', 'false', ''], ['gust', 'true', ''], ['veer', 'true', '↑ 0.0'], ['turbulence', 'true', '↑ 0.0'], [undefined, 'false', '']]) {
+    readout.update(wind(3, 270, 0, kind), SKY, '', 'ko');
+    assert.equal(readout.button.getAttribute('data-shifting'), shifting, String(kind));
+    assert.equal(part(readout, 'wind').textContent, ['서풍 3.0 m/s', draft].filter(Boolean).join(' '), String(kind));
   }
+  const css = readFileSync(new URL('platform/web/shell/weather_card.css', repo), 'utf8');
+  assert.match(css, /\[data-shifting="true"\] \.weather-card__wind\{min-width:/);
 });
 
 test('the bar of a flight room says the amount that falls, the one its picture is drawn with', () => {
@@ -45,44 +35,31 @@ test('the bar of a flight room says the amount that falls, the one its picture i
   assert.doesNotMatch(said({time: 'noon', weather: 'clear'}), /mm\/h/);
 });
 
-test('only a wind that changes by itself keeps spare room', () => {
-  const readout = weatherReadout(fakeDocument, () => {}), {line, vertical} = parts(readout);
-  for (const [kind, shifting] of [['steady', 'false'], ['gust', 'true'], ['veer', 'true'], ['turbulence', 'true'], [undefined, 'false']]) {
-    readout.update(wind(3, 270, 0, kind), SKY, '', 'ko');
-    assert.equal(line.dataset.shifting, shifting, String(kind));
-    // Gusts along the ground have no draught to show; the other two show it at zero too.
-    assert.equal(vertical.textContent, ['veer', 'turbulence'].includes(kind) ? '↑ 0.0' : '', String(kind));
-  }
-  // A drone's flight names the profile `kind`, and a setting that is not flown yet has no draught.
-  readout.update({speed_mps: 3, from_deg: 270, ned_mps: [0, 3, 0], kind: 'veer'}, SKY, '', 'ko');
-  assert.equal(line.dataset.shifting, 'true');
-  readout.update({speed_mps: 3, from_deg: 270, profile: 'turbulence'}, SKY, '', 'ko', true);
-  assert.equal(line.dataset.shifting, 'true');
-  assert.equal(vertical.textContent, '');
-  assert.match(readout.button.textContent, /설정서풍 270°3\.0 m\/s/);
-});
-
-test('the words of a steady wind are what they were', () => {
-  const readout = weatherReadout(fakeDocument, () => {}), {line} = parts(readout);
-  for (const [value, language, words] of [[wind(7.42, 45, 1.5), 'ko', '북동풍 045°7.4 m/s↑ 1.5'], [wind(7.42, 45, -1.5), 'en', 'NE 045°7.4 m/s↓ 1.5'],
-    [wind(3, 359.6, .05), 'ko', '북풍 000°3.0 m/s'], [wind(0, 45, 0), 'ko', '무풍0.0 m/s'], [wind(0, 45, 0), 'en', 'Calm0.0 m/s'], [null, 'ko', '—— m/s']]) {
+test('the card says what its weather does, the sky, the wind by name and the sight, and all of it to a reader', () => {
+  const readout = weatherReadout(fakeDocument, () => {});
+  for (const [value, language, words] of [[wind(7.42, 45, 1.5), 'ko', '북동풍 7.4 m/s ↑ 1.5'], [wind(7.42, 45, -1.5), 'en', 'NE 7.4 m/s ↓ 1.5'],
+    [wind(3, 359.6, .05), 'ko', '북풍 3.0 m/s'], [wind(0, 45, 0), 'ko', '무풍'], [wind(0, 45, 0), 'en', 'Calm']]) {
     readout.update(value, SKY, '', language);
-    assert.equal(line.textContent, words);
+    assert.equal(part(readout, 'wind').textContent, words);
   }
-  assert.equal(readout.update(wind(7.42, 45, 1.5), SKY, '기체 위치의 바람', 'ko'), '북동풍 045° 7.4 m/s ↑ 1.5 m/s');
-  assert.equal(readout.button.getAttribute('aria-label'), '날씨와 바람. 기체 위치의 바람, 낮, 맑음, 시정 60 km, 북동풍 045° 7.4 m/s ↑ 1.5 m/s');
+  assert.equal(readout.update(wind(7.42, 45, 1.5), SKY, '비행에 적용', 'ko'), '북동풍 045° 7.4 m/s ↑ 1.5 m/s');
+  assert.deepEqual(['does', 'sky', 'sight'].map(name => part(readout, name).textContent), ['비행에 적용', SKY.name, SKY.visibility]);
+  assert.match(readout.button.getAttribute('aria-label'), /^날씨와 시간\. 비행에 적용, 낮, 맑음, 시정 60 km, 북동풍 045°/);
 });
 
 test('the arrow turns without touching the words', () => {
-  const readout = weatherReadout(fakeDocument, () => {}), {line} = parts(readout);
-  const arrow = readout.button.querySelector('.drs-wind-arrow');
+  const readout = weatherReadout(fakeDocument, () => {}), arrow = part(readout, 'arrow');
   readout.update(wind(6, 270, .4, 'turbulence'), SKY, '', 'ko');
-  const words = line.textContent;
+  const words = part(readout, 'wind').textContent;
   assert.equal(arrow.style.transform, 'rotate(90deg)');
   readout.turn(wind(8, 300, -.2, 'turbulence'));
   assert.equal(arrow.style.transform, 'rotate(120deg)');
-  assert.equal(arrow.hidden, false);
-  assert.equal(line.textContent, words);
+  assert.equal(part(readout, 'wind').textContent, words);
   readout.turn(wind(0, 300, 0, 'turbulence'));
   assert.equal(arrow.hidden, true);
+});
+
+test('the picture of the card is that of the sky: sun, moon, cloud, rain, snow', () => {
+  const icon = (weather, time = 'noon') => skyReadout({weather, time, amount: 5}, '', 'ko').icon;
+  assert.deepEqual([icon('clear'), icon('clear', 'night'), icon('cloudy'), icon('rain'), icon('snow', 'night')], ['sun', 'moon', 'cloud', 'rain', 'snow']);
 });

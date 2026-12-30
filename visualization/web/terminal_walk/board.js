@@ -1,4 +1,4 @@
-// Use the same rows on the wall and in the accessible, scrollable timetable.
+// The same rows on the wall and in the timetable of the panel.
 const labels={
   scheduled:['예정','Scheduled'],boarding:['탑승 안내','Boarding'],late:['지연','Delayed'],
   cancelled:['취소','Cancelled'],departed:['출발','Departed'],arrived:['도착','Arrived'],
@@ -14,9 +14,8 @@ export function clock(seconds,short=false) {
 }
 export function messages(feed,t,translate=x=>x) {
   const empty=feed?.state==='loading'?t('운항 계획 불러오는 중','Loading flights'):
-    feed?.state==='error'?t('시간표 연결 재시도 중','Reconnecting to schedule'):
-    feed?.state==='empty'?t('연결된 운항 일정 없음','No linked schedule'):
-    !feed?t('비행 시뮬레이션 실내 관람','Flight simulator tour'):t('예정 운항 없음','No scheduled flights');
+    feed?.state==='error'?t('시간표 다시 연결 중','Reconnecting to the timetable'):
+    t('예정 운항 없음','No scheduled flights');
   const rows=(feed?.board()??[]).map(row=>{
     const status=t(...(labels[row.status]??labels.scheduled));
     const delay=row.delay?' +'+row.delay+t('분',' min'):'';
@@ -27,61 +26,39 @@ export function messages(feed,t,translate=x=>x) {
   return {clock:clock(feed?.time,true),departures,arrivals,empty};
 }
 
+// The rows of the panel 시간표. A departure is followed when it is pressed; on the monitored day the time of a flight still
+// to come leads to the minutes before it.
 export function paintTimetable(hud,board) {
-  const {t,feed,el,button,body}=hud;
+  const {t,feed,el,body}=hud;
   const departures=hud.direction==='departure',rows=departures?[...board.departures]:board.arrivals;
-  // Keep the selected departure in sight when it moves to the completed end of the timetable.
+  // The followed departure stays in sight when it moves to the completed end of the timetable.
   const chosen=departures&&hud.selected?rows.findIndex(r=>r.flight_id===hud.selected):-1;
   if(chosen>0)rows.unshift(rows.splice(chosen,1)[0]);
   const digest=JSON.stringify([hud.direction,hud.selected,board.empty,rows.map(r=>[r.flight_id,r.gate,r.status_text,r.time,r.passengers,r.nextService,r.actual])]);
   if(digest===hud.boardKey)return;
   hud.boardKey=digest;
-  const keys=[t('시각','Time'),t('편명','Flight'),departures?t('목적지','To'):t('출발지','From'),
-    t('탑승구','Gate'),t('상태','Status')];
-  const line=(tag,values)=>{
-    const row=el('div','tw-row');
-    row.setAttribute('role','row');
-    for(const v of values){
-      const cell=el('span');
-      cell.setAttribute('role',tag);
-      if(v?.nodeType)cell.append(v);else cell.textContent=v??'–';
-      row.append(cell);
-    }
-    return row;
-  };
+  const press=(node,title,action)=>{node.type='button';node.title=title;node.onclick=action;return node;};
   const previous=body.scrollTop;
-  const header=line('columnheader',keys);
-  const items=[header];
-  for(const r of rows){
-    const here=feed.kind==='watch'&&r.actual==null&&r.status!=='cancelled';
-    const show=here?button(r.time,()=>{
-      const when=r.time_s-(departures?900:120);
-      feed.seek(when-feed.time);hud.toggle('board',false);
-      if(departures&&r.status!=='cancelled')hud.selectGate(r.gate??'',r.flight_id,r.nextService);
-    },'tw-jump'):r.time;
-    if(here)show.title=t(departures?'출발 15분 전으로 이동':'도착 2분 전으로 이동',
-      departures?'View 15 min before departure':'View 2 min before arrival');
-    const found=hud.floor.lifts.find(l=>l.gate===r.gate);
-    const selectable=departures&&r.status!=='cancelled';
-    const follow=()=>hud.selectGate(found?r.gate:'',selectable?r.flight_id:null,r.nextService);
-    const gate=found?button(r.gate,follow,'tw-gate'):r.gate;
-    if(found)gate.title=t('탑승구 길 안내','Show gate direction');
-    const flight=selectable?button(r.flight_id,follow,'tw-flight'):el('span','tw-flight',r.flight_id);
-    if(selectable)flight.title=t('탑승 현황과 탑승구 안내','Boarding progress and gate directions');
+  const items=rows.map(r=>{
+    const lift=hud.floor.lifts.some(l=>l.gate===r.gate),followed=departures&&r.status!=='cancelled';
+    const follow=()=>hud.selectGate(lift?r.gate:'',followed?r.flight_id:null,r.nextService);
+    const ahead=feed.kind==='watch'&&r.actual==null&&r.status!=='cancelled';
+    const time=ahead?press(el('button','tw-row__time',r.time),departures?t('출발 15분 전으로','15 min before departure'):t('도착 2분 전으로','2 min before arrival'),()=>{
+      feed.seek(r.time_s-(departures?900:120)-feed.time);hud.toggle('board',false);
+      if(followed)hud.selectGate(r.gate??'',r.flight_id,r.nextService);
+    }):el('span','tw-row__time',r.time);
     const count=r.passengers??(r.recorded?r.seats:null);
-    if(Number.isInteger(count)){
-      const note=(r.passengers==null?t('추정 ','Est. '):'')+count+t('명',' pax');
-      flight.append(el('small','',note));
-    }
-    const status=el('span','tw-status',r.status_text);
-    if(Number.isFinite(r.actual))status.append(el('small','',t('실제 ','Actual ')+clock(r.actual,true)));
-    else if(r.nextService)status.append(el('small','',t('다음 운항일','Next service day')));
-    const row=line('cell',[show,flight,r.counterpart_name,gate,status]);
+    const about=[r.flight_id,r.gate,Number.isInteger(count)?(r.passengers==null?t('약 ','about '):'')+count+t('명',' people'):null].filter(Boolean).join(', ');
+    const main=el(followed||lift?'button':'span','tw-row__main',el('strong','',r.counterpart_name),el('small','',about));
+    if(followed||lift)press(main,followed?t('탑승 현황과 길 안내','Boarding and the way'):t('길 안내','The way'),follow);
+    const end=el('span','tw-row__end',el('span','',r.status_text));
+    if(Number.isFinite(r.actual))end.append(el('small','',clock(r.actual,true)));
+    else if(r.nextService)end.append(el('small','',t('다음 운항일','Next day')));
+    const row=el('div','tw-row',time,main,end);
     if(departures&&r.flight_id===hud.selected)row.setAttribute('aria-current','true');
     row.dataset.status=r.delay?'late':r.status;
-    items.push(row);
-  }
-  if(!rows.length)items.push(el('p','tw-empty',board.empty));
-  body.replaceChildren(...items);
+    return row;
+  });
+  body.replaceChildren(...(items.length?items:[hud.parts.empty(document,board.empty)]));
   body.scrollTop=previous;
 }

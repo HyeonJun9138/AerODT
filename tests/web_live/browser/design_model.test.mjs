@@ -152,7 +152,7 @@ test('the inertia of a small drone keeps its places',()=>{
 });
 
 test('both models are drawn, the chosen one first and in front',()=>{
-  for(const [side,first] of [['avl','AVL'],['formula','간이 계산']]){
+  for(const [side,first] of [['avl','정밀 해석'],['formula','간이 계산']]){
     const lift=graph(read(winged(),side).lift,'양력 곡선');
     assert.deepEqual(lift.series.map(s=>[s.name===first,s.quiet]),[[true,false],[false,true]]);
     const share=graph(read(winged(),side).stability,'안정 미계수').rows[0].values;

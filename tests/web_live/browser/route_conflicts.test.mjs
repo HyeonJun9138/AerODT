@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {darkCss} from './css_text.mjs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
 import {RouteCard} from '../../../solutions/aam/integrated_operations/ui/planning/route_card.js';
 import {RoutePanel, fixedSegment, problemText, conflictText, drawnColourNote, linkFromForm, CONFLICT_BATCH} from '../../../solutions/aam/integrated_operations/ui/planning/route_panel.js';
@@ -10,7 +9,7 @@ import {FALLBACK_OPTIONS} from '../../../solutions/aam/integrated_operations/ui/
 
 const web = new URL('../../../platform/web/', import.meta.url);
 const app = readFileSync(new URL('app.js', web), 'utf8');
-const css = darkCss(readFileSync(new URL('styles.css', web), 'utf8'));
+const css = readFileSync(new URL('styles.css', web), 'utf8');
 
 const seoul = {latitude: 37.53, longitude: 126.93};
 const fatos = [
@@ -61,8 +60,8 @@ test('a FATO fixes the run: climbing away from one, descending into one; the for
   assert.deepEqual(linkFromForm({from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C'}).definition, {from: 'fato:vp-1:F1', to: 'rn-a', segment: 'C'});
   assert.match(problemText('from: this FATO does not take off'), /이륙용이 아닌 FATO/);
   assert.match(problemText('segment: a route leaves a FATO climbing (C)'), /상승/);
-  assert.match(conflictText(report(1)), /⚠ 건물 충돌 1동, 가장 가까운 타워 87 m \(지붕 112 m\), 경로 85 m, 여유 -27 m/);
-  assert.match(conflictText(report(0, 2)), /△ 건물 근접 2동/);
+  assert.match(conflictText(report(1)), /^건물 충돌 1동, 가장 가까운 타워 87 m \(지붕 112 m\), 경로 85 m, 여유 -27 m/);
+  assert.match(conflictText(report(0, 2)), /^건물 근접 2동/);
   assert.match(conflictText(report(0)), /여유 충분/);
 });
 
@@ -231,10 +230,9 @@ test('the page wires the check: a long request for the batches, the map supplies
   assert.match(app, /conflictRequest:ids=>liveGlobe\?\.routeConflictRequest\(ids\)/);
   assert.match(app, /onConflicts:reports=>liveGlobe\?\.showRouteConflicts\(reports\)/);
   assert.match(css, /\.route-part\.route-locked\{cursor:not-allowed\}/);
-  // The card's warning text is written in the colour the map draws the link
-  // in, so the two can never drift apart and mean different things.
-  assert.ok(css.includes(`.route-conflict{color:${CONFLICT_COLOR}}`), 'conflict note matches the map');
-  assert.ok(css.includes(`.route-tight{color:${TIGHT_COLOR}}`), 'proximity note matches the map');
+  // The map draws both in red, the nearer one full; the card says them in the two status words of the design system,
+  // readable on a white panel as on a dark one.
+  assert.match(css, /\.route-conflict\{color:var\(--adt-color-status-danger\)\}\.route-tight\{color:var\(--adt-color-status-(?:caution|danger)\)\}/);
 });
 
 test('the card says which colour the map is using, and why it is not the segment colour', () => {

@@ -6,7 +6,7 @@ import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
 // Geometry comes from the server's model-library layout in local metres; this
 // layer only resolves the ground height, converts to world positions and
 // draws. It holds no definitions of its own.
-import {cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js';
+import {PAINT, cachedApron, paintChargerFace, paintShelterFace, rotateLayout} from './vertiport_paint.js';
 import {ApronAhead} from './apron_ahead.js';
 import {handheld, HANDHELD} from './memory_class.js';
 import {DeckLights, elevationOf, lampsOf} from './deck_lights.js';
@@ -1026,10 +1026,14 @@ export class VertiportLayer {
         // The deck is a slab of its own, oversailing the building: the edge
         // beam here, the storeys under it in the mesh the base carries.
         descriptions.push({id: prefix + 'platform', polygon: {hierarchy: new C.PolygonHierarchy(state.world.outline),
-          height: state.top - plan.slab_m, extrudedHeight: state.top,
+          height: state.top - plan.slab_m, extrudedHeight: state.top, closeTop: false,
           material: this.color(massingColour(plan.profile, 'fascia'), fade),
           outline: true, outlineColor: this.color(PLATFORM_EDGE, fade * .43), outlineWidth: 1,
           distanceDisplayCondition: within(NEAR_METRES * 4)}});
+        // Its top is concrete from the start. The painted deck comes over it when its picture is there; until then the
+        // pale tone of the edge lay under the aircraft like a white sheet, for seconds after a jump (2026-12-30).
+        descriptions.push({id: prefix + 'deck-plain', polygon: {hierarchy: new C.PolygonHierarchy(state.world.outline),
+          height: state.top, material: this.color(PAINT.deck, fade), distanceDisplayCondition: within(NEAR_METRES * 4)}});
         // The mass of the body, from below the lowest ground to the floor of
         // the glazed storey. Above ground the cladding and the base cover it;
         // what stays visible is the part of a slope they do not reach.

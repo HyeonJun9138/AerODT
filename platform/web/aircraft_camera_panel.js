@@ -1,9 +1,12 @@
-import {buildElement,buildSvg} from './dom_builder.js';
+import {buildElement} from './dom_builder.js';
+import {openMenu,segmented,toggle,button} from './design_system/parts.js';
 import {CameraDetectionSession} from './camera_detection_session.js';
 import {INTRUDERS} from './intruder_injection.js';
 import {PerceptionTracks} from './camera_perception.js';
 import {interiorText} from './shell/interior_language.js';
-const VIEWS={front:['↑','전방'],left:['←','좌측'],right:['→','우측'],rear:['↓','후방'],down:['⊙','하방']};
+// Called as on the map.
+const {mapEntityName}=await import(import.meta.url.startsWith('file:')?'../../visualization/web/entity_labels.js':'/visualization/entity_labels.js');
+const VIEWS={front:'전방',left:'좌측',right:'우측',rear:'후방',down:'하방'};
 const KINDS=new Set(['uam','aircraft','helicopter','drone']);
 const LABELS={bird:'새',drone:'드론',airplane:'비행기',helicopter:'헬리콥터','fixed-wing drone':'고정익 드론'};
 const AXES={forward:[1,0,0],up:[0,1,0]};
@@ -62,7 +65,7 @@ export class AircraftCameraPanel {
   this.perception=perception??new PerceptionTracks({now});
   this.session=new CameraDetectionSession({now,request:async(body,signal)=>{
    const response=await fetch('/api/camera/detect',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
-   if(!response.ok){let detail;try{const error=await response.json();detail=error.detail??error.message;}catch{}throw new Error(typeof detail==='string'?detail:`AI 연결 실패 (${response.status})`);}return response.json();
+   if(!response.ok){let detail;try{const error=await response.json();detail=error.detail??error.message;}catch{}throw new Error(typeof detail==='string'?detail:'인식 연결 실패');}return response.json();
   },release:id=>fetch(`/api/camera/session/${encodeURIComponent(id)}`,{method:'DELETE'}),onStatus:text=>{if(this.aiStatus)this.aiStatus.textContent=text;},onResult:(result,frame)=>{this.result={result};this.paint();this.perceive(result,frame);}});
  }
  el(tag,props,...children){return buildElement(this.document,tag,props,...children);}
@@ -78,7 +81,7 @@ export class AircraftCameraPanel {
   this.entity=entity;this.replayPlan=entity.source==='replay'?this.globe.flightLayer?.plan:null;
   if(!this.root)this.build();else this.workspace.reveal(this.root);
   if(changed){this.releaseIntruders();this.releasePerception();this.mode='front';this.setAi(false);this.camera?.stop();this.result=null;this.cover.hidden=false;this.cover.textContent='카메라 준비 중';this.presentedFrame=this.camera?.frameNumber??0;this.lastStart=-Infinity;}
-  this.name.textContent=entity.callsign?.trim()||entity.name||entity.entity_id;
+  this.name.textContent=entity.callsign?.trim()||mapEntityName(entity);
   this.session.select(entity.entity_id,this.mode);this.updateControls();this.schedule();
  }
  releaseIntruders(){this.intruders?.clear();if(this.intruderStatus)this.intruderStatus.textContent='';}
@@ -93,45 +96,32 @@ export class AircraftCameraPanel {
  releasePerception(){this.perception?.clear();}
  observeReplay(entity){if(this.entity?.source==='replay'&&entity?.entity_id!==this.entity.entity_id)this.close();}
  build(){
-  this.root=this.el('div',{class:'aircraft-camera-panel'});this.name=this.el('span',{class:'ac-name'});
-  this.aiButton=this.el('button',{type:'button',class:'ac-ai','aria-label':'AI Model ON',onclick:()=>this.setAi(!this.session.enabled)});
-  this.root.append(this.el('div',{class:'ac-heading'},this.name,this.aiButton));
+  this.root=this.el('div',{class:'aircraft-camera-panel'});
   this.viewport=this.el('div',{class:'ac-viewport'});this.canvas=this.el('canvas',{width:576,height:288,'aria-label':'선택 기체의 시뮬레이션 카메라 영상'});
   this.raw=this.el('canvas',{width:576,height:288});this.cover=this.el('span',{class:'ac-cover',text:'카메라 준비 중'});
-  this.viewport.append(this.canvas,this.cover);this.root.append(this.viewport);
-  const directions=this.el('div',{class:'ac-directions','aria-label':'카메라 시야 선택'});this.buttons={};
-  const icon=buildSvg(this.document,'svg',{viewBox:'0 0 40 40','aria-hidden':'true'},buildSvg(this.document,'path',{d:'M20 3 24 17 35 24 35 28 23 24 23 32 27 35 27 37 20 35 13 37 13 35 17 32 17 24 5 28 5 24 16 17Z',fill:'currentColor'}));
-  directions.append(this.el('span',{class:'ac-aircraft'},icon));
-  for(const [mode,[arrow,label]] of Object.entries(VIEWS)){
-   const button=this.el('button',{type:'button',class:`ac-direction ac-${mode}`,'aria-label':`${label} 카메라`,title:`${label} 카메라`,onclick:()=>this.setDirection(mode)},this.el('span',{'aria-hidden':'true',text:arrow}),this.el('span',{text:label}));
-   this.buttons[mode]=button;directions.append(button);
-  }
-  this.root.append(directions);
+  // Which aircraft this is, and the frame rate of the picture on pointing at it.
+  this.name=this.el('span',{class:'ac-name'});
+  this.viewport.append(this.canvas,this.name,this.cover);
+  this.directions=segmented(this.document,{items:Object.entries(VIEWS).map(([id,label])=>({id,label})),value:this.mode,label:'카메라 방향',size:'s',full:true,onChange:mode=>this.setDirection(mode)});
+  this.detect=toggle(this.document,{label:'물체 인식',value:this.session.enabled,onChange:on=>this.setAi(on)});
+  this.aiStatus=this.el('span',{class:'ac-ai-status',hidden:true});
   // Put something in front of the aircraft on purpose. It crosses the view, the
   // detector gets a look at it, and the same object reaches the risk side - the
   // question being asked is what the two make of it, so it has to be one object.
+  let obstacles=null;
   if(this.intruders){
-   const row=this.el('div',{class:'ac-intruders','aria-label':'장애물 출현'});
-   row.append(this.el('span',{class:'ac-intruder-label',text:'출현'}));
-   for(const [kind,spec] of Object.entries(INTRUDERS))
-    row.append(this.el('button',{type:'button',class:'ac-intruder','data-kind':kind,
-     title:`${spec.label}: 카메라 앞을 가로질러 통과, 약 ${spec.speed_mps} m/s, ${spec.ahead_m} m 앞`,
-     onclick:()=>this.launchIntruder(kind)},`${spec.label} 출현`));
+   obstacles=button(this.document,{label:'장애물 출현',size:'s',press:()=>openMenu(obstacles,this.obstacleRows(),{label:'장애물 출현',side:'above',align:'end'})});
    this.intruderStatus=this.el('span',{class:'ac-intruder-status',text:''});
-   row.append(this.intruderStatus);
-   this.root.append(row);
    this.intruders.onChange=count=>{if(this.intruderStatus)this.intruderStatus.textContent=count?`통과 중 ${count}`:'';};
   }
-  this.aiStatus=this.el('span',{text:'AI OFF'});this.videoStatus=this.el('span',{text:'시뮬레이션 카메라'});
-  // Frame rate and cost of the camera itself, so a slow image is a number.
-  this.perf=this.el('span',{class:'ac-perf',title:'카메라 프레임 속도, 한 프레임의 평균 비용 (최근 최대), 이 카메라가 실제로 차지한 메인 스레드 비율',text:''});
-  this.root.append(this.el('div',{class:'ac-status','aria-live':'polite'},this.videoStatus,this.perf,this.aiStatus));
-  this.entry=this.workspace.manage(this.root,{kind:'aircraft-camera',label:'기체 카메라',width:420,height:450,onClose:()=>this.close()});
+  this.root.append(this.viewport,this.el('div',{class:'ac-foot'},this.directions.root,
+   this.el('div',{class:'ac-row'},this.detect.root,this.aiStatus,this.intruderStatus,obstacles)));
+  this.entry=this.workspace.manage(this.root,{kind:'aircraft-camera',label:'기체 카메라',onClose:()=>this.close()});
   // One camera for the life of the page: closing the window only pauses it,
   // so opening it again does not create a second WebGL context and compile
   // every program from scratch. It draws into whichever canvas the window has.
-  const onStatus=state=>{this.videoStatus.textContent=state.age==='NO VIDEO'?'영상 수신 불가':'시뮬레이션 카메라';if(state.age==='NO VIDEO'){this.cover.hidden=false;this.cover.textContent=state.text;}
-   if(this.perf)this.perf.textContent=Number.isFinite(state.fps)?`${state.fps} fps, ${state.ms} ms${Number.isFinite(state.duty)?`, 스레드 ${state.duty}%`:''}${state.last>state.ms*2?` (최대 ${state.last})`:''}`:'';};
+  const onStatus=state=>{if(state.age==='NO VIDEO'){this.cover.hidden=false;this.cover.textContent=state.text;}
+   if(this.viewport)this.viewport.title=Number.isFinite(state.fps)?`초당 ${state.fps}장`:'';};
   if(this.camera&&typeof this.camera.attach==='function'){this.camera.attach(this.raw);this.camera.onStatus=onStatus;}
   else this.camera=new this.Camera(this.globe,this.raw,onStatus,{cleanFrame:true,hideOwn:true});
   this.presentedFrame=this.camera.frameNumber??0;
@@ -139,11 +129,13 @@ export class AircraftCameraPanel {
  }
  updateControls(){
   if(!this.root)return;
-  for(const [mode,button] of Object.entries(this.buttons))button.setAttribute('aria-pressed',String(mode===this.mode));
-  this.aiButton.title='비행물체 YOLOv8m / ByteTrack';this.aiButton.setAttribute('aria-pressed',String(this.session.enabled));this.aiButton.textContent=this.session.enabled?'AI Model ON':'AI Model OFF';
-  this.aiButton.setAttribute('aria-label',this.session.enabled?'AI Model OFF로 전환':'AI Model ON으로 전환');
+  this.directions.set(this.mode);this.detect.set(this.session.enabled);
+  this.aiStatus.hidden=!this.session.enabled;
  }
  setDirection(mode){if(!VIEWS[mode]||mode===this.mode)return;this.mode=mode;this.result=null;this.session.select(this.entity?.entity_id,mode);this.camera?.clear();this.presentedFrame=this.camera?.frameNumber??0;this.camera?.set({enabled:true,mode});if(this.cover){this.cover.hidden=false;this.cover.textContent='시야 전환 중';}this.updateControls();}
+ obstacleRows(){
+  return Object.entries(INTRUDERS).map(([kind,spec])=>({label:spec.label,press:()=>this.launchIntruder(kind)}));
+ }
  // Launched around the aircraft this camera is mounted on, so it crosses this
  // view rather than somewhere else's.
  launchIntruder(kind){

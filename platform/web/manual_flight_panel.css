@@ -1,163 +1,23 @@
-.manual-flight-panel{position:fixed;inset:0;z-index:40;pointer-events:none;color:#dcebf3;font:12px 'Segoe UI','Malgun Gothic',sans-serif}
-.manual-toolbar{pointer-events:auto;background:var(--chrome-surface,#556067);border:1px solid #95b6c14d;border-radius:12px;box-shadow:0 8px 28px #0003}
-.manual-toolbar{width:max-content;position:absolute;top:80px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:10px 14px;max-width:calc(100vw - 40px);flex-wrap:wrap}.manual-toolbar button,.manual-toolbar select{font:inherit;color:inherit;background:#ffffff08;border:1px solid #95b6c14d;border-radius:6px;padding:7px 10px}.manual-toolbar [aria-pressed=true]{background:#99e5d622;border-color:#99e5d6}.manual-status{font-size:11px;color:#b4cbd6}.manual-toolbar :focus-visible{outline:2px solid #99e5d6;outline-offset:2px}
-
-/* Compact controls: two selectors, resume/exit, with a separate quiet status line. */
-.manual-toolbar{top:70px;gap:6px;padding:8px 12px;max-width:min(580px,calc(100vw - 180px));justify-content:center}
-
-.manual-flight-panel{--manual-left:var(--rail-width,76px);left:var(--manual-left);right:0;top:0;bottom:0;outline:none}
-body[data-focus] .manual-flight-panel{--manual-left:0px}
-.manual-toolbar{left:50%;top:64px;box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);overflow:visible}
-.manual-toolbar select{color-scheme:dark;background:#263b47;color:#f2f6f8;min-height:34px;cursor:pointer}
-.manual-toolbar select option{background:#263b47;color:#f2f6f8}
-
-
-/* One control carrying the state and, when there is one, the way out of it.
-   The dot is the glance; the word is the answer; pressing it is the fix. */
-.manual-state{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;
-  border:1px solid #95b6c14d;background:#ffffff08;color:inherit;font:inherit;line-height:1;white-space:nowrap}
-.manual-state[aria-disabled=true]{cursor:default}
-/* T: where the aircraft is between hovering and the wing, and the button that takes it to the other. */
-.manual-phase{font-size:12px;font-weight:650;white-space:nowrap;min-width:4.6em;text-align:center}
-.manual-held{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--adt-color-text-2)}
-.manual-held[hidden]{display:none}
-/* On a phone the bar has no room for it. */
-@media(max-width:640px){.manual-held{display:none}}
-.manual-wing{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.manual-wing kbd{font:inherit;font-size:11px;font-weight:650;line-height:1;padding:3px 6px;border:1px solid currentColor;border-radius:5px;opacity:.75}
-@media(hover:none) and (pointer:coarse){.manual-wing kbd{display:none}}  /* no keyboard, no key to name */
-.manual-toolbar .manual-wing:disabled{opacity:1;color:var(--adt-color-text-2);background:transparent;border-style:dashed;cursor:default}
-.manual-state[aria-disabled=false]{cursor:pointer}
-.manual-state[aria-disabled=false]:hover{background:#ffd79a26;border-color:#ffcf7acc}
-.manual-badge{font-size:9px;font-weight:700;letter-spacing:1.3px;color:#9fbecb}
-.manual-dot{width:7px;height:7px;border-radius:50%;background:#8aa2ae;flex:none}
-/* A fixed box for the word. '조작 중' is wider than '재개', and letting the
-   chip breathe with it re-laid the whole action row every time the state
-   changed -- the strip flipped between one line and two while flying. */
-.manual-status{font-size:11px;color:#dceaf2;font-variant-numeric:tabular-nums;min-width:3.6em;text-align:center}
-.manual-state[data-state=active]{border-color:#7ee3c466;background:#7ee3c418}
-.manual-state[data-state=active] .manual-dot{background:#7ee3c4;box-shadow:0 0 8px #7ee3c480}
-.manual-state[data-state=active] .manual-status{color:#9defd2}
-.manual-state[data-state=held]{border-color:#ffcf7a8c;background:#ffcf7a1f}
-.manual-state[data-state=held] .manual-dot{background:#ffcf7a;box-shadow:0 0 8px #ffcf7a66}
-.manual-state[data-state=held] .manual-status{color:#ffdda6;font-weight:600}
-.manual-state[data-state=linking] .manual-dot,.manual-state[data-state=preparing] .manual-dot{background:#8fd0e6}
-.manual-state[data-state=linking] .manual-status,.manual-state[data-state=preparing] .manual-status{color:#b9dff0}
-.manual-state[data-state=closed] .manual-status{color:#a8b9c2}
-.manual-toolbar .manual-exit{color:#e8b6ae;border-color:#c9857c3d}
-.manual-toolbar .manual-exit:hover{background:#e0867c24;border-color:#e0867c8c;color:#ffd2ca}
-
-/* The joystick gear. Only present while a stick is the input source, so the
-   strip keeps the width it was measured at for everyone else. */
-.manual-toolbar .manual-tune{padding:6px 9px;line-height:1;font-size:13px;min-height:34px}
-.manual-toolbar .manual-tune[hidden]{display:none}
-.manual-toolbar .manual-tune[data-alert=true]{border-color:#e0867c8c;color:#ffd2ca;background:#e0867c24}
-@media(max-height:540px){.manual-toolbar{top:44px}}
-
-/* Before the cockpit is entered the strip has no dashboard to live in, so it
-   floats at the top -- which is exactly where the day's console sits. The
-   console already measures itself for everything else that wants that line. */
-body[data-scenario-console] .manual-toolbar{top:calc(var(--scenario-console-height,160px) + 78px)}
-
-/* Under the work windows (z 10 and up), over the map: 수동 조종 has the same button for the time a window lies on it. */
-.manual-locate{position:fixed;right:18px;top:100px;z-index:9;display:flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #6fffe080;border-radius:9px;background:#163c3dee;color:#9dffe8;font:600 12px 'Segoe UI','Malgun Gothic',sans-serif;box-shadow:0 4px 16px #0004;cursor:pointer}
-.manual-locate[hidden]{display:none!important}.manual-locate:hover{background:#205653}.manual-locate:focus-visible{outline:2px solid #6fffe0;outline-offset:3px}
-@media(max-width:600px){.manual-locate{top:76px;right:10px;padding:9px 11px}}
-/* While the bar of a day stands at the top, below it: on a phone the button lay on 운항 끝내기. */
-body[data-scenario-console] .manual-locate{top:calc(var(--map-top,64px) + var(--scenario-console-height,56px) + var(--adt-space-2))}
-
-.manual-touch{
-  position:fixed;
-  z-index:45;
-  inset:0 0 calc(var(--aircraft-dashboard-height,0px) + 10px) var(--left-offset,0px);
-  pointer-events:none;
-}
-.manual-touch[hidden], .manual-touch [hidden]{display:none!important}
+/* A flight by hand on the map (cockpit/manual_flight_panel.js): its strip is the shared one (shell/flight_strip.css), the
+   touch circles are those of a flight room (shell/touch_sticks.css). Here is only where the circles stand on the map. */
+.manual-touch{position:fixed;z-index:45;pointer-events:none;
+  inset:var(--map-top,0px) var(--right-offset,0px) max(12px,env(safe-area-inset-bottom)) var(--left-offset,0px)}
+.manual-touch[hidden],.manual-touch [hidden]{display:none!important}
 .manual-touch .touch-sticks{--stick-size:clamp(88px,min(26vw,30dvh),162px)}
-.manual-touch__tools{
-  position:absolute;
-  inset:auto auto max(12px,env(safe-area-inset-bottom)) 50%;
-  transform:translateX(-50%);
-  display:grid;
-  justify-items:center;
-  gap:6px;
-  white-space:nowrap;
-}
-.manual-touch__power{
-  color:var(--adt-flight-text-1);
-  background:var(--adt-flight-surface);
-  border:1px solid var(--adt-flight-border);
-  font-variant-numeric:tabular-nums;
-  border-radius:var(--adt-radius-pill);
-  padding:4px 8px;
-  font-size:var(--adt-text-small);
-}
-.manual-touch .manual-touch__toggle{
-  pointer-events:auto;
-  min-height:42px;
-  padding-inline:9px;
-  font-size:var(--adt-text-small);
-  background:var(--adt-color-surface-float);
-}
-.manual-touch .manual-touch__toggle[aria-pressed=true]{color:var(--adt-color-accent);border-color:var(--adt-color-accent)}
-.manual-touch .manual-touch__toggle[aria-pressed=true]::before{content:'✓'}
 body[data-focus] .manual-touch{left:0}
-@media(max-width:559px){
-  body:not([data-focus]) .manual-touch{bottom:calc(var(--aircraft-dashboard-height,0px) + 10px + var(--app-credit-room,0px))}
+#manual-strip:focus{outline:none}
+#map-stage:has(.picture-window:not([hidden]))>.key-hints{display:none}
+/* A phone held upright: the circles stand over the strip, which takes the width. */
+@media(max-width:640px){.manual-touch{bottom:calc(136px + env(safe-area-inset-bottom))}.manual-touch .touch-sticks{--stick-size:clamp(96px,30vw,128px)}}
+/* The source of the map stands clear of the left circle, which it covered. */
+@media(max-width:640px),(max-height:480px){
+  body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])):has(>.manual-touch[data-pilot=true]) .stage-credit{top:calc(var(--app-topbar-height,52px) + 76px);bottom:auto}
 }
-@media(max-width:420px){
-  .manual-touch .touch-sticks{--stick-size:clamp(76px,24vw,98px);left:8px;right:8px}
-  .manual-touch .manual-touch__toggle{padding-inline:5px}
+/* Beside an open panel the thumbs keep the bottom and the strip goes over them, to the top of the picture. */
+@media(min-width:641px) and (max-width:1180px){
+  body:has(>.manual-touch[data-pilot=true]) #map-stage[data-panel="open"]>#manual-strip{top:8px;bottom:auto}
+  body:has(>.manual-touch[data-pilot=true]) #map-stage[data-panel="open"]>#manual-strip .flight-strip__word{top:calc(100% + 6px);bottom:auto}
+  body:has(#map-stage[data-panel="open"])>.manual-touch{right:calc(var(--adt-panel-width) + 12px)}
 }
-
-/* The general map controls and the pilot's right thumb occupy the same
-   corner. In the cockpit use the dashboard's view menu. */
-body:has(> .manual-touch[data-pilot=true]) #camera,
-body.cockpit-active:has(> .manual-touch[data-pilot=true]) .manual-locate{display:none}
-body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true]{
-  & .cockpit-dock-body{max-width:100%;box-sizing:border-box}
-  & :is(.cockpit-control-context,.cockpit-control-help,.cockpit-input-guide,.cockpit-pick-label){color:var(--adt-color-text-2)}
-  & :is(.cockpit-pick-value,.cockpit-control-state){color:var(--adt-color-accent)}
-  & .manual-status{color:var(--adt-color-text-1)}
-  & .manual-state[data-state=held] .manual-status{color:var(--adt-color-status-caution)}
-  & .manual-badge{display:none}
-  & .adb-manual button{min-height:36px}
-  &:has(.adb-menu[open],.cockpit-toolbar[data-expanded=true]){z-index:46}
-}
-@media(max-width:1024px), (max-height:540px){
-  body:has(> .manual-touch[data-pilot=true]){
-    &[data-app-sidebar][data-app-surface=map]:not([data-focus]) .aircraft-dashboard[data-manual=true][data-open=true]{
-      right:calc(var(--right-offset,0px) + var(--edge));
-    }
-    & .aircraft-dashboard[data-manual=true][data-minimised=true]{
-      & .adb-surface{padding:6px 8px;gap:6px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"identity actions"}
-      & .adb-actions{flex-wrap:nowrap;gap:5px}
-      & .adb-manual{flex:0 0 auto;border:none;padding:0}
-      & .adb-controls .cockpit-dock-handle, & .adb-menu>summary{min-height:36px}
-    }
-  }
-  body:not(.cockpit-active,[data-scenario-console]):has(> .manual-touch[data-pilot=true]) .manual-locate{top:60px}
-}
-@container aircraft-strip (max-width:535px){
-  body:has(> .manual-touch[data-pilot=true]) .aircraft-dashboard[data-manual=true][data-minimised=true]{
-    & .adb-surface{grid-template-columns:minmax(0,1fr);grid-template-areas:"actions"}
-    & .adb-identity{display:none}
-    & .adb-actions{flex-wrap:wrap;justify-content:center}
-    & .adb-manual{order:1;margin:0}
-    & .adb-manual button{padding-inline:6px}
-  }
-}
-
-/* The strip and its state on the white surfaces of the light theme: the text colours of the design system. */
-:root[data-theme="light"]{
-  & .manual-flight-panel,& .manual-status{color:var(--adt-color-text-1)}
-  & .manual-state{border-color:var(--adt-color-border-strong)}
-  & .manual-badge,& .manual-state[data-state=closed] .manual-status{color:var(--adt-color-text-2)}
-  & .manual-state[data-state=active] .manual-status{color:var(--adt-color-status-ok)}
-  & .manual-state[data-state=active] .manual-dot{background:var(--adt-color-status-ok)}
-  & .manual-state[data-state=held] .manual-status{color:var(--adt-color-status-caution)}
-  & .manual-state[data-state=held] .manual-dot{background:var(--adt-color-status-caution)}
-  & .manual-state:is([data-state=linking],[data-state=preparing]) .manual-status{color:var(--adt-color-status-info)}
-  & .manual-state:is([data-state=linking],[data-state=preparing]) .manual-dot{background:var(--adt-color-status-info)}
-  & .manual-toolbar :is(.manual-exit,.manual-exit:hover){color:var(--adt-color-status-danger)}
-}
+/* The map's own controls and the pilot's right thumb have the same corner. */
+body:has(>.manual-touch[data-pilot=true]) #camera{display:none}

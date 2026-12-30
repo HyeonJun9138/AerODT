@@ -1,11 +1,14 @@
 import {iconNode} from './icons.js';
 import {studioBrand} from './studio_brand.js';
 import {StudioToolbar} from './studio_toolbar.js';
-import {toggleTheme,currentTheme} from '../design_system/theme.js';
-import {workspaceIcon,workspaceLabel,taskBack,pageTitle} from '../domains/workspace_tasks.js';
+import {workspaceIcon,workspaceLabel,pageBack,pageTitle} from '../domains/workspace_tasks.js';
 import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
 import {partOf,sameField} from './home_domain.js';
 import {soundCue} from './sound/cue.js';
+import {pageFrame,paintNote} from './page_frame.js';
+import {BarFit} from './page_bar.js';
+import {leavePage} from './leave_guard.js';
+import {go} from './route.js';
 
 // Whose page an opened page is: one page can be opened by several solutions (each domain's Library opens the
 // model page with its own models), and a page is made for the solution that opened it.
@@ -19,32 +22,34 @@ export class StudioShell{
   // keep: how many pages stay alive at once. A desktop keeps every page of the domain; a handheld browser, which
   // closes a page that holds too much (visualization/memory_class.js), is given one: the page in hand.
   // onSelect: a page with steps of its own (설계) turned to another of its solution's items.
-  constructor({document=globalThis.document,root,directory=null,pages={},onBack=()=>{},onOpen=()=>{},onSelect=()=>{},onClose=()=>{},keep=Infinity}){
-    Object.assign(this,{document,root,directory,pages,onBack,onOpen,onSelect,onClose});
+  constructor({document=globalThis.document,root,directory=null,pages={},sidebar=()=>null,onBack=()=>{},onOpen=()=>{},onSelect=()=>{},onClose=()=>{},keep=Infinity}){
+    Object.assign(this,{document,root,directory,pages,sidebar,onBack,onOpen,onSelect,onClose});
     this.keep=Number.isFinite(keep)?Math.max(1,Math.floor(keep)):Infinity;
     this.title=root.querySelector('[data-studio-title]');this.body=root.querySelector('[data-studio-body]');
-    this.back=root.querySelector('[data-studio-back]');this.themeButton=root.querySelector('[data-studio-theme]');
+    this.back=root.querySelector('[data-studio-back]');
     // One bar for the frame and the page (DESIGN.md "바깥과 안"): a page's views stand beside the title, its
     // tools at the end. Each page has its own pair of slots; only the page in sight shows its own.
     this.bar=root.querySelector('.studio-shell__bar');
     this.barViews=this.document.createElement('div');this.barViews.className='studio-shell__views';
     this.barTools=this.document.createElement('div');this.barTools.className='studio-shell__tools';
+    this.note=this.document.createElement('span');this.note.className='adt-bar__note';this.note.hidden=true;
     if(this.title?.after){
-      this.title.after(this.barViews);
+      this.title.after(this.note,this.barViews);
       const spacer=this.bar?.querySelector?.('.studio-shell__spacer');
       (spacer??this.barViews).after(this.barTools);
     }
-    this.toolbar=new StudioToolbar(this.document,this.bar,this.title,this.barViews,this.barTools);
+    this.barFit=new BarFit({bar:this.bar,watch:[this.barViews,this.barTools],page:()=>this.opened.get(this.current)?.frame.bar,onOwn:()=>this.toolbar.apply('wide')});
+    this.toolbar=new StudioToolbar(this.document,this.bar,this.title,this.barViews,this.barTools,()=>this.barFit.owns);this.toolbar.note=this.note;
     this.opened=new Map();this.current=null;this.solution=null;this.item=null;this.backWords={};
     // The frame speaks the home's language (shell/home_language.js); a page's inside is the page's own.
     this.language=readHomeLanguage();
     this.languageChanged=event=>{this.language=event.detail?.language==='en'?'en':'ko';if(this.isOpen&&this.item)this.paintFrame();};
     this.document.addEventListener?.(LANGUAGE_EVENT,this.languageChanged);
     this.directoryTransition=null;this.swapPending=false;
-    if(this.back)this.back.onclick=()=>this.returnToDirectory();
-    if(this.themeButton)this.themeButton.onclick=()=>toggleTheme({document:this.document});
-    // Whoever changes the theme (this button, the sidebar, home), the open page repaints in it.
-    this.themeChanged=()=>{this.paintTheme();if(this.isOpen)this.opened.get(this.current)?.studio?.activate?.();};
+    if(this.back)this.back.onclick=()=>void leavePage(()=>this.returnToDirectory());
+    // Whoever changes the theme, the open page repaints in it; one asleep under home (app.js) does so as it wakes.
+    this.asleep=false;
+    this.themeChanged=()=>{if(this.isOpen&&!this.asleep)this.opened.get(this.current)?.studio?.activate?.();};
     this.document.addEventListener?.('aerodt-theme',this.themeChanged);
     // Keys typed in a studio never reach the map shortcuts behind it.
     root.addEventListener?.('keydown',event=>event.stopPropagation());
@@ -89,6 +94,8 @@ export class StudioShell{
   returnToDirectory(){
     const {solution,item}=this;
     if(!this.isOpen||!item)return;
+    const own=this.opened.get(this.current)?.frame.state.back;
+    if(own?.go){own.go();return;}
     const back=this.visit?.returnTo;
     if(back){
       const studio=this.opened.get(this.current)?.studio;
@@ -96,37 +103,36 @@ export class StudioShell{
       back(studio);
       return;
     }
+    const above=this.above();
+    if(above?.address){go(above.address);return;}
     this.navigateDirectory(item,'closing',animated=>{
       this.close();
       this.onBack(solution,item,animated);
     });
   }
-  paintTheme(){
-    if(!this.themeButton)return;
-    const light=currentTheme(this.document)==='light',label=light?this.words.toDark:this.words.toLight;
-    this.themeButton.setAttribute('aria-label',label);this.themeButton.title=label;
-    this.themeButton.replaceChildren(iconNode(this.document,light?'moon':'sun')??'');
-  }
   // `backLabel` and `backTitle` name the way back when it is not the solution's modes (a solution that is one studio).
   get words(){return shellWords[this.language]??shellWords.ko;}
   name(solution,item=null){return workspaceLabel(this.language,solution,item);}
+  above(){
+    if(this.backWords.backLabel)return {label:this.backWords.backLabel,title:this.backWords.backTitle??this.backWords.backLabel};
+    return pageBack(this.language,this.solution,this.item);
+  }
   // The title and the way back, in the frame's language.
   paintFrame(){
     this.toolbar.label(this.language);
-    const {solution,item}=this;
+    const {solution,item}=this,own=this.opened.get(item.opens)?.frame.state;
     if(this.title){
-      const label=pageTitle(this.language,solution,item,this.visit?.panel),brand=studioBrand(this.document,item.opens,label);
-      if(brand)this.title.replaceChildren(brand.mark,brand.name);
-      else this.title.textContent=label;
+      const label=own?.title??pageTitle(this.language,solution,item,this.visit?.panel);
+      this.title.textContent=label;this.document.title=label+' | AerODT';
     }
     if(this.back){
-      const tasks=this.visit?.returnTo?null:taskBack(this.language,solution,item);
-      const name=tasks?.label??this.backWords.backLabel??this.name(solution);
-      const title=tasks?.title??this.backWords.backTitle??this.words.backTitle(name);
-      const span=this.back.querySelector?.('span');if(span)span.textContent=name;
-      this.back.title=title;this.back.setAttribute('aria-label',title);
+      // Only an inner page has a way back in the bar: its own (frame.back), or the page above its place.
+      const above=own?.back??this.above();
+      this.back.hidden=!above;
+      const span=this.back.querySelector?.('span');if(span)span.textContent=above?.label??'';
+      this.back.title=above?.title??'';this.back.setAttribute('aria-label',above?.title??'');
     }
-    this.paintTheme();
+    paintNote(this.document,this.note,own);this.barFit.fit();
   }
   clearFailure(){
     this.failure?.host.remove();
@@ -177,11 +183,15 @@ export class StudioShell{
     const slot=()=>{const node=this.document.createElement('div');node.className='studio-shell__slot';return node;};
     const bar={views:slot(),tools:slot()};this.barViews.append?.(bar.views);this.barTools.append?.(bar.tools);
     // What a page may use of the frame: its two slots in the bar, scene() to fill everything under the bar, and
-    // select(id) to say which of its solution's items is in sight.
-    host.studioFrame={views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,select:id=>this.select(item.opens,id),
+    // select(id) to say which of its solution's items is in sight; and what every page has (page_frame.js).
+    const sight=()=>this.isOpen&&this.current===item.opens&&this.opened.get(item.opens)?.host===host;
+    const frame=pageFrame({document:this.document,views:bar.views,tools:bar.tools,stage:host,inSight:sight,
+      sidebar:{fill:node=>this.sidebar()?.fill(node),badge:(page,mark)=>this.sidebar()?.badge(page,mark)},
+      paint:()=>{if(this.current===item.opens&&this.opened.get(item.opens)?.host===host)this.paintFrame();}});
+    host.studioFrame={...frame,views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,select:id=>this.select(item.opens,id),
       scene:()=>{host.dataset.layout='scene';if(this.current===item.opens)this.paintLayout();}};
     // `domain` is the part the page is kept for (shell/home_domain.js), as the operator moves between the cards.
-    entry={host,bar,studio:null,loading:null,domain:partOf(solution,item),owner};this.opened.set(item.opens,entry);
+    entry={host,bar,frame,studio:null,loading:null,domain:partOf(solution,item),owner};this.opened.set(item.opens,entry);
     // The pages before it go first, so the new page's scene is never built beside theirs.
     this.trim();
     this.paintLayout();
@@ -279,7 +289,7 @@ export class StudioShell{
   }
   // A kept page let go: destroyed, its page and its slots in the bar removed.
   drop(key,entry){
-    this.opened.delete(key);entry.studio?.destroy?.();entry.host.remove();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();
+    this.opened.delete(key);entry.studio?.destroy?.();entry.frame?.release();entry.host.remove();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();
   }
   // One kept page let go by name, so that the next visit makes it anew (a design handed over is read as it starts).
   letGo(key){
@@ -296,7 +306,8 @@ export class StudioShell{
     if(this.directoryTransition){
       this.directoryTransition.skipTransition();this.clearDirectoryTransition();
     }
-    for(const entry of this.opened.values()){entry.studio?.destroy?.();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();}
+    this.barFit.destroy();
+    for(const entry of this.opened.values()){entry.studio?.destroy?.();entry.frame?.release();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();}
     this.opened.clear();this.root.hidden=true;delete this.root.dataset.layout;
     this.document.removeEventListener?.('aerodt-theme',this.themeChanged);
     this.document.removeEventListener?.(LANGUAGE_EVENT,this.languageChanged);

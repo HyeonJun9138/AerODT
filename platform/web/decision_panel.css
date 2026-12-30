@@ -9,11 +9,11 @@
   display: flex;
   flex-direction: column;
   z-index: 60;
-  background: var(--lt-bg-101821f5,rgba(16, 24, 33, .96));
-  border: 1px solid var(--lt-edge-7eb0cc47,rgba(126, 176, 204, .28));
+  background: var(--adt-color-surface-float);
+  border: 1px solid var(--adt-color-border-strong);
   border-radius: 14px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
-  color: var(--lt-text-dbe8f2ff,#dbe8f2);
+  color: var(--adt-color-text-1);
   font-size: 12px;
 }
 /* The window's title bar names it; the head row is the charts' tabs, standing on the drawing's top line,
@@ -38,26 +38,26 @@
 .dc-icon {
   width: 26px; height: 26px;
   border: 0; border-radius: 7px;
-  background: var(--lt-bg-ffffff12,rgba(255, 255, 255, .07));
-  color: var(--lt-text-cfe0ecff,#cfe0ec); font-size: 15px; cursor: pointer;
+  background: var(--adt-color-surface-raised);
+  color: var(--adt-color-text-1); font-size: 15px; cursor: pointer;
 }
-.dc-icon:hover { background: var(--lt-bg-ffffff24,rgba(255, 255, 255, .14)); }
+.dc-icon:hover { background: var(--adt-color-surface-raised-hover); }
 
 .dc-tabs { display: flex; gap: 6px; padding: 0; }
 .dc-tab {
   display: flex; align-items: center; gap: 7px;
   padding: 7px 13px;
-  border: 1px solid var(--lt-edge-7eb0cc33,rgba(126, 176, 204, .2));
+  border: 1px solid var(--adt-color-border);
   border-bottom: 0;
   border-radius: 9px 9px 0 0;
-  background: var(--lt-bg-ffffff0a,rgba(255, 255, 255, .04));
-  color: var(--lt-text-a8c2d4ff,#a8c2d4); cursor: pointer; font-size: 12px;
+  background: var(--adt-color-surface-raised);
+  color: var(--adt-color-text-2); cursor: pointer; font-size: 12px;
 }
-.dc-tab[aria-selected="true"] { background: var(--lt-bg-7fe9f521,rgba(127, 233, 245, .13)); color: var(--lt-text-e6f6faff,#e6f6fa); border-color: var(--lt-edge-7fe9f566,rgba(127, 233, 245, .4)); }
+.dc-tab[aria-selected="true"] { background: var(--adt-color-surface-raised-hover); color: var(--adt-color-text-1); border-color: var(--adt-color-border-strong); }
 .dc-moved {
   min-width: 16px; padding: 1px 5px;
   border-radius: 999px;
-  background: var(--lt-bg-ffb35cff,#ffb35c); color: var(--lt-text-1a1206ff,#1a1206);
+  background: var(--adt-color-status-caution); color: var(--adt-color-on-accent);
   font-size: var(--adt-text-meta); font-weight: 700; font-style: normal;
 }
 
@@ -65,8 +65,8 @@
 .dc-flow {
   overflow: auto;
   padding: 14px;
-  border-right: 1px solid var(--lt-edge-7eb0cc29,rgba(126, 176, 204, .16));
-  border-top: 1px solid var(--lt-edge-7eb0cc33,rgba(126, 176, 204, .2));
+  border-right: 1px solid var(--adt-color-border);
+  border-top: 1px solid var(--adt-color-border);
 }
 .dc-svg { display: block; margin: 0 auto; max-width: none; height: auto; }
 /* No chart (still asking, none came, or it failed): one quiet line in the middle, not two empty columns. */
@@ -99,14 +99,14 @@
 .dc-pin-count { fill: var(--adt-color-text-1); font-size: var(--adt-text-meta); font-weight: 700; pointer-events: none; }
 .dc-pin[data-moved="true"] + .dc-pin-count { fill: var(--adt-color-surface-overlay-solid); }
 
-.dc-detail { overflow: auto; padding: 14px; border-top: 1px solid var(--lt-edge-7eb0cc33,rgba(126, 176, 204, .2)); }
+.dc-detail { overflow: auto; padding: 14px; border-top: 1px solid var(--adt-color-border); }
 .dc-detail h3 { margin: 4px 0 6px; font-size: var(--adt-text-strong); font-weight: 600; }
 .dc-kind {
   display: inline-block; padding: 2px 7px;
-  border-radius: 999px; background: var(--lt-bg-ffffff14,rgba(255, 255, 255, .08));
-  font-size: var(--adt-text-meta); color: var(--lt-text-a8c2d4ff,#a8c2d4);
+  border-radius: 999px; background: var(--adt-color-surface-raised);
+  font-size: var(--adt-text-meta); color: var(--adt-color-text-2);
 }
-.dc-note { margin: 4px 0 10px; color: var(--lt-text-8fa9bdff,#8fa9bd); font-size: 11px; line-height: 1.55; }
+.dc-note { margin: 4px 0 10px; color: var(--adt-color-text-3); font-size: 11px; line-height: 1.55; }
 /* The way back to every value reads as a link in the accent, which holds 4.5:1 in both themes. */
 .dc-link { border: 0; background: none; color: var(--adt-color-accent); cursor: pointer; padding: 0 0 8px; font-size: var(--adt-text-meta); }
 .dc-link:hover { color: var(--adt-color-accent-hover); }
@@ -114,35 +114,35 @@
 .dc-row {
   padding: 9px 10px;
   margin-bottom: 8px;
-  border: 1px solid var(--lt-edge-7eb0cc29,rgba(126, 176, 204, .16));
-  border-left: 3px solid var(--lt-edge-7eb0cc4c,rgba(126, 176, 204, .3));
+  border: 1px solid var(--adt-color-border);
+  border-left: 3px solid var(--adt-color-border-strong);
   border-radius: 8px;
-  background: var(--lt-bg-ffffff08,rgba(255, 255, 255, .03));
+  background: var(--adt-color-surface-raised);
 }
-.dc-row[data-moved="true"] { border-left-color: var(--lt-edge-ffb35cff,#ffb35c); background: var(--lt-bg-ffb35c12,rgba(255, 179, 92, .07)); }
+.dc-row[data-moved="true"] { border-left-color: var(--adt-color-status-caution); background: var(--adt-color-caution-soft); }
 .dc-row[data-scope="native"] { border-left-style: dashed; }
 .dc-label { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; cursor: pointer; }
 .dc-label strong { font-size: 12px; font-weight: 600; }
 .dc-value { margin-left: auto; color: var(--adt-color-text-1); font-weight: var(--adt-weight-semibold); font-variant-numeric: tabular-nums; }
-.dc-was { color: var(--lt-text-c79a5eff,#c79a5e); font-size: var(--adt-text-meta); font-style: normal; }
+.dc-was { color: var(--adt-color-status-caution); font-size: var(--adt-text-meta); font-style: normal; }
 .dc-controls { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
-.dc-slider { flex: 1; accent-color: var(--lt-text-7fe9f5ff,#7fe9f5); }
+.dc-slider { flex: 1; accent-color: var(--adt-color-accent); }
 .dc-number {
   width: 74px; padding: 4px 6px;
-  border: 1px solid var(--lt-edge-7eb0cc4c,rgba(126, 176, 204, .3)); border-radius: 6px;
-  background: var(--lt-bg-0000004c,rgba(0, 0, 0, .3)); color: var(--lt-text-dbe8f2ff,#dbe8f2);
+  border: 1px solid var(--adt-color-border-strong); border-radius: 6px;
+  background: var(--adt-color-surface-raised); color: var(--adt-color-text-1);
   font-size: var(--adt-text-small); font-variant-numeric: tabular-nums;
 }
 /* A choice is the shared select, as wide as the row. */
 .dc-choice { display: block; width: 100%; margin-top: 7px; }
-.dc-toggle { margin-top: 7px; accent-color: var(--lt-text-7fe9f5ff,#7fe9f5); width: 16px; height: 16px; }
+.dc-toggle { margin-top: 7px; accent-color: var(--adt-color-accent); width: 16px; height: 16px; }
 .dc-scope { margin: 6px 0 0; color: var(--adt-color-text-3); font-size: var(--adt-text-meta); line-height: 1.45; }
 
 /* What is saved, in a few words, then the two actions at the right. At the defaults the words are a quiet chip. */
 .dc-foot {
   display: flex; align-items: center; gap: var(--adt-space-2);
   padding: 10px 14px;
-  border-top: 1px solid var(--lt-edge-7eb0cc2e,rgba(126, 176, 204, .18));
+  border-top: 1px solid var(--adt-color-border);
 }
 .dc-status { flex: 0 1 auto; min-width: 0; margin: 0; color: var(--adt-color-text-2); font-size: var(--adt-text-small); }
 .dc-status:empty { display: none; }

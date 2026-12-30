@@ -235,8 +235,8 @@ test('the camera scene mirrors every kind an intruder can be, and puts it first'
 
 test('the buttons offer exactly the kinds that exist, and let go with the camera', () => {
   const panel = readFileSync('platform/web/aircraft_camera_panel.js', 'utf-8');
-  assert.match(panel, /for\(const \[kind,spec\] of Object\.entries\(INTRUDERS\)\)/);
-  assert.match(panel, /onclick:\(\)=>this\.launchIntruder\(kind\)/);
+  assert.match(panel, /Object\.entries\(INTRUDERS\)\.map\(\(\[kind,spec\]\)=>/);
+  assert.match(panel, /press:\(\)=>this\.launchIntruder\(kind\)/);
   // Closing the camera, or watching a different aircraft, must not leave an
   // injected object on the map and in the risk panel with nobody watching it.
   assert.match(panel, /this\.releaseIntruders\(\);this\.releasePerception\(\);this\.mode='front'/);

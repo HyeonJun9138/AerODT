@@ -6,7 +6,7 @@ const web = new URL('../../../platform/web/', import.meta.url);
 const html = readFileSync(new URL('index.html', web), 'utf8');
 const css = readFileSync(new URL('styles.css', web), 'utf8');
 const app = readFileSync(new URL('app.js', web), 'utf8');
-const rule = selector => css.match(new RegExp(`(?:^|})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]+)\\}`))?.[1] ?? '';
+const rule = selector => css.match(new RegExp(`(?:^|[}/])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]+)\\}`))?.[1] ?? '';
 function element(id) {
   const start = html.search(new RegExp(`<[a-z]+\\b[^>]*\\bid="${id}"`));
   if (start < 0) return '';
@@ -67,7 +67,7 @@ test('the target chips are a rounded bar at the top left, not a bottom corner bl
   assert.doesNotMatch(app, /\$\('(?:satellites|aircraft|uam)'\)/, 'removed count elements are not accessed');
   assert.match(rule('#layers'), /top:var\(--edge\)/);
   assert.match(rule('#layers'), /left:calc\(var\(--left-offset\)/, 'the offset is the rail width until a panel widens it');
-  assert.match(rule('.chip'), /border-radius:\d+px/);
+  assert.match(rule('.chip'), /border-radius:var\(--adt-radius-[a-z]+\)/);
 });
 
 test('the two bars along the top are the same shape and sit on the same line', () => {
@@ -102,7 +102,7 @@ test('a display toggle in the settings panel shows whether it is on', () => {
   // The buttons are moved out of the camera rail into the settings panel, so
   // the rail's pressed styling no longer reaches them.
   const on = rule('.setting-row button[aria-pressed=true]');
-  const off = rule('.setting-row button[aria-pressed=false]');
+  const off = rule('.setting-row button');
   assert.ok(on, 'an on state is styled');
   assert.ok(off, 'and an off state is styled');
   assert.notEqual(on, off, 'the two states do not look the same');
@@ -148,7 +148,7 @@ test('the map fills the window and nothing reserves a footer strip', () => {
 });
 
 test('map credits stay attributed but compact', () => {
-  assert.match(rule('#map-credits'), /font-size:9px/);
+  assert.match(rule('#map-credits'), /font-size:var\(--adt-text-meta\)/);
   assert.match(css, /#map-credits \.cesium-credit-logoContainer img\{[^}]*width:\d\dpx/);
   const text = css.match(/#map-credits \.cesium-credit-textContainer\{([^}]+)\}/)?.[1] ?? '';
   assert.doesNotMatch(text, /display:none/, 'provider attribution stays on screen, only smaller');

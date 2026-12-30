@@ -8,9 +8,8 @@
 // Everything else is told from the shared classes of design_system/base.css.
 
 const CONTROL = 'button,[role="button"],[role="switch"],[role="tab"],summary,a[href]';
-const TICK = '.adt-btn--primary,.home-card,.domain-card,.app-sidebar__row';
-// The sidebar's theme and credit rows are rows too, and quiet ones.
-const QUIET_ROW = '.app-sidebar__row--quiet';
+// What leads somewhere: the blue button, a card of home, a row of the sidebar, of a small menu and of the search.
+const TICK = '.adt-btn--primary,.home-card,.adt-nav__row,.adt-menu__row,.search-row';
 const SWITCH = '.adt-switch,[role="switch"]';
 const SEGMENT = '.adt-seg button,[role="tab"]';
 
@@ -57,7 +56,7 @@ export function pressCue(target, document) {
   if (control.matches(SWITCH)) return {toggle: control, others: []};
   // The segment already showing is pressed to no effect, and says nothing.
   if (control.matches(SEGMENT)) return lit(control) ? null : {kind: 'ui.tab', detail: {}};
-  if (control.matches(TICK) && !control.matches(QUIET_ROW)) return {kind: 'ui.tick', detail: {}};
+  if (control.matches(TICK)) return {kind: 'ui.tick', detail: {}};
   if (control.hasAttribute?.('aria-pressed')) {
     // Pressed-or-not buttons side by side may be one choice of a set or so many switches. Which
     // is told afterwards: in a set, pressing one lets another go.

@@ -6,16 +6,14 @@
 // while it is on screen, and draws it. Every needle, tape and bar is a received figure:
 // one that is not arriving is drawn as no reading, and nothing is animated for its own sake.
 //
-// The map fills the page (DESIGN.md "바깥과 안"). The map's view and where the link stands
-// are in the studio's bar; the heading tape stays at the map's top centre; the instruments
-// float over the map as panels (shell/scene_panels.js): 자세·속도 and 고도·상승률 at its
-// sides and 추진·조종면·전원 along its foot, open at first, the streams heard a button away.
-// They are flight displays: dark in either theme (vehicle_monitor.css).
+// The map fills the page. The viewpoint and where the link stands are in the studio's bar; the heading tape stays at the
+// map's top centre; the page's one panel holds the flight instruments, and the streams heard under their own tab.
 import {arrivals,instruments,monitorLink,monitoredAsset,streamBars} from './vehicle_monitor_model.js';
 import {SURFACE_NODES} from './link_test_parts.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {PHONE,sidePanel} from '../../../../../platform/web/design_system/parts.js';
+import {moreRows,stageTools} from '../../../../../platform/web/shell/stage_tools.js';
 import {showCredits,hideCredits} from '../../../../../platform/web/shell/scene_credits.js';
-import {iconSvg} from '../../../../../platform/web/shell/icons.js';
+import {go} from '../../../../../platform/web/shell/route.js';
 
 const STYLE=new URL('./vehicle_monitor.css',import.meta.url).href;
 // The page's name for what it remembers (open panels) and for what it credits.
@@ -33,19 +31,8 @@ const LINK_TONES={unknown:'idle',off:'idle',waiting:'caution',receiving:'ok',sta
 // cause; the cause is the bar's chip.
 const QUIET={off:'수신 없음',waiting:'수신 없음',error:'수신 없음'};
 
-// On a phone held upright the panels are one sheet along the foot of the map (shell/scene_panels.js sheet()): the
-// map's place is marked while they are (data-sheet), with how much of it the sheet covers, from its foot up to the
-// sheet's top, in a property of its own.
-function watchSheet(window,panels,scene,name){
-  const Observer=window?.ResizeObserver;if(!Observer||!panels?.root||!scene?.style)return null;
-  const measure=()=>{
-    const sheet=panels.sheet(),cover=sheet?Math.max(0,Math.round(scene.getBoundingClientRect().bottom-panels.root.getBoundingClientRect().top)):0;
-    if(scene.dataset.sheet!==String(sheet))scene.dataset.sheet=String(sheet);
-    scene.style.setProperty(name,`${cover}px`);
-  };
-  const watch=new Observer(measure);watch.observe(panels.root);watch.observe(scene);
-  return watch;
-}
+// The viewpoints over the vehicle.
+const LOOKS=[['follow','추적'],['top','위'],['free','자유']];
 
 function loadStyle(document){
   const head=document.head,present=head.querySelector('link[data-vehicle-monitor-style]');
@@ -110,7 +97,6 @@ const FRAME=`
   <div class="vm-map" data-vm="map"></div>
   <div class="vm-stage">
     <div class="vm-tools">
-      <button type="button" class="adt-btn adt-btn--s adt-icon-btn" data-vm="recenter" aria-label="처음 시점으로" title="처음 시점으로">${iconSvg('locate',{size:16})}</button>
       <span class="vm-tools__state" data-vm="map-status" role="status"></span>
     </div>
     <div class="vm-heading" role="img" data-vm="heading-box" aria-label="기수 방위">
@@ -120,8 +106,6 @@ const FRAME=`
     <p class="vm-note" data-vm="note" role="status" hidden></p>
   </div>
 </div>
-<div class="adt-seg vm-views" role="group" aria-label="지도 시점" data-vm="views"><button type="button" data-view="follow" aria-pressed="true">추적</button><button type="button" data-view="top" aria-pressed="false">위에서</button><button type="button" data-view="free" aria-pressed="false">자유</button></div>
-<span class="adt-chip vm-link" data-vm="link" data-tone="idle" role="status">확인 중</span>
 <div class="vm-flight" data-vm="flight">
   <div class="vm-tape" data-vm="speed-box"><span>대기속도</span>
     <svg viewBox="0 0 64 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="vm-scale" data-vm="speed-tape">${tapeScale(0,120,5,10,SPEED_PX,'left')}</g><path class="vm-pointer" d="M64 110l-9 -6v12z"/></svg>
@@ -135,7 +119,7 @@ const FRAME=`
       <path class="vm-roll-pointer" d="M0 -80l-5 9h10z" data-vm="roll-pointer"/>
       <path class="vm-aircraft" d="M-52 0h30l8 8M52 0h-30l-8 8"/><circle class="vm-aircraft-dot" r="2.5"/>
     </svg>
-    <dl><dt>롤</dt><dd data-vm="roll">—</dd><dt>피치</dt><dd data-vm="pitch">—</dd><dt>지상속도</dt><dd data-vm="groundspeed">—</dd></dl>
+    <dl><dt>롤</dt><dd data-vm="roll">—</dd><dt>피치</dt><dd data-vm="pitch">—</dd><dt>대지속도</dt><dd data-vm="groundspeed">—</dd></dl>
   </div>
 </div>
 <div class="vm-height" data-vm="height-panel">
@@ -145,7 +129,7 @@ const FRAME=`
   <div class="vm-climb" data-vm="climb-box"><span>상승률</span>
     <svg viewBox="0 0 20 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="vm-climb__track" d="M10 10V210M4 110H16"/><path class="vm-climb__value" d="M10 110V110" data-vm="climb-bar"/></svg>
     <strong data-vm="climb">—</strong><small>m/s</small></div>
-  <dl class="vm-position"><dt>지면 위</dt><dd data-vm="height">—</dd><dt>위도</dt><dd data-vm="latitude">—</dd><dt>경도</dt><dd data-vm="longitude">—</dd><dt>위성</dt><dd data-vm="satellites">—</dd></dl>
+  <dl class="vm-position"><dt>지상고</dt><dd data-vm="height">—</dd><dt>위도</dt><dd data-vm="latitude">—</dd><dt>경도</dt><dd data-vm="longitude">—</dd><dt>위성</dt><dd data-vm="satellites">—</dd></dl>
 </div>
 <div class="vm-drive" data-vm="drive">
   <section class="vm-group" aria-label="추진"><h3>추진</h3><div class="vm-rotors">${['FL','FR','RL','RR'].map(rotorGauge).join('')}${['L','R'].map(tiltDial).join('')}</div></section>
@@ -172,7 +156,7 @@ export class VehicleMonitorStudio{
     Object.assign(this,{document,window,host,fetch,style,loadMap,setTimer,clearTimer});
     this.active=false;this.timer=null;this.generation=0;this.state=null;this.failed=false;this.history=[];
     this.assets=null;this.map=null;this.mapPending=false;this.shown=null;this.view='follow';this.layers={};this.mapState='';
-    this.written=new Map();this.places=null;this.panels=null;this.frameNodes=[];this.creditBox=null;this.sizer=null;
+    this.written=new Map();this.places=null;this.panel=null;this.barKey='';this.creditBox=null;
     this.onVisible=()=>{if(this.active&&!this.document.hidden)this.schedule(0);};
   }
   // A named part, wherever it stands: in the page, in the studio's bar or in the 출처.
@@ -182,9 +166,6 @@ export class VehicleMonitorStudio{
     this.build();this.activate();
     return this;
   }
-  // The map fills the page (DESIGN.md "바깥과 안"). The view stands beside the studio's title, the panels' buttons and
-  // where the link stands at the bar's end. Without the studio (a test's bare host) they stand in a bar of the page's
-  // own. The flight instruments are what the page is for: they are open at first; the streams heard a button away.
   build(){
     const d=this.document,frame=this.host.studioFrame??null,holder=d.createElement('div');
     holder.innerHTML=FRAME;
@@ -192,37 +173,36 @@ export class VehicleMonitorStudio{
     const take=key=>{const node=this.places.get(key);node.remove();return node;};
     this.root=d.createElement('div');this.root.className='vs-root vm-root';
     this.root.setAttribute('role','region');this.root.setAttribute('aria-label','실시간 모니터링');
-    const body=take('body'),views=take('views'),link=take('link');
+    const body=take('body');
     // Cesium writes the map's credits here; the box itself is shown in the studio's 출처 (activate()).
     this.creditBox=take('credit');
-    let toggles;
-    if(frame){frame.scene();frame.views.append(views);toggles=frame.tools;this.root.append(body);}
-    else{
-      const bar=d.createElement('header'),spacer=d.createElement('span');bar.className='vm-bar';spacer.className='vm-bar__spacer';
-      bar.append(views,spacer);this.root.append(bar,body);toggles=bar;
-    }
-    this.host.append(this.root);
-    const P=this.panels=new ScenePanels({document:d,host:body,toggles,page:PAGE,sceneTools:true});
-    // On a narrow map only one side panel stands (scene_panels.js): the one opened last. That is the attitude, so it is
-    // added after the height; its button still comes first in the bar.
-    const height=P.add({id:'height',title:'고도와 상승률',icon:'up',dock:'right',open:true,body:take('height-panel')});
-    const flight=P.add({id:'flight',title:'자세와 속도',icon:'gauge',dock:'left',open:true,body:take('flight')});
-    flight.toggle.remove();height.toggle.before(flight.toggle);
-    const drive=P.add({id:'drive',title:'추진, 조종면, 전원',icon:'rotor',dock:'bottom',open:true,body:take('drive')});
-    P.add({id:'heard',title:'수신 항목',icon:'list',dock:'right',open:false,body:take('heard')});
-    const divider=d.createElement('span');divider.className='adt-bar-divider';divider.setAttribute('aria-hidden','true');
-    toggles.append(divider,link);
-    this.frameNodes=frame?[views,divider,link]:[];
-    for(const button of views.querySelectorAll('button'))button.onclick=()=>this.look(button.dataset.view);
-    this.part('recenter').onclick=()=>this.map?.recenter();
-    // The side panels end above the drive panel, which runs along the whole foot of the map: how tall it is now.
-    const Observer=this.window?.ResizeObserver;
-    if(Observer){
-      this.sizer=new Observer(()=>{const height=drive.panel.offsetHeight;if(height)body.style.setProperty('--vm-drive',`${height}px`);});
-      this.sizer.observe(drive.panel);
-    }
-    // On a phone held upright the vehicle stands in the middle of what the sheet leaves of the map (--vm-sheet).
-    this.sheetWatch=watchSheet(this.window,P,body,'--vm-sheet');
+    this.root.append(body);this.host.append(this.root);
+    this.bar=frame?.bar??null;this.pages=frame;frame?.scene();frame?.title?.('기체 감시');
+    // The attitude between its two tapes, as on a flight display; under it the position, then the drive.
+    const flight=take('flight'),height=take('height-panel'),heard=take('heard'),instruments=d.createElement('div');
+    instruments.className='vm-instruments';instruments.append(flight,height,take('drive'));heard.hidden=true;
+    this.panel=sidePanel(d,body,{title:'기체 상태',width:'404px',open:!this.window?.matchMedia?.(PHONE)?.matches,
+      tabs:[{id:'instruments',label:'계기'},{id:'heard',label:'수신 항목'}],
+      onTab:id=>{instruments.hidden=id!=='instruments';heard.hidden=id!=='heard';},onToggle:()=>this.paintBar()});
+    this.panel.body.append(instruments,heard);
+    this.paintBar();
+  }
+  // The bar: the viewpoint, the panel, where the link stands; with no link, the way to the page that makes one.
+  paintBar(){
+    if(!this.bar||!this.root)return;
+    const link=this.link??{level:'unknown',label:'확인 중'},open=Boolean(this.panel?.isOpen),
+      // A telephone's bar has room for the name; the map says that nothing is received.
+      phone=Boolean(this.window?.matchMedia?.(PHONE)?.matches),key=[link.level,link.label,this.view,open,phone].join('|');
+    if(key===this.barKey)return;
+    this.barKey=key;
+    this.bar.set({
+      state:phone&&link.level==='off'?null:{text:link.label,tone:LINK_TONES[link.level]??'idle'},
+      tools:stageTools({view:{value:LOOKS.find(([id])=>id===this.view)?.[1],menu:()=>[...LOOKS.map(([id,label])=>({label,checked:id===this.view,press:()=>this.look(id)})),
+        'rule',{icon:'focus',label:'전체 보기',press:()=>this.map?.recenter()}]},
+        panel:{label:'기체 상태',pressed:open,press:()=>this.panel.toggle()}}),
+      menu:()=>moreRows({document:this.document}),
+      primary:link.level==='off'?{label:phone?'연결':'실측 연결',icon:'link',press:()=>go('#/uam/flight_test_twin/link_test')}:null,
+    });
   }
   activate(){
     if(this.active||!this.root)return;
@@ -240,8 +220,7 @@ export class VehicleMonitorStudio{
     this.map?.close();this.map=null;this.shown=null;this.layers={};this.mapState='';
   }
   destroy(){
-    this.deactivate();this.sizer?.disconnect();this.sizer=null;this.sheetWatch?.disconnect();this.sheetWatch=null;this.panels?.destroy();this.panels=null;
-    for(const node of this.frameNodes)node.remove?.();this.frameNodes=[];
+    this.deactivate();this.panel?.destroy();this.panel=null;this.barKey='';
     this.root?.remove();this.root=null;this.places=null;
   }
   schedule(ms){
@@ -296,8 +275,7 @@ export class VehicleMonitorStudio{
     if(this.state)this.map?.update(this.state,0);
   }
   look(view){
-    this.view=view;
-    for(const button of this.part('views').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.view===view));
+    this.view=view;this.paintBar();
     this.map?.setView(view);this.map?.recenter();
   }
   paintMap(){
@@ -323,8 +301,8 @@ export class VehicleMonitorStudio{
     if(!this.root)return;
     const link=this.failed?{level:'error',label:'연결 실패',detail:'서버 응답 없음'}:monitorLink(this.state),i=instruments(this.state);
     this.root.dataset.link=link.level;
-    // Where the link stands is said once, by the chip in the bar; what it means for the map, once, in its middle.
-    this.write('link','text',link.label);this.write('link','title',link.detail);this.write('link','data-tone',LINK_TONES[link.level]??'idle');
+    // Where the link stands is said once, by the bar; what it means for the map, once, in its middle.
+    this.link=link;this.paintBar();
     const note=this.part('note');if(note)note.hidden=!QUIET[link.level];
     this.write('note','text',QUIET[link.level]??'');this.write('note','title',link.detail);
     this.paintActivity();
@@ -391,7 +369,6 @@ export class VehicleMonitorStudio{
     if(key===this.streamsKey)return;
     this.streamsKey=key;
     // How many of the streams are arriving is the panel's figure, beside its name; with none heard, one line says so.
-    this.panels?.setMeta('heard',rows.length?`${rows.filter(row=>row.status==='receiving').length} / ${rows.length}`:'');
     if(!rows.length){
       const empty=this.document.createElement('p');empty.className='adt-empty vm-empty';empty.textContent='수신 없음';
       this.part('streams').replaceChildren(empty);return;

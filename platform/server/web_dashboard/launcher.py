@@ -112,7 +112,7 @@ def server_status(port, host='127.0.0.1'):
             page = response.read(8192)
         # Check only complete title markers. The bounded read may split a
         # multibyte character elsewhere in the shell.
-        titles = ('AERODT', 'AeroDT — Live Earth', 'AERODT — Live Twin', '로그인 | AeroDT', '로그인 \u00b7 AeroDT')
+        titles = ('AerODT', 'AERODT', 'AeroDT — Live Earth', 'AERODT — Live Twin', '로그인 | AeroDT', '로그인 \u00b7 AeroDT')
         if (isinstance(health, dict) and health.get('status') == 'ready'
                 and health.get('schema_version') == 1
                 and any(f'<title>{title}</title>'.encode('utf-8') in page for title in titles)):

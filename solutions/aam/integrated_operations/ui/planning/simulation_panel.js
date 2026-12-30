@@ -5,7 +5,6 @@
 // through callbacks; it keeps only the last fetched list and the server's form
 // options, never a copy of map or twin state.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
-import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {VertiportHeightEditor} from './vertiport_height_editor.js';
 import {DesignReportPanel} from './design_report_panel.js';
 
@@ -36,7 +35,7 @@ const PLANS_HINT = '비행 계획 도구 준비 중';
 const ROLE_LABEL = Object.fromEntries(FATO_ROLES);
 const LIMITS = {gates: [1, 20], fatos: [1, 8], vehicle_d_m: [4, 30], platform_height_m: [0, 60], group: [1, 40]};
 const PREVIEW_NAME = '새 버티포트';
-const DIMENSION_HINT = '치수 자동 산출: FATO 1.5 D, 게이트 1.2 D, 안전구역 0.25 D';
+const DIMENSION_HINT = '치수 자동 산출: FATO 1.5 D, 주기장 1.2 D, 안전구역 0.25 D';
 // Offered until the server's options arrive, and kept if they never do.
 const FALLBACK_OPTIONS = {
   patterns: [{id: 'row', label: '가로 일렬', description: '', fato_sides: true}, {id: 'column', label: '세로 일렬', description: '', fato_sides: true},
@@ -84,8 +83,8 @@ export function definitionFromForm(values = {}, options = FALLBACK_OPTIONS) {
   const gates = Number.parseInt(values.gates, 10);
   const carriers = String(values.carrier_count ?? '').trim();
   if (carriers && (!Number.isInteger(Number(carriers)) || +carriers<1 || +carriers>gates))
-    errors.push('장비 대수 1부터 게이트 수까지');
-  if (!Number.isInteger(gates) || gates < limits.gates[0] || gates > limits.gates[1]) errors.push(`게이트 수 ${limits.gates[0]}~${limits.gates[1]} 사이 정수 필요`);
+    errors.push('장비 대수 1부터 주기장 수까지');
+  if (!Number.isInteger(gates) || gates < limits.gates[0] || gates > limits.gates[1]) errors.push(`주기장 수 ${limits.gates[0]}~${limits.gates[1]} 사이 정수 필요`);
   const patterns = options.patterns ?? FALLBACK_OPTIONS.patterns;
   const pattern = patterns.some(p => p.id === values.pattern) ? values.pattern : (options.defaults?.pattern ?? 'row');
   // A FATO is a role, and on a lined-up deck a side; an older form gave the role alone.
@@ -126,14 +125,14 @@ export function describeVertiport(record) {
   const pattern = record.layout?.pattern_label ?? record.pattern ?? '';
   const size = Number.isFinite(record.vehicle_d_m) ? `, D ${record.vehicle_d_m} m` : '';
   const head = pattern ? `${pattern}${size}, ` : size ? `${size.slice(2)}, ` : '';
-  return `${head}게이트 ${record.gates}, FATO ${fatos.length} (이륙 ${takeoff}, 착륙 ${landing})${network}, ${where}, 방향 ${Math.round(record.heading_deg ?? 0)}°`;
+  return `${head}주기장 ${record.gates}, FATO ${fatos.length} (이륙 ${takeoff}, 착륙 ${landing})${network}, ${where}, 방향 ${Math.round(record.heading_deg ?? 0)}°`;
 }
 
 export function describeDimensions(layout) {
   const d = layout?.dimensions, size = layout?.platform?.size_m;
   if (!d) return '';
   const metres = v => `${Math.round(v * 10) / 10}`;
-  const parts = [`FATO Ø${metres(2 * d.fato_radius_m)} m`, `게이트 Ø${metres(2 * d.gate_radius_m)} m`, `유도로 폭 ${metres(d.taxiway_width_m)} m`];
+  const parts = [`FATO Ø${metres(2 * d.fato_radius_m)} m`, `주기장 Ø${metres(2 * d.gate_radius_m)} m`, `유도로 폭 ${metres(d.taxiway_width_m)} m`];
   if (size) parts.push(`데크 ${metres(size[0])} × ${metres(size[1])} m`);
   return parts.join(', ');
 }
@@ -449,10 +448,10 @@ export class SimulationPanel {
     };
     form.append(group('배치',
       row(select('배치 형태', 'pattern', options.patterns, defaults.pattern, () => this.syncFatoRoles()), headingField),
-      row(field('게이트 수', 'gates', {type: 'number', step: '1', min: '1', max: '20', value: String(defaults.gates)}),
+      row(field('주기장 수', 'gates', {type: 'number', step: '1', min: '1', max: '20', value: String(defaults.gates)}),
         field('FATO 수', 'fato_count', {type: 'number', step: '1', min: '1', max: '8', value: String(defaults.fatos)})),
       field('KADA 지상 이동장비 수', 'carrier_count', {type:'number', min:'1', step:'1',
-        placeholder:'자동 배치 (게이트 수 기준)'})));
+        placeholder:'자동 배치 (주기장 수 기준)'})));
 
     const classes = options.vehicle_classes;
     const sizeField = field('기체 D값 (m)', 'vehicle_d_m', {type: 'number', step: '0.1', min: String(LIMITS.vehicle_d_m[0]), max: String(LIMITS.vehicle_d_m[1]),

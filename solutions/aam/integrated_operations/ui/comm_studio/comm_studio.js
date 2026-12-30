@@ -1,39 +1,43 @@
-import {StudioKit,shortcutHelp,askInSheet,sceneInsets} from '../studio_kit.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {PageBar} from '../../../../../platform/web/shell/page_bar.js';
+import {stageTools,moreRows} from '../../../../../platform/web/shell/stage_tools.js';
+import {iconNode} from '../../../../../platform/web/shell/icons.js';
+import {buildElement} from '../../../../../platform/web/dom_builder.js';
+import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 import {showCredits,hideCredits} from '../../../../../platform/web/shell/scene_credits.js';
-import {CommMap,isYeouido,schemeFor} from './comm_map.js';
+import {ask,openMenu,bottomStrip,button,dialogWindow,empty,enable,line,number as numberField,picker,reading,segmented,sidePanel,
+  slider} from '../../../../../platform/web/design_system/parts.js';
+import {CLASS_PAINT} from './class_paint.js';
+import {History} from '../vertiport_studio/design_model.js';
+import {CommMap,LAYERS,schemeFor,categoryFor,isYeouido} from './comm_map.js';
+import {START,boxAround,boxAt,clipPath,covers,inside,linkMargin,onRoof,roofAt,routeBook,spanMetres} from './comm_design.js';
 import {profileGraph} from './link_profile.js';
 import {nationalShapes} from './national_context.js';
 import {replayPaths,startReplay} from './link_replay.js';
 
 const BASE = '/api/v1/comm-studio';
-// The page's key in the studio frame: its panels' open state and its credits are kept under it.
+// The page's key in the studio frame: its credits are kept under it.
 const PAGE = 'infrastructure';
+const MOST_SITES = 16, MOST_POINTS = 128;
 // A failure is one short Korean line. The server's own Korean words are kept; anything else (a script's or the
 // network's words) goes to the tooltip only.
 export function failure(prefix, error) {
   const detail = String(error?.message ?? error ?? '').trim();
-  return {text:detail && /[가-힣]/.test(detail) ? prefix+': '+detail : prefix, title:detail ? prefix+': '+detail : prefix};
+  // The bar holds one short line; a longer answer of the server stands whole in the tooltip.
+  const short = /자료를 준비하지 못/.test(detail) ? '지형과 건물 자료 없음' : detail.split(/\.\s/)[0];
+  return {text:detail && /[가-힣]/.test(detail) ? prefix+': '+short : prefix, title:detail ? prefix+': '+detail : prefix};
 }
-const serviceNames = {nr:'5G NR',lte:'LTE',vhf:'항공 VHF',adsb:'ADS-B'};
-const reasons = {covered:'수신 가능',weak_signal:'수신 감도 미달',interference:'동일 대역 간섭',low_snr:'신호 대 잡음비 부족',
-  no_site:'해당 지상국 없음',unknown_terrain:'지형 자료 없음',unknown_building:'건물 높이 미상',indoor:'안테나가 건물 내부',near_field:'근거리 모델 범위 밖'};
+const methods = {nr:'5G',lte:'LTE',vhf:'항공 VHF',adsb:'ADS-B'};
+const reasons = {covered:'수신 가능',weak_signal:'신호 약함',interference:'다른 기지국 간섭',low_snr:'잡음에 묻힘',
+  no_site:'기지국 없음',unknown_terrain:'지형 자료 없음',unknown_building:'건물 높이 자료 없음',indoor:'건물 안',near_field:'안테나와 너무 가까움'};
 const siteFields = ['height_m','frequency_mhz','bandwidth_mhz','eirp_dbm','azimuth_deg','tilt_deg','h_beam_deg','v_beam_deg'];
-const siteControls = [
-  ['height_m','안테나 높이','m AGL',.1,1000,.1],['frequency_mhz','중심 주파수','MHz',30,100000,.001],
-  ['eirp_dbm','송신 EIRP','dBm',-100,100,.1],['bandwidth_mhz','채널 대역폭','MHz',.001,1000,.001],
-  ['azimuth_deg','안테나 방위','°',0,360,.1],['tilt_deg','하향 기울기','°',-90,90,.1],
-  ['h_beam_deg','수평 빔폭','°',1,360,.1],['v_beam_deg','수직 빔폭','°',1,180,.1],
-];
-const radioControls = [['altitude_m','항공기 안테나 높이','m AGL',0,10000,1],['sensitivity_dbm','수신 감도','dBm',-200,0,.1],
-  ['min_sinr_db','최소 SINR','dB',-40,100,.1],['noise_figure_db','수신기 잡음 지수','dB',0,40,.1]];
-const number = (v,digits=1) => Number.isFinite(v) ? v.toLocaleString('ko-KR',{maximumFractionDigits:digits}) : '—';
-// A value with its unit, or a dash alone when it could not be worked out (never a dash with a unit).
-const measure = (v,unit) => Number.isFinite(v) ? number(v)+' '+unit : '—';
-const inside =([lon,lat],[w,s,e,n]) => lon>=w && lon<=e && lat>=s && lat<=n;
-const clone = obj => JSON.parse(JSON.stringify(obj));
-// Probe locations for the two editable demonstration layouts, inside the surveyed area.
-const yeouidoDemoProbe = [126.9269711,37.5259946];
+const siteDetails = [['eirp_dbm','송신 출력','dBm',-100,100,.1],['frequency_mhz','주파수','MHz',30,100000,.001],['bandwidth_mhz','채널 폭','MHz',.001,1000,.001],
+  ['tilt_deg','하향 기울기','°',-90,90,.1],['h_beam_deg','수평 빔폭','°',1,360,.1],['v_beam_deg','수직 빔폭','°',1,180,.1]];
+const receiverDetails = [['sensitivity_dbm','수신 감도','dBm',-200,0,.1],['min_sinr_db','최소 SINR','dB',-50,100,.1],
+  ['noise_figure_db','잡음 지수','dB',0,50,.1],['reflection_loss_db','외벽 반사 손실','dB',0,60,.1]];
+const clone = value => JSON.parse(JSON.stringify(value));
+const number = (value,digits=1) => Number.isFinite(value) ? Number(value).toLocaleString('ko-KR',{maximumFractionDigits:digits}) : '–';
+const measure = (value,unit,digits=1) => Number.isFinite(value) ? number(value,digits)+' '+unit : '–';
+const length = m => m>=1000 ? number(m/1000,2)+' km' : number(m,0)+' m';
 
 export function compareCoverage(before,after) {
   if(!before?.cells?.length || !after?.cells?.length || before.service!==after.service ||
@@ -54,7 +58,7 @@ export function compareCoverage(before,after) {
 
 export function createCommApi(fetch) {
   async function call(path,signal,method='GET',body) {
-    const response=await fetch(BASE+path,{method,signal,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+    const response=await fetch(path.startsWith('/api/')?path:BASE+path,{method,signal,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
     const data=await response.json();
     if(!response.ok) throw Error(data.message || data.error || 'HTTP '+response.status);
     return data;
@@ -64,12 +68,15 @@ export function createCommApi(fetch) {
     areaJob:(id,signal)=>call('/areas/jobs/'+encodeURIComponent(id),signal),
     studies:signal=>call('/studies',signal),study:(id,signal)=>call('/studies/'+encodeURIComponent(id),signal),
     save:(id,body,signal)=>call('/studies'+(id?'/'+encodeURIComponent(id):''),signal,id?'PUT':'POST',body),
-    analyze:(body,signal)=>call('/analyze',signal,'POST',body)};
+    analyze:(body,signal)=>call('/analyze',signal,'POST',body),
+    // The network the simulation flies, so that a designed route can be chosen by its two vertiports.
+    network:async signal=>(await call('/api/v1/psu-lab/networks/active',signal)).network};
 }
 
-function radioSettings(preset,probe=null,altitude=120) {
+function radioSettings(preset,probe=null,altitude=START.altitude_m) {
   return {service:preset.service,altitude_m:altitude,sensitivity_dbm:preset.sensitivity_dbm,
-    min_sinr_db:preset.min_sinr_db,noise_figure_db:preset.noise_figure_db,reflection_loss_db:10,probe,route:[]};
+    min_sinr_db:preset.min_sinr_db,noise_figure_db:preset.noise_figure_db,reflection_loss_db:10,
+    ...(preset.service==='adsb'?{aircraft_eirp_dbm:51}:{}),probe,route:[]};
 }
 
 function examplePoint(area, fx, fy, antennaHeight) {
@@ -84,265 +91,704 @@ function examplePoint(area, fx, fy, antennaHeight) {
   return best || [w+(e-w)*fx,n-(n-s)*fy];
 }
 
-export class CommStudio extends StudioKit {
-  // loadGlobe: how the 3D's code is fetched the first time its view is chosen (a test hands its own).
+// How long the cover of the page waits for the first result at most.
+const FIRST_WAIT_MS=2000;
+
+// 통신 범위: stations on a map and what an aircraft at the chosen height receives from them. Every change is worked out
+// at once (150 ms on the server); there is no button to calculate.
+export class CommStudio {
+  // loadGlobe: how the 3D's code is fetched the first time it is chosen (a test hands its own).
   constructor({document=globalThis.document,window=globalThis.window,host,api,loadGlobe=()=>import('./comm_globe.js')}) {
-    super();Object.assign(this,{document,window,host,loadGlobe});
+    Object.assign(this,{document,window,host,loadGlobe});
     this.api=api || createCommApi(window.fetch.bind(window));
-    this.sites=[];this.settings={};this.options=null;this.area=null;
-    this.selected=null;this.tool='select';this.panel='sites';this.result=null;this.previous=null;
-    this.studyId=null;this.studies=[];this.revision=0;this.runId=0;this.loadId=0;this.stale=false;
-    this.active=false;this.loading=false;this.busy=false;this.dirty=false;
+    this.history=new History({sites:[],settings:{route:[]}});this.origin=null;
+    this.options=null;this.area=null;this.wanted=null;this.focusPoint=null;
+    this.selected=null;this.tool='select';this.tab='sites';this.view='map';this.folds=new Set();
+    this.result=null;this.fine=null;this.previous=null;this.comparison=null;this.replay=null;
+    this.studyId=null;this.studyName='새 배치';this.studies=[];this.revision=0;this.runId=0;this.loadId=0;
+    this.stale=false;this.active=false;this.busy=false;this.dirty=false;
+    this.english=readHomeLanguage(window?.localStorage)==='en';
     this.build();
   }
-  iconButton(icon,title,onclick,quiet=false) {
-    const button=this.button('',{icon,title,quiet,onclick});button.className+=' adt-icon-btn';return button;
+  h(tag,props={},...children) {return buildElement(this.document,tag,props,...children);}
+  icon(name,size=18) {return iconNode(this.document,name,{size,className:'adt-icon'});}
+  get design() {return this.history.present;}
+  get sites() {return this.design.sites;}
+  get settings() {return this.design.settings;}
+  // The stations of the chosen method: the others wait, faint, and take no part.
+  get working() {return this.sites.filter(site=>site.service===this.settings.service);}
+  siteName(site) {
+    const n=/(\d+)$/.exec(site?.id??'')?.[1];
+    return site?.name||(this.english?'Station ':'기지국 ')+(n?Number(n):site?.id??'');
   }
-  // The map fills the page (DESIGN.md "바깥과 안"). The design, the view and the receiver stand in the frame's one bar
-  // beside the title; the panels' buttons, the state, help and the one main action at its end. 분석 결과 and 분석 설정
-  // float over the map's right edge and are shown when wanted (shell/scene_panels.js). The map keeps its own tools at its
-  // top left, what it shows and its scale at its bottom left, north and zoom at its bottom right; the 3D, a third view,
-  // takes the map's place with its own tools and key in the same corners. Without the frame (a test's bare host) the same
-  // parts stand in a bar inside the page.
+
+  // ---- the page ----------------------------------------------------------------------------------------------------
   build() {
-    const h=this.h.bind(this),frame=this.host.studioFrame??null;
-    this.root=h('div',{class:'cs-root',role:'region','aria-label':'CommSim'});
-    // The design: its name opens its file menu (name, save, open).
-    this.docName=h('span',{class:'cs-doc-name'});
-    this.studyContent=h('div',{class:'cs-study-form'});
-    this.studyBox=h('details',{class:'cs-study'},h('summary',{class:'adt-btn adt-btn--quiet adt-btn--s cs-study__summary',title:'설계안 이름, 저장, 열기'},
-      this.docName,this.icon('down',14)),this.studyContent);
-    // A question left in the menu goes with it, and so does the choice it was about: shut and opened again, the menu
-    // is as it was.
-    this.studyBox.addEventListener?.('toggle',()=>{
-      if(this.studyBox.open)return;
-      for(const row of this.studyContent.querySelectorAll?.('.vs-ask')??[])row.remove?.();
-      if(this.studySelect)this.studySelect.value='';
-    });
-    // The views of the same place: the map, the analysis over it, and the 3D of the analysed area (there once an area is).
-    this.viewButtons={
-      map:h('button',{type:'button',text:'일반 지도',dataset:{view:'map'},onclick:()=>this.showView('map')}),
-      analysis:h('button',{type:'button',text:'분석 화면',dataset:{view:'analysis'},onclick:()=>this.showView('analysis')}),
-      globe:h('button',{type:'button',text:'3D',title:'3D 지형과 건물',dataset:{view:'globe'},disabled:true,onclick:()=>this.showView('globe')})
-    };
-    this.rxContext=this.button('수신 조건',{quiet:true,onclick:()=>this.openSettings('radio')});
-    this.rxContext.className+=' cs-rx';
-    const views=h('div',{class:'cs-frame cs-frame--views'},this.studyBox,
-      h('div',{class:'adt-seg cs-views',role:'group','aria-label':'보기 방식'},...Object.values(this.viewButtons)),this.rxContext);
-    this.status=h('span',{class:'adt-chip adt-chip--fit cs-status',role:'status','aria-live':'polite'},this.statusText=h('span'));
-    this.retryButton=this.button('다시 연결',{onclick:()=>void this.start()});this.retryButton.hidden=true;
-    // The controls of the view in sight: the map's, or the 3D's (the camera turns round the analysed area).
-    [this.helpButton,this.helpPanel]=shortcutHelp(this.document,()=>this.view==='globe'
-      ?[['끌기','돌려 보기'],['휠, 오른쪽 끌기','확대, 축소'],['가운데 끌기, Ctrl + 끌기','기울이기'],['Esc','패널 닫기']]
-      :[['휠, +, −','확대, 축소'],['끌기, 방향키','지도 이동'],['0','중심 복원'],['Esc','도구 취소, 패널 닫기']]);
-    this.helpButton.className='adt-btn adt-btn--quiet adt-btn--s adt-icon-btn cs-help';
-    this.helpPanel.className+=' cs-help-panel';
-    this.runButton=this.button('전파 분석',{icon:'start',primary:true,onclick:()=>void this.analyze(true,{overview:true})});
-    this.runButton.className+=' cs-run';this.runButton.setAttribute('aria-label','전파 분석');this.runButton.disabled=true;
-    const end=h('div',{class:'cs-frame cs-frame--end'},this.status,this.retryButton,this.helpButton,this.runButton,this.helpPanel);
-    // A menu in the bar closes with Escape where it is; nothing behind it hears the key.
-    for(const part of [views,end])part.onkeydown=e=>{if(e.key==='Escape'&&this.closeMenus()){e.preventDefault?.();e.stopPropagation?.();}};
-    const bar=frame?null:h('header',{class:'cs-bar','data-toolbar':''},views,h('span',{class:'cs-spacer'}));
-    // The map takes the page.
-    this.canvas=h('canvas',{class:'cs-map',tabIndex:0,'aria-label':'지상국 배치 지도. 방향키로 이동, 더하기와 빼기로 확대와 축소, 0으로 분석 구역 맞춤.'});
-    this.map=new CommMap(this,this.canvas);
-    this.layerSelect=h('select',{class:'adt-select adt-select--s','aria-label':'전파 지도 표시',onchange:()=>{this.map.layer=this.layerSelect.value;this.map.rf=null;this.paintMap();}});
-    this.legend=h('div',{class:'cs-legend','aria-label':'지도 범례'});
-    this.layerSwitches=h('div',{class:'cs-layers'});
-    for(const [key,label] of [['terrain','지형'],['buildings','건물']]) {
-      const input=h('input',{type:'checkbox',checked:true});
-      input.onchange=()=>{this.map[key]=input.checked;this.map.invalidate();this.map.draw();};
-      this.layerSwitches.append(h('label',{class:'adt-check'},input,label));
-    }
-    this.layerCard=h('div',{class:'cs-layer-card',role:'group','aria-label':'전파 지도 표시'},this.layerSelect,this.legend,this.layerSwitches);
-    this.mapTools=h('div',{class:'adt-seg cs-tool-seg',role:'group','aria-label':'지도 도구'});
-    this.replayButton=this.button('전파 경로 재생',{icon:'start',onclick:()=>this.playLink(true)});this.replayButton.disabled=true;
-    this.analysisTools=h('div',{class:'cs-map-top','data-float':'tools'},this.mapTools,this.replayButton);
-    // The 3D (comm_globe.js) stands here, in the map's place, while its view is chosen.
+    const d=this.document,h=this.h.bind(this),frame=this.host.studioFrame??null;
+    this.root=h('div',{class:'cs-root',role:'region','aria-label':'통신 범위'});
+    this.host.append(this.root);frame?.scene?.();
+    frame?.guard?.(()=>this.dirty&&this.active?{title:'저장하지 않은 변경',detail:this.studyName,action:'버리고 나가기'}:null);
+    // Without the frame (a test's bare host) the same bar stands in the page.
+    if(frame?.bar)this.bar=frame.bar;
+    else {const views=h('div',{}),tools=h('div',{});this.root.append(h('header',{class:'cs-bar'},views,tools));this.bar=new PageBar({document:d,views,tools});}
+    this.stage=h('div',{class:'cs-stage'});this.root.append(this.stage);
+    this.canvas=h('canvas',{class:'cs-map',tabindex:'0','aria-label':'기지국 배치 지도'});
     this.globeHost=h('div',{class:'cs-globe-host'});
-    this.scaleValue=h('span',{});this.scaleLine=h('i',{});this.coords=h('span',{class:'cs-coords'});
-    // What the visible map is drawn from. It is shown in the frame's 출처 (shell/scene_credits.js), not on the map.
+    this.choice=segmented(d,{label:'화면',value:'map',onChange:id=>{this.showView(id);},
+      items:[{id:'map',label:'지도'},{id:'globe',label:'3D',disabled:true,reason:'지형 자료 준비 중'}]});
+    this.choice.root.className+=' adt-seg--float';
+    // What the hand does on the map, and one step back or forward.
+    const tool=(id,label,icon,press)=>{const node=button(d,{label,icon,kind:'bare',iconOnly:true,press});node.setAttribute('data-id',id);return node;};
+    this.rail={add:tool('add','기지국 추가','antenna',()=>this.setTool(this.tool==='add'?'select':'add')),
+      route:tool('route','항로 그리기','route',()=>this.setTool(this.tool==='route'?'select':'route')),
+      undo:tool('undo','되돌리기','undo',()=>this.undo()),redo:tool('redo','다시 하기','redo',()=>this.redo())};
+    this.railBox=h('div',{class:'cs-rail',role:'toolbar','aria-label':'배치 도구'},this.rail.add,this.rail.route,h('hr',{}),this.rail.undo,this.rail.redo);
+    // What is painted, and what its colours say.
+    this.layerChoice=segmented(d,{label:'전파 지도',value:'margin',full:true,items:LAYERS.map(({id,label})=>({id,label})),
+      onChange:id=>{this.map.layer=id;this.map.rf=null;this.paintLegend();this.map.draw();this.updateGlobe();}});
+    this.legend=h('div',{class:'cs-legend',role:'list','aria-label':'범례'});
+    this.scaleLine=h('i',{});this.scaleValue=h('span',{});
+    this.legendCard=h('section',{class:'cs-card','aria-label':'전파 지도'},this.layerChoice.root,h('div',{class:'cs-card__foot'},this.legend,
+      this.scale=h('div',{class:'cs-scale',role:'img','aria-label':'축척'},this.scaleLine,this.scaleValue)));
+    const nav=(label,icon,press)=>button(d,{label,icon,kind:'bare',iconOnly:true,press});
+    this.nav=h('div',{class:'cs-nav',role:'toolbar','aria-label':'지도 도구'},nav('확대','plus',()=>this.zoom(1.4)),nav('축소','minus',()=>this.zoom(1/1.4)),
+      nav('전체 보기','fit',()=>this.fit()));
+    this.hereButton=button(d,{label:'이 지역 계산',icon:'focus',press:()=>this.pressHere()});this.hereButton.className+=' cs-here';this.hereButton.hidden=true;
+    this.stage.append(this.canvas,this.globeHost,this.choice.root,this.railBox,this.legendCard,this.nav,this.hereButton);
+    this.map=new CommMap(this,this.canvas);
+    // The chosen link: its values and its cut through ground and roofs.
+    this.strip=bottomStrip(d,this.stage,{label:'링크'});this.strip.root.hidden=true;
+    this.playButton=button(d,{label:'전파 재생',icon:'play',kind:'soft',iconOnly:true,press:()=>this.playLink()});
+    this.linkReads={rx:reading(d,'수신 세기','dBm'),margin:reading(d,'링크 여유','dB'),los:reading(d,'가시선')};
+    this.linkProfile=h('div',{class:'cs-link-profile'});
+    const close=button(d,{label:'링크 닫기',icon:'close',kind:'bare',size:'s',iconOnly:true,press:()=>this.clearProbe()});close.classList.add('cs-link-close');
+    this.strip.add(this.playButton,this.linkReads.rx.root,this.linkReads.margin.root,this.linkReads.los.root,this.linkProfile,
+      close);
+    this.panel=sidePanel(d,this.stage,{title:'배치',tabs:[{id:'sites',label:'기지국'},{id:'route',label:'항로'},{id:'link',label:'링크'}],value:'sites',
+      open:!this.window?.matchMedia?.('(max-width: 640px), (max-height: 500px)')?.matches,
+      onTab:id=>{this.tab=id;this.renderPanel();},onToggle:()=>{this.paintBar();this.map?.draw();}});
     this.credit=h('div',{class:'cs-credit'});
-    this.resetView=this.iconButton('fit','지도 중심 복원 (0)',()=>this.map.fitOpeningView(),true);
-    this.countryView=this.button('전국',{quiet:true,title:'대한민국 전체 보기',onclick:()=>this.map.fitCountry()});
-    const zoom=h('div',{class:'cs-zoom',role:'group','aria-label':'지도 배율'},
-      this.iconButton('plus','확대 (+)',()=>this.map.zoomBy(1.25),true),this.iconButton('minus','축소 (-)',()=>this.map.zoomBy(.8),true),
-      this.resetView,this.countryView);
-    this.body=this.mapPanel=h('section',{class:'cs-body','aria-label':'일반 지도'},this.canvas,this.globeHost,this.analysisTools,
-      h('div',{class:'cs-map-corner','data-float':'corner'},this.layerCard,
-        h('div',{class:'cs-map-info'},h('div',{class:'cs-scale','aria-label':'축척'},this.scaleLine,this.scaleValue),this.coords)),
-      h('div',{class:'cs-map-nav','data-float':'nav'},
-        h('span',{class:'cs-north',role:'img','aria-label':'지도 위쪽은 북쪽',title:'지도 위쪽은 북쪽',text:'N'}),zoom));
-    this.metrics=h('div',{class:'cs-metrics','aria-label':'분석 요약'});
-    this.detail=h('section',{class:'cs-link','aria-label':'선택 지점 링크 단면'});
-    this.tabs=h('div',{class:'adt-seg cs-tabs',role:'group','aria-label':'작업 설정'});
-    this.inspector=h('div',{class:'cs-inspector'});
-    this.root.append(...(bar?[bar]:[]),this.body);
-    this.host.append(this.root);
-    if(frame){frame.scene();frame.views.append(views);}
-    // The panels float at the map's right edge; their buttons stand in the bar, before the state and the main action.
-    // Both start shut: 분석 결과 opens with the first result (showResults), 분석 설정 a button away.
-    const tools=frame?frame.tools:bar;
-    const P=this.panels=new ScenePanels({document:this.document,host:this.body,toggles:tools,page:frame?.key??PAGE,label:'CommSim 패널',
-      onChange:()=>this.placeSheet()});
-    this.resultsDrawer=P.add({id:'results',title:'분석 결과',icon:'chart',dock:'right',open:false,
-      body:h('div',{class:'cs-results'},this.metrics,this.detail)}).panel;
-    const settings=P.add({id:'settings',title:'분석 설정',icon:'sliders',dock:'right',open:false,
-      body:h('div',{class:'cs-side'},this.tabs,this.inspector)});
-    this.settingsDrawer=settings.panel;
-    const divider=h('span',{class:'adt-bar-divider','aria-hidden':'true'});
-    tools.append(divider,end);
-    this.frameNodes=frame?[views,divider,end]:[];
-    // Escape on the map: a menu first, then the map tool. (Inside a panel, Escape closes that panel.)
-    this.root.onkeydown=e=>{
-      if(e.key!=='Escape')return;
-      if(!this.closeMenus())this.setTool('select');
-    };
-    this.onResize=()=>{this.placeSheet();this.map.draw();};this.onHide=()=>this.deactivate();
+    this.onResize=()=>{this.map.draw();};
     this.onVisibility=()=>{if(this.document.hidden)this.stopReplay();else this.map.draw();};
-    // A menu closes when the pointer goes down anywhere outside it.
-    this.onOutside=e=>this.closeMenus(e.target);
-    this.renderTabs();this.renderMapTools();this.renderStudy();this.renderResults();this.showView('map');
+    this.onKey=e=>this.key(e);
+    this.paintBar();this.paintRail();this.paintLegend();this.renderPanel();
   }
-  // A phone held upright keeps every panel in one sheet along the map's foot (shell/scene_panels.js sheet()): the map's
-  // own corners (what it shows and its scale, north and zoom) and the 3D's key ride on the sheet's top edge (--cs-sheet).
-  placeSheet() {
-    const panels=this.panels,cover=panels?.sheet?.()?sceneInsets(this.body,{panels}).bottom:0;
-    this.body?.style?.setProperty?.('--cs-sheet',Math.round(cover)+'px');
+  paintBar() {
+    const say=ko=>ko;
+    this.bar.set({
+      doc:{label:this.studyName||'새 배치',open:node=>this.openDocument(node)},
+      tools:stageTools({say,display:{menu:()=>this.displayRows()},
+        panel:{label:'배치',pressed:this.panel?.isOpen??false,press:()=>this.panel.toggle()}}),
+      menu:()=>moreRows({say,document:this.document,help:()=>this.showHelp(),rows:[
+        {icon:'map',label:'전국 보기',disabled:this.view==='globe',reason:'지도에서 사용',press:()=>this.map.fitCountry()}]}),
+    });
   }
-  // Opens 분석 설정 at one of its tabs (지상국, 수신 조건, 회랑·자료).
-  openSettings(tab) {
-    if(tab&&tab!==this.panel){this.panel=tab;this.renderTabs();this.renderInspector();}
-    this.panels.set('settings',true);
-  }
-  // 분석 결과 has nothing to show before the first analysis, so it waits shut and the first result opens it. Once the
-  // operator has opened or shut it themselves, their choice stands (it is not written over here).
-  showResults() {
-    if(typeof this.panels?.saved?.results!=='boolean'&&!this.panels.isOpen('results'))this.panels.set('results',true,{save:false});
-  }
-  // Closes the open menus that do not hold `target` (all when there is none). True when one was open.
-  closeMenus(target=null) {
-    let closed=false;
-    for(const menu of [this.studyBox])if(menu.open&&!(target&&menu.contains?.(target))){menu.open=false;closed=true;}
-    if(!this.helpPanel.hidden&&!(target&&(this.helpPanel.contains?.(target)||this.helpButton.contains?.(target)))){
-      this.helpPanel.hidden=true;this.helpButton.setAttribute('aria-expanded','false');closed=true;
+  displayRows() {
+    const flip=key=>()=>{this.map[key]=!this.map[key];this.map.invalidate();this.map.draw();};
+    if(this.view==='globe'){
+      const native=this.globe?.native;
+      return [{icon:'antenna',label:'전파 지도',checked:this.map.painted,keep:true,press:()=>{this.map.painted=!this.map.painted;this.updateGlobe();}},
+        {icon:'building',label:'VWorld 원본 건물',checked:Boolean(native?.on),disabled:!native?.ready,reason:native?.ready?null:'VWorld 3D 연결 없음',keep:true,
+        press:()=>void this.globe?.showNative(!native.on)}];
     }
-    return closed;
+    return [{icon:'antenna',label:'전파 지도',checked:this.map.painted,keep:true,press:()=>{this.map.painted=!this.map.painted;this.map.draw();}},
+      {icon:'layers',label:'지형',checked:this.map.terrain,keep:true,press:flip('terrain')},
+      {icon:'building',label:'건물',checked:this.map.buildings,keep:true,press:flip('buildings')}];
   }
+  showHelp() {
+    const window=dialogWindow(this.document,{title:'도움말',width:'420px',onClose:()=>window.root.remove?.()});
+    const rows=this.view==='globe'?[['회전','끌기'],['확대, 축소','휠'],['기울이기','Ctrl + 끌기']]:
+      [['수신 지점 선택','지도 누르기'],['기지국 이동','끌기'],['지도 이동','끌기, 방향키'],['확대, 축소','휠, + −'],['전체 보기','0'],
+        ['되돌리기, 다시 하기','Ctrl + Z, Ctrl + Y'],['기지국 삭제','Delete'],['도구 끝내기','Esc']];
+    window.body.append(this.h('dl',{class:'adt-kv cs-help'},...rows.flatMap(([what,how])=>[this.h('dt',{text:what}),this.h('dd',{text:how})])));
+    window.open();
+  }
+  key(e) {
+    if(!this.active||e.defaultPrevented||e.target?.closest?.('dialog'))return;
+    const typing=/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName??'');
+    if(e.key==='Escape') {
+      if(this.tool!=='select'){e.preventDefault?.();e.stopPropagation?.();this.setTool('select');}
+      return;
+    }
+    if(typing)return;
+    if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){e.preventDefault?.();if(e.key.toLowerCase()==='y'||e.shiftKey)this.redo();else this.undo();}
+    else if(e.key==='Delete'&&this.selected){e.preventDefault?.();this.removeSite(this.selected);}
+  }
+  // tone: danger, info (at work), ok, caution, idle. title holds the longer story.
+  say(text,tone='idle',title=text) {
+    this.stateText=text;
+    this.bar.set({state:text?{text,tone}:null});
+    if(this.bar.chip)this.bar.chip.title=title;
+  }
+  fail(prefix,error) {const {text,title}=failure(prefix,error);this.failed=true;this.say(text,'danger',title);this.paintHere();}
+  paintRail() {
+    for(const id of ['add','route'])this.rail[id].setAttribute('aria-pressed',String(this.tool===id));
+    enable(this.rail.add,this.sites.length<MOST_SITES,'기지국은 '+MOST_SITES+'개까지');
+    enable(this.rail.undo,this.history.canUndo,'되돌릴 변경 없음');enable(this.rail.redo,this.history.canRedo,'다시 할 변경 없음');
+    this.canvas.setAttribute('data-tool',this.tool);
+  }
+  setTool(tool) {
+    if(tool!=='select'&&this.view==='globe'){this.choice.set('map');this.showView('map');}
+    this.tool=tool;
+    if(tool==='route')this.drawing=[];
+    if(tool==='add')this.openTab('sites');else if(tool==='route')this.openTab('route');
+    this.paintRail();this.map.draw();
+  }
+  openTab(id) {
+    if(this.tab===id)return;
+    this.tab=id;this.panel.tabs.set(id);this.renderPanel();
+  }
+
+  // ---- opening and leaving -----------------------------------------------------------------------------------------
   activate() {
     if(this.host.hidden || this.destroyed) return;
     if(!this.active) {
       this.active=true;this.controller=new AbortController();
       this.window?.addEventListener?.('resize',this.onResize);
-      this.window?.addEventListener?.('pagehide',this.onHide);
       this.document.addEventListener?.('visibilitychange',this.onVisibility);
-      this.document.addEventListener?.('pointerdown',this.onOutside,true);
-      // The panels' sheet on a phone grows and shrinks with what it holds (a tab of 분석 설정, the results).
-      if(this.window?.ResizeObserver) {this.observer=new this.window.ResizeObserver(this.onResize);this.observer.observe(this.canvas);this.observer.observe(this.panels.root);}
+      // On the document: a pressed button that is gone after its change must not take the keys with it.
+      this.document.addEventListener?.('keydown',this.onKey);
+      if(this.window?.ResizeObserver) {this.observer=new this.window.ResizeObserver(this.onResize);this.observer.observe(this.canvas);}
     }
     this.map.invalidate();this.map.draw();this.paintCredits();
     // Back on a page left in its 3D: the 3D is made again (it was let go on leaving).
     if(this.view==='globe')void this.openGlobe();
+    if(this.options&&this.stale)this.follow(0);
     if(this.api.geography)void this.readGeography().catch(()=>{});
   }
   deactivate() {
     this.closeGlobe();
-    this.active=false;this.controller?.abort();this.runAbort?.abort();this.loadId++;this.runId++;
-    this.stopReplay();this.map.tiles.cancel();this.map.touches.clear();this.map.pinching=false;
-    this.loading=false;this.busy=false;this.runButton.disabled=!this.presetId;this.map.drag=null;
+    this.active=false;this.controller?.abort();this.runAbort?.abort();this.loadId++;this.runId++;this.busy=false;
+    clearTimeout(this.timer);clearTimeout(this.viewTimer);
+    this.stopReplay();this.map.tiles.cancel();this.map.touches.clear();this.map.pinching=false;this.map.drag=null;
     this.observer?.disconnect();this.window?.removeEventListener?.('resize',this.onResize);
-    this.document.removeEventListener?.('visibilitychange',this.onVisibility);
-    this.document.removeEventListener?.('pointerdown',this.onOutside,true);
-    this.window?.removeEventListener?.('pagehide',this.onHide);
-    this.closeMenus();hideCredits(this.document,PAGE);
-    if(this.area) this.sayState();
+    this.document.removeEventListener?.('visibilitychange',this.onVisibility);this.document.removeEventListener?.('keydown',this.onKey);
+    hideCredits(this.document,PAGE);
   }
   destroy() {
-    this.deactivate();this.destroyed=true;this.panels?.destroy();this.panels=null;
-    for(const node of this.frameNodes??[])node.remove?.();this.frameNodes=[];this.root.remove();
-  }
-  // The status chip: `tone` is error, busy, ok, caution or idle; the words say it as well. `title` holds the
-  // longer story the chip is too short for.
-  say(message,tone='',title=message) {
-    const tones={error:'danger',busy:'info'};
-    this.statusText.textContent=message;this.status.title=title;this.status.hidden=!message;
-    this.status.dataset.level=tone;this.status.dataset.tone=tones[tone]??tone;
-  }
-  // A failure as one short line, its full story in the tooltip.
-  fail(prefix,error) {const {text,title}=failure(prefix,error);this.say(text,'error',title);}
-  sayState() {
-    if(this.stale)this.say('입력 변경, 재분석 필요','caution');
-    else this.say(this.result?'분석 완료':'분석 대기',this.result?'ok':'idle');
+    this.deactivate();this.destroyed=true;this.panel.destroy();this.strip.destroy();
+    this.bar.set({doc:null,views:null,state:null,tools:[],menu:null,primary:null});this.root.remove();
   }
   async start() {
-    this.activate();if(!this.active || this.loading) return this;
-    this.loading=true;this.runButton.disabled=true;this.retryButton.hidden=true;this.say('지역 자료 불러오는 중','busy');
+    this.activate();if(!this.active || this.loading || this.options) return this;
+    this.loading=true;this.failed=false;this.say('준비 중','info');
     const signal=this.controller.signal;
     try {
       this.options=await this.api.options(signal);
-      if(signal.aborted) return this;
-      const initial=this.options.areas.find(a=>a.available!==false&&isYeouido(a.id))||
-        this.options.areas.find(a=>a.available!==false);
-      if(initial) await this.switchArea(initial.id);
-      else {
-        const preset=this.options.presets[0];
-        this.presetId=preset.id;this.settings=radioSettings(preset);this.studyName='새 설계';
-        this.map.fitOpeningView();this.render();this.runButton.disabled=false;this.say('분석 대기','idle');
-      }
-      if(!signal.aborted) await this.refreshStudies();
+      if(signal.aborted) {this.options=null;return this;}
+      const ready=(this.options.areas??[]).filter(a=>a.available!==false);
+      const first=ready.find(a=>a.bounds&&covers(a.bounds,START.bounds))??ready.find(a=>isYeouido(a.id))??(this.api.prepareView?null:ready[0]);
+      const area=first?await this.api.area(first.id,signal):null;
+      if(signal.aborted){this.options=null;return this;}
+      this.takeArea(area);
+      this.newStudy();
+      void this.refreshStudies();
     } catch(error) {
-      if(!signal.aborted) {this.fail('통신 분석 연결 실패',error);this.retryButton.hidden=false;}
-    } finally {if(!signal.aborted) this.loading=false;}
+      if(!signal.aborted) {this.options=null;this.fail('연결 실패',error);}
+      return this;
+    } finally {this.loading=false;}
+    // The page stands with its map and stations; the first box may take half a minute to fetch. Most often it is there
+    // at once: the cover waits that long, so that the map comes up with its colours.
+    this.first=this.run();
+    let timer=null;
+    await Promise.race([this.first,new Promise(done=>{timer=setTimeout(done,FIRST_WAIT_MS);})]);clearTimeout(timer);
     return this;
   }
-  async switchArea(id,study=null) {
-    const load=++this.loadId;
-    this.stopReplay();
-    this.closeGlobe();
-    this.runId++;this.runAbort?.abort();this.busy=false;
-    this.loading=true;this.runButton.disabled=true;this.say('지역 자료 불러오는 중','busy');
+  // A new arrangement: the example, two stations and a receiving point.
+  newStudy() {
+    const preset=this.options.presets.find(p=>p.service==='nr')||this.options.presets[0],area=this.area;
+    const fits=!area||(START.sites.every(({at})=>inside(at,area.bounds))&&inside(START.probe,area.bounds));
+    const places=fits?START.sites:[[.25,.66,65],[.74,.34,255]].map(([x,y,az])=>({at:examplePoint(area,x,y,preset.height_m),height_m:preset.height_m,azimuth_deg:az}));
+    const sites=[];
+    for(const {at,...rest} of places)sites.push({...this.makeSite(preset,at,sites),...rest});
+    this.adopt({sites,settings:radioSettings(preset,fits?[...START.probe]:examplePoint(area,.53,.48,120))},{name:'새 배치'});
+  }
+  adopt(design,{id=null,name}) {
+    this.stopReplay();this.history.reset(design);this.origin=null;this.revision++;
+    this.selected=null;this.studyId=id;this.studyName=name;this.dirty=false;
+    this.result=this.fine=this.previous=this.comparison=this.gridKey=this.replay=null;this.stale=true;this.wanted=null;this.focusPoint=null;this.pair=null;
+    const points=this.points();
+    this.map.homeBounds=boxAround(points)??boxAround(points.slice(0,1));
+    this.map.fitOpeningView();this.setTool('select');this.render();
+  }
+
+  // ---- changes of the design ---------------------------------------------------------------------------------------
+  // `live` while a hand still moves (a slider, a station on the map): drawn and worked out, kept as one step at the end.
+  change(next,{live=false,at=null,panel=true}={}) {
+    if(live){this.origin??=this.history.present;this.history.preview(next);}
+    else {if(this.origin){this.history.preview(this.origin);this.origin=null;}this.history.commit(next);}
+    if(at)this.focusPoint=at;
+    this.changed({panel:panel&&!live});
+  }
+  changed({panel=true}={}) {
+    this.stopReplay();this.revision++;this.dirty=true;this.stale=true;this.replay=null;
+    if(!this.sites.some(site=>site.id===this.selected))this.selected=null;
+    if(this.focusPoint&&this.wanted&&!inside(this.focusPoint,this.wanted))this.wanted=null;
+    this.paintRail();if(panel)this.renderPanel();
+    this.map.draw();this.updateGlobe();this.follow();
+  }
+  undo() {if(!this.history.canUndo)return;this.history.undo();this.pair=null;this.changed();}
+  redo() {if(!this.history.canRedo)return;this.history.redo();this.pair=null;this.changed();}
+  set(patch,options) {this.change({...this.design,settings:{...this.settings,...patch}},options);}
+  editSite(id,patch,options={}) {
+    const at=patch.lon!==undefined||patch.lat!==undefined;
+    const sites=this.sites.map(site=>site.id!==id?site:at&&!options.live?onRoof(this.area,{...site,...patch}):{...site,...patch}),site=sites.find(item=>item.id===id);
+    if(site&&at&&!options.live&&site.height_m!==this.sites.find(item=>item.id===id).height_m)options={...options,panel:true};
+    this.change({...this.design,sites},{...options,at:at&&site?[site.lon,site.lat]:null});
+  }
+  makeSite(preset,point,sites=this.sites) {
+    let i=1;while(sites.some(s=>s.id==='GS-'+String(i).padStart(2,'0'))) i++;
+    const site={id:'GS-'+String(i).padStart(2,'0'),preset:preset.id,service:preset.service,lon:point[0],lat:point[1]};
+    for(const key of siteFields) if(preset[key]!=null) site[key]=preset[key];
+    return site;
+  }
+  preset(service=this.settings.service) {return this.options?.presets.find(p=>p.service===service)??this.options?.presets[0];}
+  addSite(point) {
+    if(!this.options||!inside(point,this.map.country())||this.sites.length>=MOST_SITES) return;
+    const site=onRoof(this.area,this.makeSite(this.preset(),point));
+    this.selected=site.id;this.tool='select';this.tab='sites';this.panel.tabs.set('sites');
+    this.change({...this.design,sites:[...this.sites,site]},{at:point});
+  }
+  pickSite(id) {this.selected=id;this.tab='sites';this.panel.tabs.set('sites');this.renderPanel();this.map.draw();}
+  removeSite(id) {this.change({...this.design,sites:this.sites.filter(site=>site.id!==id)});}
+  // Another method: its receiver, and the stations of that method. With none of them the present ones become it.
+  setMethod(service) {
+    const preset=this.preset(service),settings={...this.settings,...radioSettings(preset,this.settings.probe,this.settings.altitude_m),route:this.settings.route};
+    const sites=this.sites.some(site=>site.service===service)?this.sites:
+      this.sites.map(site=>({...this.makeSite(preset,[site.lon,site.lat],[]),id:site.id,...(site.name?{name:site.name}:{}),height_m:site.height_m}));
+    this.change({sites,settings});
+  }
+  pickProbe(point) {
+    if(!inside(point,this.map.country())) return;
+    this.set({probe:point},{at:point,panel:false});
+    if(this.tab==='link')this.renderPanel();else this.openTab('link');
+  }
+  clearProbe() {this.set({probe:null});}
+  // Drawing a route: the first press begins a new one, each press adds a point, Enter, Escape or the tool again ends it.
+  appendRoute(point) {
+    const route=this.drawing?.length?this.settings.route:[];
+    if(route.length>=MOST_POINTS)return;
+    this.drawing=[...(this.drawing??[]),point];this.pair=null;
+    this.set({route:[...route,point]},{at:point});
+  }
+  async chooseRoute(from,to) {
+    if(!this.routes)return;
+    if(from&&to&&!this.routes.reaches(from,to))to='';
+    this.pair={from,to};
+    if(!from||!to){this.renderPanel();return;}
+    const path=this.routes.path(from,to);
+    // The whole way when it fits a work area, else the part in the present one, else the part round its beginning.
+    const whole=boxAround(path);
+    let route=path;
+    if(!whole){
+      route=this.area?clipPath(path,this.area.bounds):[];
+      if(route.length<2)route=clipPath(path,boxAt(path[0],MAX_ROUTE_BOX));
+    }
+    this.set({route:route.slice(0,MOST_POINTS)},{at:route[0]});
+    if(this.area&&!route.every(p=>inside(p,this.area.bounds)))this.map.fit(boxAround(route)??undefined);
+  }
+
+  // ---- working it out ----------------------------------------------------------------------------------------------
+  points() {
+    const {probe,route}=this.settings;
+    return [...this.working.map(site=>[site.lon,site.lat]),...(probe?[probe]:[]),...(route??[])];
+  }
+  // The box the design is worked out in: the present one while everything lies in it, else one round everything, else
+  // (too far apart) one round what was touched last.
+  target() {
+    if(this.wanted)return this.wanted;
+    const points=this.points();
+    if(!points.length)return null;
+    if(this.area&&points.every(point=>inside(point,this.area.bounds)))return this.area.bounds;
+    if(points.every(point=>inside(point,START.bounds)))return START.bounds;
+    return boxAround(points)??boxAround([this.focusPoint??points[0]]);
+  }
+  async areaFor(bounds,signal) {
+    if(this.area&&covers(this.area.bounds,bounds))return this.area;
+    const ready=this.options.areas?.find(area=>area.available!==false&&area.bounds&&covers(area.bounds,bounds));
+    if(ready)return this.api.area(ready.id,signal);
+    if(!this.api.prepareView)return this.area;
+    this.say('지형, 건물 자료 준비 중','info');
+    let {job}=await this.api.prepareView(bounds,signal);
+    for(let i=0;job.state==='running'&&i<450;i++) {
+      await new Promise(resolve=>setTimeout(resolve,400));
+      if(signal.aborted)return null;
+      ({job}=await this.api.areaJob(job.id,signal));
+    }
+    if(job.state!=='ready')throw Error(job.message||'지형 자료 준비 지연');
+    return job.area_id===this.area?.id?this.area:this.api.area(job.area_id,signal);
+  }
+  payload(area=this.area) {
+    const here=point=>inside(point,area.bounds),settings=clone(this.settings);
+    if(settings.probe&&!here(settings.probe))settings.probe=null;
+    settings.route??=[];
+    if(settings.route.length<2||!settings.route.every(here))settings.route=[];
+    return {area_id:area.id,sites:clone(this.working.filter(site=>here([site.lon,site.lat]))),settings};
+  }
+  follow(delay=200) {
+    clearTimeout(this.timer);
+    if(!this.options||!this.active)return;
+    if(!this.busy)this.say('계산 중','info');
+    this.timer=setTimeout(()=>void this.run(),delay);
+  }
+  async run() {
+    if(!this.active||!this.options)return;
+    clearTimeout(this.timer);
+    const run=++this.runId,revision=this.revision;
+    this.runAbort?.abort();this.runAbort=new AbortController();const signal=this.runAbort.signal;
+    const current=()=>!signal.aborted&&run===this.runId&&this.active&&revision===this.revision;
+    this.failed=false;
+    if(!this.working.length){
+      this.busy=false;this.result=this.fine=this.replay=null;this.stale=false;this.map.rf=null;this.say('기지국 없음','idle');this.paintResults();return;
+    }
+    this.busy=true;this.say('계산 중','info');this.paintHere();
     try {
-      const area=await this.api.area(id,this.controller.signal);
-      if(!this.active || load!==this.loadId) return;
-      const preset=this.options.presets.find(p=>p.service==='nr')||this.options.presets[0];
-      this.area=area;this.presetId=preset.id;this.viewButtons.globe.disabled=false;
-      const reflectionExample=!study&&isYeouido(id)&&preset.service==='nr';
-      const probe=reflectionExample?[...yeouidoDemoProbe]:examplePoint(area,.53,.48,120);
-      this.settings=study?clone(study.settings):radioSettings(preset,probe,reflectionExample?100:120);
-      this.settings.route??=[];this.sites=study?clone(study.sites):[];
-      if(reflectionExample) {
-        this.sites.push({...this.makeSite(preset,[126.9262672,37.5266997]),height_m:70,azimuth_deg:142});
-      } else if(!study) for(const [fx,fy,az] of [[.25,.66,65],[.74,.34,255]]) {
-        const point=examplePoint(area,fx,fy,preset.height_m);
-        this.sites.push({...this.makeSite(preset,point),azimuth_deg:az});
+      const area=await this.areaFor(this.target(),signal);
+      if(!current())return;
+      if(!area)throw Error('지형 자료 없음');
+      if(this.area!==area) {
+        this.takeArea(area);this.previous=this.comparison=this.gridKey=null;this.fine=null;
       }
-      this.selected=this.sites[0]?.id??null;this.studyId=study?.id??null;
-      this.studyName=study?.name||area.name+' 가상 배치';
-      this.isExample=!study;this.result=null;this.previous=null;this.comparison=null;this.gridKey=null;this.replay=null;this.stale=false;this.dirty=false;this.revision++;
-      this.loading=false;this.retryButton.hidden=true;
-      this.map.referenceBounds=area.bounds;this.map.homeBounds=study?area.bounds:null;
-      this.map.invalidate();this.map.fitOpeningView();this.setTool('select');
-      this.render();this.say('분석 대기','idle');if(study)await this.analyze();
+      const payload=this.payload(area);
+      if(!payload.sites.length){
+        this.result=this.fine=this.replay=null;this.stale=false;this.map.rf=null;this.say('이 지역에 기지국 없음','caution');this.paintResults();return;
+      }
+      this.say('계산 중','info');
+      const result=await this.api.analyze(payload,signal);
+      if(!current())return;
+      // Moving only the receiving point or the route leaves the last arrangement for the comparison.
+      const {probe,route,reflection_loss_db,...radio}=payload.settings,key=JSON.stringify([payload.area_id,payload.sites,radio]);
+      if(this.origin)this.comparison=compareCoverage(this.previous,result);
+      else if(key!==this.gridKey) {this.comparison=compareCoverage(this.previous,result);this.previous=result;this.gridKey=key;}
+      this.result=result;this.stale=false;this.fine=null;this.map.rf=null;
+      this.replay=replayPaths(area,payload.sites,payload.settings,result.probe);
+      // Nothing could be judged: the roofs around the stations have no known height, or a station stands inside one.
+      const blind=result.summary?.total>0&&!result.summary.known;
+      this.say(blind?result.summary.reasons?.indoor?'기지국이 건물 안':'건물 높이 자료 없음':'계산됨',blind?'caution':'ok');this.paintResults();
+      if(this.view==='globe')void this.openGlobe();
+      this.viewMoved(120);
     } catch(error) {
-      if(load===this.loadId && this.active) {
-        this.fail('지형 자료 연결 실패',error);
-        if(!this.area) this.retryButton.hidden=false;
-        const missing=this.options?.areas.find(a=>a.id===id && a.available===false);
-        if(missing?.import_command) this.inspector.replaceChildren(this.section('분석 지역 자료 미설치',
-          this.note(missing.name+' 자료 가져오기'),this.h('code',{text:missing.import_command})));
-      }
-    } finally {
-      if(load===this.loadId && this.active) {
-        this.loading=false;this.runButton.disabled=!this.presetId||this.busy;
-        // Left in its 3D, the page shows the 3D of the area it has now.
-        if(this.view==='globe')void this.openGlobe();
-      }
+      if(run===this.runId && this.active && !signal.aborted) this.fail('계산 실패',error);
+    } finally {if(run===this.runId) {this.busy=false;this.paintHere();}}
+  }
+  // The map moved: closer in, the part in sight is worked out again with a finer grid.
+  viewMoved(delay=320) {
+    this.paintHere();
+    clearTimeout(this.viewTimer);
+    if(!this.result||this.stale||this.view!=='map'||!this.active)return;
+    this.viewTimer=setTimeout(()=>void this.refine(),delay);
+  }
+  async refine() {
+    const area=this.area,seen=this.map.visibleBounds();
+    if(!area||!seen||this.stale||!this.result||this.busy)return;
+    const [w,s,e,n]=area.bounds,view=[Math.max(w,seen[0]),Math.max(s,seen[1]),Math.min(e,seen[2]),Math.min(n,seen[3])];
+    if(view[0]>=view[2]||view[1]>=view[3])return;
+    const share=Math.max((view[2]-view[0])/(e-w),(view[3]-view[1])/(n-s));
+    if(share>.6){if(this.fine){this.fine=null;this.map.rf=null;this.map.draw();}return;}
+    if(this.fine&&covers(this.fine.bounds,view)&&share>(this.fine.bounds[2]-this.fine.bounds[0])/(e-w)*.5)return;
+    const dx=(view[2]-view[0])*.15,dy=(view[3]-view[1])*.15,revision=this.revision;
+    const bounds=[Math.max(w,view[0]-dx),Math.max(s,view[1]-dy),Math.min(e,view[2]+dx),Math.min(n,view[3]+dy)];
+    try {
+      const payload=this.payload(area);payload.settings.probe=null;payload.settings.route=[];
+      const fine=await this.api.analyze({...payload,view_bounds:bounds},this.controller.signal);
+      if(revision!==this.revision||this.stale||area!==this.area)return;
+      this.fine={...fine,bounds:fine.bounds??bounds};this.map.rf=null;this.map.draw();
+    } catch {/* the whole area's grid stays */}
+  }
+  // The ground and the buildings the design stands on; with them the 3D can be shown.
+  takeArea(area) {
+    if(!area||area===this.area)return;
+    this.area=area;this.map.invalidate();this.choice.enable('globe',true);
+  }
+  // The one button that appears over the map: work here (the view left the box), or again (it failed).
+  paintHere() {
+    const seen=this.view==='map'&&this.options?this.map.visibleBounds():null;
+    const away=Boolean(seen&&this.area&&!this.busy&&!inside(this.map.centerPoint(),this.area.bounds));
+    const again=Boolean(this.failed&&!this.busy);
+    this.hereButton.hidden=!(away||again);
+    const label=again?'다시 시도':'이 지역 계산',text=this.hereButton.querySelector('.adt-btn__label');
+    if(text&&text.textContent!==label)text.textContent=label;
+  }
+  pressHere() {
+    if(this.failed){if(!this.options)void this.start();else void this.run();return;}
+    const seen=this.map.visibleBounds();if(!seen)return;
+    const [wide,high]=spanMetres(seen);
+    this.wanted=boxAt(this.map.centerPoint(),wide,high);this.stale=true;this.revision++;
+    void this.run();
+  }
+
+  // How much of the stage's edges the parts over it take.
+  insets() {
+    const {clientWidth:w=0}=this.stage,phone=w<=640,open=this.panel.isOpen;
+    return {left:phone?8:64,top:12,right:open&&!phone?368:phone?8:64,bottom:open&&phone?(this.stage.clientHeight??0)*.62:this.settings.probe?116:12};
+  }
+
+  // ---- the views ---------------------------------------------------------------------------------------------------
+  zoom(factor) {if(this.view==='globe')this.globe?.zoom(factor);else this.map.zoomBy(factor);}
+  fit() {
+    if(this.view==='globe'){this.globe?.home();return;}
+    const points=this.points();
+    this.map.fit(boxAround(points)??this.area?.bounds);
+  }
+  showView(view) {
+    if(view==='globe'&&!this.area)return false;
+    if(this.view===view)return true;
+    this.stopReplay();this.view=view;this.root.setAttribute('data-view',view);
+    if(view==='globe'){this.tool='select';void this.openGlobe();}else{this.closeGlobe();this.map.draw();}
+    this.paintRail();this.paintHere();this.paintLegend();this.paintBar();this.paintCredits();
+    return true;
+  }
+  // The 3D (comm_globe.js) while it is chosen: made when chosen, made again for another area, told of every change of the
+  // design, and let go (its WebGL context with it) when the map is chosen or the page is left.
+  async openGlobe() {
+    if(!this.active || this.view!=='globe' || !this.area)return;
+    if(this.globeFor===this.area){this.updateGlobe();return;}
+    this.closeGlobe();
+    const sequence=this.globeSeq,area=this.globeFor=this.area;
+    try {
+      const {openCommGlobe}=await this.loadGlobe();
+      if(sequence!==this.globeSeq||!this.active)return;
+      this.globe=openCommGlobe({document:this.document,window:this.window,host:this.globeHost,area,...this.globeInput(area),
+        onStatus:(text,tone,title)=>this.say(text,tone,title),onReplay:on=>this.paintPlay(on)});
+      this.paintLegend();this.paintCredits();
+    } catch(error) {if(sequence===this.globeSeq && this.active){this.globeFor=null;this.fail('3D 열기 실패',error);}}
+  }
+  globeInput(area) {
+    const {sites,settings}=this.payload(area);
+    // The classes on the ground are made once for a result and a layer, so that the 3D paints only what changed.
+    const result=this.result,layer=this.map.layer,painted=this.map.painted&&result?.cells?.length;
+    if(!painted)this.ground=null;
+    else if(this.ground?.result!==result||this.ground.layer!==layer)this.ground={result,layer,rows:result.rows,cols:result.cols,bounds:result.bounds??area.bounds,
+      classes:result.cells.map(cell=>categoryFor(cell,layer,this.settings))};
+    return {sites,settings,probe:this.stale?null:result?.probe??null,paint:this.ground};
+  }
+  updateGlobe() {if(this.globe&&this.view==='globe')this.globe.update(this.globeInput(this.globe.area));}
+  closeGlobe() {
+    this.globeSeq=(this.globeSeq||0)+1;this.globeFor=null;
+    if(this.globe){this.globe.close();this.globe=null;}
+  }
+  stopReplay() {
+    this.cancelReplay?.();this.cancelReplay=null;this.replayTravel=null;
+    if(this.view==='globe')this.globe?.stop?.();
+    this.paintPlay(false);
+  }
+  paintPlay(on) {this.playButton?.setAttribute('aria-pressed',String(Boolean(on)));}
+  playLink() {
+    if(!this.active||this.stale||!this.replay)return;
+    if(this.view==='globe'){this.globe?.play();return;}
+    this.stopReplay();this.map.focusLink(this.replay);this.paintPlay(true);
+    this.cancelReplay=startReplay(this.window,this.document,this.replay,travel=>{
+      this.replayTravel=travel;this.map.draw();
+    },()=>{this.stopReplay();this.map.draw();});
+  }
+
+  // ---- what the page says ------------------------------------------------------------------------------------------
+  render() {this.paintBar();this.paintRail();this.renderPanel();this.paintResults();}
+  // Which station spoils the picture: one inside a building, or where the roofs are not known.
+  markSites() {
+    for(const node of this.panel.body.querySelectorAll('.cs-item')) {
+      const site=this.sites.find(item=>item.id===node.getAttribute('data-site')),roof=site&&roofAt(this.area,[site.lon,site.lat]);
+      const wrong=!site||site.service!==this.settings.service?'':roof===null?'자료 없음':roof>site.height_m?'건물 안':'';
+      const small=node.querySelector('small');
+      if(wrong){small.textContent=wrong;node.setAttribute('data-wrong','');}
+      else if(node.getAttribute('data-wrong')!==null){small.textContent=number(site.height_m)+' m';node.removeAttribute('data-wrong');}
     }
   }
-  fillSelect(select,rows,value) {
-    select.replaceChildren(...rows.map(([id,label])=>this.h('option',{value:id,text:label})));
-    select.value=value??'';
+  paintResults() {this.paintLegend();this.markSites();this.paintLink();this.fillResults();this.updateGlobe();this.paintHere();this.map.draw();}
+  // The colours of the painted layer, each with its share of what could be judged.
+  paintLegend() {
+    const h=this.h.bind(this),globe=this.view==='globe';
+    this.scale.hidden=globe;
+    const row=(mark,label,value)=>h('span',{role:'listitem'},mark,h('span',{text:label}),value?h('b',{text:value}):null);
+    const swatch=id=>{const node=h('i',{'data-class':id});if(id!=='unknown')node.style.setProperty('--swatch',CLASS_PAINT[id]);return node;};
+    const cells=this.result?.cells??[],layer=this.map.layer,counts={};let known=0;
+    for(const cell of cells){const id=categoryFor(cell,layer,this.settings);counts[id]=(counts[id]??0)+1;if(id!=='unknown')known++;}
+    this.legend.replaceChildren(...schemeFor(layer,this.settings).map(({id,label})=>row(swatch(id),label,
+      id==='unknown'||!known?'':number(100*(counts[id]??0)/known,0)+'%')));
   }
+  paintLink() {
+    const probe=this.result?.probe,shown=Boolean(this.settings.probe&&probe);
+    this.strip.root.hidden=!shown;
+    if(shown)this.stage.setAttribute('data-link','');else this.stage.removeAttribute('data-link');
+    if(!shown)return;
+    this.linkReads.rx.set(number(probe.rx_dbm));this.linkReads.margin.set(number(linkMargin(probe,this.settings)));
+    this.linkReads.los.set(probe.los===true?'있음':probe.los===false?'막힘':'–');
+    enable(this.playButton,Boolean(this.replay),reasons[probe.reason]??'연결 없음');
+    this.linkProfile.replaceChildren(...[profileGraph(this.document,probe.profile)??this.h('p',{class:'cs-link-none',text:reasons[probe.reason]??'연결 없음'})]);
+  }
+  fold(label,...nodes) {
+    const root=this.h('details',{class:'cs-fold'},this.h('summary',{},this.h('span',{text:label}),this.icon('down',16)),this.h('div',{class:'cs-fold__body'},...nodes));
+    root.open=this.folds.has(label);
+    root.ontoggle=()=>{if(root.open)this.folds.add(label);else this.folds.delete(label);};
+    return root;
+  }
+  section(title,extra,...nodes) {
+    return this.h('section',{},title?this.h('h3',{},this.h('b',{text:title}),extra):null,...nodes);
+  }
+  field(label,value,unit,min,max,step,change,off=null) {
+    const row=numberField(this.document,{label,value:value??'',unit,min,max,step,onChange:next=>{
+      const kept=Math.min(max,Math.max(min,next));row.input.value=String(kept);change(kept);
+    }});
+    if(off){row.input.disabled=true;row.root.title=off;}
+    return row.root;
+  }
+  coordinates(point,change) {
+    const [w,s,e,n]=this.map.country(),now=[...point];
+    return [this.field('위도',+point[1].toFixed(6),'°',s,n,.000001,v=>{now[1]=v;change([...now]);}),
+      this.field('경도',+point[0].toFixed(6),'°',w,e,.000001,v=>{now[0]=v;change([...now]);})];
+  }
+  renderPanel() {
+    this.results=this.h('section',{class:'cs-results'});
+    const body=this.panel.body,top=body.scrollTop;
+    if(!this.options){body.replaceChildren();return;}
+    body.replaceChildren(...({sites:()=>this.sitePanel(),route:()=>this.routePanel(),link:()=>this.linkPanel()})[this.tab]().filter(Boolean));
+    this.fillResults();body.scrollTop=top;
+  }
+  sitePanel() {
+    const d=this.document,h=this.h.bind(this),{settings}=this,adsb=settings.service==='adsb';
+    const method=picker(d,{label:'무선 방식',value:settings.service,options:this.options.presets.map(p=>({value:p.service,label:methods[p.service]??p.label})),
+      onChange:service=>this.setMethod(service)});
+    const tall=Math.max(['nr','lte'].includes(settings.service)?1000:6000,settings.altitude_m??0);
+    const height=slider(d,{label:'비행 고도',unit:'m',min:0,max:tall,step:10,value:settings.altitude_m,edit:true,
+      onInput:v=>this.set({altitude_m:v},{live:true}),onChange:v=>this.set({altitude_m:v},{panel:false})});
+    const list=h('div',{class:'cs-list',role:'group','aria-label':'기지국'},...this.sites.map(site=>{
+      const node=h('button',{type:'button',class:'cs-item','data-site':site.id,'aria-pressed':String(site.id===this.selected),onclick:()=>this.pickSite(site.id===this.selected?null:site.id)},
+        this.icon('antenna'),h('span',{text:this.siteName(site)}),h('small',{text:site.service===settings.service?number(site.height_m)+' m':methods[site.service]??site.service}));
+      if(site.service!==settings.service)node.setAttribute('data-off','');
+      return node;
+    }));
+    const site=this.sites.find(item=>item.id===this.selected);
+    const nodes=[this.section(null,null,method.root,height.root),this.results,
+      this.section('기지국',h('span',{text:this.sites.length+'개'}),this.sites.length?list:empty(d,'기지국 없음',{label:'기지국 추가',icon:'antenna',press:()=>this.setTool('add')}))];
+    if(site) {
+      const live=(key,part)=>({...part,onInput:v=>this.editSite(site.id,{[key]:v},{live:true}),onChange:v=>this.editSite(site.id,{[key]:v},{panel:false})});
+      const remove=button(d,{label:'기지국 삭제',icon:'trash',kind:'bare',size:'s',iconOnly:true,press:()=>this.removeSite(site.id)});
+      nodes.push(this.section(this.siteName(site),remove,
+        slider(d,live('height_m',{label:'높이',unit:'m',min:1,max:Math.max(200,site.height_m),step:1,value:site.height_m,edit:true})).root,
+        site.h_beam_deg<360?slider(d,live('azimuth_deg',{label:'안테나 방위',unit:'°',min:0,max:360,step:1,value:site.azimuth_deg,edit:true})).root:null,
+        this.fold('안테나와 위치',...siteDetails.filter(([key])=>site.service!=='adsb'||key!=='eirp_dbm').map(([key,label,unit,min,max,step])=>
+          this.field(label,site[key],unit,min,max,step,v=>this.editSite(site.id,{[key]:v},{panel:key==='h_beam_deg'}),site.service==='adsb'&&key==='frequency_mhz'?'ADS-B 고정 주파수':null)),
+          ...this.coordinates([site.lon,site.lat],([lon,lat])=>this.editSite(site.id,{lon,lat},{panel:false})))));
+    }
+    nodes.push(this.section(null,null,this.fold('수신 기준',...[...receiverDetails,...(adsb?[['aircraft_eirp_dbm','기체 송신 출력','dBm',-100,100,.1]]:[])].map(([key,label,unit,min,max,step])=>
+      this.field(adsb&&key==='min_sinr_db'?'최소 SNR':label,settings[key]??(key==='reflection_loss_db'?10:51),unit,min,max,step,v=>this.set({[key]:v},{panel:false}))))));
+    return nodes;
+  }
+  routePanel() {
+    const d=this.document,points=this.settings.route??[];
+    if(!this.routes&&this.api.network&&!this.routesAsked) {
+      this.routesAsked=true;
+      this.api.network(this.controller?.signal).then(network=>{this.routes=routeBook(network);if(this.tab==='route')this.renderPanel();}).catch(()=>{this.routesAsked=false;});
+    }
+    const ports=this.routes?.ports??[],pair=this.pair??{};
+    const options=list=>[{value:'',label:'선택'},...list.map(port=>({value:port.id,label:port.name}))];
+    const from=picker(d,{label:'출발',value:pair.from??'',options:options(ports),onChange:id=>void this.chooseRoute(id,this.pair?.to??'')});
+    const to=picker(d,{label:'도착',value:pair.to??'',options:options(pair.from?ports.filter(port=>port.id!==pair.from&&this.routes.reaches(pair.from,port.id)):ports),onChange:id=>void this.chooseRoute(this.pair?.from??'',id)});
+    const clear=points.length?button(d,{label:'항로 지우기',icon:'trash',kind:'bare',size:'s',iconOnly:true,press:()=>{this.pair=null;this.drawing=[];this.set({route:[]});}}):null;
+    return [this.section(null,null,from.root,to.root),
+      this.section('항로 수신',clear,points.length?null:empty(d,'항로 없음',{label:'항로 그리기',icon:'route',press:()=>this.setTool('route')})),this.results];
+  }
+  linkPanel() {
+    const d=this.document,point=this.settings.probe;
+    if(!point)return [empty(d,'수신 지점 없음',{label:'지도 가운데 선택',icon:'focus',press:()=>this.pickProbe(this.map.centerPoint())})];
+    return [this.results,this.section(null,null,this.fold('수신 지점 위치',...this.coordinates(point,p=>this.set({probe:p},{at:p,panel:false}))))];
+  }
+  // The part of the open tab that follows the calculation.
+  fillResults() {
+    const box=this.results;if(!box)return;
+    box.replaceChildren(...({sites:()=>this.areaResult(),route:()=>this.routeResult(),link:()=>this.linkResult()})[this.tab]().filter(Boolean));
+    box.hidden=!box.children.length;
+    if(this.stale)box.setAttribute('data-stale','');else box.removeAttribute('data-stale');
+  }
+  areaResult() {
+    const h=this.h.bind(this),d=this.document,summary=this.result?.summary;
+    if(!summary)return [];
+    const share=reading(d,'수신 가능','%'),change=this.comparison;share.set(number(summary.coverage_pct,1));
+    const delta=change&&change.both?100*(change.gained-change.lost)/change.both:null;
+    const moved=reading(d,'이전 배치 대비','%p');
+    if(delta!==null){moved.set((delta>0?'+':delta<0?'−':'')+number(Math.abs(delta),1));moved.root.setAttribute('data-tone',delta>0?'ok':delta<0?'danger':'idle');}
+    const why=Object.entries(summary.reasons??{}).sort((a,b)=>b[1]-a[1]);
+    return [h('div',{class:'cs-numbers'},share.root,delta===null?null:moved.root),
+      why.length?this.fold('지점별 판정',...why.map(([id,n])=>line(d,reasons[id]??id,h('b',{text:number(100*n/summary.total,1)+'%'})))):null];
+  }
+  routeResult() {
+    const h=this.h.bind(this),d=this.document,samples=this.result?.route??[],summary=this.result?.route_summary;
+    if(!samples.length||!summary)return [];
+    const share=reading(d,'수신 가능','%'),far=reading(d,'길이','km'),end=samples.at(-1).distance_m;
+    share.set(number(summary.coverage_pct,1));far.set(number(end/1000,2));
+    const bar=h('div',{class:'cs-route-bar',role:'img','aria-label':'항로를 따라 본 수신'},...samples.map(p=>
+      h('i',{'data-tone':p.covered===true?'ok':p.covered===false?'danger':'idle',title:length(p.distance_m)+', '+(reasons[p.reason]??'자료 없음')})));
+    const cut=samples.find(p=>p.covered===false);
+    return [h('div',{class:'cs-numbers'},share.root,far.root),bar,h('div',{class:'cs-route-ends'},h('span',{text:'출발'}),h('span',{text:'도착'})),
+      cut?line(d,'첫 끊김',h('b',{text:length(cut.distance_m)+', '+(reasons[cut.reason]??'')})):null,
+      summary.unknown?line(d,'자료 없는 구간',h('b',{text:number(100*summary.unknown/summary.total,0)+'%'})):null];
+  }
+  linkResult() {
+    const h=this.h.bind(this),d=this.document,probe=this.result?.probe;
+    if(!probe)return [];
+    const adsb=this.settings.service==='adsb',site=this.sites.find(s=>s.id===probe.site_id),value=(label,text)=>line(d,label,h('b',{text}));
+    const head=h('p',{class:'adt-chip','data-tone':probe.covered===true?'ok':probe.covered===false?'danger':'idle',text:reasons[probe.reason]??'자료 없음'});
+    if(!site)return [head];
+    const reflection=probe.reflection,strongest=reflection?.paths?.[0],obstacle=probe.obstacle;
+    return [head,value('연결 기지국',this.siteName(site)),value('거리',length(probe.distance_m)),value(adsb?'SNR':'SINR',measure(probe.sinr_db,'dB')),
+      obstacle?value(obstacle.kind==='building'?'가로막는 건물':'가로막는 지형',length(obstacle.distance_m)):null,
+      // A phone's strip has no room for the picture: it stands here instead (comm_studio.css shows one of the two).
+      h('div',{class:'cs-link-profile cs-link-profile--side'},profileGraph(this.document,probe.profile)),
+      this.fold('손실과 잡음',...[['자유 공간 손실',probe.fspl_db,'dB'],['회절 손실',probe.diffraction_db,'dB'],['안테나 감쇠',probe.antenna_loss_db,'dB'],['열잡음',probe.noise_dbm,'dBm'],
+        ...(adsb?[]:[['간섭',probe.interference_dbm,'dBm']])].map(([label,v,unit])=>value(label,measure(v,unit)))),
+      reflection?this.fold('외벽 반사',...(strongest?reflection.paths.map((path,i)=>value('반사 '+(i+1),number(path.relative_db)+' dB, '+number(path.excess_delay_ns)+' ns')):[value('반사 경로','없음')])):null];
+  }
+
+  // ---- documents ---------------------------------------------------------------------------------------------------
+  openDocument(anchor) {
+    const name=this.h('input',{type:'text',class:'adt-input cs-name',maxlength:'80','aria-label':'배치 이름'});
+    name.value=this.studyName??'';
+    name.onchange=()=>{const next=name.value.trim();if(!next||next===this.studyName)return;this.studyName=next;this.dirty=true;this.paintBar();};
+    name.onkeydown=e=>{if(e.key==='Enter'){name.onchange();e.preventDefault();this.menu?.close();}};
+    this.menu=openMenu(anchor,[{node:name},'rule',{icon:'save',label:'저장',press:()=>void this.save(false)},
+        this.studyId?{icon:'save',label:'사본 저장',press:()=>void this.save(true)}:null,{icon:'plus',label:'새 배치',press:()=>void this.fresh()},
+        ...(this.studies.length?['rule',{title:'저장한 배치'},...this.studies.map(s=>({label:s.name,checked:s.id===this.studyId,press:()=>void this.openStudy(s.id)}))]:[])],{label:'배치'});
+  }
+  leave(action) {
+    return this.dirty?ask(this.document,{title:'저장하지 않은 변경',detail:this.studyName,action,danger:true}):Promise.resolve(true);
+  }
+  async fresh() {if(!this.options||!await this.leave('버리고 새로 만들기'))return;this.newStudy();await this.run();}
+  async refreshStudies() {
+    const signal=this.controller.signal;
+    try {const data=await this.api.studies(signal);if(!signal.aborted)this.studies=data.studies;}
+    catch(error) {if(!signal.aborted)this.studies=[];}
+  }
+  async save(copy) {
+    if(!this.active||this.saving||!this.options)return;
+    if(this.stale)await this.run();
+    if(!this.area||this.stale){this.say('저장 실패: 계산 끝나지 않음','danger');return;}
+    if(this.points().some(point=>!inside(point,this.area.bounds))){this.say('저장 실패: 지역 밖 기지국이나 항로','danger');return;}
+    const signal=this.controller.signal,revision=this.revision,name=this.studyName?.trim()||'새 배치';
+    this.saving=true;
+    try {
+      const {settings}=this.payload(),data=await this.api.save(copy?null:this.studyId,{name:copy?name+' 사본':name,area_id:this.area.id,sites:clone(this.sites),settings},signal);
+      if(signal.aborted) return;
+      this.studyId=data.study.id;this.studyName=data.study.name??name;this.dirty=revision!==this.revision;this.say('저장됨','ok');
+      this.paintBar();await this.refreshStudies();
+    } catch(error) {if(!signal.aborted) {const {text,title}=failure('저장 실패',error);this.say(text,'danger',title);}}
+    finally {this.saving=false;}
+  }
+  async openStudy(id) {
+    if(!this.active||!await this.leave('버리고 열기'))return;
+    const load=++this.loadId,signal=this.controller.signal;
+    try {
+      const {study}=await this.api.study(id,signal);
+      if(signal.aborted || load!==this.loadId) return;
+      // The box it was saved with, when it is still there; it is made again from the places of the design otherwise.
+      const area=study.area_id===this.area?.id?this.area:await this.api.area(study.area_id,signal).catch(()=>null);
+      if(signal.aborted || load!==this.loadId) return;
+      this.takeArea(area);
+      this.adopt({sites:clone(study.sites),settings:{route:[],...clone(study.settings)}},{id:study.id,name:study.name});
+      await this.run();
+    } catch(error) {if(!signal.aborted) this.fail('열기 실패',error);}
+  }
+
+  // ---- what the map is drawn from ----------------------------------------------------------------------------------
   async readGeography() {
     if(this.geography?.shapes)return this.geography;
     const signal=this.controller.signal;
@@ -367,492 +813,23 @@ export class CommStudio extends StudioKit {
     }
     return this.geographyLoad.promise;
   }
-  // The three views of the same place, chosen in the bar: the map, the analysis over it, and the 3D of the analysed area
-  // (DESIGN.md "바깥과 안": the 3D is a view of the scene, not a window over it). The map keeps its own mode under the 3D,
-  // and the panels stay as the operator left them.
-  showView(mode) {
-    if(mode==='globe'&&!this.area)return;
-    if(this.view!==mode)this.stopReplay();
-    const globe=mode==='globe',analysis=mode==='analysis';
-    if(!globe){this.map.setMode(mode);this.closeGlobe();}
-    // The 3D said something to the state chip (the original buildings failed): leaving it, the chip says the page's state.
-    if(!globe&&this.globeSaid){this.globeSaid=false;if(this.area&&!this.busy&&!this.loading)this.sayState();}
-    this.view=mode;
-    for(const [name,button] of Object.entries(this.viewButtons))button.setAttribute('aria-pressed',String(name===mode));
-    this.canvas.dataset.view=this.map.mode;
-    this.root.dataset.view=mode;
-    this.mapPanel.setAttribute('aria-label',globe?'3D 지형과 건물':analysis?'전파 분석 화면':'일반 지도');
-    this.canvas.setAttribute('aria-label',(analysis?'전파 분석 지도':'일반 지도')+'. 방향키로 이동, 더하기와 빼기로 확대와 축소, 0으로 중심 복원.');
-    this.analysisTools.hidden=this.mapTools.hidden=this.layerCard.hidden=!analysis;
-    if(globe)void this.openGlobe();else this.map.draw();
-    this.paintCredits();
-  }
-  // The 3D (comm_globe.js) while its view is chosen: made when chosen, made again for another area, told of every change
-  // of the design, and let go (its WebGL context with it) when another view is chosen or the page is left.
-  async openGlobe() {
-    if(!this.active || this.view!=='globe' || !this.area)return;
-    if(this.globeFor===this.area){this.updateGlobe();return;}
-    this.closeGlobe();
-    const sequence=this.globeSeq,area=this.globeFor=this.area;
-    try {
-      const {openCommGlobe}=await this.loadGlobe();
-      if(sequence!==this.globeSeq||!this.active)return;
-      this.globe=openCommGlobe({document:this.document,window:this.window,host:this.globeHost,area,...this.globeInput(area),
-        onStatus:(text,tone,title)=>{this.globeSaid=true;this.say(text,tone,title);}});
-      this.paintCredits();
-    } catch(error) {if(sequence===this.globeSeq && this.active){this.globeFor=null;this.fail('3D 지도 열기 실패',error);}}
-  }
-  // What the 3D draws of the design: the stations, the corridor and the point inside its area, and the link while the
-  // result still matches the layout.
-  globeInput(area) {
-    const {sites,settings}=this.payload(area,{visible:true});
-    return {sites,settings,probe:this.stale?null:this.result?.probe??null};
-  }
-  updateGlobe() {if(this.globe&&this.view==='globe')this.globe.update(this.globeInput(this.globe.area));}
-  closeGlobe() {
-    this.globeSeq=(this.globeSeq||0)+1;this.globeFor=null;
-    if(this.globe){this.globe.close();this.globe=null;}
-  }
-  makeSite(preset,point) {
-    let i=1;while(this.sites.some(s=>s.id==='GS-'+String(i).padStart(2,'0'))) i++;
-    const site={id:'GS-'+String(i).padStart(2,'0'),preset:preset.id,service:preset.service,lon:point[0],lat:point[1]};
-    for(const key of siteFields) if(preset[key]!=null) site[key]=preset[key];
-    return site;
-  }
-  addSite(point) {
-    if(!this.presetId || !inside(point,this.map.country()) || this.loading) return;
-    if(this.sites.length>=16) {this.say('지상국 최대 16개','error');return;}
-    const p=this.options.presets.find(p=>p.id===this.presetId);
-    const site=this.makeSite(p,point);this.sites=[...this.sites,site];this.selected=site.id;
-    this.panel='sites';this.tool='select';this.changed();this.renderInspector();this.renderMapTools();this.renderTabs();
-  }
-  pickSite(id) {this.selected=id;this.panel='sites';this.renderTabs();this.renderInspector();this.map.draw();}
-  editSite(id,patch,refreshFields=true) {
-    this.sites=this.sites.map(site=>site.id===id?{...site,...patch}:site);
-    this.changed();if(refreshFields) this.renderInspector();
-  }
-  // Taking a station out of the design is asked about under its 삭제 button (`sheet`, the station's part of 분석 설정),
-  // never in a browser dialog: 삭제 takes that station out, 취소 leaves it and gives the keyboard back to the button.
-  removeSite(sheet=this.inspector,button=null) {
-    const id=this.selected;
-    if(!id) return;
-    askInSheet(this,sheet,{text:id+' 지상국 삭제',yes:'삭제',onYes:()=>{
-      if(!this.sites.some(s=>s.id===id))return;
-      this.sites=this.sites.filter(s=>s.id!==id);if(this.selected===id)this.selected=this.sites[0]?.id??null;
-      this.changed();this.renderInspector();
-    },onNo:()=>button?.focus?.({preventScroll:true})});
-  }
-  changed() {
-    this.stopReplay();
-    this.revision++;this.dirty=true;this.stale=Boolean(this.result);
-    this.renderDoc();
-    this.say(this.stale?'입력 변경, 재분석 필요':'입력 변경, 분석 대기',this.stale?'caution':'idle');this.paintMap();this.renderResults();
-    this.updateGlobe();
-  }
-  setTool(tool) {
-    if(tool!=='select'&&this.view!=='analysis')this.showView('analysis');
-    this.tool=tool;this.canvas.dataset.tool=tool;
-    if(tool==='add' || tool==='route' || tool==='probe') this.panel=tool==='add'?'sites':tool==='route'?'route':'radio';
-    this.renderMapTools();this.renderTabs();this.renderInspector();
-  }
-  pickProbe(point,refreshFields=true) {
-    if(!inside(point,this.map.country())) return;
-    this.settings={...this.settings,probe:point};this.changed();if(refreshFields) this.renderInspector();
-    void this.analyze(true,{overview:true});
-  }
-  appendRoute(point) {
-    if(this.settings.route.length>=128) {this.say('회랑 경유점 최대 128개','error');return;}
-    this.settings={...this.settings,route:[...this.settings.route,point]};this.changed();this.renderInspector();
-  }
-  payload(area=this.area,{visible=false}={}) {
-    const sites=visible?this.sites.filter(site=>inside([site.lon,site.lat],area.bounds)):this.sites;
-    const settings=clone(this.settings);
-    if(visible) {
-      if(settings.probe&&!inside(settings.probe,area.bounds))settings.probe=null;
-      if(settings.route.some(point=>!inside(point,area.bounds)))settings.route=[];
-    }
-    return {area_id:area.id,sites:clone(sites),settings};
-  }
-  async prepareVisibleMap(bounds,signal) {
-    if(!bounds||!this.api.prepareView)return this.area;
-    const [w,s,e,n]=bounds;
-    const limit=(this.geography?.max_view_metres||12000)/1000;
-    if((e-w)*111.32*Math.cos((s+n)*Math.PI/360)>limit||(n-s)*111.32>limit)
-      throw Error('지도 확대 필요, 가로와 세로 '+limit+' km 이내');
-    this.say('지형과 건물 자료 불러오는 중','busy');
-    let {job}=await this.api.prepareView(bounds,signal);
-    for(let i=0;job.state==='running'&&i<180;i++) {
-      await new Promise(resolve=>setTimeout(resolve,400));
-      if(signal.aborted)return null;
-      ({job}=await this.api.areaJob(job.id,signal));
-    }
-    if(job.state!=='ready')throw Error(job.message||'지형 자료 준비 지연');
-    return job.area_id===this.area?.id?this.area:await this.api.area(job.area_id,signal);
-  }
-  async analyze(play=false,{overview=false}={}) {
-    if(!this.active||this.loading||!this.presetId)return;
-    if(this.settings.route?.length===1) {this.say('회랑 경유점 2개 이상 필요','error');return;}
-    if(play)this.showView('analysis');
-    const bounds=overview?this.map.visibleBounds():null;
-    const run=++this.runId,revision=this.revision,start=Date.now();
-    this.stopReplay();
-    this.runAbort?.abort();this.runAbort=new AbortController();
-    const signal=this.runAbort.signal;
-    this.runButton.disabled=true;this.busy=true;
-    try {
-      const area=bounds?await this.prepareVisibleMap(bounds,signal):this.area;
-      if(signal.aborted||run!==this.runId||!this.active||revision!==this.revision)return;
-      if(!area)throw Error('분석 위치 없음');
-      const payload=this.payload(area,{visible:overview});
-      if(bounds) payload.view_bounds=bounds;
-      if(overview&&!payload.sites.length)throw Error('화면 안 지상국 없음');
-      this.say('전파 분석 중','busy');
-      const result=await this.api.analyze(payload,signal);
-      if(run!==this.runId || !this.active || revision!==this.revision) return;
-      // Moving only the probe or route leaves the reference layout for map comparisons intact.
-      const {probe,route,reflection_loss_db,...radio}=payload.settings;
-      const key=JSON.stringify([payload.area_id,payload.view_bounds,payload.sites,radio]);
-      if(key!==this.gridKey) {
-        this.previous=this.result?.service===result.service?this.result:null;
-        this.comparison=compareCoverage(this.previous,result);this.gridKey=key;
-      }
-      if(this.area!==area) {
-        this.map.referenceBounds??=this.map.focusBounds();
-        this.area=area;this.map.invalidate();this.viewButtons.globe.disabled=false;
-      }
-      this.result=result;this.stale=false;this.elapsed=(Date.now()-start)/1000;this.map.rf=null;
-      this.replay=replayPaths(area,payload.sites,payload.settings,result.probe);
-      this.paintMap();this.renderResults();this.renderInspector();this.say('분석 완료, '+this.elapsed.toFixed(1)+'초','ok');
-      this.showResults();
-      // A page left in its 3D (a design opened there) draws the new link in it, or the 3D of the new area.
-      if(this.view==='globe')void this.openGlobe();
-      if(play && this.map.analysisVisible())this.playLink();
-    } catch(error) {
-      if(run===this.runId && this.active) this.fail('분석 실패',error);
-    } finally {if(run===this.runId && this.active) {this.busy=false;this.runButton.disabled=false;}}
-  }
-  stopReplay() {
-    this.cancelReplay?.();this.cancelReplay=null;this.replayTravel=null;
-    if(this.replayButton)this.replayButton.dataset.playing='false';
-  }
-  playLink(focus=false) {
-    if(!this.active||this.stale||!this.replay)return;
-    if(this.view!=='analysis')this.showView('analysis');
-    this.stopReplay();
-    if(focus)this.map.focusLink(this.replay);
-    this.replayButton.dataset.playing='true';
-    this.cancelReplay=startReplay(this.window,this.document,this.replay,travel=>{
-      this.replayTravel=travel;this.map.draw();
-    },()=>{this.stopReplay();this.map.draw();});
-  }
-  render() {
-    this.renderDoc();
-    this.renderStudy();this.renderTabs();this.renderInspector();this.renderMapTools();this.paintMap();this.renderResults();
-  }
-  // The design's name in the bar; how many stations it holds, at the head of 분석 설정.
-  renderDoc() {
-    const name=this.studyName||'새 설계';
-    this.docName.textContent=name;this.docName.title=name;
-    this.panels?.setMeta('settings','지상국 '+this.sites.length+'개');
-  }
-  renderMapTools() {
-    // What each tool does is its tooltip; the map itself carries no instructions.
-    const tools=[['select','선택','cursor','선택, 끌어서 지도 이동'],['add','지상국 배치','plus','지도에서 지상국 위치 선택'],
-      ['probe','수신점','node','지도에서 수신점 선택'],['route','회랑','network','지도에서 경유점 차례로 선택']];
-    this.mapTools.replaceChildren(...tools.map(([key,label,icon,hint])=>this.h('button',{type:'button',title:hint,
-      'aria-pressed':String(this.tool===key),onclick:()=>this.setTool(key)},this.icon(icon,16),this.h('span',{text:label}))));
-  }
-  paintMap() {
-    const quality=this.settings.service==='adsb'?'SNR':'SINR', layer=this.map.layer;
-    this.rxContext.textContent=(serviceNames[this.settings.service]||'')+', '+number(this.settings.altitude_m)+' m AGL';
-    this.rxContext.title='수신 조건 변경';
-    this.fillSelect(this.layerSelect,[['coverage','수신 가능 영역'],['rx','수신 전력'],['sinr',quality],['los','가시성과 차폐'],['base','지형 기본도']],layer);
-    const legend=layer==='base'?[]:schemeFor(layer,this.settings.min_sinr_db,this.settings.sensitivity_dbm);
-    this.legend.replaceChildren(...legend.map(s=>this.h('span',{},this.h('i',{dataset:{tone:s.tone}}),s.label)));
-    if(layer==='base') this.legend.textContent='지형 고도와 건물 높이';
-    else if(this.stale || !this.result) this.legend.textContent=this.stale?'재분석 필요':'분석 전';
-    this.map.draw();
-  }
-  // What the visible map is drawn from, one credit a line. The lines are kept in one element that the frame's 출처
-  // shows (shell/scene_credits.js): nothing of them stands on the map.
+  // The lines are kept in one element that the frame's 출처 shows (shell/scene_credits.js): nothing of them is on the map.
   updateMapCredit(context,imagery) {
-    const sources=this.result?this.area?.sources||{}:{};
-    const lines=[this.map.analysisVisible()?sources.terrain?.attribution:null,
-      this.map.analysisVisible()?sources.buildings?.attribution:null,
-      context?this.geography?.credit:null,imagery?'국토교통부 브이월드':null].filter(Boolean).flatMap(text=>text.split(' / '));
-    const key=lines.join('\n');
+    const h=this.h.bind(this),link=(url,label)=>/^https?:\/\//i.test(url??'')?h('a',{href:url,target:'_blank',rel:'noreferrer',text:label}):null;
+    const sources=this.area?.sources??{},preset=this.options?this.preset():null;
+    const lines=[sources.terrain?.attribution,sources.buildings?.attribution,context?this.geography?.credit:null,imagery?'국토교통부 브이월드':null]
+      .filter(Boolean).flatMap(text=>text.split(' / '));
+    const key=[...lines,preset?.id].join('\n');
     if(this.creditKey===key)return;
     this.creditKey=key;
-    this.credit.replaceChildren(...lines.map(text=>this.h('p',{text})));
+    const links=[preset?link(preset.source_url,preset.source):null,...(this.options?.sources??[]).map(s=>link(s.url,s.title))].filter(Boolean);
+    this.credit.replaceChildren(...lines.map(text=>h('p',{text})),...links.map(node=>h('p',{},node)));
     this.paintCredits();
   }
-  // While the page is in sight the frame's 출처 lists what the scene in sight credits: the map's sources, or in the 3D
-  // what the 3D is drawn from and Cesium's own block (comm_globe.js).
   paintCredits() {
     if(!this.active)return;
-    if(this.view==='globe'){
-      if(this.globe)showCredits(this.document,PAGE,{nodes:this.globe.credits});else hideCredits(this.document,PAGE);
-      return;
-    }
+    if(this.view==='globe'&&this.globe){showCredits(this.document,PAGE,{nodes:[this.credit,...this.globe.credits]});return;}
     if(this.creditKey)showCredits(this.document,PAGE,{nodes:[this.credit]});else hideCredits(this.document,PAGE);
   }
-  renderTabs() {
-    this.tabs.replaceChildren(...[['sites','지상국'],['radio','수신 조건'],['route','회랑과 자료']].map(([id,label])=>
-      this.h('button',{type:'button',text:label,'aria-pressed':String(this.panel===id),onclick:()=>{
-        this.panel=id;this.renderTabs();this.renderInspector();
-      }})));
-  }
-  section(title,...children) {
-    return this.h('section',{class:'cs-section'},this.h('h3',{text:title}),...children);
-  }
-  note(text) {return this.h('p',{class:'cs-note',text});}
-  // A short line of values under a heading; anything longer it stands for goes in its tooltip.
-  meta(text,title) {return this.h('p',{class:'cs-meta',text,title});}
-  select(label,rows,value,change) {
-    const control=this.h('select',{class:'adt-select adt-select--s','aria-label':label});this.fillSelect(control,rows,value);
-    control.onchange=()=>change(control.value);return control;
-  }
-  numeric(label,value,unit,min,max,step,change,disabled=false,hint) {
-    const input=this.h('input',{type:'number',class:'adt-input adt-input--s',value:String(value??''),min,max,step,'aria-label':label,disabled});
-    input.onchange=()=>{
-      const raw=input.value.trim(), n=Number(raw);
-      if(!raw || !Number.isFinite(n) || n<min || n>max) {input.value=String(value??'');this.say(label+' 범위 '+min+' ~ '+max+' '+unit,'error');return;}
-      value=n;change(n);
-    };
-    return this.h('label',{class:'cs-field',title:hint?label+': '+hint:undefined},this.h('span',{text:label}),
-      this.h('span',{class:'cs-control'},input,this.h('span',{class:'cs-unit',text:unit})));
-  }
-  coordinates(point,change) {
-    const [w,s,e,n]=this.map.country();
-    const draft=[...point], update=(axis,v)=>{draft[axis]=v;change([...draft]);};
-    return this.h('div',{class:'cs-fields'},this.numeric('경도',+point[0].toFixed(6),'° E',w,e,.000001,v=>update(0,v)),
-      this.numeric('위도',+point[1].toFixed(6),'° N',s,n,.000001,v=>update(1,v)));
-  }
-  renderInspector() {
-    if(!this.presetId)return;
-    const pane=this.inspector;
-    pane.replaceChildren();
-    if(this.panel==='sites') this.siteInspector();
-    else if(this.panel==='radio') this.radioInspector();
-    else this.routeInspector();
-  }
-  siteInspector() {
-    const h=this.h.bind(this), rows=this.options.presets.map(p=>[p.id,p.label]);
-    const selected=this.sites.find(s=>s.id===this.selected), preset=this.options.presets.find(p=>p.id===this.presetId);
-    const presetSelect=this.select('추가할 지상국 프리셋',rows,this.presetId,id=>{this.presetId=id;this.renderInspector();});
-    const menu=h('div',{class:'cs-site-list'},...this.sites.map(s=>{
-      const b=h('button',{type:'button','aria-pressed':String(s.id===this.selected),onclick:()=>this.pickSite(s.id)},
-        this.icon('radar',16),h('strong',{text:s.id}),h('span',{text:serviceNames[s.service]||s.service}));
-      b.title=s.id+' 지상국 선택';return b;
-    }));
-    this.inspector.append(this.section('지상국 배치',h('label',{class:'cs-wide-field'},h('span',{text:'장비 프리셋'}),presetSelect),
-      h('div',{class:'cs-inline'},this.button('지도에 배치',{icon:'plus',onclick:()=>this.setTool('add')}),
-        this.button('화면 중앙에 추가',{quiet:true,onclick:()=>{this.showView('analysis');this.addSite(this.map.centerPoint());}})),menu));
-    if(!selected) return;
-    const adsb=selected.service==='adsb';
-    const hints={height_m:'지면 기준',azimuth_deg:'북쪽 0°, 시계 방향',tilt_deg:'아래쪽이 양수'};
-    const controls=siteControls.filter(([key])=>!adsb || key!=='eirp_dbm').map(([key,label,unit,min,max,step])=>
-      this.numeric(label,selected[key],unit,min,max,step,v=>this.editSite(selected.id,{[key]:v},false),adsb&&key==='frequency_mhz',hints[key]));
-    const remove=this.button('이 지상국 삭제',{icon:'trash',quiet:true});
-    const section=this.section(selected.id+', '+(serviceNames[selected.service]||selected.service),
-      this.coordinates([selected.lon,selected.lat],p=>this.editSite(selected.id,{lon:p[0],lat:p[1]},false)),
-      h('div',{class:'cs-fields'},...controls),remove);
-    remove.onclick=()=>this.removeSite(section,remove);
-    this.inspector.append(section);
-  }
-  radioInspector() {
-    const h=this.h.bind(this), settings=this.settings, adsb=settings.service==='adsb';
-    const picker=this.select('분석 무선 방식',this.options.presets.map(p=>[p.service,p.label]),settings.service,value=>{
-      const p=this.options.presets.find(p=>p.service===value);
-      this.settings={...settings,service:value,sensitivity_dbm:p.sensitivity_dbm,min_sinr_db:p.min_sinr_db,noise_figure_db:p.noise_figure_db};
-      if(value==='adsb') this.settings.aircraft_eirp_dbm??=51;
-      this.presetId=p.id;this.changed();this.renderInspector();
-    });
-    const fields=[...radioControls,...(adsb?[['aircraft_eirp_dbm','항공기 송신 EIRP','dBm',-100,100,.1]]:[]),
-      ['reflection_loss_db','외벽 반사 손실','dB',0,60,.1]];
-    const direction=adsb?this.meta('항공기 송신 → 지상국 수신, 1090ES','열잡음 기반 수신 가능성, 메시지 충돌과 수신 확률은 계산 범위 밖'):
-      this.meta('지상국 송신 → 항공기 수신');
-    this.inspector.append(this.section('수신 조건',picker,direction,h('div',{class:'cs-fields'},...fields.map(([key,label,unit,min,max,step])=>
-      this.numeric(adsb&&key==='min_sinr_db'?'최소 SNR':label,settings[key]??(key==='reflection_loss_db'?10:51),unit,min,max,step,v=>{
-        this.settings={...this.settings,[key]:v};this.changed();
-      },false,key==='altitude_m'?'해당 위치의 지면 기준':undefined)))));
-    const probe=settings.probe||this.map.centerPoint();
-    this.inspector.append(this.section('분석 지점',this.coordinates(probe,p=>this.pickProbe(p,false)),
-      this.button('지도에서 수신점 선택',{icon:'node',onclick:()=>this.setTool('probe')})));
-    const p=this.options.presets.find(p=>p.service===settings.service);
-    if(p) this.inspector.append(h('details',{class:'cs-section cs-fold'},h('summary',{text:'프리셋 가정'}),
-      this.note([p.assumptions,p.source].filter(Boolean).join(', ')),this.sourceLink(p.source_url,'프리셋 근거 자료')));
-  }
-  sourceLink(url,label) {
-    if(typeof url!=='string' || !/^https?:\/\//i.test(url)) return null;
-    return this.h('a',{href:url,target:'_blank',rel:'noreferrer',text:label});
-  }
-  routeInspector() {
-    const h=this.h.bind(this),bounds=this.area?.bounds;
-    const routes=(this.options.routes||[]).filter(r=>bounds&&r.points?.length>=2&&r.points.every(p=>inside(p,bounds)));
-    const points=this.settings.route||[];
-    const routeSelect=this.select('저장 회랑 가져오기',[['','저장 회랑 선택'],...routes.map(r=>[r.id,r.name])],'',id=>{
-      const r=routes.find(r=>r.id===id);if(r) {this.settings.route=clone(r.points);this.changed();this.renderInspector();}
-    });
-    const draw=this.button('지도에 회랑 그리기',{icon:'network',onclick:()=>this.setTool('route')});
-    draw.title='지도에서 경유점 차례로 선택';
-    const actions=h('div',{class:'cs-inline'},draw,
-      this.button('끝점 취소',{quiet:true,onclick:()=>{this.settings.route=points.slice(0,-1);this.changed();this.renderInspector();}}));
-    const route=this.section('비행 회랑',routes.length?routeSelect:this.meta('저장 회랑 없음'),actions,this.meta('경유점 '+points.length+'개'));
-    const point=this.map.centerPoint();
-    route.append(this.coordinates(point,p=>{point.splice(0,2,...p);}),this.button('경유점 추가',{onclick:()=>this.appendRoute(point)}));
-    if(points.length) route.append(this.button('회랑 비우기',{quiet:true,onclick:()=>{this.settings.route=[];this.changed();this.renderInspector();}}));
-    this.inspector.append(route);
-    // Each source: its name and credit, its counts, and how it was made folded under 자료 설명.
-    const a=this.area,sources=Object.entries(a?.sources||{}).filter(([,s])=>s?.label);
-    const counts=s=>Object.entries({tag:'높이 명시',levels:'층수 추정',source:'공급자 높이',render:'타일 표시 높이 추정',unknown:'높이 미상'})
-      .filter(([id])=>Number.isFinite(s.counts[id])).map(([id,label])=>label+' '+number(s.counts[id])+'개').join(', ');
-    this.inspector.append(this.section('지형과 건물 자료',this.meta(a?a.cols+' × '+a.rows+' 격자':'분석 전'),
-      ...sources.map(([key,s])=>{
-        const notes=[s.note?this.note(s.note):null,
-          s.local_reference?this.note(s.local_reference.label+', 기존 3D 지면과 비교 '+number(s.local_reference.comparison_samples)+'점, 기존 지면 − 분석 DTM 중앙값 '+number(s.local_reference.median_local_minus_dtm_m)+' m, 최대 절댓값 '+number(s.local_reference.max_absolute_difference_m)+' m'):null,
-          s.surface_fallback?this.note('대체 표면고 사용, 지붕 중복을 피하려고 건물 셀의 지면고는 미상 처리'):null].filter(Boolean);
-        return h('div',{class:'cs-source'},this.sourceLink(s.url,s.label)||h('strong',{text:s.label}),
-          s.attribution?this.meta(s.attribution):null,s.counts?this.meta(counts(s)):null,
-          key==='terrain'&&s.vertical_datum?this.meta('수직 기준 '+s.vertical_datum+(Number.isFinite(s.unknown_cells)?', 미상 '+number(s.unknown_cells)+'개':'')):null,
-          notes.length?h('details',{class:'cs-fold-note'},h('summary',{text:'자료 설명'}),...notes):null);
-      }),
-      ...(this.options.sources||[]).map(s=>this.sourceLink(s.url,s.title))));
-  }
-  metric(label,value,foot) {
-    return this.h('div',{class:'cs-metric'},this.h('span',{text:label}),this.h('strong',{text:value}),this.h('small',{text:foot}));
-  }
-  renderResults() {
-    this.replayButton.disabled=!this.replay||this.stale;
-    this.replayButton.title=this.replayButton.disabled?'수신점 분석 후 재생 가능':'직접 경로와 외벽 반사 느리게 재생';
-    const h=this.h.bind(this), result=this.stale?null:this.result, summary=result?.summary, route=result?.route_summary;
-    // Nothing analysed yet, or the layout changed since: the panel is one line, not a column of dashes.
-    this.metrics.hidden=!result;
-    if(!result) {
-      this.metrics.replaceChildren();
-      this.detail.replaceChildren(h('p',{class:'adt-empty cs-empty',text:this.stale?'입력 변경, 재분석 필요':'분석 전',
-        title:this.stale?'전파 분석으로 다시 계산':'전파 분석 후 표시'}));
-      return;
-    }
-    const percent=Number.isFinite(summary?.coverage_pct)?number(summary.coverage_pct)+'%':'—';
-    const compare=result && this.comparison;
-    this.metrics.replaceChildren(this.metric('수신 가능률',percent,summary?'수신 가능 '+number(summary.covered)+' / 판정 가능 '+number(summary.known)+'개':'판정 가능 격자 기준'),
-      this.metric('판정 가능 격자',summary?number(summary.known)+' / '+number(summary.total):'—',summary?'판정 불가 '+number(summary.unknown)+'개':'분석 대기'),
-      this.metric('회랑 수신 가능률',Number.isFinite(route?.coverage_pct)?number(route.coverage_pct)+'%':'—',route?'판정 가능 '+route.known+' / '+route.total+'점':'회랑 없음'));
-    if(compare) {
-      const change=h('div',{class:'cs-compare'},
-        h('strong',{text:'이전 배치와 공통 판정 '+number(compare.both)+'개'}),
-        h('span',{text:'수신 개선 '+number(compare.gained)+'개, 악화 '+number(compare.lost)+'개'}),
-        h('span',{text:'새로 판정 불가 '+number(compare.newUnknown)+'개, 판정 가능 '+number(compare.newKnown)+'개'}));
-      this.metrics.firstElementChild?.append(change);
-    }
-    if(result?.route?.length) {
-      const strip=h('div',{class:'cs-route-strip','aria-hidden':'true'});
-      for(const p of result.route) strip.append(h('i',{dataset:{state:p.covered===true?'pass':p.covered===false?'fail':'unknown'}}));
-      this.metrics.lastElementChild?.append(strip);
-    }
-    const probe=result?.probe, adsb=this.settings.service==='adsb';
-    const header=h('div',{class:'cs-link-title'},h('h3',{text:'링크 단면'}),
-      probe?h('span',{text:(probe.site_id||'연결 지상국 없음')+', '+(reasons[probe.reason]||'판정 불가')+(probe.los===false?', 직선 차폐':'')}):null);
-    this.detail.replaceChildren(header);
-    if(result?.route?.length) {
-      const samples=result.route, failures=samples.filter(p=>p.covered===false);
-      this.detail.append(h('details',{class:'cs-budget'},h('summary',{text:'경유 거리별 수신 판정 '+number(samples.at(-1).distance_m)+' m'}),
-        this.note('판정 가능 '+number(route?.known)+' / '+samples.length+'점, 기준 미달 '+failures.length+'점, 판정 불가 '+number(route?.unknown)+'점'),
-        failures[0]?this.note('첫 기준 미달 지점: 출발 후 '+number(failures[0].distance_m)+' m, '+(reasons[failures[0].reason]||'기준 미달')):null));
-    }
-    if(!probe) {
-      this.detail.append(h('p',{class:'adt-empty cs-empty',text:'수신점 미선택',title:'분석 화면의 수신점 도구로 지도에서 선택'}));return;
-    }
-    if(this.replay && !this.stale) {
-      const direction=adsb?'항공기 → 지상국':'지상국 → 항공기';
-      const direct=this.replay.direct;
-      this.detail.append(h('p',{class:'cs-path-key'},
-        h('span',{class:direct.blocked?'cs-path-blocked':'cs-path-direct',
-          text:direct.blocked?'직선 차폐, 거리 기준 '+number(direct.timeNs,0)+' ns':'직접파 '+number(direct.timeNs,0)+' ns'}),
-        this.replay.reflections.length?h('span',{class:'cs-path-reflected',text:'외벽 반사 '+this.replay.reflections.length+'개'}):null,
-        h('span',{text:direction+', 느린 재생'})));
-    }
-    const graphic=profileGraph(this.document,probe.profile);
-    const graph=h('div',{class:'cs-profile-wrap'});
-    if(graphic) graph.append(graphic,h('div',{class:'cs-profile-key'},h('span',{class:'ground',text:'지형'}),h('span',{class:'roof',text:'지붕'}),h('span',{class:'ray',text:'전파 경로'})));
-    // Why there is no profile is already said at the head of 링크 단면; it is not said twice.
-    else graph.append(this.note('단면 자료 없음'));
-    const dl=h('dl',{class:'cs-link-values'});
-    for(const [key,label,unit] of [['rx_dbm','수신 전력','dBm'],['sinr_db',adsb?'SNR':'SINR','dB'],['diffraction_db','회절 손실','dB'],['fspl_db','자유 공간 손실','dB']]) {
-      dl.append(h('div',{},h('dt',{text:label}),h('dd',{text:measure(probe[key],unit)})));
-    }
-    const obstacle=probe.obstacle;
-    this.detail.append(h('div',{class:'cs-profile-body'},graph,dl));
-    const extra=h('details',{class:'cs-budget'},h('summary',{text:'링크 예산 상세'}),this.note(
-      '안테나 감쇠 '+measure(probe.antenna_loss_db,'dB')+', 열잡음 '+measure(probe.noise_dbm,'dBm')+
-      (adsb?'':', 간섭 '+measure(probe.interference_dbm,'dBm'))+
-      (obstacle?', 주요 장애물 '+(obstacle.kind==='building'?'건물':'지형')+' '+number(obstacle.distance_m)+' m, 경로 여유 '+number(obstacle.clearance_m)+' m':'')));
-    this.detail.append(extra);
-    const reflection=probe.reflection;
-    if(reflection) {
-      const strongest=reflection.paths?.[0];
-      const unavailable={no_outlines:'건물 외벽 자료 없음',direct_unknown:'기준 링크 판정 불가',invalid_or_oversize_geometry:'건물 도형 처리 범위 밖'};
-      const label=strongest?'외벽 1회 반사 후보 '+reflection.paths.length+'개, '+number(strongest.relative_db)+' dB, 지연 '+number(strongest.excess_delay_ns)+' ns':
-        unavailable[reflection.status]||'가시 반사 경로 후보 없음';
-      this.detail.append(h('details',{class:'cs-budget'},h('summary',{text:label}),
-        this.note('직접 경로 대비 후보 전력, 외벽 반사 손실 가정 '+number(reflection.loss_db)+' dB, 위상 합산 전 추정값, 격자 수신 전력에 미합산'),
-        Number.isFinite(reflection.checked_facades)?this.note('검토 외벽 '+number(reflection.checked_facades)+'면, 가시성 확인 '+number(reflection.visibility_checks)+'개'+(reflection.truncated?', 후보 검사 상한 도달':'')):null,
-        ...(reflection.paths||[]).map((path,i)=>this.note((i+1)+'. '+(path.building_id||'외벽')+', 경로 '+number(path.distance_m)+' m, 반사 높이 '+number(path.height_agl_m)+' m AGL, 상대 전력 '+number(path.relative_db)+' dB'))));
-    }
-    if(summary?.reasons) this.detail.append(h('details',{class:'cs-budget'},h('summary',{text:'격자 판정 사유'}),
-      this.note(Object.entries(summary.reasons).map(([why,n])=>(reasons[why]||why)+' '+number(n)+'개').join(', '))));
-  }
-  renderStudy() {
-    const h=this.h.bind(this), box=this.studyContent;
-    const name=h('input',{type:'text',class:'adt-input adt-input--s',maxLength:80,value:this.studyName||'','aria-label':'설계안 이름',onchange:()=>{
-      this.studyName=name.value.trim();this.dirty=true;this.renderDoc();
-    }});
-    const saved=this.studySelect=this.select('저장한 설계안',[['','저장한 설계안 열기'],...this.studies.map(s=>[s.id,s.name])],'',id=>{if(id) void this.openStudy(id);});
-    box.replaceChildren(h('label',{class:'cs-wide-field'},h('span',{text:'설계안 이름'}),name),
-      h('div',{class:'cs-inline'},this.button('저장',{icon:'save',onclick:()=>void this.save(false)}),
-        this.studyId?this.button('사본 저장',{onclick:()=>void this.save(true)}):null),saved);
-  }
-  async refreshStudies() {
-    const signal=this.controller.signal;
-    try {const data=await this.api.studies(signal);if(!signal.aborted){this.studies=data.studies;this.renderStudy();}}
-    catch(error) {if(!signal.aborted) this.fail('설계안 목록 연결 실패',error);}
-  }
-  async save(copy) {
-    if(!this.active||this.saving||this.loading)return;
-    if(!this.area){this.say('저장 전 전파 분석 필요','error');return;}
-    const {bounds}=this.area,points=[...this.sites.map(site=>[site.lon,site.lat]),...this.settings.route];
-    if(this.settings.probe)points.push(this.settings.probe);
-    if(points.some(point=>!inside(point,bounds))){
-      this.say('지상국과 경유점이 모두 보이는 화면에서 분석 필요','error');return;
-    }
-    if(!this.studyName?.trim()) {this.say('설계안 이름 없음','error');return;}
-    const signal=this.controller.signal, revision=this.revision, area=this.area, name=this.studyName;
-    this.saving=true;
-    try {
-      const data=await this.api.save(copy?null:this.studyId,{name,...this.payload()},signal);
-      if(signal.aborted || area!==this.area) return;
-      this.studyId=data.study.id;this.dirty=revision!==this.revision || name!==this.studyName;this.say(this.dirty?'설계안 저장, 이후 변경 있음':'설계안 저장 완료',this.dirty?'caution':'ok');
-      await this.refreshStudies();
-    } catch(error) {if(!signal.aborted) this.fail('설계안 저장 실패',error);}
-    finally {this.saving=false;}
-  }
-  // An unsaved layout is asked about under the list it was opened from, in the design's menu, never in a browser dialog
-  // (studio_kit askInSheet): 버리고 열기 opens the design chosen, 취소 keeps the layout and the list as they were.
-  async openStudy(id,discard=false) {
-    if(this.loading || !this.active) return;
-    if(this.dirty && !discard) {
-      askInSheet(this,this.studyContent,{text:'저장하지 않은 변경 있음',yes:'버리고 열기',onYes:()=>void this.openStudy(id,true),
-        onNo:()=>{if(this.studySelect){this.studySelect.value='';this.studySelect.focus?.({preventScroll:true});}}});
-      return;
-    }
-    const load=++this.loadId, signal=this.controller.signal;
-    this.loading=true;
-    try {
-      const data=await this.api.study(id,signal);
-      if(signal.aborted || load!==this.loadId) return;
-      this.studyBox.open=false;await this.switchArea(data.study.area_id,data.study);
-    } catch(error) {if(!signal.aborted) this.fail('설계안 열기 실패',error);}
-    finally {if(load===this.loadId) this.loading=false;}
-  }
 }
+const MAX_ROUTE_BOX=11000;

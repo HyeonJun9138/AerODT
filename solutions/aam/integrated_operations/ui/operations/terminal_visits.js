@@ -2,6 +2,7 @@
 // plan player and scenario console. A change of day invalidates all pending floor projections.
 import {watchSchedule} from '../integrated_operations/watch_projection.js';
 import {FLIGHT_SPEEDS} from '../../../../../platform/web/flight_readouts.js';
+import * as parts from '../../../../../platform/web/design_system/parts.js';
 
 const finite=Number.isFinite;
 const CLOCK_STEP=900;
@@ -422,7 +423,7 @@ export class TerminalVisits {
 }
 
 /** Wire a visit to the same globe, selection and controls that opened the port card. */
-export async function visitOperatingTerminal({globe,id,icon,translate,watch,scenario,single,readSchedule,request,signal}) {
+export async function visitOperatingTerminal({globe,id,translate,watch,scenario,single,readSchedule,request,signal}) {
   const {openTerminal}=await import('/visualization/terminal_walk/visit.js');
   if(signal.aborted||globe.terminalWalk?.active)return null;
   const flat=globe.is2D();
@@ -438,7 +439,7 @@ export async function visitOperatingTerminal({globe,id,icon,translate,watch,scen
     if(flat&&!signal.aborted)void globe.setSceneMode('2d');
   };
   try {
-    const visitor=await openTerminal({C:globe.C,viewer:globe.viewer,layer:globe.vertiportLayer,id,icon,translate,signal,
+    const visitor=await openTerminal({C:globe.C,viewer:globe.viewer,layer:globe.vertiportLayer,id,parts,translate,signal,
       createFeed:floor=>new TerminalVisits({id,watch,scenario,single,readSchedule,deck:globe.scenarioPassengers,
         project:(port,movements,signal)=>request('/api/operations/context/vertiports/'+encodeURIComponent(port)+'/terminal',
           {method:'POST',headers:{'content-type':'application/json'},signal,body:JSON.stringify({movements,fittings:floor.fittings})})}),

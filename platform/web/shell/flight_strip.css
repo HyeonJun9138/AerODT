@@ -1,0 +1,99 @@
+/* The strip of every flight (flight_strip.js), over .adt-strip of design_system/parts.css. */
+.flight-strip3{flex-direction:column;align-items:stretch;gap:0;padding:10px 12px 10px 20px}
+.flight-strip__row{display:flex;align-items:center;gap:16px;min-width:0}
+.flight-strip__reads,.flight-strip__steps,.flight-strip__play,.flight-strip__end{display:flex;align-items:center;gap:8px;flex:none}
+.flight-strip__reads{gap:18px}
+.flight-strip__play{gap:4px}
+.flight-strip__steps[hidden],.flight-strip__play[hidden],.flight-strip__end[hidden],.flight-strip__time[hidden],.flight-strip__word[hidden]{display:none}
+.flight-strip__steps,.flight-strip__play{padding-left:16px;border-left:1px solid var(--adt-color-border)}
+.flight-strip3 .adt-num[data-level="caution"] b{color:var(--adt-color-status-caution)}
+.flight-strip3 .adt-num[data-level="critical"] b{color:var(--adt-color-status-danger)}
+.flight-strip__steps .adt-btn{min-height:44px;border-radius:12px;padding:0 16px}
+.flight-strip__steps .adt-btn--primary{min-width:104px;padding:0 20px}
+.flight-strip__speed{min-width:62px;font-variant-numeric:tabular-nums}
+.flight-strip__speeds{min-width:104px}
+.flight-strip__end .adt-icon{display:none}
+/* What the pilot must know now, over the strip */
+.flight-strip__word{position:absolute;left:50%;bottom:calc(100% + 8px);translate:-50% 0;max-width:100%;padding:7px 14px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;border-radius:var(--adt-radius-control);
+  background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;pointer-events:none}
+.flight-strip__word[data-action="yes"]{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 14px;border-radius:var(--adt-radius-card);pointer-events:auto}
+.flight-strip__word[data-tone="caution"]{color:var(--adt-color-status-caution)}
+.flight-strip__word[data-tone="danger"]{color:var(--adt-color-status-danger)}
+.flight-strip__word[data-share="yes"]::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--share,0%);background:var(--adt-color-accent)}
+/* A flight whose end is known */
+.flight-strip__time{display:flex;align-items:center;gap:10px;margin:-2px 0 8px;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.flight-strip__track{position:relative;flex:1;min-width:120px;height:16px}
+.flight-strip__track::before{content:"";position:absolute;inset:6px 0;border-radius:2px;background:var(--adt-color-track)}
+.flight-strip__fill{position:absolute;left:0;top:6px;bottom:6px;border-radius:2px;background:var(--adt-color-accent);pointer-events:none}
+.flight-strip__marks i{position:absolute;top:4px;bottom:4px;width:2px;margin-left:-1px;border-radius:1px;background:var(--adt-color-text-3);pointer-events:none}
+.flight-strip__seek{position:absolute;inset:0;width:100%;height:16px;margin:0;opacity:0;cursor:pointer}
+.flight-strip__seek:disabled{pointer-events:none}
+.flight-strip__seek:focus-visible+.flight-strip__tip,.flight-strip__track:has(.flight-strip__seek:focus-visible){outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:4px}
+.flight-strip__tip{position:absolute;bottom:calc(100% + 6px);translate:-50% 0;padding:4px 8px;border-radius:var(--adt-radius-tag);background:var(--adt-color-tip);color:var(--adt-color-on-tip);pointer-events:none;white-space:nowrap}
+.flight-strip__tip[hidden]{display:none}
+/* Compact: the cockpit, beside the touch circles, a narrow stage */
+.flight-strip3[data-compact="yes"]{padding:6px 8px 6px 14px;border-radius:var(--adt-radius-card)}
+.flight-strip3[data-compact="yes"] .flight-strip__row{gap:10px}
+.flight-strip3[data-compact="yes"] .flight-strip__reads{gap:12px}
+.flight-strip3[data-compact="yes"] .flight-strip__steps,.flight-strip3[data-compact="yes"] .flight-strip__play{padding-left:10px}
+.flight-strip3[data-compact="yes"] .adt-num{min-width:46px}
+.flight-strip3[data-compact="yes"] .adt-num b{font-size:var(--adt-text-strong)}
+.flight-strip3[data-compact="yes"] .flight-strip__steps .adt-btn{min-height:var(--adt-control-m);padding:0 12px;border-radius:var(--adt-radius-control)}
+.flight-strip3[data-compact="yes"] .flight-strip__steps .adt-btn--primary{min-width:84px}
+.flight-strip3[data-compact="yes"] .flight-strip__end .adt-btn__label{display:none}
+.flight-strip3[data-compact="yes"] .flight-strip__end .adt-icon{display:block}
+.flight-strip3[data-compact="yes"] .flight-strip__end .adt-btn{padding:0;width:var(--adt-control-m)}
+@media(max-width:1240px){.flight-strip3{padding-left:16px}.flight-strip__row{gap:12px}.flight-strip__reads{gap:12px}.flight-strip__steps,.flight-strip__play{padding-left:12px}}
+/* A phone held upright: what is read over what is pressed */
+@media(max-width:640px){
+  .flight-strip3,[data-panel="open"]>.flight-strip3{overflow:visible;padding:8px 10px}
+  .flight-strip__row{flex-wrap:wrap;gap:8px}
+  .flight-strip__reads{flex:1 0 100%;justify-content:space-between;gap:8px}
+  .flight-strip__steps{flex:1;min-width:0;padding-left:0!important;border:0;gap:6px}
+  .flight-strip__steps .adt-btn{flex:1 1 auto;min-width:0;padding:0 10px}
+  .flight-strip__steps .adt-btn--primary{min-width:0}
+  .flight-strip__steps .adt-icon{display:none}
+  .flight-strip__play{padding-left:0!important;border:0}
+  .flight-strip__steps .adt-btn:not(.adt-btn--primary){padding:0 8px;flex-grow:0}
+  .flight-strip__speed{min-width:44px;padding:0 4px}
+  .flight-strip__speed .adt-btn__down{display:none}
+  /* The steps and the way out share the second line; pause and speed stand beside the readings. */
+  .flight-strip__row:has(>.flight-strip__steps:not([hidden]))>.flight-strip__reads{flex:1 1 calc(100% - 112px)}
+  .flight-strip__row:has(>.flight-strip__steps:not([hidden]))>.flight-strip__play{order:1;gap:0}
+  .flight-strip__row:has(>.flight-strip__steps:not([hidden]))>.flight-strip__steps{order:2;flex:1 1 calc(100% - 116px)}
+  .flight-strip__row:has(>.flight-strip__steps:not([hidden]))>.flight-strip__end{order:3}
+  .flight-strip3 .adt-num{min-width:0}
+}
+@media(hover:none) and (pointer:coarse){.flight-strip3[data-compact] .flight-strip__steps .adt-btn,.flight-strip3 .flight-strip__steps .adt-btn,.flight-strip3 .flight-strip__end .adt-btn,.flight-strip3 .flight-strip__play .adt-btn{min-height:44px;min-width:44px}}
+/* A phone lying on its side: one short row between the circles for the thumbs */
+@media(max-height:480px) and (min-width:641px){
+  .flight-strip3[data-compact="yes"]{padding:5px 6px 5px 12px}
+  .flight-strip3[data-compact="yes"] .flight-strip__row{gap:6px}
+  .flight-strip3[data-compact="yes"] .flight-strip__reads{gap:6px}
+  .flight-strip3[data-compact="yes"] .adt-num{min-width:42px}
+  .flight-strip3[data-compact="yes"] .flight-strip__steps{gap:4px;padding-left:6px}
+  .flight-strip3[data-compact="yes"] .flight-strip__play{gap:0;padding-left:4px}
+  .flight-strip3[data-compact="yes"] .flight-strip__steps .adt-icon{display:none}
+  .flight-strip3[data-compact="yes"] .flight-strip__steps .adt-btn{padding:0 9px}
+  .flight-strip3[data-compact="yes"] .flight-strip__steps .adt-btn--primary{min-width:56px}
+  .flight-strip3[data-compact="yes"] .flight-strip__speed{min-width:44px;padding:0 4px}
+  .flight-strip3[data-compact="yes"] .flight-strip__speed .adt-btn__down{display:none}
+  /* Beside an open panel there is room for the two figures that change fastest: pause and the end stay in reach. */
+  [data-panel="open"]>.flight-strip3[data-compact="yes"] :is([data-reading="heading"],[data-reading="battery"],[data-reading="kept"]){display:none}
+  /* With 복귀 and the speed of a flight room beside them the figures are those of the panel. */
+  [data-panel="open"]>.flight-strip3[data-compact="yes"]:has([data-step="return"]) [data-reading]{display:none}
+}
+/* The keys of a first flight by hand (key_hints.js) */
+.key-hints { position: absolute; left: 14px; bottom: 92px; z-index: 2; display: flex; align-items: flex-end; gap: 16px; padding: 10px 6px 10px 12px;
+  border-radius: var(--adt-radius-card); background: var(--adt-color-surface-float); box-shadow: var(--adt-shadow-overlay); }
+.key-hints[hidden] { display: none; }
+.key-hints__hand { display: grid; grid-template: 'a up b' 'left down right' / 34px 34px 34px; gap: 4px; }
+.key-hints__cap { display: grid; justify-items: center; align-content: center; height: 34px; box-sizing: border-box; border-radius: var(--adt-radius-tag);
+  background: var(--adt-color-surface-raised); color: var(--adt-color-text-1); transition: opacity .3s; }
+.key-hints__cap[data-side=up] { grid-area: up; } .key-hints__cap[data-side=down] { grid-area: down; }
+.key-hints__cap[data-side=left] { grid-area: left; } .key-hints__cap[data-side=right] { grid-area: right; }
+.key-hints__cap[data-used] { opacity: .3; }
+.key-hints__cap kbd { padding: 0; border: 0; background: none; box-shadow: none; font: var(--adt-weight-semibold) var(--adt-text-small)/1.15 var(--adt-font); color: inherit; }
+.key-hints__mark { width: 14px; height: 14px; fill: none; stroke: var(--adt-color-accent); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.key-hints > .adt-btn { align-self: flex-start; margin: -4px 0 0 -8px; }
+@media (max-width: 1100px), (hover: none) and (pointer: coarse) { .key-hints { display: none; } }

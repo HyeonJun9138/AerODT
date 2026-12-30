@@ -5,7 +5,6 @@ import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {emptyDesign,addItem,addLink,moveItem,removeItem,updateItem,hitTest,nextId,boundsOf,dimensionsFor,countsOf,snap,History,linked}
   from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/design_model.js';
 import {positionsAt,replayMoment,clock} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/playback.js';
-import {VertiportStudio} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js';
 import {sceneOf,project,viewOf,aimOf,DEFAULT_CAMERA,VIEWS,framePoints,halfAngles,abovePitch,DECK_CLEARANCE_M}
   from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/deck_view3d.js';
 import {hourlyChart,usageBars,limitBars,gantt,money,duration} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/studio_charts.js';
@@ -111,20 +110,6 @@ test('FATO status follows the committed taxi reservation and the separation inte
   assert.equal(padAt(350),'takeoff');assert.equal(padAt(399),'clearing');assert.equal(padAt(410),undefined);
 });
 
-test('120× playback reaches the configured final second, then replays from the start',()=>{
-  const studio=Object.create(VertiportStudio.prototype), frames=[];
-  Object.assign(studio,{document:fakeDocument,result:{timeline:{window_s:86400}},mode:'analysis',stale:false,
-    window:{requestAnimationFrame:fn=>{frames.push(fn);return frames.length;}},
-    play:{t:86339,speed:30,playing:false},playbar:new FakeElement('div'),
-    button:()=>new FakeElement('button'),showMoment(){},
-    seg(items,selected,onSelect){assert.ok(items.some(([v])=>v===120));this.selectRate=onSelect;return new FakeElement('div');}});
-  studio.renderPlaybar();studio.selectRate(120);studio.startPlayback();
-  frames.shift()(0);frames.shift()(500);assert.equal(studio.play.t,86399);
-  frames.shift()(1000);assert.equal(studio.play.t,86400);assert.equal(studio.play.playing,false);
-  assert.equal(studio.play.frame,null);assert.equal(clock(studio.play.t),'24:00:00');
-  studio.startPlayback();assert.equal(studio.play.t,0);
-});
-
 test('a day-long queue supports late and backward seeks and retains every unserved request',()=>{
   const pending=Array.from({length:14400},(_,i)=>({aircraft:`Q${i}`,requested_s:i*6,landing_s:null,at_stand_s:null}));
   const day={...result,timeline:{window_s:86400,flights:[...result.timeline.flights,...pending]}};
@@ -211,51 +196,6 @@ const listeningDocument={...fakeDocument,
   createElement(tag){const node=new FakeElement(tag);node.addEventListener=()=>{};node.removeEventListener=()=>{};return node;},
   createElementNS(_namespace,tag){const node=new FakeElement(tag);node.addEventListener=()=>{};node.removeEventListener=()=>{};return node;}};
 
-test('in the studio frame the drawing fills the page: the bar holds the document, the modes, the state and the action; the panels float and shut',()=>{
-  // The studio shell's frame (shell/studio_shell.js): two slots in its one bar, and scene().
-  const host=new FakeElement('div'),views=new FakeElement('div'),tools=new FakeElement('div');let scene=0;
-  host.studioFrame={views,tools,key:'vertiport',scene:()=>{scene++;}};
-  const s=new VertiportStudio({document:listeningDocument,window:{},host,api:{},realScene:false});
-  assert.equal(scene,1,'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.vs-bar'),null,'no second bar inside the page');
-  // Beside the title: the name, ▾ (열기 · 새로 만들기), 저장, 프리셋 (the installed vertiports) and the four modes.
-  const doc=views.querySelector('.vs-doc');
-  assert.deepEqual(doc.children,[s.nameInput,s.newButton,s.saveButton,s.presetButton]);
-  assert.equal(s.newButton.getAttribute('aria-haspopup'),'dialog');assert.equal(s.newPanel.hidden,true);
-  assert.deepEqual(views.querySelector('.vs-modes').children.map(button=>button.getAttribute('title')),['배치 설계','운영 설정','분석','터미널']);
-  // At the end: the panels' buttons, the state and the checks, "?", the one action.
-  const toggles=tools.querySelectorAll('.adt-float-toggle');
-  assert.deepEqual(toggles.map(button=>button.title),['3D 미리보기','버티포트','3D 재생','분석 결과','재생']);
-  const end=tools.querySelector('.vs-frame__tools');
-  for(const part of [s.checkChip,s.helpButton])assert.ok(end.children.includes(part));
-  // The sentence of the state stands in a room that gives way first, so 프리셋 never slides under the modes.
-  assert.deepEqual(end.querySelector('.vs-status-room').children,[s.status]);
-  assert.ok(tools.querySelector('.vs-frame__primary').children.includes(s.runButton));
-  // 배치 설계 shows its own two panels, open at first; the analysis' set and its buttons are away.
-  assert.deepEqual([s.layoutPanels.group.hidden,s.analysisPanels.group.hidden,s.analysisPanels.root.hidden],[false,true,true]);
-  assert.deepEqual(['preview','inspector'].map(id=>s.layoutPanels.isOpen(id)),[true,true]);
-  assert.equal(s.inspectorPanel.head.querySelector('.adt-float__title').textContent,'버티포트 전체');
-  assert.equal(s.inspector.querySelector('.vs-inspector__head'),null,'the panel\'s head names it; the body does not again');
-  toggles[0].click();assert.equal(s.layoutPanels.isOpen('preview'),false);
-  toggles[0].click();assert.equal(s.layoutPanels.isOpen('preview'),true);
-  // With the 3D as the scene, its preview panel and that panel's button go; back on the drawing they return.
-  s.setStage('scene');
-  assert.deepEqual([s.layoutPanels.panels.get('preview').toggle.hidden,s.layoutPanels.isOpen('preview')],[true,false]);
-  assert.equal(s.wrap3d.parent,s.stage3d);
-  s.setStage('plan');assert.equal(s.layoutPanels.isOpen('preview'),true);assert.equal(s.wrap3d.parent,s.previewBox);
-  // 운영 설정 has no panels: the form stands on the page itself.
-  s.setMode('operate');
-  assert.deepEqual([s.layoutPanels.root.hidden,s.analysisPanels.root.hidden,s.divider.hidden],[true,true,true]);
-  assert.equal(s.operatePane.parent,s.page);
-  // 분석 before any result: its results panel only; no replay to control.
-  s.setMode('analysis');
-  assert.deepEqual([s.analysisPanels.group.hidden,s.layoutPanels.group.hidden],[false,true]);
-  assert.deepEqual(['replay3d','results','transport'].map(id=>s.analysisPanels.panels.get(id).toggle.hidden),[true,false,true]);
-  assert.match(s.analysisPane.textContent,/분석 결과 없음/);
-  s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length],[0,0],'leaving takes its parts out of the bar');
-});
-
 test('the 3D frames the deck in a tall box as in a wide one, and never looks at it from under the deck',()=>{
   // Cesium's fov spans the longer side: a tall box has the full angle up and a narrower one across.
   const tall=halfAngles(300,600),wide=halfAngles(600,300),t=Math.tan(Math.PI/6);
@@ -282,8 +222,6 @@ test('the 3D frames the deck in a tall box as in a wide one, and never looks at 
   assert.match(scene,/abovePitch\(centre\[2\]-Math\.abs\(sy\)\*metres,range,this\.height\(\)\+DECK_CLEARANCE_M\)/,'the real 3D keeps the camera over the deck');
   const css=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css');
   assert.doesNotMatch(css,/aspect-ratio:\s*4\s*\/\s*3/,'the box takes its natural size in its panel');
-  assert.match(css,/\.studio-shell__tools:has\(\.vs-frame__tools\)\{flex:0 999 auto;min-width:min-content\}/);
-  assert.match(css,/\.vs-status-room\{display:grid;grid-template-columns:minmax\(24px,max-content\)/);
 });
 
 test('the 3D as the scene frames the built deck into what the panels leave, and turns about its middle there',()=>{
@@ -312,9 +250,6 @@ test('the 3D as the scene frames the built deck into what the panels leave, and 
   }
   // Never more than half the box each way is given up.
   assert.deepEqual(viewOf(d,600,400,{cover:{left:0,right:500,top:0,bottom:0}}).shift,{x:-150,y:0});
-  const studio=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js');
-  assert.match(studio,/cover3d\(\)\{[^}]*stageView==='scene'/,'only the 3D that is the scene is covered; a panel\'s 3D is not');
-  assert.match(studio,/refit\(\)\{this\.plan\?\.refit\?\.\(\);this\.view3d\?\.setCover\?\.\(this\.cover3d\(\)\);\}/,'a panel opened or closed refits the 3D too');
 });
 
 test('the studio is wired into the page: stylesheet, the studio shell, a lazily loaded page',()=>{
@@ -328,6 +263,15 @@ test('the studio is wired into the page: stylesheet, the studio shell, a lazily 
   assert.match(studio,/const BASE='\/api\/v1\/vertiport-studio'/);
   const css=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css');
   assert.match(css,/:root\[data-theme="light"\] \.vs-root\{/);
+});
+
+// plan_view.js writes 'vs-'+name, so a search for the whole name finds no use of these rules: without them a surface is black.
+test('every surface the drawing lays has its paint in the stylesheet',()=>{
+  const folder='solutions/aam/integrated_operations/ui/vertiport_studio/',css=read(folder+'vertiport_studio.css'),
+    list=read(folder+'plan_view.js').match(/for\(const name of \[([^\]]+)\]\)\{\s*const surface/);
+  const names=[...list[1].matchAll(/'([\w-]+)'/g)].map(match=>match[1]);
+  assert.deepEqual(names,['asphalt','stand-surface','tlof-surface']);
+  for(const name of [...names,'concrete'])assert.match(css,new RegExp('\\.vs-'+name+'\\{fill:'),name);
 });
 
 // ---- 2026-12-09 sound plan, table 10.9 ---------------------------------------------------------------------------
@@ -360,66 +304,6 @@ test('on the drawing a pad put down, copied or taken away is heard; nudging, und
   click(17);
   assert.deepEqual([plan.design.nodes.length,heard()],[2,[]],'two points that are there are only joined');
   plan.destroy?.();
-});
-
-test('the studio is heard when a drawing stops passing, when it is saved or cannot be, and when a pad is taken away from its tools',async()=>{
-  const {document,heard}=listening(listeningDocument);
-  const wrong=[{level:'error',code:'x',message:'오류',ids:[]}],warned=[{level:'warning',code:'w',message:'주의',ids:[]}];
-  let answer=[],refuse=false;
-  const api={check:async()=>({checks:answer}),studies:async()=>({studies:[]}),update:async()=>({study:{id:'S1'}}),
-    create:async()=>{if(refuse)throw new Error('저장 거절');return {study:{id:'S1'}};}};
-  const s=new VertiportStudio({document,window:{},host:new FakeElement('div'),api,realScene:false,setTimer:()=>0,clearTimer(){}});
-  s.load(tee(),[]);
-  answer=wrong;await s.runCheck();await s.runCheck();
-  assert.deepEqual(heard(),['ui.deny'],'once, not again while it stays wrong');
-  answer=warned;await s.runCheck();assert.deepEqual(heard(),[],'a warning still passes');
-  answer=wrong;await s.runCheck();assert.deepEqual(heard(),['ui.deny'],'wrong again after passing');
-  s.load(tee(),wrong);await s.runCheck();assert.deepEqual(heard(),[],'opened wrong, it has not changed');
-  s.load(emptyDesign(),[]);await s.runCheck();assert.deepEqual(heard(),[],'a blank sheet starts from its first answer');
-  s.load(tee(),[]);
-  await s.save();
-  assert.deepEqual([s.status.textContent,heard()],['저장됨',['ui.on']]);
-  refuse=true;s.studyId=null;await s.save();
-  assert.deepEqual(heard(),['ntf.error']);
-  s.selected='G1';s.removeSelected();
-  assert.deepEqual([s.design.stands.length,heard()],[1,['ui.remove']]);
-  s.removeSelected();s.selected='nothing';s.removeSelected();
-  assert.deepEqual(heard(),[],'nothing chosen or nothing there, nothing heard');
-  s.destroy();
-});
-
-test('an analysis is heard arriving, with the time it took and before its panel opens; one overtaken by an edit or failed is not',async()=>{
-  const {document,events}=listening();
-  const studio=Object.create(VertiportStudio.prototype),design=tee(),order=events;
-  Object.assign(studio,{document,history:{present:design},operations:{},fees:{},runButton:{},root:{dataset:{}},play:{t:5},
-    api:{analyze:async()=>({checks:[]})},say(){},fail(){},stopPlayback(){},setMode(){},renderAnalysis(){},renderChecks(){},
-    analysisPanels:{isOpen:()=>false,set:(id,open)=>order.push(`panel ${id} ${open}`)}});
-  await studio.analyze();
-  assert.equal(order.length,2);assert.equal(order[0].kind,'ntf.done');assert.equal(order[1],'panel results true');
-  assert.ok(order[0].elapsedMs>=0&&order[0].elapsedMs<3000,'a run over at once is acknowledged, not celebrated (the player decides by this)');
-  order.length=0;studio.api.analyze=async()=>{studio.operations={};return {checks:[]};};
-  await studio.analyze();assert.deepEqual(order,[],'the inputs changed under it');
-  studio.api.analyze=async()=>{throw new Error('x');};
-  await studio.analyze();assert.deepEqual(order,[],'a failure is its notice');
-});
-
-test('the replay is a switch and its speeds a ladder: play and pause are heard, a replay that cannot start or runs out is not',()=>{
-  const {document,heard}=listening();
-  const studio=Object.create(VertiportStudio.prototype),frames=[];
-  Object.assign(studio,{document,result:{timeline:{window_s:100}},mode:'analysis',stale:false,
-    window:{requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},cancelAnimationFrame(){}},
-    play:{t:0,speed:30,playing:false},playbar:new FakeElement('div'),button:()=>new FakeElement('button'),showMoment(){}});
-  studio.renderPlaybar();
-  const ladder=studio.playbar.children.at(-1).children;
-  assert.deepEqual(ladder.map(step=>[step.textContent,step.getAttribute('data-sound'),step.getAttribute('aria-pressed')]),
-    [['1×','ui.step','false'],['10×','ui.step','false'],['30×','ui.step','true'],['60×','ui.step','false'],['120×','ui.step','false']]);
-  studio.togglePlayback();studio.togglePlayback();
-  assert.deepEqual(heard(),['ui.on','ui.off']);
-  studio.stale=true;studio.togglePlayback();
-  assert.deepEqual([studio.play.playing,heard()],[false,[]],'nothing to replay, nothing heard');
-  studio.stale=false;studio.play.t=99;studio.togglePlayback();
-  frames.at(-1)(0);frames.at(-1)(60000);
-  assert.deepEqual([studio.play.playing,studio.play.t,heard()],[false,100,['ui.on']],'it ran out by itself, unheard');
 });
 
 test('the terminal floor is heard as the deck is: put down, taken away, play and pause as a switch, its speeds a ladder',async()=>{

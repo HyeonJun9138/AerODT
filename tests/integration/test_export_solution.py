@@ -117,8 +117,7 @@ def test_comm_studio_bundle_includes_the_map_and_shared_browser_entry(tmp_path):
     run = subprocess.run([sys.executable, str(TOOL), "--modules", "comm_studio", "--out", str(out)],
                          cwd=ROOT, capture_output=True, text=True, timeout=900)
     assert run.returncode == 0, run.stdout + run.stderr
-    for asset in ["platform/web/domains/workspace_tasks.js", "platform/web/shell/task_directory.js",
-                  "platform/web/shell/task_directory.css", "platform/web/dom_builder.js", "platform/web/startup_resources.js",
+    for asset in ["platform/web/domains/workspace_tasks.js", "platform/web/dom_builder.js", "platform/web/startup_resources.js",
                   "solutions/aam/integrated_operations/ui/studio_kit.js",
                   "solutions/aam/integrated_operations/ui/comm_studio/entry.js",
                   "solutions/aam/integrated_operations/ui/planning/geography/korea_cities_20260701.json"]:

@@ -120,7 +120,7 @@ test('a covered map on a handheld page lets its tiles go in one frame looking aw
   const app=read('platform/web/app.js');
   assert.match(app,/import \{handheld,HANDHELD\} from '\/visualization\/memory_class\.js';/);
   assert.match(app,/if\(!handheld\(\)(&&[^;]*)?\)await globe\.warmUpShaders\(\);/);
-  assert.match(app,/const ahead=handheld\(\)\?\{modules:\{\},extras:\{\}\}:\{modules:pageModules,extras:domainExtras\};/);
+  assert.match(app,/const ahead=handheld\(\)\|\|domain!=='satellite'\?\{modules:\{\},extras:\{\}\}:\{modules:pageModules,extras:domainExtras\};/);
   assert.match(app,/keep:handheld\(\)\?HANDHELD\.keptStudios:Infinity,/);
 });
 

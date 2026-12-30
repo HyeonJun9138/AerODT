@@ -50,7 +50,7 @@ export function drawing(d,g,t,side=false,interactive=true,scale=null){
     <path d="M${-.71*w} ${-.56*l}Q0 ${-.88*l} ${.71*w} ${-.56*l}" fill="none"/>`+motors+
     dim(b,l,0,num(B,2)+' m',num(L,2)+' m')+
     (g.wing?line(-b,wingY,b,wingY,'fd-ref')+grip('wing_pct',-.48*b,wingY,t('주익 위치','Wing station'))+
-      grip('span_m',b,wingY+sag(B/2)*k,t('날개 폭','Span'),'x'):'')+
+      grip('span_m',b,wingY+sag(B/2)*k,t('주익 폭','Wingspan'),'x'):'')+
     line(0,cg,42,cg,'fd-ref')+text(56,cg+4,'CG')+grip('cg_pct',0,cg,t('무게중심','CG'))+
     grip('length_m',0,-l,t('동체 길이','Length'));
   const elevation=`<path d="M${-l} 0C${-.8*l} ${-1.6*h} ${-.18*l} ${-h} ${l} ${-.18*h}Q${-.8*l} ${2.4*h} ${-l} 0Z"/>`+

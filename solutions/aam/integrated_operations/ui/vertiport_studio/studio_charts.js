@@ -48,11 +48,11 @@ export function hourlyChart(document,hourly){
 }
 
 // A labelled list of horizontal bars: usage of each FATO, stand or link.
-// `stacked` puts long names on their own line above the bar.
-export function usageBars(document,rows,{value=row=>row.utilization,label=row=>row.id,note=()=>'',stacked=false}={}){
+// `stacked` puts long names on their own line above the bar. onPick(row): a press on a row shows the place.
+export function usageBars(document,rows,{value=row=>row.utilization,label=row=>row.id,note=()=>'',stacked=false,onPick=null}={}){
   const list=el(document,'div',stacked?'vs-usage vs-usage--stacked':'vs-usage');
   for(const row of rows){
-    const item=el(document,'div','vs-usage__row'),amount=Math.max(0,Math.min(1,value(row)));
+    const item=el(document,onPick?'button':'div','vs-usage__row'),amount=Math.max(0,Math.min(1,value(row)));
     const track=el(document,'div','vs-usage__track'),fill=el(document,'div','vs-usage__fill');
     fill.style.setProperty('width',`${(amount*100).toFixed(1)}%`);
     if(amount>=.85)fill.dataset.level='high';else if(amount>=.6)fill.dataset.level='busy';
@@ -60,6 +60,7 @@ export function usageBars(document,rows,{value=row=>row.utilization,label=row=>r
     const name=el(document,'span','vs-usage__label',label(row));name.setAttribute('title',label(row));
     item.append(name,track,el(document,'span','vs-usage__value',percent(amount)),
       el(document,'span','vs-usage__note',note(row)));
+    if(onPick){item.setAttribute('type','button');item.onclick=()=>onPick(row);}
     list.append(item);
   }
   return list;
@@ -67,7 +68,7 @@ export function usageBars(document,rows,{value=row=>row.utilization,label=row=>r
 
 // What each resource could carry against what the schedule achieved.
 export function limitBars(document,limits,achieved){
-  const names={fato:'FATO 한계',stand:'주기장 한계',demand:'수요',free_ground:'링크별 단일 차로'};
+  const names={fato:'FATO 한계',stand:'주기장 한계',demand:'수요',free_ground:'유도로별 한 대씩'};
   const entries=Object.entries(limits.turnarounds_per_hour),top=Math.max(achieved,...entries.map(([,v])=>v),1);
   const list=el(document,'div','vs-limits');
   const row=(name,value,state)=>{

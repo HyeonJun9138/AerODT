@@ -11,9 +11,9 @@ export const TEST_PHASES = {
   step:['목표 상승률 1 m/s','1 m/s climb-rate step'],recover:['감속하며 수직 비행으로 전환','Slowing to a hover'],
   land:['수직 착륙','Vertical landing'],failed:['시험 조건 이탈','Test condition failed'],
   manual:['수동 조종','Manual flight'],complete:['시험 완료','Test complete'],
-  depart_wait:['출발 패드 대기','Departure pad standby'], depart_hover:['출발지 상공 대기','Departure hover hold'],
+  depart_wait:['출발 FATO 대기','Departure pad standby'], depart_hover:['출발지 상공 대기','Departure hover hold'],
   rotor_climb:['로터 전진 상승','Rotor-borne climbing departure'], rotor_descent:['로터 전진 하강','Rotor-borne descending approach'],
-  route_cruise:['서울 항로 순항','Seoul route cruise'], pad_approach:['도착 패드 접근','Destination pad approach'],
+  route_cruise:['서울 항로 순항','Seoul route cruise'], pad_approach:['도착 FATO 접근','Destination pad approach'],
   arrival_hover:['도착지 상공 대기','Arrival hover hold'], arrive_wait:['착륙 후 정지 대기','Parked standby'],
 };
 const FLIGHT_CHANNELS = [
@@ -114,10 +114,14 @@ export class VdtInstruments {
     this.restoreFocus=this.doc.activeElement;
     this.root=this.el('section',undefined,'vdt-lab');
     this.root.setAttribute('aria-labelledby','vdt-data-title');
-    (this.studio.host??this.doc.body).append(this.root);
+    // In a flight room it is the tab 데이터 of the panel 분석 (room_panel.js), whose head and close it takes.
+    const place=this.studio.side?.data;
+    this.root.toggleAttribute?.('data-embedded',Boolean(place));
+    (place??this.studio.host??this.doc.body).append(this.root);
     this.root.onkeydown=event=>{
       if(event.key==='Escape'&&!event.defaultPrevented){
-        event.preventDefault();event.stopPropagation();this.close();
+        event.preventDefault();event.stopPropagation();
+        if(place)this.studio.side.close();else this.close();
       }
     };
     const header=this.el('header',undefined,'vdt-lab-head');
@@ -127,7 +131,7 @@ export class VdtInstruments {
     this.connection=this.el('span',undefined,'vdt-connection');
     this.resizeButton=this.button('',()=>this.setLayout(this.root.dataset.layout!=='side'));
     this.resizeButton.className='vdt-lab-resize';
-    this.setLayout(Boolean(this.side));
+    this.setLayout(place?!this.studio.side.isWide:Boolean(this.side));
     const close=this.button('',()=>this.close());
     close.title=this.label('닫기','Close');
     close.setAttribute('aria-label',close.title);
@@ -150,7 +154,7 @@ export class VdtInstruments {
     this.root.append(nav);this.content=this.el('section',undefined,'vdt-lab-content');this.message=this.el('p',undefined,'vdt-lab-message');
     this.message.setAttribute('role','status');this.root.append(this.content,this.message);
     this.buildTab();
-    this.focusTab();
+    if(!place)this.focusTab();
   }
   setLayout(side) {
     this.side=side;
@@ -448,7 +452,7 @@ export class VdtInstruments {
       // A preset brings its own gains, also when pressed again: rebuild the inputs from the flown values.
       // Gains this form sent itself do not rebuild, so unsent edits in other fields stay.
       if(this.presetButtons?.length&&(this.presetShown!==preset||flown!==this.gainsShown)){this.buildTab();return;}
-      const locked=this.label('자동 시험 중에는 튜닝 프리셋을 바꿀 수 없습니다.','The tuning preset cannot change during an automatic test');
+      const locked=this.label('자동 시험 중 변경 불가','Fixed during an automatic test');
       for(const b of this.presetButtons??[]){
         const pressed=String(b.dataset.preset===preset), title=manual?b.dataset.summary:locked;
         if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);

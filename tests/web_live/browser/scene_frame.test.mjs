@@ -110,14 +110,6 @@ test('credits: a page hands its elements to the sidebar while it is in sight, an
     [[CREDITS_EVENT,'orbit_design',true,1],[CREDITS_EVENT,'orbit_design',false,undefined]]);
 });
 
-test('the sidebar keeps the ion logo and one 출처 line at its foot; nothing of it stands on the scene',()=>{
-  const js=read('shell/app_sidebar.js'),css=read('shell/app_sidebar.css');
-  assert.match(js,/addEventListener\(CREDITS_EVENT,this\.creditListener\)/);
-  assert.match(js,/class:'app-sidebar__credit'/);assert.match(js,/role:'dialog','aria-label':'출처'/);
-  assert.match(css,/\.app-sidebar__credit\{/);assert.match(css,/\.app-credits\{position:fixed;/);
-  assert.match(css,/\.app-credits :is\(\.cesium-credit-expand-link,\.cesium-credit-lightbox-overlay\)\{display:none!important\}/,
-    "Cesium's own expand link is not needed inside the list");
-});
 
 function shellFixture(){
   const root=new FakeElement('div');root.hidden=true;
@@ -140,24 +132,25 @@ test("the studio frame gives each page its own two slots in the one bar, and a s
   const pages={a:async host=>{seen.a=host.studioFrame;host.studioFrame.views.append(new FakeElement('span'));host.studioFrame.scene();return {};},
     b:async host=>{seen.b=host.studioFrame;return {};}};
   const shell=new StudioShell({document:{...fakeDocument,addEventListener(){},removeEventListener(){}},root,pages});
-  assert.deepEqual(bar.children.map(node=>node.className),['','studio-shell__views','studio-shell__spacer','studio-shell__tools'],
+  assert.deepEqual(bar.children.map(node=>node.className),['','adt-bar__note','studio-shell__views','studio-shell__spacer','studio-shell__tools'],
     'views beside the title, tools at the end');
   await shell.open({domain:'satellite',label:'OrbitSim'},{id:'a',opens:'a',label:'궤도 설계'});
   assert.deepEqual([seen.a.key,root.dataset.layout,body.children[0].dataset.layout],['a','scene','scene']);
-  assert.equal(shell.barViews.children.length,1);assert.equal(shell.barViews.children[0].children.length,1);
+  assert.equal(shell.barViews.children.length,1);assert.equal(shell.barViews.children[0].children.at(-1).tagName?.toLowerCase(),'span');
   await shell.open({domain:'satellite',label:'OrbitSim'},{id:'b',opens:'b',label:'동기화 설정'});
   assert.equal(root.dataset.layout,undefined,'a page that is not a scene keeps its sheet');
   assert.deepEqual(shell.barViews.children.map(slot=>slot.hidden),[true,false],'only the page in sight shows its slots');
   shell.destroy();assert.deepEqual([shell.barViews.children.length,shell.barTools.children.length],[0,0]);
 });
 
-test('the frame and the panels follow the tokens: one bar height, the panel radius, no type under 11 px',()=>{
+test('the frame and the panels follow the tokens: one bar height, the panel radius, no type under 12 px',()=>{
   const css=read('design_system/studio.css');
   assert.match(css,/#studio-shell \.studio-shell__bar\{[^}]*min-height:var\(--adt-bar-height\)/);
   assert.match(css,/#studio-shell\[data-layout="scene"\] \.studio-shell__body\{padding:0\}/);
   assert.match(css,/\.adt-float\{[^}]*border-radius:var\(--adt-radius-panel\)/);
-  assert.doesNotMatch(css,/font-size:(?:[0-9]|10)px/);
-  assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{\s*\.adt-float:not\(\[hidden\]\)\{animation:/,'panels move only where motion is wanted');
+  assert.doesNotMatch(css,/font-size:(?:[0-9]|1[01])(?:\.\d+)?px/);
+  const still=css.replace(/@media\(prefers-reduced-motion:no-preference\)\{(?:[^{}]*\{[^{}]*\})*\s*\}/g,'');
+  assert.match(css,/\.adt-float[^{]*\{animation:/);assert.doesNotMatch(still,/\.adt-float[^{]*\{[^}]*animation:/,'panels move only where motion is wanted');
 });
 
 test('a narrow design bar folds the real slots, restores them and detaches as soon as a flight opens',async()=>{
@@ -174,7 +167,7 @@ test('a narrow design bar folds the real slots, restores them and detaches as so
   assert.equal(observed,bar);
   resize(1450);
   const {barViews,barTools}=shell;
-  assert.deepEqual(bar.children,[title,barViews,spacer,barTools]);
+  assert.deepEqual(bar.children.filter(node=>node!==shell.note),[title,barViews,spacer,barTools]);
   resize(840);
   const find=name=>bar.children.find(el=>el.className.split(' ').includes(name));
   const trigger=find('studio-tools-toggle'),menu=find('studio-tools-popover');
@@ -184,22 +177,22 @@ test('a narrow design bar folds the real slots, restores them and detaches as so
   trigger.focus=()=>{focus=trigger;};
   trigger.click();
   assert.equal(trigger.getAttribute('aria-expanded'),'true');assert.equal(menu.hidden,false);
-  assert.equal(barViews.children[0].children[0],button);
+  assert.ok(barViews.children[0].children.includes(button));
   button.click();assert.equal(opens,1);
   menu.onkeydown({key:'Escape',target:menu,preventDefault(){},stopPropagation(){}});
   assert.equal(trigger.getAttribute('aria-expanded'),'false');assert.equal(menu.hidden,true);assert.equal(focus,trigger);
   resize(470);assert.equal(barTools.parent,menu);
   trigger.click();callbacks.get('pointerdown')({target:title});
   assert.equal(menu.hidden,true);assert.ok(!callbacks.has('pointerdown'));
-  resize(1460);assert.deepEqual(bar.children,[title,barViews,spacer,barTools]);
+  resize(1460);assert.deepEqual(bar.children.filter(node=>node!==shell.note),[title,barViews,spacer,barTools]);
   resize(530);find('studio-tools-toggle').click();
   await shell.open({domain:'uam',id:'flight_test_twin'},{id:'vdt',opens:'vehicle_vdt'});
   assert.equal(observed,null);
-  assert.deepEqual(bar.children,[title,barViews,spacer,barTools]);
+  assert.deepEqual(bar.children.filter(node=>node!==shell.note),[title,barViews,spacer,barTools]);
   assert.equal(callbacks.has('pointerdown'),false);
   assert.equal(barViews.children[0].hidden,true);assert.equal(barViews.children[1].hidden,false);
   await shell.open({domain:'uam',id:'design_analysis'},{id:'map',opens:'routes'});
-  assert.deepEqual(bar.children,[title,barViews,spacer,barTools]);
+  assert.deepEqual(bar.children.filter(node=>node!==shell.note),[title,barViews,spacer,barTools]);
   shell.destroy();
 });
 
@@ -224,7 +217,8 @@ test('a setup opened over the map returns to its caller and ignores a late selec
   const first=shell.open(solution,item,visit);await Promise.resolve();shell.returnToDirectory();
   ready({});await first;assert.deepEqual(calls,['map']);
   await shell.open(solution,item,visit);shell.returnToDirectory();
-  await shell.open(solution,item);shell.returnToDirectory();
-  assert.deepEqual(calls,['map','configure','map','directory']);
+  await shell.open(solution,item);
+  assert.equal(shell.above().address,'#/uam/flight_map/plan','without a caller a flight goes up to 임무 생성');
+  assert.deepEqual(calls,['map','configure','map']);
   shell.destroy();
 });

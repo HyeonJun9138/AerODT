@@ -1,0 +1,77 @@
+/* Home (shell/home.js): the logo, the menu, three cards. Tokens only. How a card opens is in home_transitions.css. */
+.home{position:fixed;inset:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;
+  background:var(--adt-color-frame);color:var(--adt-color-text-1);font-family:var(--adt-font);font-size:var(--adt-text-body);line-height:var(--adt-leading);outline:0}
+.home[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.home::backdrop{background:var(--adt-color-frame)}
+.home__top{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-4);box-sizing:border-box;min-height:72px;
+  padding:max(var(--adt-space-3),env(safe-area-inset-top)) max(var(--adt-space-6),env(safe-area-inset-right)) var(--adt-space-3) max(var(--adt-space-8),env(safe-area-inset-left))}
+.home__logo{height:44px;width:auto}
+.home__logo--light{display:var(--adt-logo-light-display)}.home__logo--dark{display:var(--adt-logo-dark-display)}
+.home__me.adt-btn{color:var(--adt-color-text-1);gap:var(--adt-space-2);min-width:var(--adt-pill-height);min-height:var(--adt-pill-height);padding:0 var(--adt-space-3)}
+.home__name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home__name:empty{display:none}
+.adt-initial{display:inline-grid;flex:none;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--adt-color-accent-soft);color:var(--adt-color-accent);
+  font-size:var(--adt-text-small);font-weight:var(--adt-weight-bold);line-height:1}
+.adt-initial[hidden]{display:none}
+.home__main{display:grid;align-content:center;justify-items:center;min-height:0;box-sizing:border-box;padding:0 var(--adt-space-8) clamp(var(--adt-space-6),9vh,96px)}
+/* Read out, not shown: the logo and the three names say where one is. */
+.home__title{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.home__cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--adt-space-6);width:min(1240px,100%)}
+
+.home-card{--tone:var(--adt-color-accent);position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;box-sizing:border-box;min-width:0;height:clamp(300px,58vh,520px);padding:var(--adt-space-2);
+  overflow:hidden;border:0;border-radius:20px;background:var(--adt-color-surface-float);color:var(--adt-color-text-1);box-shadow:var(--adt-shadow-raised);font:inherit;text-align:left;cursor:pointer}
+.home-card:is(:hover,:active){background:var(--adt-color-surface-float)}
+.home-card>*{pointer-events:none}
+.home-card__art{position:relative;display:block;min-height:0;overflow:hidden;border-radius:var(--adt-radius-card);background:color-mix(in srgb,var(--tone) 9%,var(--adt-color-surface-float))}
+:root[data-theme=dark] .home-card__art{background:color-mix(in srgb,var(--tone) 22%,color-mix(in srgb,var(--adt-color-text-1) 15%,var(--adt-color-surface-float)))}
+.home-card__art img{position:absolute;inset:7%;width:86%;height:86%;object-fit:contain;user-select:none}
+.home-card__art img[hidden]{display:none}
+.home-card[data-solution="cinema"] .home-card__art img{inset:5% 7%;height:90%}
+.home-card[data-alive="true"] .home-card__art img:not(.home-card__alive){visibility:hidden}
+.home-card__words{display:grid;gap:2px;padding:var(--adt-space-4) var(--adt-space-4) var(--adt-space-4)}
+.home-card__name{font-size:var(--adt-text-display);font-weight:var(--adt-weight-bold);line-height:var(--adt-leading-tight);letter-spacing:-.02em}
+.home-card__line{font-size:var(--adt-text-strong);color:var(--adt-color-text-2);word-break:keep-all;text-wrap:balance}
+/* What is open behind home: one line on its card, the way back to it. It lies on the picture, so the names of the three keep one line. */
+.home-card__state{position:absolute;top:calc(var(--adt-space-2) + var(--adt-space-3));left:calc(var(--adt-space-2) + var(--adt-space-3));max-width:calc(100% - 40px);box-sizing:border-box;padding:6px 12px;overflow:hidden;
+  border-radius:var(--adt-radius-control);background:var(--adt-color-surface-float);color:var(--adt-color-text-2);box-shadow:var(--adt-shadow-raised);text-overflow:ellipsis;white-space:nowrap;
+  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold)}
+.home-card__state[hidden]{display:none}
+.home-card[data-running="true"] .home-card__state{color:var(--adt-color-accent)}
+.home-card:hover:not([aria-disabled="true"]){box-shadow:var(--adt-shadow-overlay)}
+.home-card:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:3px}
+.home-card[aria-disabled="true"]{cursor:default}
+.home[data-leaving]>:not(.domain-arrival){visibility:hidden}
+
+.home__note{display:grid;justify-items:center;gap:var(--adt-space-3);margin-top:var(--adt-space-4)}
+.home__note:has(.home__status:empty){display:none}
+.home__status{margin:0;color:var(--adt-color-status-danger);font-size:var(--adt-text-strong)}
+
+@media(prefers-reduced-motion:no-preference){
+  .home-card{transition:box-shadow var(--adt-motion-panel) var(--adt-ease),transform var(--adt-motion-spring) var(--adt-spring)}
+  .home-card__art img{transition:transform var(--adt-motion-slide) var(--adt-snap)}
+  .home-card:is(:hover,:focus-visible):not([aria-disabled="true"]){transform:translateY(-2px)}
+  .home-card:is(:hover,:focus-visible):not([aria-disabled="true"]) .home-card__art img{transform:scale(1.05)}
+  .home-card:active:not([aria-disabled="true"]){transform:scale(.985);transition-duration:var(--adt-motion-press)}
+  .home-card[data-solution="satellite"]:is(:hover,:focus-visible):not([aria-disabled="true"]) .home-card__art img{animation:home-orbit var(--adt-motion-orbit) ease-in-out infinite}
+}
+@keyframes home-orbit{0%,100%{rotate:0deg}30%{rotate:-2.4deg}70%{rotate:2.4deg}}
+
+/* Low and wide (a phone on its side, a short window) */
+@media(max-height:560px) and (min-width:641px){
+  .home__top{min-height:52px;padding-block:6px}.home__logo{height:34px}
+  .home__main{padding-bottom:var(--adt-space-3)}
+  .home__cards{gap:var(--adt-space-3)}
+  .home-card{height:min(calc(100dvh - 76px),420px)}
+  .home-card__words{padding:var(--adt-space-2) var(--adt-space-3)}
+  .home-card__name{font-size:var(--adt-text-page)}.home-card__line{font-size:var(--adt-text-small)}
+}
+/* A phone: one below the other, all three in sight. */
+@media(max-width:640px){
+  .home__top{min-height:60px;padding-inline:max(var(--adt-space-4),env(safe-area-inset-left)) max(var(--adt-space-2),env(safe-area-inset-right));padding-bottom:var(--adt-space-1)}
+  .home__logo{height:38px}
+  .home__main{align-content:stretch;grid-template-rows:minmax(0,1fr) auto;padding:var(--adt-space-1) var(--adt-space-3) max(var(--adt-space-3),env(safe-area-inset-bottom))}
+  .home__cards{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(150px,1fr));gap:var(--adt-space-3);height:100%}
+  .home-card{height:auto;grid-template-rows:minmax(0,1fr) auto}
+  .home-card__words{padding:var(--adt-space-2) var(--adt-space-2) var(--adt-space-1)}
+  .home-card__name{font-size:var(--adt-text-page)}.home-card__line{font-size:var(--adt-text-body)}
+}

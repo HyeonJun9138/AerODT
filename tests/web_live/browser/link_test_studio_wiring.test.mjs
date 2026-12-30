@@ -30,7 +30,7 @@ test('the application opens the page for that mode, and an address naming it com
   const app=read('platform/web/app.js');
   assert.match(app,/link_test:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/live_twinning\/link_test_studio\.js'\)/);
   assert.match(app,/link_test:host=>pageModules\.link_test\(\)\s*\.then\(\(\{LinkTestStudio\}\)=>new LinkTestStudio\(\{document,window,host\}\)\.start\(\)\)/);
-  assert.match(app,/const mode=\['ready','needs_link'\]\.includes\(wanted\?\.state\)&&wanted\.entry==='modes'\?/,'a solution that needs a link still has modes to go to');
+  assert.match(read('platform/web/shell/solution_entry.js'),/const OPEN = new Set\(\['ready', 'needs_link'\]\);/,'a solution that needs a link still has modes to go to');
   const words=read('platform/web/shell/home_language.js');
   assert.match(words,/'uam\/flight_test_twin\/link_test': \['Synchronization Setup'/);
   assert.match(words,/'uam\/flight_test_twin\/monitor': \['Live Monitoring'/);

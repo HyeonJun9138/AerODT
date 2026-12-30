@@ -1,344 +1,191 @@
-/* PSUSim. The vertiport studio's kit (.vs-*) frames it and the tokens give the rest (design_system/DESIGN.md).
-   In the studio frame ("바깥과 안") the views, the rulebook and the main actions stand in the frame's one bar (.pl-frame);
-   the rule pages lie on the background itself with the situations as a docked glass column on their left, and 장면 재생
-   is a scene with its panels floating over it. The --pl-* colours below are the drawing's own palette, one colour a kind
-   of action. */
-.pl-root{--pl-ground:#5aa9e6;--pl-hold:#e2b23c;--pl-slow:#9c8cf0;--pl-route:#3fb37f;--pl-level:#38c6c6;--pl-divert:#e98a4b;--pl-cancel:#e5604d;--pl-plain:#8fa2ad;
-  --pl-map:#10181e;--pl-line:#6f8794;
-  --pl-side-w:clamp(200px,17cqi,256px);
-  container-type:inline-size;font-size:var(--adt-text-body);line-height:var(--adt-leading);background:transparent}
-:root[data-theme="light"] .pl-root{--pl-ground:#2f7fb0;--pl-hold:#a87a00;--pl-slow:#6a59c9;--pl-route:#1e7b5f;--pl-level:#0d8c8c;--pl-divert:#b85f1e;--pl-cancel:#c0392b;
-  --pl-plain:#6c7d88;--pl-map:#e9eef2;--pl-line:#6c7d88}
+/* 관제 규칙: 적용 규칙 (the picture and the order of a group, its settings in the panel) and 규칙 실험 (two pictures of the
+   same moment, the strip under them, the panel). Tokens only; --pl-* is the drawing's palette, one colour a kind of action. */
+.pl-root{--pl-ground:var(--adt-color-status-info,#2f7fb0);--pl-hold:#b98500;--pl-slow:#7c6bdd;--pl-route:#1f9d63;--pl-level:#12989a;--pl-divert:#cf6d25;--pl-cancel:#d6493a;--pl-plain:#7b8a93;
+  --pl-line:#8296a2;--pl-map:var(--adt-color-bg);
+  position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--adt-color-text-1);font:var(--adt-text-body)/var(--adt-leading) var(--adt-font)}
+:root[data-theme="dark"] .pl-root{--pl-hold:#e2b23c;--pl-slow:#a698f5;--pl-route:#46c08a;--pl-level:#3fcaca;--pl-divert:#ec965a;--pl-cancel:#ec7060;--pl-plain:#93a5b0;--pl-line:#6f8794}
+.pl-root *,.pl-root *::before,.pl-root *::after{box-sizing:border-box}
+.pl-root [hidden]{display:none!important}
+.pl-root :is(h2,h3,p,ol,dl,dd){margin:0}
 .pl-root [data-tone=ground]{--pl-tone:var(--pl-ground)}.pl-root [data-tone=hold]{--pl-tone:var(--pl-hold)}.pl-root [data-tone=slow]{--pl-tone:var(--pl-slow)}
 .pl-root [data-tone=route]{--pl-tone:var(--pl-route)}.pl-root [data-tone=level]{--pl-tone:var(--pl-level)}.pl-root [data-tone=divert]{--pl-tone:var(--pl-divert)}
 .pl-root [data-tone=cancel]{--pl-tone:var(--pl-cancel)}.pl-root [data-tone=plain]{--pl-tone:var(--pl-plain)}
-.pl-root [hidden]{display:none!important}
-.pl-root :is(h2,h3,h4,p){margin:0}
+.pl-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);min-height:var(--adt-bar-height)}
+.pl-stage{position:relative;flex:1;min-height:0;overflow:hidden;isolation:isolate;background:var(--adt-color-bg)}
+.pl-stage>.adt-empty{position:absolute;inset:0}
 
-/* The kit's parts at the standard sizes, inside PSUSim only. */
-.pl-root :is(.vs-select,.vs-input){height:var(--adt-control-s);border-color:var(--adt-color-field-border);background:var(--adt-color-field);font-size:var(--adt-text-small)}
-.pl-root :is(.vs-select,.vs-input):hover{border-color:var(--adt-color-border-strong)}
-.pl-root .vs-note{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.pl-root .vs-card{gap:var(--adt-space-3);padding:var(--adt-space-3) var(--adt-space-4) var(--adt-space-4)}
-.pl-root .vs-card__title{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.pl-root :is(.vs-field__label,.vs-field__unit,.vs-legend,.vs-fleet-count,.vs-tile__label){font-size:var(--adt-text-small)}
-.pl-root .vs-tile{padding:var(--adt-space-3)}
-.pl-root .vs-tile__value{font-size:var(--adt-text-page);line-height:var(--adt-leading-tight)}
-.pl-root .vs-tile__note{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-.pl-root .vs-table{font-size:var(--adt-text-body)}
-.pl-root .vs-table thead th{font-size:var(--adt-text-small)}
-.pl-root :is(.vs-chart-tick,.vs-chart-value){font-size:var(--adt-text-meta)}
+/* 적용 규칙 */
+.pl-applied{position:absolute;inset:0;overflow:auto;scrollbar-width:thin}
+.pl-stage[data-panel="open"]>.pl-applied{right:calc(var(--adt-panel-width) + 24px)}
+.pl-applied__page{display:grid;gap:24px;width:min(860px,100%);margin:0 auto;padding:24px}
+.pl-picture{display:grid;gap:12px}
+.pl-picture h2{font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold)}
+.pl-order{display:grid;gap:10px}
+.pl-order>h3{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
+.pl-steps{display:grid;gap:8px;padding:0;list-style:none}
+.pl-step{border-radius:var(--adt-radius-card);background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised)}
+.pl-step summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:9px 14px;border-radius:inherit;list-style:none;cursor:pointer}
+.pl-step summary::-webkit-details-marker{display:none}
+.pl-step summary:hover{background:var(--adt-color-surface-raised)}
+.pl-step summary>i,.pl-rule__head>i{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-size:var(--adt-text-small);font-style:normal;font-weight:var(--adt-weight-semibold)}
+.pl-step summary>span{flex:1;min-width:0;display:grid;gap:1px}
+.pl-step summary b{font-weight:var(--adt-weight-semibold)}
+.pl-step summary small{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.pl-step summary>.adt-icon,.pl-row>.adt-icon{flex:none;color:var(--adt-color-text-3);transition:transform var(--adt-motion-spring) var(--adt-spring)}
+.pl-step details[open]>summary>.adt-icon,.pl-row[aria-expanded="true"]>.adt-icon{transform:rotate(180deg)}
+.pl-step details:not([open])>.pl-step__body{display:none}
+.pl-step__body{display:grid;gap:8px;padding:2px 16px 14px 50px;font-size:var(--adt-text-body)}
+.pl-step__head{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+.pl-step__body>div{display:flex;justify-content:space-between;gap:16px}
+.pl-step__body dd{text-align:right;font-weight:var(--adt-weight-medium)}
+.pl-step__body>div dt{color:var(--adt-color-text-2)}
+.pl-step__else{padding-top:8px;border-top:1px solid var(--adt-color-border)}
 
-/* ---- in the frame's bar: the four views, then what the view works on; at the end its state and its main action ---- */
-.pl-frame{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0;color:var(--adt-color-text-1);font-family:var(--adt-font)}
-.pl-frame *,.pl-frame *::before,.pl-frame *::after{box-sizing:border-box}
-.pl-frame [hidden]{display:none!important}
-.pl-frame :is(input,select,button,summary):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-.pl-frame--views{flex:0 1 auto}
-.pl-frame--end{flex:0 1 auto;justify-content:flex-end}
-.pl-tabs{flex:none}
-.pl-tabs button{padding:0 10px}
-.pl-doc{display:flex;align-items:center;gap:4px;min-width:0}
-.pl-doc>.adt-btn{flex:none}
-/* The rulebook's name is what gives way when the bar is full; its whole name is the tooltip. */
-.pl-doc__name{min-width:0;max-width:clamp(88px,16cqi,240px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-bar__tools{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0}
-.pl-bar__tools>.adt-btn{flex:none}
-/* The status chip keeps its words; a long one (a failure) ends in an ellipsis, the whole of it in the tooltip. When the bar
-   is full it gives way after the rulebook's name, so nothing at the end spills over what stands beside the views. */
-.pl-status{flex:0 1 auto;min-width:0;max-width:clamp(96px,18cqi,280px)}
-.pl-clock{padding-inline:4px;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pl-speed{flex:none;width:76px}
-/* The rulebook's file menu and 운항 조건: a button in the bar, a sheet under it. */
-.pl-menu{position:relative;flex:0 1 auto;min-width:0}
-.pl-menu__summary{list-style:none;max-width:100%;gap:6px}
-.pl-menu__summary::-webkit-details-marker{display:none}
-.pl-menu[open]>.pl-menu__summary{background:var(--adt-color-surface-pressed)}
-.pl-docmenu__summary{padding-inline:8px 6px;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.pl-traffic__summary{color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-.pl-traffic__count{color:var(--adt-color-text-1)}
-.pl-menu__panel{position:absolute;z-index:8;top:calc(100% + 6px);display:grid;align-content:start;gap:var(--adt-space-3);width:min(300px,calc(100vw - 48px));
-  max-height:min(70vh,560px);overflow:auto;padding:var(--adt-space-3);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1);
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:var(--adt-leading);white-space:normal}
-.pl-docmenu__panel{left:0}
-.pl-traffic__panel{right:0;width:min(320px,calc(100vw - 48px));gap:0}
-.pl-menu__field{display:grid;gap:4px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.pl-menu__field :is(input,select){width:100%}
-/* The bar narrows: 운항 조건 keeps its mark only (its words and count stay in its tooltip) and the views tighten; then a state
-   that only says all is well (분석 완료, 저장됨) steps aside, while one in progress or a failure stays; at the narrowest the
-   main actions keep their marks (their names stay in their tooltips). */
-@container studio-bar (max-width:1180px){.pl-traffic__label,.pl-traffic__count{display:none}.pl-tabs button{padding:0 8px}}
-@container studio-bar (max-width:1040px){.pl-status[data-tone=ok]{display:none}}
-@container studio-bar (max-width:900px){
-  .pl-frame :is(.pl-save,.pl-play)>span{display:none}
-  .pl-frame :is(.pl-save,.pl-play){width:var(--adt-control-s);padding:0}
-}
-/* The narrowest bar (the sidebar open on a small window): the views and the speed tighten so the scene's clock keeps its
-   place beside them. */
-@container studio-bar (max-width:820px){.pl-tabs button{padding:0 6px}.pl-speed{width:68px}}
-/* Without the frame (a bare host) the same parts stand in a bar of the page's own. */
-.pl-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:var(--adt-space-2);min-height:var(--adt-toolbar-height);
-  padding:var(--adt-space-2) var(--adt-space-3);border-bottom:1px solid var(--adt-color-border)}
-.pl-bar__spacer{flex:1 1 0;min-width:0}
-.pl-scenario{display:flex;flex-direction:column;gap:var(--adt-space-2);margin-top:var(--adt-space-2)}
-.pl-traffic__spacing{display:flex;flex-direction:column;gap:4px;padding-top:var(--adt-space-2);border-top:1px solid var(--adt-color-border)}
-.pl-traffic__spacing strong{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
-.pl-inline{display:flex;align-items:center;gap:var(--adt-space-2);min-height:var(--adt-control-m);color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-.pl-inline>span:first-child{margin-right:auto}
-.pl-inline>span:last-child:not(:first-child){min-width:14px;color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.pl-inline .vs-input{width:72px}
-.pl-inline .vs-select{min-width:0;max-width:67%}
+/* The rows of both panels: one group open at a time */
+.pl-groups{display:grid;gap:4px;margin:0 -8px}
+.pl-root .adt-panel__body .pl-groups>section{display:block;margin:0}
+.pl-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:var(--adt-radius-control);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background var(--adt-motion-hover)}
+.pl-row:hover{background:var(--adt-color-surface-raised)}
+.pl-row>span{flex:1;min-width:0;font-weight:var(--adt-weight-medium)}
+.pl-row[aria-expanded="true"]>span{font-weight:var(--adt-weight-semibold)}
+.pl-row>small{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+.pl-group__body{display:grid;gap:8px;padding:4px 10px 16px}
+.pl-root [data-off]{opacity:.45}
+.pl-group__body [data-differs]>span:first-child::after{content:"";display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:var(--adt-color-accent);vertical-align:middle}
+:is(.pl-row,.pl-rule__head,.pl-count,.pl-record,.pl-step summary):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
 
-/* ---- under the bar: the situations as a docked column on the left, the chosen one's page beside it ---- */
-/* The column and its page are one piece. Where the window is wider than both, they stand together in the middle, the page
-   right beside the column, instead of the column at the edge and the page far off in the middle. The page still scrolls
-   to the window's right edge. --pl-page-w is the page's reading width. */
-.pl-root{--pl-page-w:1280px}
-.pl-root[data-tab=simulator]{--pl-page-w:1080px}
-.pl-body{position:relative;flex:1;min-height:0;display:grid;
-  grid-template-columns:calc(var(--pl-side-w) + max(0px,(100% - var(--pl-side-w) - var(--pl-page-w) - 2*var(--adt-space-6)) / 2)) minmax(0,1fr)}
-.pl-root[data-tab=scene] .pl-body{grid-template-columns:minmax(0,1fr)}
-/* The column is glass like the panels over a scene, and as tall as its list. */
-.pl-side{justify-self:end;width:calc(var(--pl-side-w) - var(--adt-space-3));box-sizing:border-box;
-  align-self:start;display:flex;flex-direction:column;min-height:0;max-height:calc(100% - 2*var(--adt-space-3));
-  margin:var(--adt-space-3) 0 var(--adt-space-3) var(--adt-space-3);overflow:hidden;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
-.pl-side__title{flex:none;display:flex;align-items:center;min-height:40px;padding:0 var(--adt-space-4);border-bottom:1px solid var(--adt-color-border);
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.pl-situations{flex:1 1 auto;min-height:0;overflow:auto;display:grid;align-content:start;gap:2px;padding:var(--adt-space-2)}
-.pl-situation-picker{display:none}
-.pl-situation{position:relative;display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);min-height:var(--adt-control-m);
-  padding:6px var(--adt-space-2);border:0;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-1);
-  font:inherit;text-align:left;cursor:pointer;transition:background var(--adt-motion-hover) var(--adt-ease)}
-.pl-situation:hover{background:var(--adt-color-surface-raised-hover)}
-.pl-situation[aria-pressed=true]{background:var(--adt-color-accent-soft)}
-.pl-situation[aria-pressed=true] .pl-situation__title{font-weight:var(--adt-weight-semibold)}
-.pl-situation[data-situation=order]{margin-top:var(--adt-space-3)}
-.pl-situation[data-situation=order]::before{content:"";position:absolute;left:var(--adt-space-2);right:var(--adt-space-2);top:-7px;border-top:1px solid var(--adt-color-border)}
-.pl-situation__title{font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:var(--adt-leading-tight);word-break:keep-all}
-.pl-situation__note{flex:none;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;text-align:right}
-:is(.pl-situation,.pl-rule__toggle,.pl-compare__row,.pl-event__open):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
-.pl-key::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--pl-tone)}
+/* A rule: when, then; the opened one is edited in place */
+.pl-example{display:grid;gap:8px;margin-bottom:4px}
+.pl-example__stage{--pl-paper:var(--adt-color-surface-inset);overflow:hidden;padding:8px 0;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.pl-picture .pl-example__stage{--pl-paper:var(--adt-color-surface-page);background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised)}
+.pl-rule{border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.pl-rule[data-answers="true"]{box-shadow:inset 0 0 0 1.5px var(--adt-color-accent)}
+.pl-rule__head{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 10px;border:0;border-radius:inherit;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pl-rule__head>span{flex:1;min-width:0;display:grid}
+.pl-rule__head>span>span{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.pl-rule__head b,.pl-caption__rule b{color:var(--pl-tone);font-weight:var(--adt-weight-semibold)}
+.pl-rule__use{display:block;padding:0 10px 8px 44px;font-size:var(--adt-text-small);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.pl-rule__use:empty{display:none}
+.pl-rule--last{padding:4px 10px}
+.pl-rule--last .pl-rule__use{padding:0 0 6px}
+.pl-rule__body{display:grid;gap:8px;padding:2px 10px 8px}
+.pl-rule__body>.adt-btn{justify-self:start}
+.pl-if{display:grid;gap:6px}
+.pl-if__value,.pl-then,.pl-rule__tools,.pl-limit{display:flex;align-items:center;gap:6px}
+.pl-if .adt-number,.pl-limit .adt-number{width:104px}
+.pl-if__value>.adt-select,.pl-rule__body .pl-then>.adt-select{flex:1;min-width:0}
+.pl-limit{margin-left:auto;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.pl-limit .adt-number{width:92px}
+.pl-rule__body>.pl-then{padding-top:8px;border-top:1px solid var(--adt-color-border)}
+.pl-rule--last .adt-line{flex-wrap:wrap}
+.pl-rule__tools>small{flex:1;font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
 
-/* The page lies on the background and scrolls inside itself. Rules and records keep a reading width, beside the column. */
-.pl-flow,.pl-pane{container-type:inline-size;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--adt-space-4);
-  padding:var(--adt-space-3) var(--adt-space-6) var(--adt-space-6)}
-.pl-flow>*,.pl-pane>*{flex-shrink:0;width:100%;max-width:var(--pl-page-w);margin-inline:0 auto}
-.pl-chart__head,.pl-baseline{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);flex-wrap:wrap}
-/* Every card is one face on the background; nothing inside a card is boxed again. */
-.pl-root :is(.pl-native-rule,.pl-rule,.pl-example,.pl-records,.vs-card,.vs-tile){border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised)}
-
-/* 규칙 설계: one card a rule. Conditions on the left as a list, what follows on the right. */
-.pl-native-chart{display:flex;flex-direction:column;gap:var(--adt-space-3)}
-.pl-native-rule__head{display:flex;align-items:center;gap:var(--adt-space-2);padding:var(--adt-space-3) var(--adt-space-4) 0}
-.pl-native-rule__head h3{flex:1;min-width:0;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
-.pl-native-mode{flex:none}
-.pl-rule__index{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-pressed);
-  color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
-.pl-native-rule__body{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:var(--adt-space-4);padding:var(--adt-space-2) var(--adt-space-4) var(--adt-space-3)}
-.pl-native-if h4,.pl-native-then h4,.pl-field-title{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
-.pl-native-if ul{list-style:none;margin:0;padding:0}
-.pl-native-condition{display:flex;align-items:center;flex-wrap:wrap;gap:2px var(--adt-space-3);min-height:36px;padding:6px 0;border-top:1px solid var(--adt-color-border)}
-.pl-native-condition:first-child{border-top:0}
-.pl-native-subject{flex:1 1 160px;min-width:0}
-.pl-native-comparison{flex:0 1 auto;color:var(--adt-color-text-2);font-size:var(--adt-text-small);text-align:right}
-.pl-native-value{display:inline-flex;align-items:center;gap:6px;color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap}
-.pl-native-value .vs-input{width:76px}
-.pl-native-actions{display:grid;align-content:start;gap:var(--adt-space-3);padding-left:var(--adt-space-4);border-left:1px solid var(--adt-color-border)}
-.pl-native-then{display:grid;gap:2px}
-.pl-native-then p{line-height:1.5}
-.pl-native-then--else p{color:var(--adt-color-text-2)}
-.pl-native-if h4{padding-top:var(--adt-space-1)}
-
-/* 시간표 규칙: the rules of the chosen situation beside the example they play. */
-/* The example's column is wide enough that its picture's words stay at 11 px or more (its labels are 13 of 420 units). */
-.pl-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,.75fr);gap:var(--adt-space-4);align-items:start}
-.pl-chart{min-width:0;display:flex;flex-direction:column;gap:var(--adt-space-2)}
-.pl-chart h3{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.pl-rule-empty{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-#pl-design>.pl-order{max-width:560px}
-.pl-order .adt-seg{align-self:flex-start}
-.pl-rule__toggle{width:100%;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:var(--adt-space-3);padding:var(--adt-space-3);
-  border:0;border-radius:var(--adt-radius-panel);background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;
-  transition:background var(--adt-motion-hover) var(--adt-ease)}
-.pl-rule__toggle:hover{background:var(--adt-color-surface-raised-hover)}
-.pl-rule__toggle[aria-expanded=true]{border-radius:var(--adt-radius-panel) var(--adt-radius-panel) 0 0}
-.pl-rule__summary{display:flex;flex-direction:column;gap:2px;min-width:0}
-.pl-rule__summary span{color:var(--adt-color-text-2);font-size:var(--adt-text-small);line-height:1.4}
-.pl-rule__toggle-label{font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
-.pl-rule__body{display:flex;flex-direction:column;gap:var(--adt-space-3);min-width:0;padding:var(--adt-space-3)}
-.pl-rule__toggle+.pl-rule__body{border-top:1px solid var(--adt-color-border)}
-.pl-rule--otherwise .pl-rule__body h3{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
-.pl-rule__tools{display:flex;flex-wrap:wrap;gap:4px}
-.pl-if,.pl-rule__then{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
-.pl-if__and,.pl-chip__unit,.pl-then__limit{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-/* A condition and an action are lines of controls in the card, not boxes of their own; an action keeps its colour as a
-   stripe at its left. */
-.pl-chip,.pl-then{width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.pl-chip .vs-select:first-child{max-width:100%}
-.pl-chip .vs-input{width:74px}
-.pl-limit.vs-input{width:92px}
-.pl-then{align-self:stretch;padding:2px 0 2px var(--adt-space-3);border-left:3px solid var(--pl-tone)}
-.pl-then__limit{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.pl-rule__usage:not(:empty){padding:0 var(--adt-space-3) var(--adt-space-3)}
-.pl-rule__body .pl-rule__usage:not(:empty){padding:0}
-.pl-usage{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2);font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-.pl-usage__track{display:inline-block;width:76px;height:6px;overflow:hidden;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-pressed)}
-.pl-usage__fill{display:block;height:100%;border-radius:var(--adt-radius-tag);background:var(--adt-color-accent)}
-.pl-usage__skipped{color:var(--adt-color-status-caution)}
-.pl-rule[data-answers=true]{border-color:var(--adt-color-accent);box-shadow:0 0 0 1px var(--adt-color-accent)}
-.pl-root[data-running] .pl-rule__usage{opacity:.55}
-.pl-tagged{display:inline-block;padding:1px 7px;border:1px solid var(--pl-tone);border-radius:var(--adt-radius-tag);color:var(--adt-color-text-1);font-size:var(--adt-text-small)}
-
-/* The example plays beside the rules and stays in view while they scroll. */
-.pl-preview{position:sticky;top:0;display:flex;flex-direction:column;gap:var(--adt-space-3);min-width:0}
-.pl-example{display:flex;flex-direction:column;gap:var(--adt-space-2);min-width:0;padding:var(--adt-space-3)}
-.pl-example__head{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);flex-wrap:wrap}
-.pl-example__head h3{font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.pl-example__head .adt-seg{flex-wrap:wrap}
-.pl-example__head .adt-seg button{padding:0 8px}
-.pl-example__stage{overflow:hidden;padding:6px 0;border-radius:var(--adt-radius-control);background:var(--pl-map)}
-.pl-example__svg{display:block;width:100%;height:auto;max-height:180px;overflow:visible}
-.pl-example__caption{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:var(--adt-text-body)}
-.pl-example__context{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.pl-example__context summary{width:fit-content;cursor:pointer}
-.pl-example__context dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px var(--adt-space-2);margin:var(--adt-space-2) 0 0}
-.pl-example__context dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+/* The small playing picture */
+.pl-example__svg{display:block;width:100%;height:auto;max-height:280px;overflow:visible}
 .pl-ex-way{fill:none;stroke:var(--pl-line);stroke-width:2;opacity:.7}
 .pl-ex-way--alt{stroke:var(--pl-route);stroke-dasharray:6 4;opacity:1}
 .pl-ex-way--other{stroke-dasharray:3 4;opacity:.45}
-.pl-ex-pad{fill:var(--adt-color-surface-raised);stroke:var(--adt-color-text-2);stroke-width:1.4}
+.pl-ex-pad{fill:var(--adt-color-surface-page);stroke:var(--adt-color-text-2);stroke-width:1.4}
 .pl-ex-stand{fill:none;stroke:var(--adt-color-text-3);stroke-width:1.4}
 .pl-ex-stand[data-busy]{fill:var(--adt-color-text-3)}
-.pl-ex-fix{fill:var(--pl-map);stroke:var(--pl-line);stroke-width:1.4}
-.pl-ex-name{fill:var(--adt-color-text-2);font:13px var(--adt-font);text-anchor:middle}
+.pl-ex-fix{fill:var(--adt-color-surface-page);stroke:var(--pl-line);stroke-width:1.4}
+.pl-ex-name{paint-order:stroke;stroke:var(--pl-paper);stroke-width:4px;stroke-linejoin:round;fill:var(--adt-color-text-2);font:15px var(--adt-font);text-anchor:middle}
+.pl-picture .pl-ex-name,.pl-picture .pl-ex-tag{font-size:8.5px}
+.pl-ex-name--beside{text-anchor:start}
 .pl-ex-other{fill:var(--adt-color-text-3)}
 .pl-ex-busy{fill:none;stroke:var(--adt-color-text-3);stroke-width:1.4;stroke-dasharray:4 3}
-.pl-ex-mine{fill:var(--adt-color-accent);stroke:var(--pl-map);stroke-width:1}
-.pl-ex-mine[data-state=holding],.pl-ex-mine[data-state=waiting],.pl-ex-mine[data-state=fato_wait]{fill:var(--pl-hold)}
+.pl-ex-mine{fill:var(--adt-color-accent)}
+.pl-ex-mine:is([data-state=holding],[data-state=waiting],[data-state=fato_wait]){fill:var(--pl-hold)}
 .pl-ex-mine[data-state=slowed]{fill:var(--pl-slow)}
 .pl-ex-mine[data-state=cancelled]{fill:var(--pl-cancel);opacity:.45}
-.pl-ex-tag{fill:var(--adt-color-text-1);font:600 13px var(--adt-font);text-anchor:middle}
+.pl-ex-tag{fill:var(--adt-color-text-1);font:600 15px var(--adt-font);text-anchor:middle}
 .pl-ex-clash{fill:none;stroke:var(--pl-cancel);stroke-width:2.5}
 .pl-ex-lift{stroke:var(--pl-level);stroke-width:1.2;stroke-dasharray:2 2}
 .pl-ex-bar{fill:var(--adt-color-surface-pressed)}
 .pl-ex-bar--late{fill:var(--pl-cancel)}
 
-/* 시간표 결과: one line of the day, the figures, then situations beside their records, then where and when. */
-.pl-baseline__text{min-width:0;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-.pl-root .vs-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
-.pl-impact-grid{display:grid;grid-template-columns:minmax(260px,.75fr) minmax(0,1.25fr);align-items:start;gap:var(--adt-space-3)}
-.pl-impact-grid--even{grid-template-columns:repeat(2,minmax(0,1fr))}
-.pl-records{min-width:0;padding:var(--adt-space-3) var(--adt-space-4)}
-.pl-events{display:flex;flex-direction:column;gap:var(--adt-space-2);min-height:0}
-.pl-events__head{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2)}
-.pl-events__head h3{margin-right:auto;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.pl-events__scroll{max-height:320px;overflow:auto}
-/* The names of the columns stay put over the rows, on the card's own face. */
-.pl-events__table th{position:sticky;top:0;z-index:1;background:linear-gradient(var(--adt-color-surface-page),var(--adt-color-surface-page)),var(--adt-color-bg)}
-.pl-events__table :is(td,th){padding:6px 10px;text-align:left;white-space:nowrap}
-.pl-event{cursor:pointer;transition:background var(--adt-motion-hover) var(--adt-ease)}
-.pl-event:hover{background:var(--adt-color-surface-raised-hover)}
-.pl-event[data-picked=true]{background:var(--adt-color-accent-soft)}
-.pl-event__open{padding:2px 0;border:0;background:transparent;color:var(--adt-color-accent);font:inherit;font-variant-numeric:tabular-nums;
-  text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.pl-compare{display:flex;flex-direction:column;gap:2px}
-.pl-compare__row{display:grid;grid-template-columns:clamp(96px,22cqi,140px) minmax(0,1fr) auto;align-items:center;gap:var(--adt-space-2);padding:4px 6px;border:0;
-  border-radius:var(--adt-radius-control);background:transparent;color:inherit;font:inherit;font-size:var(--adt-text-small);text-align:left;cursor:pointer;
-  transition:background var(--adt-motion-hover) var(--adt-ease)}
-/* A situation's name is laid out from the page's width (not the window's) and, if it must wrap, wraps between words. */
-.pl-compare__label{word-break:keep-all}
-.pl-compare__row:hover{background:var(--adt-color-surface-raised-hover)}
-.pl-compare__row[aria-pressed=true]{background:var(--adt-color-accent-soft)}
-.pl-compare__bars{display:flex;flex-direction:column;gap:2px}
-.pl-compare__was,.pl-compare__now{display:block;min-width:1px;height:6px;border-radius:var(--adt-radius-tag)}
-.pl-compare__was{background:var(--adt-color-text-3)}.pl-compare__now{background:var(--adt-color-accent)}
-.pl-compare__value{color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-.pl-key--was{--pl-tone:var(--adt-color-text-3)}.pl-key--now{--pl-tone:var(--adt-color-accent)}
-.pl-place{display:grid;grid-template-columns:minmax(0,clamp(96px,32%,220px)) minmax(0,1fr) 52px;align-items:center;gap:var(--adt-space-3);font-size:var(--adt-text-small)}
-.pl-place__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-place .pl-usage__track{width:auto}
-.pl-place__count{text-align:right;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-
-/* 장면 재생: the network fills the page; 판단 (the decision of the moment, a small card at the top left) and the timeline
-   float over it. Nothing of the drawing is under a panel: the drawing is fitted into what the open panels leave, beside
-   판단 and above the timeline, and the timeline (which the frame's docks place beside 판단) is centred under it. */
-.pl-scene{position:relative;min-width:0;min-height:0;overflow:hidden;background:var(--pl-map);--adt-dock-left:clamp(280px,26cqi,360px);--pl-timeline-h:116px}
-.pl-scene__map{position:absolute;inset:var(--adt-space-3)}
-.pl-scene:has(>.adt-docks[data-bottom="open"]) .pl-scene__map{bottom:var(--pl-timeline-h)}
-.pl-scene:has(>.adt-docks[data-left="open"]) .pl-scene__map{left:calc(var(--adt-dock-left) + 2*var(--adt-space-3))}
-.pl-scene__caption{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:var(--adt-text-body);line-height:var(--adt-leading);word-break:keep-all}
-.pl-scene__caption .adt-empty{padding:var(--adt-space-1) 0;justify-items:start;text-align:left}
-.pl-caption__head{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);min-height:var(--adt-control-s)}
-.pl-caption__head strong{min-width:0;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.pl-caption__none{color:var(--adt-color-text-2)}
-.pl-caption__why{font-weight:var(--adt-weight-semibold)}
-.pl-timeline{display:flex;align-items:center;gap:var(--adt-space-3);min-height:var(--adt-control-s)}
-.pl-timeline .pl-timeline__slider{flex:1 1 auto;min-width:96px;margin:0}
-.pl-timeline__edge{flex:none;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+/* 규칙 실험: the pair */
+.pl-pair{position:absolute;inset:12px 12px 104px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pl-stage[data-panel="open"]>.pl-pair{right:calc(var(--adt-panel-width) + 24px)}
+.pl-side{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised);--pl-map:var(--adt-color-surface-page)}
+.pl-side>header{display:flex;align-items:center;gap:8px;flex:none;min-height:48px;padding:0 14px}
+.pl-side>header>i{flex:none;padding:2px 8px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-inset);color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-style:normal;font-weight:var(--adt-weight-semibold)}
+.pl-side[data-side="trial"]>header>i{background:var(--adt-color-accent-soft);color:var(--adt-color-accent)}
+.pl-side__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--adt-weight-semibold)}
+.pl-side__count{margin-left:auto;flex:none;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.pl-side__map{flex:1;min-height:0;padding:0 8px 8px}
+.pl-caption{position:absolute;left:12px;right:12px;bottom:12px;display:grid;gap:3px;padding:12px 14px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
+.pl-caption>b{font-size:var(--adt-text-strong)}
+.pl-caption>small{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.pl-caption__rule{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.pl-caption__rule .adt-icon{rotate:90deg}
 .pl-map{display:block;width:100%;height:100%}
-.pl-map line,.pl-map circle,.pl-map rect,.pl-map path{vector-effect:non-scaling-stroke}
-.pl-link{fill:none;stroke:var(--pl-line);stroke-width:2;opacity:.75}
+.pl-map :is(circle,rect,path){vector-effect:non-scaling-stroke}
+.pl-link{fill:none;stroke:var(--pl-line);stroke-width:2;opacity:.6}
 .pl-link--C,.pl-link--G{stroke-dasharray:5 4;stroke-width:1.4}
 .pl-node{fill:var(--pl-map);stroke:var(--pl-line);stroke-width:1.4}
-.pl-vertiport{fill:var(--adt-color-surface-raised);stroke:var(--adt-color-text-1);stroke-width:1.6}
-/* A name keeps a thin halo of the ground behind it, in proportion to its letters (the drawing is scaled to fit). */
+.pl-vertiport{fill:var(--adt-color-accent-soft);stroke:var(--adt-color-accent);stroke-width:1.6}
 .pl-name{fill:var(--adt-color-text-1);text-anchor:middle;font-family:var(--adt-font);font-weight:600;paint-order:stroke;stroke:var(--pl-map);stroke-width:.16em;stroke-linejoin:round}
 .pl-mark{fill:none;stroke:var(--adt-color-status-caution);stroke-width:2;stroke-dasharray:5 4}
-.pl-aircraft{fill:var(--adt-color-text-2);stroke:var(--pl-map);stroke-width:1;opacity:.55}
-.pl-aircraft[data-state=hold]{fill:var(--pl-hold);opacity:.9}
-.pl-aircraft[data-state=fato_wait],.pl-aircraft[data-picked][data-state=fato_wait]{fill:var(--pl-hold);opacity:1}
-.pl-aircraft[data-picked]{fill:var(--adt-color-accent);opacity:1}
-.pl-aircraft[data-picked][data-state=hold]{fill:var(--pl-hold)}
-.pl-tag{fill:var(--adt-color-text-1);font-family:var(--adt-font);font-weight:600}
+.pl-aircraft{fill:var(--adt-color-text-2)}
+.pl-aircraft:is([data-state=hold],[data-state=fato_wait]){fill:var(--pl-hold)}
+.pl-aircraft[data-picked]{fill:var(--adt-color-accent)}
+.pl-tag{fill:var(--adt-color-accent);font-family:var(--adt-font);font-weight:700;paint-order:stroke;stroke:var(--pl-map);stroke-width:.2em}
 
-/* Width: the page is laid out from its own width, which the workspace sidebar changes. */
-@container (min-width:1080px){.pl-root .vs-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
-@container (max-width:879px){
-  .pl-editor{grid-template-columns:minmax(0,1fr)}
-  .pl-preview{position:static}
-}
-@container (max-width:860px){.pl-impact-grid,.pl-impact-grid--even{grid-template-columns:minmax(0,1fr)}}
-@container (max-width:640px){
-  .pl-native-rule__body{grid-template-columns:minmax(0,1fr)}
-  .pl-native-actions{padding:var(--adt-space-3) 0 0;border-left:0;border-top:1px solid var(--adt-color-border)}
-  .pl-root .vs-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@container (max-width:640px){
-  .pl-body{display:flex;flex-direction:column;overflow:auto}
-  .pl-side{flex:none;align-self:stretch;width:auto;max-height:none;margin:var(--adt-space-3) var(--adt-space-3) 0;padding:var(--adt-space-2) var(--adt-space-3)}
-  .pl-side__title,.pl-situations{display:none}
-  .pl-situation-picker{display:flex;align-items:center;gap:var(--adt-space-3);font-weight:var(--adt-weight-semibold)}
-  .pl-situation-picker select{flex:1;max-width:none;min-width:0}
-  .pl-flow,.pl-pane{flex:none;overflow:visible}
-  .pl-root[data-tab=scene] .pl-body{display:grid}
-}
-/* A phone (2026-12-16 user request "모바일 버전 화면에도"): the page keeps the situation picker's edge, so the cards and the
-   example take the width. */
-@container (max-width:640px){.pl-flow,.pl-pane{padding:var(--adt-space-3) var(--adt-space-3) var(--adt-space-6)}}
-/* The example's picture is drawn 420 units wide: where it is narrower than its words can stand at 11 px, they grow in its
-   units to stay at 11 px or more. */
-.pl-example__stage{container-type:inline-size}
-@container (max-width:360px){.pl-example__svg :is(.pl-ex-name,.pl-ex-tag){font-size:15px}}
-@container (max-width:310px){.pl-example__svg :is(.pl-ex-name,.pl-ex-tag){font-size:16px}}
-/* Held upright the scene's panels are one sheet along its foot (design_system/studio.css): the network takes the width and
-   what the sheet leaves above it (--pl-sheet, set by the page). */
-@media (max-width:640px){
-  .pl-scene .pl-scene__map,.pl-scene:has(>.adt-docks[data-left="open"]) .pl-scene__map,
-  .pl-scene:has(>.adt-docks[data-bottom="open"]) .pl-scene__map{left:var(--adt-space-3);bottom:max(var(--adt-space-3),var(--pl-sheet,0px))}
-}
-/* A finger's press on the example's inputs fold. */
-@media (pointer:coarse){.pl-example__context summary{padding-block:6px}}
-/* A name that must wrap (a narrow page, the bar's menu on a phone) breaks between words, never inside one (FATO까 / 지). */
-.pl-native-subject,.pl-native-comparison,.pl-inline>span:first-child{word-break:keep-all}
-@media(prefers-reduced-motion:reduce){.pl-situation,.pl-rule__toggle,.pl-event,.pl-compare__row{transition:none}}
+/* The strip */
+.pl-clock{flex:none;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.pl-scrub{position:relative;width:clamp(180px,26vw,440px);padding-top:18px}
+.pl-scrub .adt-range{display:block;width:100%;margin:0}
+.pl-scrub__curve{position:absolute;left:0;right:0;top:0;height:22px}
+.pl-scrub__curve i{position:absolute;bottom:0;border-radius:3px 3px 0 0;background:var(--adt-color-accent);opacity:.22;box-shadow:inset -1px 0 0 var(--adt-color-surface-float)}
+.pl-scrub__ends{display:flex;justify-content:space-between;font-size:var(--adt-text-meta);line-height:1.2;color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
 
-.studio-tools-popover .pl-frame{width:100%;flex-wrap:wrap;justify-content:flex-start}
-.studio-tools-popover .pl-doc{flex:1 1 100%}
-.studio-tools-popover .pl-menu[open]{flex:1 1 100%}
-.studio-tools-popover .pl-menu__panel{position:static;box-sizing:border-box;width:100%;max-width:100%;margin-top:6px;box-shadow:none}
-.studio-tools-popover .pl-traffic__label,.studio-tools-popover .pl-frame :is(.pl-save,.pl-play)>span{display:inline}
-.studio-tools-popover .pl-frame :is(.pl-save,.pl-play){width:auto;padding-inline:10px;margin-inline-start:auto}
-.studio-tools-popover :is(.pl-bar__tools,.pl-doc){flex-wrap:wrap}
+/* 결과 */
+.pl-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.pl-table th{font-weight:var(--adt-weight-medium);text-align:left}
+.pl-table thead th{padding-bottom:6px;font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
+.pl-table :is(td,thead th:not(:first-child)){text-align:right;width:84px}
+.pl-table tbody :is(th,td){height:34px;border-top:1px solid var(--adt-color-border)}
+.pl-table th>small{margin-left:5px;color:var(--adt-color-text-3)}
+.pl-table td{color:var(--adt-color-text-2)}
+.pl-table td>b{color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold)}
+.pl-table td>.adt-icon{margin-left:3px;vertical-align:-2px}
+.pl-table td[data-tone]{color:var(--adt-color-status-ok)}.pl-table td[data-tone]>b{color:inherit}
+.pl-table td[data-tone="danger"]{color:var(--adt-color-status-danger)}
+.pl-root .adt-panel__body h3>b{font-weight:inherit}
+.pl-keys{display:flex;align-items:center;gap:6px}
+.pl-keys>i{width:9px;height:9px;border-radius:3px}.pl-keys>i+i,.pl-keys>i:not(:first-child){margin-left:6px}
+.pl-root i[data-side="base"]{background:var(--adt-color-text-3)}.pl-root i[data-side="trial"]{background:var(--adt-color-accent)}
+.pl-counts,.pl-records{display:grid;gap:2px;margin:0 -8px}
+.pl-count{display:grid;grid-template-columns:128px minmax(0,1fr) 76px;align-items:center;gap:10px;min-height:36px;padding:4px 8px;border:0;border-radius:var(--adt-radius-control);background:none;color:inherit;font:inherit;font-size:var(--adt-text-small);text-align:left}
+button.pl-count{cursor:pointer}button.pl-count:hover,.pl-record:hover{background:var(--adt-color-surface-raised)}
+:is(.pl-count,.pl-record)[aria-pressed="true"]{background:var(--adt-color-accent-soft)}
+.pl-count__bars{display:grid;gap:3px}.pl-count__bars>i{height:6px;min-width:2px;border-radius:3px}
+.pl-count>small{text-align:right;color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
+.pl-records__head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pl-records{max-height:320px;overflow:auto;scrollbar-width:thin}
+.pl-record{display:flex;align-items:center;gap:12px;min-height:46px;padding:5px 8px;border:0;border-radius:var(--adt-radius-control);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pl-record>b{flex:none;font-variant-numeric:tabular-nums}
+.pl-record>span{flex:1;min-width:0;display:grid}
+.pl-record small{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.pl-none{color:var(--adt-color-text-3)}
+.pl-name-field{width:100%}
+.pl-help{gap:12px}
+
+@media(max-width:1100px),(max-width:640px){.pl-stage[data-panel="open"]>.pl-pair{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+@media(max-width:640px){
+  .pl-pair,.pl-stage[data-panel="open"]>.pl-pair{inset:8px 8px 92px;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:8px}
+  .pl-stage[data-panel="open"]>.pl-applied{right:0;bottom:62%}
+  .pl-applied__page{padding:16px 12px 24px}
+  .pl-side>header{min-height:40px}
+  .pl-picture :is(.pl-ex-name,.pl-ex-tag){font-size:15px}
+  .pl-step__body{padding-left:16px}
+}
+@media(max-height:500px){
+  .pl-pair,.pl-stage[data-panel="open"]>.pl-pair{inset:8px 8px 76px;grid-template-columns:1fr 1fr;grid-template-rows:1fr}
+  .pl-side>header{min-height:34px}
+  .pl-stage[data-panel="open"]>.pl-applied{right:0}
+  .pl-applied__page{padding:10px 12px 20px}
+  .pl-picture svg{max-height:200px}
+}
+@media(prefers-reduced-motion:reduce){.pl-row>.adt-icon,.pl-step summary>.adt-icon{transition:none}}

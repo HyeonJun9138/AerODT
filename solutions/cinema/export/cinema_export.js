@@ -2,7 +2,6 @@
 export const DIRECTIONS=Object.freeze([
   ['front','정면'],['back','후면'],['left','좌측'],['right','우측'],['top','상면'],['bottom','하면'],
 ]);
-export const CAPTURES=Object.freeze([['current','현재 시점'],['six','6면 일괄 촬영'],...DIRECTIONS,['three_quarter','사선']]);
 
 // Large mobile captures cannot rely on the browser keeping another 33 MP
 // canvas beside the WebGL targets. Write one row of tiles at a time to the
@@ -189,7 +188,7 @@ export async function encodeJourney(stage,{shots,width,height,fps,signal,onProgr
       zip.add('clips/'+String(index+1).padStart(2,'0')+'_'+shot.id+'.mp4',clip.target.buffer);
     }
     whole.finalize();
-    zip.add('AeroDT.mp4',whole.target.buffer);
+    zip.add('AerODT.mp4',whole.target.buffer);
     return zip.finish();
   }finally{
     if(encoder.state!=='closed')encoder.close();

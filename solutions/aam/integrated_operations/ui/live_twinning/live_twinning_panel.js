@@ -3,14 +3,15 @@
 // second entity store. Packet arrival and physical observation age differ.
 import {LibraryPanel, describeState, stateLabel} from '../../../../../platform/web/library_panel.js';
 import {PhysicalUamPanel} from './physical_uam_panel.js';
-import {TwinningTestPanel} from './twinning_test_panel.js';
+import {go} from '../../../../../platform/web/shell/route.js';
 
 const SOURCE_IDS = {opensky:'aircraft',celestrak:'satellite',open_meteo:'weather'};
 const AI_IDS = ['state_estimation','trajectory_prediction','uam_prediction'];
 const BAD = new Set(['error','unavailable','stale']);
 const n = value => value == null ? '—' : value.toLocaleString('ko-KR');
 const seconds = value => value == null ? '—' : value < 60 ? `${value.toFixed(1)}초` : `${Math.floor(value/60)}분 ${Math.floor(value%60)}초`;
-const time = value => Number.isFinite(value) ? new Date(value*1000).toISOString().slice(11,19) : '—';
+// The clock of the program is Korean time.
+const time = value => Number.isFinite(value) ? new Date((value+9*3600)*1000).toISOString().slice(11,19) : '—';
 
 export class TwinTelemetry {
   constructor(){this.reset();}
@@ -97,7 +98,6 @@ export class LiveTwinningPanel extends LibraryPanel {
   constructor(options={}){
     super({...options,section:'live'});this.domainOnly=options.domainOnly??null;
     this.physical=new PhysicalUamPanel({onFocus:options.onFocusPhysical,onToggle:on=>this.setField('uam','enabled',on)});
-    this.twinningTest=new TwinningTestPanel({document:this.document});
     this.telemetry=new TwinTelemetry();this.context=options.context??(()=>({}));this.isVisible=options.isVisible??(()=>true);
     this.transport='connecting';this.events=[];this.sourceStatuses=new Map();this.active=false;this.timer=null;this.polling=false;
     this.statusFailure=false;this.generation=0;
@@ -180,9 +180,9 @@ export class LiveTwinningPanel extends LibraryPanel {
     this.body.append(this.monitor);
     this.physical.mount(this.monitor);
     this.monitor.querySelector('.lt-hero')?.after(this.physical.box);
-    const navigation=this.el('nav',{class:'lt-navigation','aria-label':'Live Twinning 바로가기'});
-    // The isolated receiver's own name (root AGENTS.md, ADR 20261119_link_test_mavlink_receive), the same as the dialog it opens.
-    navigation.append(this.el('button',{type:'button',text:'기체 연결 시험',title:'기기 한 대의 수신을 따로 시험, 실제 운항 상태는 바뀌지 않음',onclick:()=>void this.twinningTest.open()}));
+    const navigation=this.el('nav',{class:'lt-navigation','aria-label':'바로가기'});
+    // The isolated receiver is a page of its own (link_test_studio.js): one device is tested there.
+    navigation.append(this.el('button',{type:'button',text:'실측 연결',title:'기기 한 대의 수신을 따로 시험, 실제 운항 상태는 바뀌지 않음',onclick:()=>void go('#/uam/flight_test_twin/link_test')}));
     for(const [label,selector] of [['모니터링','.lt-hero'],['트윈 모델','.lt-models'],['AI 분석','.lt-intelligence'],['입력 소스','.lt-sources']]){
       navigation.append(this.el('button',{type:'button',text:label,onclick:()=>this.monitor.querySelector(selector)?.scrollIntoView({block:'start',behavior:'smooth'})}));
     }
@@ -254,7 +254,7 @@ export class LiveTwinningPanel extends LibraryPanel {
     this.monitor.querySelector('.lt-sync-mark').setAttribute('d',!v.connected?'M220 69v15m0 7v1':v.frozen?'M215 72v18m10-18v18':'m208 82 8 8 16-19');
     this.setText('headline',t.receivedAt===null?'트윈 연결 대기':!v.connected?'스트림 수신 확인 필요':v.frozen?'트윈 시계 정지, 수신 중':failed.length?'트윈 수신 중, 입력 점검':'트윈 상태 갱신 중');
     this.setText('total',t.receivedAt===null?'—':n(t.total));this.setText('age',seconds(v.age));this.setText('interval',seconds(t.interval));
-    this.setText('state-clock',`트윈 시각 ${time(t.stateTime)} UTC`);this.setText('sequence',`순번 ${n(t.sequence)}`);
+    this.setText('state-clock',`트윈 시각 ${time(t.stateTime)}`);this.setText('sequence',`순번 ${n(t.sequence)}`);
     this.setText('source-caption',t.fixture?'시험 데이터':t.derivations.simulated?'시뮬레이션 상태 입력':'외부 관측 데이터');
     this.setText('state-caption',v.frozen?'마지막 트윈 상태 유지':`${n(t.total)}개 개체 상태 반영`);
     const estimate=states.get('state_estimation');

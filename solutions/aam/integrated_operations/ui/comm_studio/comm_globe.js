@@ -3,44 +3,53 @@ import {releaseWidgetContext} from '/visualization/webgl_release.js';
 import {paceWidget} from '/visualization/frame_pace.js';
 import {loadVWorldBuildings} from '/visualization/building_streaming.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
+import {CLASS_PAINT} from './class_paint.js';
 import {elevation,propagationFrame,replayPaths,startReplay} from './link_replay.js';
 
-// CommSim's 3D of the analysed area: the ground and the buildings the analysis used, the stations, the corridor, the
-// receiving point and the chosen link's paths. It is one of CommSim's views (DESIGN.md "바깥과 안"), chosen in the bar:
-// it fills the scene in the map's place, its tools stand at the scene's top left and its key at the bottom left as the
-// map's do, the panels float over it as over the map, and what it credits is listed by the frame's 출처
-// (shell/scene_credits.js). The sky behind the area follows the theme, as the map under it does (comm_globe.css).
+// The 3D of the coverage page: the ground and the buildings the calculation used, the stations, the route, the receiving
+// point and the chosen link's paths. It fills the stage in the map's place; the page's own buttons drive it (zoom, whole
+// view, playing the link, the original buildings) and its legend card names its colours (`key`). What it credits is
+// listed by the frame's 출처 (shell/scene_credits.js). The sky follows the theme (comm_globe.css).
 
 // The scene's colours: one list for the drawing and its key, so the two cannot part. `sky` is the dark theme's backdrop,
 // kept for a page whose stylesheet has not named one.
 export const GLOBE_COLOURS=Object.freeze({ground:'#52776d',building:'#9ab8c2',tall:'#c0d8e0',unknown:'#bea983',mast:'#ffbd50',site:'#ffce61',
   route:'#4be0f2',probe:'#52edfd',direct:'#57e6ff',blocked:'#f5a18c',reflection:'#f49cd7',sky:'#23343f'});
 // What the key names, each in the colour it is drawn in.
-export const GLOBE_KEY=Object.freeze([['지면','ground'],['건물','building'],['높이 미상','unknown'],['지상국','site'],['항공기와 링크','probe'],
-  ['반사 경로','reflection']]);
-
-function surface(C,scene,area) {
+// paint: {rows, cols, bounds, classes} or null for the bare ground.
+function surface(C,scene,area,paint) {
   const {rows,cols,bounds:[w,s,e,n],terrain_m:heights}=area;
-  const xyz=new Float64Array(rows*cols*3),indices=[];
+  const xyz=new Float64Array(rows*cols*3),groups=new Map();let triangles=0;
+  const colourAt=(i,j)=>{
+    if(!paint)return GLOBE_COLOURS.ground;
+    const [pw,ps,pe,pn]=paint.bounds,lon=w+i*(e-w)/(cols-1),lat=n-j*(n-s)/(rows-1);
+    const x=Math.round((lon-pw)/(pe-pw)*(paint.cols-1)),y=Math.round((pn-lat)/(pn-ps)*(paint.rows-1));
+    return CLASS_PAINT[x>=0&&x<paint.cols&&y>=0&&y<paint.rows?paint.classes[y*paint.cols+x]:'unknown']??CLASS_PAINT.unknown;
+  };
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++) {
     const k=j*cols+i;
     const p=C.Cartesian3.fromDegrees(w+i*(e-w)/(cols-1),n-j*(n-s)/(rows-1),heights[k]??0);
     C.Cartesian3.pack(p,xyz,k*3);
     if(i && j) {
       for(const tri of [[k-cols-1,k-1,k],[k-cols-1,k,k-cols]]) {
-        if(tri.every(v=>Number.isFinite(heights[v])))indices.push(...tri);
+        if(!tri.every(v=>Number.isFinite(heights[v])))continue;
+        const colour=colourAt(i,j);
+        if(!groups.has(colour))groups.set(colour,[]);
+        groups.get(colour).push(...tri);triangles++;
       }
     }
   }
-  if(!indices.length)return 0;
-  const mesh=new C.Geometry({attributes:{position:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.DOUBLE,
-    componentsPerAttribute:3,values:xyz})},indices:new Uint16Array(indices),primitiveType:C.PrimitiveType.TRIANGLES,
-    boundingSphere:C.BoundingSphere.fromVertices(xyz)});
-  C.GeometryPipeline.computeNormal(mesh);
-  scene.primitives.add(new C.Primitive({geometryInstances:new C.GeometryInstance({geometry:mesh,attributes:{
-    color:C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromCssColorString(GLOBE_COLOURS.ground))}}),
-    appearance:new C.PerInstanceColorAppearance({translucent:false}),asynchronous:false,allowPicking:false}));
-  return indices.length/3;
+  if(!triangles)return {primitive:null,triangles};
+  const instances=[...groups].map(([colour,indices])=>{
+    const mesh=new C.Geometry({attributes:{position:new C.GeometryAttribute({componentDatatype:C.ComponentDatatype.DOUBLE,
+      componentsPerAttribute:3,values:xyz.slice()})},indices:new Uint16Array(indices),primitiveType:C.PrimitiveType.TRIANGLES,
+      boundingSphere:C.BoundingSphere.fromVertices(xyz)});
+    C.GeometryPipeline.computeNormal(mesh);
+    return new C.GeometryInstance({geometry:mesh,attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(C.Color.multiplyByScalar(C.Color.fromCssColorString(colour),paint?.8:1,new C.Color()).withAlpha(1))}});
+  });
+  const primitive=scene.primitives.add(new C.Primitive({geometryInstances:instances,
+    appearance:new C.PerInstanceColorAppearance({translucent:false}),asynchronous:false,allowPicking:false}),0);
+  return {primitive,triangles};
 }
 
 function buildings(C,scene,area) {
@@ -111,7 +120,7 @@ function stations(C,scene,area,sites,settings,model) {
 // ready, the view's loader standing until then. update({sites,settings,probe}) draws the design again; close() lets the
 // scene and its WebGL context go. `credits` are what the frame's 출처 lists while the view is in sight. onStatus(text,
 // tone, detail) is told what the studio's state chip should say (a failure of the original buildings).
-export function openCommGlobe({document,window,host,area,sites,settings,probe,onStatus=()=>{}}) {
+export function openCommGlobe({document,window,host,area,sites,settings,probe,paint=null,onStatus=()=>{},onReplay=()=>{}}) {
   let style=document.querySelector('link[data-comm-globe-style]');
   if(!style) {
     style=document.createElement('link');style.rel='stylesheet';style.href=new URL('./comm_globe.css',import.meta.url).href;
@@ -119,25 +128,8 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,on
   }
   const el=(tag,css,text)=>{const node=document.createElement(tag);if(css)node.className=css;if(text)node.textContent=text;return node;};
   const mark=(name,size=16,css='adt-icon')=>iconNode(document,name,{size,className:css});
-  const tool=(label,icon,css='adt-btn adt-btn--s')=>{
-    const node=el('button',css);node.type='button';node.disabled=true;node.append(mark(icon));
-    if(label)node.append(el('span',null,label));
-    return node;
-  };
   const root=el('section','cs-globe'),canvas=el('div','cs-globe-scene');
   root.setAttribute('aria-label',area.name+' 3D 지형과 건물');root.dataset.state='loading';
-  // Its tools at the scene's top left, as the map's: the first view, the link's replay, the original buildings.
-  const home=tool('','locate','adt-btn adt-btn--s adt-icon-btn');home.title='처음 시점으로';home.setAttribute('aria-label','처음 시점으로');
-  const play=tool('전파 경로 재생','start'),native=tool('VWorld 원본 건물','building');
-  play.title='수신점 분석 후 재생 가능';native.title='VWorld 원본 건물';native.setAttribute('aria-pressed','false');
-  const tools=el('div','cs-map-top cs-globe-tools');tools.setAttribute('role','group');tools.setAttribute('aria-label','3D 도구');
-  tools.append(home,play,native);
-  // Its key at the bottom left, where the map's legend is: each name in the colour it is drawn in.
-  const key=el('div','cs-legend cs-globe-key'),keyItems={};key.setAttribute('role','list');key.setAttribute('aria-label','3D 범례');
-  for(const [label,id] of GLOBE_KEY) {
-    const swatch=el('i'),item=el('span');swatch.style.setProperty('--swatch',GLOBE_COLOURS[id]);
-    item.setAttribute('role','listitem');item.append(swatch,label);key.append(item);keyItems[id]=item;
-  }
   // Until the area is drawn the view shows its loader; a failure is one short line in its place.
   const cover=el('div','cs-globe-loading'),loader=el('div','adt-loader');cover.setAttribute('role','status');
   loader.append(mark('cube',48,'adt-icon adt-loader__mark'),el('p','adt-loader__label','3D 지형과 건물 준비 중'),el('div','adt-loader__bar'));
@@ -146,8 +138,9 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,on
   const credits=el('div','cs-globe-credits'),sources=el('div','cs-globe-sources');
   const lines=[area.sources?.terrain?.attribution,area.sources?.buildings?.attribution].filter(Boolean);
   sources.append(...lines.map(text=>el('p',null,text)));
-  root.append(canvas,tools,key,cover);host.append(root);
-  let widget,observer,tiles,sketch,closed=false,scene,C,layer=null,cancelReplay=null,input={sites,settings,probe};
+  root.append(canvas,cover);host.append(root);
+  const native={on:false,ready:false};
+  let widget,observer,tiles,sketch,closed=false,scene,C,layer=null,home=()=>{},cancelReplay=null,input={sites,settings,probe,paint},ground=null;
   const abort=new AbortController(),signal=abort.signal;
   const fail=(text,detail='')=>{
     if(closed)return;
@@ -155,7 +148,7 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,on
     const line=el('p','adt-empty cs-globe-fail',text);line.title=detail||text;
     cover.replaceChildren(line);cover.hidden=false;
   };
-  const stopReplay=()=>{cancelReplay?.();cancelReplay=null;play.dataset.playing='false';layer?.animate?.(null);};
+  const stopReplay=()=>{if(cancelReplay)onReplay(false);cancelReplay?.();cancelReplay=null;layer?.animate?.(null);};
   // The stations, the corridor, the receiving point and the link, drawn again whenever the design changes.
   const paintStations=()=>{
     if(!scene||closed)return;
@@ -163,22 +156,16 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,on
     if(layer){scene.primitives.remove(layer.lines);scene.primitives.remove(layer.points);}
     const model=replayPaths(area,input.sites,input.settings,input.probe);
     layer={...stations(C,scene,area,input.sites,input.settings,model),model};
-    play.disabled=!layer.animate;
-    if(layer.animate) {
-      const timing=model.direct.blocked?'직선 차폐':'직접파 '+Math.round(model.direct.timeNs)+' ns';
-      const bounce=model.reflections.length?', 외벽 반사 '+model.reflections.length+'개':'';
-      play.title=timing+bounce+', '+(input.settings.service==='adsb'?'항공기 → 지상국':'지상국 → 항공기')+', 느린 재생';
-    } else play.title='수신점 분석 후 재생 가능';
     scene.requestRender();
   };
-  play.onclick=()=>{
+  const play=()=>{
     if(!layer?.animate||closed)return;
     const {model,animate}=layer;
-    stopReplay();play.dataset.playing='true';
+    stopReplay();onReplay(true);
     const vertices=[model.direct,...model.reflections].flatMap(p=>p.points).map(([x,y,z])=>C.Cartesian3.fromDegrees(x,y,z));
     const link=C.BoundingSphere.fromPoints(vertices);
     scene.camera.lookAt(link.center,new C.HeadingPitchRange(C.Math.toRadians(30),C.Math.toRadians(-68),Math.max(190,link.radius*5)));
-    cancelReplay=startReplay(window,document,model,animate,()=>{animate(null);cancelReplay=null;play.dataset.playing='false';});
+    cancelReplay=startReplay(window,document,model,animate,()=>{animate(null);cancelReplay=null;onReplay(false);});
   };
   // The sky behind the area is the view's own --cs-globe-ground (light or dark with the theme, comm_globe.css), read
   // again when the theme changes while the view is open, and once the stylesheet is in if it was still on its way.
@@ -217,49 +204,50 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,on
     const radius=Math.max((e-w)*111320*Math.cos(lat*Math.PI/180),(n-s)*111320);
     const camera=scene.screenSpaceCameraController;
     camera.minimumZoomDistance=10;camera.maximumZoomDistance=radius*4;camera.enableLook=false;
-    home.onclick=()=>{
+    home=()=>{
       const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
       const range=radius*Math.max(1.5,aspect*.93,1/aspect);
       scene.camera.lookAt(target,new C.HeadingPitchRange(C.Math.toRadians(18),C.Math.toRadians(-42),range));
       scene.requestRender();
     };
-    home.disabled=false;home.onclick();
-    const triangles=surface(C,scene,area);
+    home();
+    ground=surface(C,scene,area,input.paint);const {triangles}=ground;
     sketch=buildings(C,scene,area);
     paintStations();
-    // How much of the area is drawn is the tooltip of the key's buildings, not a line on the scene.
-    keyItems.building.title='분석 지면, 건물 윤곽 '+sketch.count.toLocaleString('ko-KR')+' / '+area.outlines.length.toLocaleString('ko-KR')+'개 표시';
-    scene.renderError.addEventListener(()=>fail('3D 장면 오류','다른 보기로 갔다가 3D 다시 열기'));
+    scene.renderError.addEventListener(()=>fail('3D 장면 오류'));
     const remove=scene.postRender.addEventListener(()=>{
       if(sketch.primitive && !sketch.primitive.ready)return;
       root.dataset.state='ready';root.dataset.triangles=String(triangles);root.dataset.outlines=String(sketch.count);remove();
       cover.hidden=true;
     });
     observer=new window.ResizeObserver(()=>{if(!closed){widget.resize();scene.requestRender();}});observer.observe(canvas);
-    native.disabled=!config.vworld_buildings;
-    native.title=native.disabled?'VWorld 3D 연결 없음':'VWorld 원본 건물';
-    // The original buildings in place of the analysed ones, and back. What it is doing is the button's state and tooltip.
-    native.onclick=async()=>{
-      if(tiles?.show){
-        tiles.show=false;if(sketch.primitive)sketch.primitive.show=true;
-        native.setAttribute('aria-pressed','false');native.title='VWorld 원본 건물';scene.requestRender();return;
+    native.ready=Boolean(config.vworld_buildings);
+    scene.requestRender();
+  }
+  // The original buildings in place of the ones the calculation used, and back.
+  async function showNative(on) {
+    if(!native.ready||!scene||closed)return;
+    try{
+      if(on&&!tiles){const model=await loadVWorldBuildings(C,{scene});if(closed){model.destroy();return;}tiles=scene.primitives.add(model);
+        tiles.tileVisible.addEventListener(()=>{if(!closed && tiles.show && tiles.statistics?.numberOfTilesWithContentReady)root.dataset.vworld='visible';});
       }
-      native.disabled=true;native.setAttribute('aria-busy','true');native.title='VWorld 원본 3D 타일 연결 중';
-      try{
-        if(!tiles){const model=await loadVWorldBuildings(C,{scene});if(closed){model.destroy();return;}tiles=scene.primitives.add(model);
-          tiles.tileVisible.addEventListener(()=>{if(!closed && tiles.show && tiles.statistics?.numberOfTilesWithContentReady)root.dataset.vworld='visible';});
-        }
-        tiles.show=true;if(sketch.primitive)sketch.primitive.show=false;native.setAttribute('aria-pressed','true');
-        native.title='VWorld 원본 건물, 전파 판정은 분석 구역 입력 기준';scene.requestRender();
-      }catch(error){
-        if(!closed)onStatus('VWorld 원본 연결 실패','error',['VWorld 원본 연결 실패, 분석 건물 표시 중',String(error?.message??'')].filter(Boolean).join(': '));
-      }
-      finally{if(!closed){native.disabled=false;native.removeAttribute('aria-busy');}}
-    };
+      native.on=on;if(tiles)tiles.show=on;if(sketch.primitive)sketch.primitive.show=!on;scene.requestRender();
+    }catch(error){
+      if(!closed)onStatus('VWorld 원본 연결 실패','danger',['VWorld 원본 연결 실패',String(error?.message??'')].filter(Boolean).join(': '));
+    }
+  }
+  // Closer or further along the camera's own line, as the wheel does.
+  function zoom(factor) {
+    if(!scene||closed)return;
+    const away=C.Cartesian3.magnitude(scene.camera.position);
+    if(factor>1)scene.camera.zoomIn(away*(1-1/factor));else scene.camera.zoomOut(away*(1/factor-1));
     scene.requestRender();
   }
   // One short line in the view; what went wrong in the script's own words is its tooltip.
   start().catch(error=>fail('3D 지도 준비 실패',String(error?.message??'')));
-  return {area,credits:lines.length?[sources,credits]:[credits],close,
-    update(next){input={...input,...next};paintStations();}};
+  return {area,credits:lines.length?[sources,credits]:[credits],close,native,showNative,zoom,play,stop:stopReplay,home:()=>home(),
+    update(next){
+      const repaint=next.paint!==undefined&&next.paint!==input.paint;input={...input,...next};paintStations();
+      if(repaint&&scene&&!closed){const old=ground?.primitive;ground=surface(C,scene,area,input.paint);if(old)scene.primitives.remove(old);scene.requestRender();}
+    }};
 }

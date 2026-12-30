@@ -17,11 +17,12 @@ const pathOf=points=>points.map(([x,y],i)=>(i?'L':'M')+x+' '+(-y)).join(' ');
 const linkKey=(a,b)=>a<b?`${a}\0${b}`:`${b}\0${a}`;
 export const TOOLS=Object.freeze([
   {id:'select',label:'선택',key:'v',icon:'cursor'},
-  {id:'fato',label:'FATO',key:'f',icon:'fato'},
-  {id:'stand',label:'주기장',key:'g',icon:'stand'},
-  {id:'node',label:'노드',key:'n',icon:'node'},
-  {id:'link',label:'링크',key:'l',icon:'link'},
+  {id:'fato',label:'FATO',key:'h',icon:'pad'},
+  {id:'stand',label:'주기장',key:'p',icon:'stand'},
+  {id:'link',label:'유도로',key:'t',icon:'taxiway'},
 ]);
+// The keys of before, for hands that know them; N puts down a junction on its own (유도로 makes them on the way).
+const OLD_KEYS={g:'stand',l:'link',n:'node'};
 const HANDLE_REACH={approach:2.5,departure:3.3};   // in D
 
 export class PlanView{
@@ -110,7 +111,8 @@ export class PlanView{
   // lounges where the 3D stands them. Null until it arrives, and the plan is drawn from the design alone.
   setLayout(layout){this.layout=layout??null;if(this.view.fitted)this.fit();else this.render();}
   setReadOnly(value){this.readOnly=value;if(value)this.setTool('select');}
-  commit(design){this.history.commit(design);this.onChange(design,true);this.render();}
+  // What the hand draws stays under the hand: from the first mark on the view is no longer fitted by itself.
+  commit(design){this.view.fitted=false;this.history.commit(design);this.onChange(design,true);this.render();}
   preview(design){this.history.preview(design);this.onChange(design,false);this.render();}
 
   handleAt(x,y){
@@ -239,8 +241,8 @@ export class PlanView{
     }
     if(event.ctrlKey||event.metaKey||event.altKey)return;
     if(key==='Escape'){handled();if(this.linkFrom)this.linkFrom=null;else if(this.tool!=='select')this.setTool('select');else this.select(null);this.render();return;}
-    const tool=TOOLS.find(item=>item.key===lower);
-    if(tool){handled();this.setTool(tool.id);return;}
+    const tool=TOOLS.find(item=>item.key===lower)?.id??OLD_KEYS[lower];
+    if(tool){handled();this.setTool(tool);return;}
     if(lower==='0'||key==='Home'){handled();this.fit();return;}
     if(key==='+'||key==='='){handled();this.zoomBy(1.25);return;}
     if(key==='-'){handled();this.zoomBy(.8);return;}

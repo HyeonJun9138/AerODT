@@ -128,7 +128,7 @@ export function describeFlightReadouts(entity) {
 
   const cards=[
 
-    metric('altitude',entity.estimation?'고도 (보정 상태)':'고도 (원본 상태)',finite(entity.altitude_m)?entity.altitude_m/(satellite?1000:1):null,satellite?1:0,satellite?'km':'m',
+    metric('altitude','고도',finite(entity.altitude_m)?entity.altitude_m/(satellite?1000:1):null,satellite?1:0,satellite?'km':'m',
 
       satellite?'지표면 높이(AGL) 아님':finite(entity.altitude_m)?`${number(entity.altitude_m/0.3048,0)} ft, AGL 아님`:'고도 미수신'),
 
@@ -211,7 +211,7 @@ export function describeMissionOverview(detail) {
   const clearance=detail.clearance??state.clearance;
   const sequence=clearance?.sequence??state.sequence;
   const order=reportedArrivalOrder(state,clearance);
-  const arrivalInfo=order?`${clearance.fato??'패드'} 예상 ${order}번째`:finite(sequence)&&sequence>0?`접수 ${sequence}번`:'미배정';
+  const arrivalInfo=order?`${clearance.fato??'FATO'} 예상 ${order}번째`:finite(sequence)&&sequence>0?`접수 ${sequence}번`:'미배정';
 
   const holding=describePilotDecision(detail).waiting;
   const phase=scheduledStage(state.phase);
@@ -494,7 +494,7 @@ export function describeMission(detail) {
   }
 
   const order=reportedArrivalOrder(state,clearance);
-  if(order) fields.push({key:'arrival_order',label:'예상 접지 순서',value:`${clearance.fato??'패드'} ${order}번째`});
+  if(order) fields.push({key:'arrival_order',label:'예상 접지 순서',value:`${clearance.fato??'FATO'} ${order}번째`});
 
   if (state.hold_seconds > 0) {
 

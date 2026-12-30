@@ -202,5 +202,6 @@ test('a vertiport pressed from close by opens with the view as it is, and from a
   const g = Object.create(LiveGlobe.prototype), never = () => assert.fail('the aircraft pressed since is kept');
   Object.assign(g, {C, selected: 'UAM1', motion: {cancel: never}, viewer: {camera: {positionWC: {x: 0, y: 0, z: 2000}}, scene: {}}, stopTracking: never, select: never, queueWatchView: never});
   Object.defineProperty(g, 'buildingsEnabled', {value: false}); g.flyToVertiport({longitude: 0, latitude: 0, altitude_m: 0}, 520, {pressed: true});
-  assert.match(read('platform/web/app.js'), /globe\.onVertiportPick=id=>\{void vertiportPanel\.showInfo\(id,PRESSED_ON_THE_MAP\);\}/);
+  assert.match(read('platform/web/app.js'), /globe\.onVertiportPick=id=>\{void \(operationsWatch\?operationsWatch\.openPort\(id,PRESSED_ON_THE_MAP\):dayPage\?\.openPort\(id\)\|\|vertiportPanel\.showInfo\(id,PRESSED_ON_THE_MAP\)\);\}/);
+  assert.match(read('solutions/aam/integrated_operations/ui/operations/day_page.js'), /openPort\(id\) \{[^\n]*this\.panel\.openPort\(id, \{pressed: true\}\)/);
 });

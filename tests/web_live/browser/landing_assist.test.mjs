@@ -173,39 +173,33 @@ test('the model on the display is said in short parts: who judges a cell, who na
   assert.deepEqual(stackParts(null),[]);
 });
 
-test('in the studio frame the cabin display fills the page: the views and what it shows in the bar, the panels float, the playback stays under it',async()=>{
-  const host=new FakeElement('div'),views=new FakeElement('div'),tools=new FakeElement('div');let scene=0;
-  // The studio shell's frame (shell/studio_shell.js): two slots in its one bar, and scene().
-  host.studioFrame={views,tools,key:'landing_assist',scene:()=>{scene++;}};
-  const frames=[];
-  const window={requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},cancelAnimationFrame:()=>{},setTimeout:()=>0,clearTimeout:()=>{}};
+test('in the studio frame the cabin display fills the page: three views and the panel in the bar, one panel, the playback in the strip',async()=>{
+  const host=new FakeElement('div');let scene=0,bar=null;
+  // The studio shell's frame (shell/studio_shell.js): its one bar, and scene().
+  host.studioFrame={bar:{set:spec=>{bar=spec;}},key:'landing_assist',scene:()=>{scene++;}};
+  const window={requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},setTimeout:()=>0,clearTimeout:()=>{}};
   const s=new LandingAssistStudio({document:fakeDocument,window,host,style:async()=>{},fetch:async()=>({ok:true,status:200,json:async()=>({})})});
   // The catalog, the episode and the trainer are other tests' business: only the frame is looked at here.
   s.loadCatalog=async()=>{};s.readTrainer=async()=>{};
   assert.equal(await s.start(),s);
   assert.equal(scene,1,'the page asks for the whole place under the bar');
-  assert.equal(s.root.querySelector('.la-bar'),null,'no second bar inside the page');
-  assert.deepEqual(views.children.map(node=>node.className),['adt-seg la-tabs']);
-  assert.deepEqual(views.children[0].children.map(tab=>[tab.textContent,tab.getAttribute('aria-selected')]),[['객실 화면','true'],['학습','false'],['검증','false']]);
-  assert.deepEqual(tools.querySelectorAll('.adt-float-toggle').map(node=>node.title),['인식','시나리오']);
-  assert.deepEqual(['ai','scenarios'].map(id=>s.panels.isOpen(id)),[true,true],'the perception and the approaches are open at first');
-  assert.ok(s.panels.docks.bottom.children.includes(s.transport),'the playback floats under the display');
-  assert.equal(s.transport.querySelector('.adt-float__close'),null,'and is never put away');
-  const showing=tools.querySelector('.la-showing');
-  assert.ok(showing);assert.equal(showing.hidden,true,'nothing is said of an approach before one is shown');
+  assert.deepEqual(bar.views.items.map(item=>item.label),['객실 화면','학습','검증']);assert.equal(bar.views.value,'cabin');
+  assert.equal(bar.doc,null,'no approach is named before the list is there');
+  assert.deepEqual(bar.tools.map(tool=>[tool.id,tool.pressed]),[['panel',true]]);
+  assert.ok(s.transport.root.className.includes('adt-strip'),'the playback is the strip under the display');
+  // The approach is chosen beside the page's name, once.
+  s.catalog={scenarios:[{id:'crew_on_pad',label:'패드 위 작업자',conditions:{}},{id:'fog',label:'안개',conditions:{fog:.8}}]};
+  s.paintFrame();assert.equal(bar.doc.label,'패드 위 작업자');
+  s.paintConditions=()=>{};
+  s.chooseScenario('fog');assert.equal(bar.doc.label,'안개');
   // The display's credits are not on it: their box is handed to the frame's 출처, never placed in the page.
   assert.ok(s.creditBox);assert.equal([...s.root.walk()].includes(s.creditBox),false);
-  // Training and verification are laid out on the ground: the display's buttons leave the bar.
-  views.children[0].children[1].click();
-  assert.equal(s.view,'train');assert.equal(s.root.dataset.view,'train');assert.equal(s.panels.group.hidden,true);assert.equal(s.divider.hidden,true);
-  assert.deepEqual(views.children[0].children.map(tab=>tab.getAttribute('aria-selected')),['false','true','false']);
-  views.children[0].children[0].click();assert.equal(s.panels.group.hidden,false);
-  // The views are one tab stop, and the arrows move between them.
-  views.children[0].children[0].onkeydown({key:'ArrowLeft',preventDefault(){}});
-  assert.equal(s.view,'verify');assert.deepEqual(views.children[0].children.map(tab=>tab.tabIndex),[-1,-1,0]);
-  views.children[0].children[2].onkeydown({key:'ArrowRight',preventDefault(){}});assert.equal(s.view,'cabin');
+  // Training and verification are laid out on the ground: the display's tools leave the bar.
+  bar.views.onChange('train');
+  assert.equal(s.view,'train');assert.equal(s.root.dataset.view,'train');assert.deepEqual([bar.tools.length,bar.doc],[0,null]);
+  bar.views.onChange('cabin');assert.equal(bar.tools.length,1);
   s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length,host.children.length],[0,0,0]);
+  assert.equal(host.children.length,0);
 });
 
 test('in the browser\'s full screen the credits keep to the display\'s corner, and go back to the 출처 after; 멈춤 works only on a running job',async()=>{
@@ -260,7 +254,7 @@ test('kinds are ranked, a confusion row is shares of its own total, and history 
 async function soundStudio(){
   // The page tells its document other things too (whose credits are in sight): only the sounds are kept.
   const events=[];class Heard{constructor(type,init){this.type=type;this.detail=init?.detail;}}
-  const document={...fakeDocument,defaultView:{CustomEvent:Heard},dispatchEvent:event=>{if(event.type==='aerodt:sound-cue')events.push(event.detail);return true;}};
+  const document={...fakeDocument,defaultView:{CustomEvent:Heard,setTimeout:()=>0,clearTimeout:()=>{}},dispatchEvent:event=>{if(event.type==='aerodt:sound-cue')events.push(event.detail);return true;}};
   const window={requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{},setTimeout:()=>0,clearTimeout:()=>{}};
   const s=new LandingAssistStudio({document,window,host:new FakeElement('div'),style:async()=>{},fetch:async()=>({ok:true,status:200,json:async()=>({})})});
   s.loadCatalog=async()=>{};s.readTrainer=async()=>{};
@@ -279,8 +273,7 @@ test('on the cabin display the things to show are switches, the speeds a ladder,
   const cameras=buttons.filter(node=>node.dataset.camera);
   assert.equal(cameras.length,4);
   assert.ok(cameras.every(node=>node.getAttribute('aria-pressed')!==null&&node.getAttribute('data-sound')===null));
-  assert.ok(s.tabs.children.every(tab=>tab.getAttribute('role')==='tab'&&tab.getAttribute('data-sound')===null));
-  const transport=[...s.transport.walk()];
+  const transport=[...s.transport.root.walk()];
   assert.deepEqual(transport.filter(node=>node.getAttribute('data-sound')==='ui.step').map(node=>node.textContent),['0.5×','1×','2×','4×']);
   assert.equal(transport.find(node=>node.dataset.part==='play').getAttribute('data-sound'),'none','its press is silent: play is heard from togglePlay');
   s.togglePlay();

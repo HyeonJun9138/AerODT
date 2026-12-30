@@ -7,6 +7,7 @@
 // reports every change straight back to it under the form's own field names,
 // so the form stays the single description of the vertiport being placed.
 import {buildElement} from './dom_builder.js';
+import {iconNode} from './shell/icons.js';
 import {VertiportHeightEditor} from '../../solutions/aam/integrated_operations/ui/planning/vertiport_height_editor.js';
 
 // Field names, shared with the vertiport form; the menu never invents one.
@@ -127,9 +128,9 @@ export class PlaceMenu {
     const place = this.el('button', {type: 'button', class: 'place-confirm', text: confirmLabel, onclick: () => confirm()});
     const resume = this.el('button', {type: 'button', text: dismissLabel, onclick: () => dismiss()});
     this.note = this.el('p', {class: 'place-note', text: note});
-    const card = this.el('div', {class: 'place-menu glass', role: 'dialog', 'aria-label': '버티포트 배치 도구', id: 'place-menu'},
+    const card = this.el('div', {class: 'place-menu', role: 'dialog', 'aria-label': '버티포트 배치 도구', id: 'place-menu'},
       this.el('header', {}, this.el('strong', {text: title}),
-        this.el('button', {type: 'button', class: 'place-close', 'aria-label': '도구 닫기', text: '×', onclick: () => dismiss()})),
+        this.el('button', {type: 'button', class: 'place-close', 'aria-label': '도구 닫기', onclick: () => dismiss()}, iconNode(this.document, 'close', {size: 16}))),
       this.heights.root,
       this.el('details', {class: 'place-layout'}, this.el('summary', {text: '배치, 방향, 주기장과 FATO'}), headingTool.node, layoutTool.node), relocate,
       // Anything else the caller wants done to this vertiport from here - a

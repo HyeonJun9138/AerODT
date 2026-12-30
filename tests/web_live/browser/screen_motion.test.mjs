@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MOTION_CHOICES,MOTION_KEY,followMotion,installMotion,resolveMotion} from '../../../platform/web/design_system/motion.js';
-import {installScreenMotion,motionSetting} from '../../../platform/web/design_system/motion_setting.js';
+import {installScreenMotion} from '../../../platform/web/design_system/motion_setting.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 
 const ALWAYS='(min-width:0px)',NEVER='(not (min-width:0px))';
@@ -174,35 +174,6 @@ test('an unreadable or unknown stored choice is the default, and a choice still 
   const second=page();
   const odd=installMotion({window:second.window,document:second.document,storage:store({[MOTION_KEY]:'loud'})});
   assert.equal(odd.value,'full');odd.destroy();
-});
-
-test('the settings row is three choices, and says why nothing moves when it is left to a system that asked for that',()=>{
-  const {window,document}=page();
-  const motion=installMotion({window,document,storage:store()});
-  const ui=motionSetting({document:fakeDocument,motion});
-  // What the choice does is the row's title (said on hover), not a line under it.
-  const buttons=ui.row.querySelectorAll('button'),note=()=>ui.row.querySelector('div.scene-row').getAttribute('title');
-  assert.equal(ui.row.querySelector('p.scene-note'),null);
-  assert.deepEqual(buttons.map(button=>button.textContent),['항상 재생','시스템 설정','줄이기']);
-  assert.equal(ui.row.querySelector('div.scene-choices').getAttribute('role'),'radiogroup');
-  for(const button of buttons){assert.equal(button.getAttribute('role'),'radio');assert.equal(button.getAttribute('type'),'button');}
-  const chosen=()=>buttons.filter(button=>button.getAttribute('aria-checked')==='true').map(button=>button.textContent);
-  assert.deepEqual(chosen(),['항상 재생']);
-  assert.equal(buttons.filter(button=>button.getAttribute('tabindex')==='0').length,1,'one stop for the keyboard');
-  assert.match(note(),/화면 전환과 로딩 표시 항상 재생/);assert.doesNotMatch(note(),/새로고침/);
-  buttons[1].click();
-  assert.equal(motion.value,'system');assert.deepEqual(chosen(),['시스템 설정']);
-  assert.match(note(),/움직임 줄이기를 알리는 중/);assert.match(note(),/새로고침 뒤 적용/,'a few screens read the answer once at start');
-  let prevented=false;
-  buttons[1].onkeydown({key:'ArrowRight',preventDefault(){prevented=true;}});
-  assert.equal(motion.value,'reduced');assert.equal(prevented,true);assert.deepEqual(chosen(),['줄이기']);
-  buttons[2].onkeydown({key:'ArrowRight',preventDefault(){}});assert.equal(motion.value,'full','and round again');
-  buttons[0].onkeydown({key:'Enter'});assert.equal(motion.value,'full');
-  motion.destroy();
-  const calm=page({system:'no-preference'});
-  const playing=installMotion({window:calm.window,document:calm.document,storage:store({[MOTION_KEY]:'system'})});
-  assert.match(motionSetting({document:fakeDocument,motion:playing}).row.querySelector('div.scene-row').getAttribute('title'),/설정대로 재생/);
-  playing.destroy();
 });
 
 test('the choice is in force before the application starts, once for the page',()=>{

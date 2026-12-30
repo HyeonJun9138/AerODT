@@ -1,8 +1,8 @@
-#domain-badge{position:fixed;top:var(--edge);right:var(--edge);z-index:6;box-sizing:border-box;min-height:var(--top-bar);padding:0 18px;border-radius:var(--top-bar-radius);color:var(--adt-color-text-1,#e2edf1);font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer;transition:filter .18s ease}
+#domain-badge{position:fixed;top:var(--edge);right:var(--edge);z-index:6;box-sizing:border-box;min-height:var(--top-bar);padding:0 18px;border-radius:var(--top-bar-radius);color:var(--adt-color-text-1,#e2edf1);font-family:inherit;font-size:var(--adt-text-meta);font-weight:600;line-height:1.4;cursor:pointer;transition:filter .18s ease}
 #domain-badge:hover{filter:brightness(1.1)}
 #domain-badge:focus-visible{outline:2px solid var(--adt-color-focus,#c0dce8);outline-offset:3px}
 #domain-badge[hidden]{display:none}
-@media(max-width:700px){#domain-badge{top:68px;min-height:38px;padding:0 14px;font-size:11px}}
+@media(max-width:700px){#domain-badge{top:68px;min-height:38px;padding:0 14px;font-size:var(--adt-text-meta)}}
 
 /* One cheap composited veil reveals the already-running Cesium scene. It does
    not reload terrain, entities or models just to animate domain entry. */
@@ -10,10 +10,6 @@
 #domain-reveal[data-phase="covered"]{opacity:1;transition:none}
 #domain-reveal[data-phase="revealing"]{opacity:0;transition:opacity .95s cubic-bezier(.22,.61,.36,1)}
 #domain-reveal[hidden]{display:none}
-
-.satellite-workspace{box-sizing:border-box;height:100%;overflow:auto;padding:22px;background:var(--lt-bg-142635ff,#142635);color:var(--lt-text-d6eaf5ff,#d6eaf5);font:13px/1.8 sans-serif}
-.satellite-workspace small{color:var(--lt-text-7ddccbff,#7ddccb);letter-spacing:.15em}
-.satellite-workspace h2{margin-top:6px}
 body[data-domain=satellite] [data-domain-only=uam]{display:none!important}
 body[data-domain=uam] [data-domain-only=satellite]{display:none!important}
 [data-domain-only][hidden]{display:none!important}

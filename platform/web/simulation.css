@@ -3,14 +3,6 @@
    A checkbox first, because the two pickers under it mean nothing until it
    is ticked -- and they are disabled rather than hidden so the shape of the
    decision is visible before it is made. */
-.dm-body .dm-manual-want{margin-bottom:2px}
-.dm-manual-want{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--lt-text-dceaf2ff,#dceaf2);cursor:pointer}
-.dm-manual-want input{accent-color:var(--lt-text-99e5d6ff,#99e5d6);width:15px;height:15px}
-.dm-manual-row{display:flex;gap:14px;flex-wrap:wrap}
-.dm-manual-field{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--lt-text-a8c0cbff,#a8c0cb)}
-.dm-manual-field select{font:inherit;font-size:12px;color:var(--lt-text-f2f6f8ff,#f2f6f8);background:var(--lt-bg-263b47ff,#263b47);color-scheme:dark;
-  border:1px solid var(--workspace-field-border,var(--lt-edge-95b6c14d,#95b6c14d));border-radius:var(--adt-radius-control,6px);padding:5px 9px;cursor:pointer}
-.dm-manual-field select:disabled{opacity:.45;cursor:default}
 
 /* Four short choices stay at the top while the selected editor scrolls below. */
 .sim-flow-detail{box-sizing:border-box;flex:1;min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;padding:16px}
@@ -20,17 +12,12 @@
 /* 계획 취소 with nothing to cancel: the shared switched-off look (base.css .adt-btn--primary:disabled), readable and
    clearly off, instead of the quiet button faded to half. One element more than panels.css's faded rule. */
 .plan-clear-actions>button.plan-clear:disabled{opacity:1;background:transparent;border-color:transparent;color:var(--adt-color-text-3);cursor:default}
-.sim-readiness{display:grid;gap:9px;margin-bottom:12px;padding:13px;border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,12px);background:var(--lt-bg-21343f77,#21343f77)}
-.sim-readiness>strong{font-size:12px}.sim-readiness-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.sim-readiness-item{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:36px;padding:6px 9px;text-align:left;
-  border:1px solid var(--lt-edge-95b4c433,#95b4c433);background:var(--lt-bg-20323d66,#20323d66);font-size:10.5px}
-.sim-readiness-item[data-ready=true]{border-color:var(--lt-edge-a9e3c055,#a9e3c055)}
-.sim-readiness-item[data-ready=false]{border-color:var(--lt-edge-e5c39455,#e5c39455)}
-.sim-readiness-item small{flex:none;font-size:9.5px;color:var(--lt-text-a9c3d4ff,#a9c3d4);font-variant-numeric:tabular-nums}
-.sim-advanced-settings{margin-top:9px;border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,12px);background:var(--lt-bg-1f2a3255,#1f2a3255)}
-.sim-advanced-settings>summary{padding:11px 13px;cursor:pointer;font-size:11px;color:var(--lt-text-c0d7dfff,#c0d7df)}
+.sim-readiness{display:grid;gap:9px;margin-bottom:12px;padding:13px;border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,12px);background:var(--adt-color-surface-raised)}
+.sim-readiness>strong{font-size:12px}
+
+.sim-advanced-settings{margin-top:9px;border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,12px);background:var(--adt-color-surface-raised)}
+.sim-advanced-settings>summary{padding:11px 13px;cursor:pointer;font-size:11px;color:var(--adt-color-text-2)}
 .sim-advanced-body{display:grid;gap:6px;padding:0 9px 9px}
-@media(max-width:540px){.sim-readiness-list{grid-template-columns:1fr}}
 
 .vp-editor-header{position:sticky;top:-16px;z-index:2;margin:-4px 0 12px;padding:12px;background:var(--vp-editor-surface);border:1px solid var(--glass-border);border-radius:var(--workspace-panel-radius,12px)}
 .vp-editor-identity{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}

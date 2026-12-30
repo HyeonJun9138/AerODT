@@ -1,21 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
-import {STEPS,StepLine,drawShapes,gainsOf,marksOf,nextOf,pressedOnce,sameShape,standOf,withAir} from '../../../solutions/aam/aircraft_design/ui/design_steps.js';
+import {STEPS,drawShapes,gainsOf,marksOf,sameShape,terms,withAir} from '../../../solutions/aam/aircraft_design/ui/design_steps.js';
 import {FlightDesigner} from '../../../solutions/aam/aircraft_design/ui/designer.js';
 import {ControlPage} from '../../../solutions/aam/aircraft_design/ui/control_page.js';
 import {CheckPage,fitting} from '../../../solutions/aam/aircraft_design/ui/check_page.js';
-import {field} from '../../../solutions/aam/aircraft_analysis/ui/instruments.js';
+import {reach} from '../../../solutions/aam/aircraft_design/ui/shape_page.js';
 
-const repo=new URL('../../../',import.meta.url),three=new URL('data/workspace/environment/visual_assets/node_modules/three/',repo);
-const hooks=registerHooks({resolve(id,context,next){
-  if(id==='three')return next(new URL('build/three.module.js',three).href,context);
-  if(id.startsWith('three/addons/'))return next(new URL('examples/jsm/'+id.slice(13),three).href,context);
-  return next(id,context);
-}});
-const {ReferenceAircraft}=await import(new URL('solutions/aam/aircraft_design/ui/reference_aircraft.js',repo).href);
-hooks.deregister();
+const repo=new URL('../../../',import.meta.url);
+const {ReferenceAircraft,MODEL}=await import(new URL('solutions/aam/aircraft_design/ui/reference_aircraft.js',repo).href);
 
 const CASES=['mission','takeoff','transition','cruise','reverse','landing','oei','gust','step'];
 const design={name:'한강',airframe:'vtol-tilt',span_m:10,area_m2:14,mtow_kg:2192,skin:'#fff',accent:'#036',blade_set:'broad',
@@ -23,11 +16,10 @@ const design={name:'한강',airframe:'vtol-tilt',span_m:10,area_m2:14,mtow_kg:21
 const saved={id:'lab_'+'a'.repeat(24),root:'lab_'+'a'.repeat(24),revision:2,design};
 const done=(...values)=>values.join(' ');
 
-test('the four steps lead one after the other and end in the flight simulation',()=>{
-  assert.deepEqual(STEPS.map(step=>step.ko),['형상 설계','6자유도 모델','제어기 튜닝','검증 비행']);
+test('the four steps have one name each, short enough for the bar',()=>{
+  assert.deepEqual(STEPS.map(step=>step.ko),['형상','비행 모델','제어기','검증 비행']);
   assert.deepEqual(FlightDesigner.steps,STEPS.map(step=>step.id));
-  assert.deepEqual(STEPS.map(step=>nextOf(step.id).id),['model','control','check','fly']);
-  assert.equal(nextOf('check').ko,'비행 시뮬레이션');
+  assert.equal(terms(ko=>ko).velocity_gain[0],'속도 게인');
 });
 
 test('a mark says whether a step was made with the aircraft as it stands',()=>{
@@ -67,62 +59,70 @@ function room(answer,more={}){
   return {self,asked,shown,close:()=>{globalThis.fetch=kept;}};
 }
 
-test('going on saves once and an unchanged design is not saved again',async()=>{
-  const {self,asked,shown,close}=room((action,body)=>action==='save'?{...saved,design:body.design}:action==='controllers'?{jobs:[]}:[]);
+test('a change is saved by itself, once, and one drag is one step to undo',async()=>{
+  const {self,asked,close}=room((action,body)=>action==='save'?{...saved,design:body.design}:action==='controllers'?{jobs:[]}:[],{saved,pages:{}});
   try{
-    assert.equal(self.unsaved,true);
-    await self.act('next');
-    assert.deepEqual([shown,asked.filter(([action])=>action==='save').length],[['model'],1]);
-    assert.equal(self.unsaved,false);
-    await self.act('next');await self.act('next');
-    assert.deepEqual(shown,['model','control','check']);
-    await self.go('shape');self.d={...self.d,span_m:11};
-    await self.go('control');
-    assert.equal(asked.filter(([action])=>action==='save').length,2,'a changed wing is saved when another step is opened');
-    assert.deepEqual(asked.filter(([action])=>action==='save')[1][1].id,saved.id,'as the next revision of the same design');
-  }finally{close();}
+    self.input('span_m',10.5,false);self.input('span_m',11,false);self.input('span_m',11,true);
+    assert.deepEqual([self.undo.length,self.d.span_m,self.unsaved],[1,11,true]);
+    await new Promise(done=>setTimeout(done,1900));
+    assert.deepEqual([asked.filter(([action])=>action==='save').length,self.unsaved],[1,false]);
+    assert.equal(asked.find(([action])=>action==='save')[1].id,saved.id,'as the next revision of the same design');
+    await self.wind('undo');assert.deepEqual([self.d.span_m,self.redo.length],[10,1]);
+    await self.wind('redo');assert.equal(self.d.span_m,11);
+  }finally{clearTimeout(self.saver);close();}
 });
 
-test('what cannot be saved stays on its step',async()=>{
-  const {self,shown,close}=room(()=>{throw Error('offline');});
-  try{await self.act('next');assert.deepEqual(shown,[]);assert.equal(self.unsaved,true);}finally{close();}
+test('the first change of a reference aircraft makes an own design of it',()=>{
+  const {self,close}=room(()=>[],{reference:'KP2A',d:{...design,name:'KP-2A'},pages:{}});
+  try{
+    self.input('span_m',11,true);
+    assert.deepEqual([self.reference,self.saved,self.d.name!=='KP-2A',self.undo.length],[null,null,true,1]);
+  }finally{clearTimeout(self.saver);close();}
 });
 
 test('a design saved in another window meanwhile is neither overwritten nor lost',async()=>{
-  for(const [answer,left] of [[0,{name:'한강 02',revision:1,saves:2}],[1,{name:'한강',revision:3,saves:1}],[2,{name:'한강',revision:2,saves:1}]]){
-    const newest={...saved,id:'lab_'+'c'.repeat(24),revision:3};
-    const {self,asked,close}=room((action,body)=>action==='save'?{...saved,id:'lab_'+'d'.repeat(24),root:'lab_'+'d'.repeat(24),revision:1,design:body.design}:
-      action==='catalog'?{designs:[newest]}:action==='controllers'?{jobs:[]}:[],{saved,d:{...design,span_m:11}});
-    const fetched=globalThis.fetch;let first=true;
-    globalThis.fetch=async(url,init)=>{
-      const response=await fetched(url,init);
-      return String(url).endsWith('/save')&&first?(first=false,{...response,ok:false,status:409,json:async()=>({detail:'newer'})}):response;
-    };
-    let said;self.question=async(anchor,asks)=>{said=asks.answers.map(([word])=>word);return answer;};
-    self.select=async item=>{self.saved=item;self.d={...item.design};self.base={...item.design};};
-    self.loadShelf=async()=>{self.book.designs=[newest];};
-    try{
-      await self.save();
-      assert.deepEqual(said,['새 설계로 저장','새 버전 열기','취소']);
-      assert.deepEqual({name:self.d.name,revision:self.saved.revision,saves:asked.filter(([action])=>action==='save').length},left);
-      assert.equal(self.unsaved,answer===2,'the drawing is still there after 취소');
-    }finally{close();}
-  }
+  const newest={...saved,id:'lab_'+'c'.repeat(24),revision:3};
+  const {self,asked,close}=room((action,body)=>action==='save'?{...saved,id:'lab_'+'d'.repeat(24),root:'lab_'+'d'.repeat(24),revision:1,design:body.design}:
+    action==='controllers'?{jobs:[]}:[],{saved,d:{...design,span_m:11},loadShelf:async()=>{self.book.designs=[newest];}});
+  const fetched=globalThis.fetch;let first=true;
+  globalThis.fetch=async(url,init)=>{
+    const response=await fetched(url,init);
+    return String(url).endsWith('/save')&&first?(first=false,{...response,ok:false,status:409,json:async()=>({detail:'newer'})}):response;
+  };
+  try{
+    await self.save();
+    assert.deepEqual([self.d.name!==design.name,self.d.span_m,self.saved.root,asked.filter(([action])=>action==='save').length],[true,11,'lab_'+'d'.repeat(24),2]);
+    assert.equal(self.unsaved,false);
+  }finally{close();}
 });
 
-test('while the server is away the aircraft before stays with its name and its numbers',async()=>{
-  const stats={ready:true,geometry:{wing:true,tilt_count:4}},noted=[],shown=[];
-  const {self,close}=room(()=>[],{saved,d:{...design},base:{...design},stats,part:'wing',undo:[{...design}],redo:[],history:[{case:'mission'}],studies:[]});
-  const fetched=globalThis.fetch;globalThis.fetch=async()=>{throw new TypeError('Failed to fetch');};
-  Object.assign(self,{notify:text=>noted.push(text),library(){},present:async step=>shown.push([step,self.d.name,self.stats===stats])});
-  Object.defineProperty(self,'root',{value:{querySelectorAll:()=>[]},configurable:true});
-  delete self.refresh;self.generation=0;self.portrait='blob:before';
+test('the blue button is the calculation that is missing, and the flight when none is',()=>{
+  const {self,close}=room(()=>[],{saved,stats:{ready:true}});
   try{
-    await self.select({id:'lab_'+'e'.repeat(24),root:'lab_'+'e'.repeat(24),revision:1,design:{...design,name:'다른 기체',span_m:8}},true);
-    assert.deepEqual([self.d.name,self.saved.id,self.d.span_m,self.part,self.undo.length,self.history.length],[design.name,saved.id,design.span_m,'wing',1,1]);
-    assert.deepEqual(shown,[[self.step,design.name,true]],'the page is drawn with the aircraft whose numbers it has');
-    assert.ok(noted.length&&noted.every(text=>text==='서버 연결 확인 필요'),noted.join());
-  }finally{globalThis.fetch=fetched;close();}
+    for(const [marks,label] of [[{control:'open',check:'open'},'제어기 조정'],[{control:'again',check:'again'},'제어기 조정'],[{control:'done',check:'again'},'시험 시작'],[{control:'done',check:'done'},undefined]]){
+      self.marks=marks;assert.equal(self.next()?.label,label);
+    }
+    assert.deepEqual(self.owed,{control:false,check:false});
+    self.marks={control:'again',check:'again'};assert.deepEqual(self.owed,{control:true,check:true});
+    assert.equal(self.whyNotFly(),null,'it can be flown before its tuning');
+    self.stats={ready:false};assert.equal(self.whyNotFly(),'설계 조건 미충족');assert.equal(self.next(),null,'an aircraft outside its limits is neither tuned nor flown');
+    self.stats={ready:true};self.reference='KP2A';self.twin=null;assert.equal(self.next(),null,'the program brings KP-2A tuned and flown');
+    self.twin={owed:{control:false,check:true}};assert.equal(self.next().label,'시험 시작');
+  }finally{close();}
+});
+
+test('a set-up of KP-2A owes its tuning and its flights after every change',()=>{
+  const kept=new Map(),twin=Object.create(ReferenceAircraft.prototype);let chosen={matches:false};
+  Object.assign(twin,{window:{localStorage:{getItem:key=>kept.get(key)??null,setItem:(key,value)=>kept.set(key,value)}},controllerFor:()=>'c1',
+    models:{data:{},pristine:true,setup:{model:MODEL,values:{}}},controllerPanel:{loadedFor:MODEL,chosen:()=>chosen}});
+  assert.deepEqual(twin.owed,{});
+  twin.models.pristine=false;twin.models.setup={model:MODEL,values:{motor:600}};
+  assert.deepEqual(twin.owed,{control:true,check:true});
+  assert.deepEqual(Object.assign(Object.create(twin),{controllerFor:()=>null}).owed.control,true,'the standard controller belongs to the standard aircraft');
+  chosen={matches:true};twin.verify(twin.stand);
+  assert.deepEqual(twin.owed,{control:false,check:false});
+  twin.models.setup={model:MODEL,values:{motor:610}};
+  assert.deepEqual(twin.owed,{control:false,check:true});
 });
 
 test('the result of the tuning stays when it is applied and goes when the wing changes',async()=>{
@@ -131,15 +131,14 @@ test('the result of the tuning stays when it is applied and goes when the wing c
     adopt:async gains=>{desk.design={...desk.design,...gains};desk.saved={...saved,id:'lab_'+'b'.repeat(24),revision:3,design:desk.design};return true;}};
   Object.assign(page,{desk,paint(){},look:async()=>looked.push(1),
     pair:{kind:'study',before:{gains:gainsOf(design)},after:{gains:after},kept:false}});
-  page.stands();
-  await page.apply();
+  await desk.adopt(after);page.stands();
   assert.equal(desk.design.response,1.35);
   page.show();
   assert.ok(page.pair.after&&!looked.length,'the curves of before and after are still there');
   page.hide();page.show();
   assert.ok(page.pair.after&&!looked.length,'and after another step');
   const tuned=page.pair,back=desk.design;
-  desk.design={...back,response:1};
+  desk.design={...back,response:1.1};
   page.show();
   assert.deepEqual([page.pair,looked.length],[null,1],'another controller: its own answer is asked for');
   desk.design=back;page.stands();page.pair=tuned;
@@ -205,17 +204,6 @@ test('curves that did not arrive are asked for again',async()=>{
   assert.equal(page.pair.kind,'now');
 });
 
-test('a tuning refused because of another window leads to the question, not to a bare message',async()=>{
-  const asks=[];
-  const {page,said}=bench(ControlPage,async action=>{
-    if(action==='qualify')throw Object.assign(Error('최신 개정본을 열어 주세요.'),{status:409});
-    return {scenes:[],response:null};
-  },{elsewhere:async anchor=>{asks.push(anchor);}});
-  page.find=css=>css;
-  page.show();await page.start();
-  assert.deepEqual([asks,said,page.running],[['[data-control="start"]'],[],null],'beside the button that was pressed');
-});
-
 test('a verification flies one aircraft under one set of conditions to its end or not at all',async()=>{
   const {page,desk,asked,open}=bench(CheckPage,async(action,body)=>{
     if(asked.length===2)desk.options.elevation=1500;
@@ -230,171 +218,10 @@ test('a verification flies one aircraft under one set of conditions to its end o
   assert.deepEqual([page.flights.size,page.aircraft],[0,other.root]);
 });
 
-test('a kept flight that comes late does not fly on the stage of another aircraft',async()=>{
-  const {page,open,said}=bench(CheckPage,async(action,body)=>{open();return {case:body.options.case,result:{duration_s:9}};},
-    {tests:[{case:'mission',current:true,result:{passed:true},options:{}}]});
-  page.show();await new Promise(done=>setTimeout(done,2));
-  assert.deepEqual([page.loaded,said],[undefined,[]]);
-  // The stage waits for the numbers of an aircraft that is still being opened.
-  const {page:early,desk,asked}=bench(CheckPage,async()=>new ArrayBuffer(0),{stats:null});
-  Object.assign(early,{stage:{load(){throw Error('without numbers');}}});
-  await early.aircraftOnStage();
-  assert.deepEqual([asked.length,early.model],[0,undefined]);
-  desk.stats={geometry:{}};early.stage.load=(...given)=>{early.given=given;};
-  await early.aircraftOnStage();
-  assert.deepEqual(early.given.slice(1),[desk.design,desk.stats]);
-});
-
-test('after a change of the layout an old motor is not failed, and flights of the shape before are numbers only',async()=>{
-  const row=(id,current)=>({case:id,current,result:{passed:true,duration_s:9},options:{}});
-  const motors=n=>({ready:true,geometry:{tilt_count:4,motors:Array(n).fill({})}});
-  const {page,desk,asked,said}=bench(CheckPage,async(action,body)=>({case:body.options.case,result:{passed:true,duration_s:9}}),{stats:motors(8)});
-  page.conditions.motor=7;
-  assert.equal(page.options.motor,7);
-  desk.stats=motors(4);
-  assert.equal(page.options.motor,1,'as the select shows it');
-  // Two rows of the aircraft before its last change, one of now: only that one is opened, and drawn.
-  desk.tests=[row('mission',false),row('takeoff',false),row('landing',true)];
-  page.show();await new Promise(done=>setTimeout(done));
-  assert.deepEqual([page.flights.size,page.chosen,asked.map(([,body])=>body.options.case)],[3,'landing',['landing']]);
-  await page.open('mission',true);
-  assert.deepEqual([page.chosen,asked.length,said],['landing',1,[]]);
-  const nodes={};
-  delete page.paintRows;page.find=css=>nodes[css]??={dataset:{},replaceChildren(){}};
-  page.paintRows();
-  const rows=Object.values(nodes).map(node=>node.innerHTML??'').join('');
-  assert.deepEqual([...rows.matchAll(/<tr data-flight="(\w+)"([^>]*)>/g)].filter(([,,more])=>more.includes('data-open')).map(([,id])=>id),['landing']);
-  assert.equal([...rows.matchAll(/<button type="button">/g)].length,1);
-});
-
-test('what cannot be tuned or verified says why',()=>{
-  for(const [Page,act] of [[ControlPage,'start'],[CheckPage,'start']])for(const ready of [true,false]){
-    const {page}=bench(Page,async()=>({}),{stats:{ready,geometry:{tilt_count:4}}}),nodes={};
-    delete page.paintState;
-    page.find=css=>nodes[css]??={dataset:{}};
-    page.paintState();
-    assert.equal(/ disabled/.test(nodes.footer.innerHTML),!ready);
-    assert.equal(nodes.footer.innerHTML.includes('title="설계 조건 미충족"'),!ready);
-    assert.equal(nodes['.fd-chip'].innerHTML.includes('설계 조건 미충족'),!ready,'and on a phone, where nothing hovers');
-    assert.ok(nodes.footer.innerHTML.includes(act));
-  }
-});
-
-test('a slider gives round numbers',()=>{
-  for(const [key,value,step] of [['length_m',7.63,.01],['mtow_kg',2192.76,1],['span_m',18.35,.1],['mtow_kg',1.4,.001]]){
-    const html=field({t:ko=>ko,d:{airframe:'vtol-tilt',area_m2:14,[key]:value},options:{},book:{limits:{[key]:[.1,20000]}}},key);
-    const [min,max,by]=['min','max','step'].map(name=>Number(html.match(new RegExp(' '+name+'="([^"]+)"'))[1]));
-    assert.equal(by,step);
-    assert.ok(Math.abs(min/step-Math.round(min/step))<1e-6,`${key} from ${min}`);
-    assert.ok(min<value&&value<max);
-  }
-});
-
-test('a double press goes one step',()=>{
-  const once=pressedOnce(),press=(timeStamp,detail=1)=>once({timeStamp,detail});
-  assert.deepEqual([press(1000),press(1120,2),press(1130),press(1700),press(1900),press(2100)],[true,false,false,true,false,true]);
-  assert.equal(pressedOnce()({timeStamp:5,detail:0}),true,'the keyboard counts no presses');
-});
-
-test('while an aircraft is opened the steps take no press, and an unsaved name stands in the select',()=>{
-  const parts=[{inert:false},{inert:false}],draft={textContent:'KP-2A'},texts={};
-  const {self,close}=room(()=>[]);
-  try{
-    delete self.waiting;delete self.paintBar;
-    const button=()=>({querySelector:()=>texts,classList:{toggle(){}},dataset:{}});
-    Object.assign(self,{shelf:{querySelector:css=>css==='option[value="draft"]'?draft:null},stats:{ready:true,geometry:{}},pages:{},
-      line:{paint(){}},actions:{querySelector:button},query:()=>null,bottom(){this.paintBar();}});
-    Object.defineProperty(self,'root',{value:{querySelectorAll:css=>css.includes('.fd-page:not(.fd-shape)')?parts:[]},configurable:true});
-    self.waiting('기체 준비 중');
-    assert.deepEqual([parts.map(part=>part.inert),self.shelf.disabled],[[true,true],true]);
-    self.waiting('');
-    assert.deepEqual([parts.map(part=>part.inert),draft.textContent],[[false,false],design.name]);
-    self.saved=saved;self.paintBar();
-    assert.equal(self.marks.model,'open');
-    self.stats={...self.stats,model:{source:'avl'}};self.paintBar();
-    assert.equal(self.marks.model,'done','the lattice of this shape is kept on the server, also after F5');
-  }finally{close();}
-});
-
-test('a design deleted in another window can still be saved, and nothing is saved unasked',async()=>{
-  for(const [changed,left,words,answer,saves] of [[true,false,['새 설계로 저장','취소'],1,0],[true,false,['새 설계로 저장','취소'],0,1],[false,true,['새 버전 열기','취소'],0,0]]){
-    const newest={...saved,id:'lab_'+'c'.repeat(24),revision:3},opened=[];
-    const {self,asked,close}=room((action,body)=>action==='save'?{...other,design:body.design}:action==='controllers'?{jobs:[]}:[],
-      {saved,d:{...design,...(changed?{span_m:11}:{})}});
-    self.loadShelf=async()=>{self.book.designs=left?[newest]:[];};
-    self.select=async item=>{opened.push(item.revision);};
-    let said;self.question=async(anchor,asks)=>{said=asks;return answer;};
-    try{
-      await self.savedElsewhere();
-      assert.deepEqual([said.answers.map(([word])=>word),said.answers.filter(([,,main])=>main).length],[words,1]);
-      assert.equal(said.text,left?'다른 화면에서 저장된 새 버전':'다른 화면에서 삭제된 설계');
-      assert.deepEqual([asked.filter(([action])=>action==='save').length,opened],[saves,left?[3]:[]]);
-    }finally{close();}
-  }
-});
-
-test('back in 설계 a design saved elsewhere stands there in its newest revision, or the page asks',async()=>{
-  const newer={...saved,id:'lab_'+'b'.repeat(24),revision:3,design:{...design,span_m:12}};
-  for(const changed of [false,true]){
-    const opened=[],shelf={innerHTML:'',value:''};
-    const {self,close}=room(action=>action==='designs'?[newer]:action==='controllers'?{jobs:[]}:[],
-      {saved,d:{...design,...(changed?{span_m:11}:{})},shelf,pages:{},book:{can_save:true,designs:[saved],presets:[]},
-        select:async item=>{opened.push(item.revision);},savedElsewhere:async()=>{opened.push('asks');}});
-    delete self.library;
-    try{
-      self.activate();await new Promise(done=>setTimeout(done,5));
-      assert.deepEqual(opened,[changed?'asks':3]);
-      const offered=[...shelf.innerHTML.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)/g)].map(([,id,name])=>[id,name]);
-      assert.deepEqual(offered.find(([id])=>id===shelf.value),[saved.id,'한강 R2'],'until then the select has the one in sight');
-      // Hidden again before the list came: the page that is not in sight neither opens nor asks.
-      opened.length=0;self.activate();self.suspended=true;await new Promise(done=>setTimeout(done,5));
-      assert.deepEqual(opened,[]);
-    }finally{close();}
-  }
-});
-
-test('one drag of a gain is one step to undo',async()=>{
-  const {self,close}=room(()=>[]);
-  try{
-    self.document={};
-    const page=Object.create(ControlPage.prototype);
-    Object.assign(page,{desk:self.desk(),root:{querySelectorAll:()=>[]},conditions:{},pair:{kind:'now',before:{gains:gainsOf(design)},after:null},
-      stands(){},paintFolds(){},paintGraphs(){},paintTables(){},paintState(){},answer:async()=>({})});
-    const field=value=>({dataset:{gain:'response'},value:String(value),valueAsNumber:value,validity:{valid:true}});
-    const drag=(...values)=>{for(const value of values)page.typed(field(value),false);page.typed(field(values.at(-1)),true);};
-    drag(1.1,1.2,1.3);
-    assert.deepEqual([self.undo.map(d=>d.response),self.d.response],[[1],1.3]);
-    drag(1.3,1.4,1.5);
-    assert.deepEqual([self.undo.map(d=>d.response),self.d.response],[[1,1.3],1.5]);
-    page.typed(field(2),true);
-    assert.deepEqual(self.undo.map(d=>d.response),[1,1.3,1.5],'a typed value, too');
-    page.typed(field(3),false);page.typed(field(''),false);page.typed(field(''),true);drag(1.6,1.7);
-    assert.deepEqual([self.undo.map(d=>d.response),self.d.response],[[1,1.3,1.5,2,3],1.7],'and one that is emptied and left');
-  }finally{close();}
-});
-
-test('a step whose program cannot be fetched leaves the one before on the screen',async()=>{
-  const {self,close}=room(()=>[],{saved,d:{...design},base:{...design},stats:{ready:true},step:'control'}),selected=[],noted=[],shown=[];
-  try{
-    delete self.show;
-    const hidden=Object.fromEntries(['shape','model','control','check','reference'].map(page=>[page,{dataset:{page},hidden:true}]));
-    Object.assign(self,{host:{studioFrame:{select:step=>selected.push(step)}},notify:text=>noted.push(text),bottom(){},
-      pages:{control:{show(){shown.push('control');},hide(){}}},query:css=>hidden[css.match(/"(\w+)"/)[1]],code:async()=>{self.notify('서버 연결 확인 필요');return null;}});
-    Object.defineProperty(self,'root',{value:{querySelectorAll:()=>Object.values(hidden)},configurable:true});
-    await self.show('check');
-    assert.deepEqual([self.step,selected,noted,shown],['control',['check','control'],['서버 연결 확인 필요'],['control']]);
-    assert.deepEqual(Object.values(hidden).filter(page=>!page.hidden).map(page=>page.dataset.page),['control']);
-  }finally{close();}
-});
-
-test('a changed set-up of KP2A is not lost when a phone closes the page',()=>{
-  for(const [closing,modified,kept] of [[false,true,1],[false,false,0],[true,true,0]]){
-    let stowed=0;
-    const reference=Object.assign(Object.create(ReferenceAircraft.prototype),{studio:{models:{data:{},edited:modified,stow(){stowed++;}}},destroy(){}});
-    const self=Object.assign(Object.create(FlightDesigner.prototype),{alive:true,closing,reference,d:null,pages:{},events:new AbortController()});
-    const base=Object.getPrototypeOf(FlightDesigner.prototype),destroy=base.destroy;base.destroy=()=>{};
-    try{self.destroy();}finally{base.destroy=destroy;}
-    assert.equal(stowed,kept,closing?'whoever closes the window has been asked':'');
+test('a slider gives round numbers and holds the value',()=>{
+  for(const [key,value,limits,step] of [['length_m',7.63,[.1,20000],.01],['mtow_kg',2192.76,[.1,20000],1],['span_m',18.35,[.1,20000],.1]]){
+    const {low,high,step:by}=reach(key,value,limits,step);
+    assert.ok(low<value&&value<high,key);assert.ok(Math.abs(low/by-Math.round(low/by))<1e-6,key+' from '+low);
   }
 });
 
@@ -422,32 +249,6 @@ test('the air of the flights is one for all steps',()=>{
   check.elevation=1200;
   assert.deepEqual([control.elevation,heard],[1200,[{elevation:1200}]]);
   assert.deepEqual(JSON.parse(JSON.stringify(control)),{height:20,wind:0,elevation:1200,temp:15},'and goes to the server with the rest');
-});
-
-test('on a phone the steps are one select that goes there',()=>{
-  const heard={},went=[],node={dataset:{},setAttribute(){},addEventListener(name,call){heard[name]=call;}};
-  const line=new StepLine({createElement:()=>node},'ko',step=>went.push(step));
-  line.paint('model',{shape:'done',model:'open',control:'again',check:'open'});
-  const options=[...node.innerHTML.matchAll(/<option value="(\w+)"( selected)?>([^<]+)/g)].map(([,id,now,name])=>[id,!!now,name]);
-  assert.deepEqual(options,[['shape',false,'1 형상 설계'],['model',true,'2 6자유도 모델'],['control',false,'3 제어기 튜닝'],['check',false,'4 검증 비행']]);
-  assert.match(node.innerHTML,/data-step="control" data-mark="again"/);
-  // The step may not be left (a save refused): the select says the one in sight and hears the same step again.
-  const select={value:'check'};
-  heard.change({target:select});
-  assert.equal(select.value,'model');
-  heard.click({target:{closest:()=>({dataset:{step:'shape'}})}});
-  assert.deepEqual(went,['check','shape']);
-});
-
-test('KP2A goes on to the flights with its own exterior',async()=>{
-  for(const [id,exterior] of [['KP2A','wheels'],['KP2A-SKID','skid']]){
-    const heard=[],own=Object.create(ReferenceAircraft.prototype);
-    const window={sessionStorage:{setItem(){}},CustomEvent:class{constructor(type,init){Object.assign(this,{type},init);}},
-      dispatchEvent(event){heard.push([event.type,event.detail]);return false;}};
-    Object.assign(own,{id,step:'check',window,room:{show(){throw Error('the last step');}}});
-    await own.next();
-    assert.deepEqual(heard,[['aerodt-open-design',{target:'drone',id:'kp2a',exterior}]]);
-  }
 });
 
 test('the pictures of the starting shapes are asked for one after the other, as long as the page is there',async()=>{

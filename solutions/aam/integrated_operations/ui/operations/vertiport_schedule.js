@@ -37,13 +37,6 @@ export class VertiportSchedule{
       },{class:'vp-filter','aria-pressed':String(i===0)}));
     this.count=e('span');
     this.date=e('span');
-    this.first=panel.button('',()=>{
-      const id=panel.selectedId;
-      panel.closeInfo();
-      panel.api.showSchedule(id);
-    },
-      {class:'adt-btn adt-btn--s',hidden:''});
-    this.first.append(e('span',{text:'다음 운항일 첫 출발'}),this.firstTime=e('time'));
     this.jump=panel.button('실시간 보기',()=>{this.follow=true;this.align();},
       {class:'vp-jump adt-btn adt-btn--s',title:'현재 시각으로 이동하고 자동으로 따라가기'});
     this.scroll=e('div',{class:'vp-schedule-scroll',tabindex:'0','aria-label':'운항 일정',
@@ -61,7 +54,7 @@ export class VertiportSchedule{
         e('strong',{text:'출도착 안내'}),e('span',{class:'vp-period'},this.date,this.count)),
       e('div',{class:'vp-schedule-head'},
         e('div',{class:'vp-filters',role:'group','aria-label':'운항 구분'},...this.filters),this.jump),
-      this.scroll,this.first);
+      this.scroll);
     const Observer=panel.document.defaultView?.ResizeObserver;
     if(Observer){
       this.observer=new Observer(()=>{if(this.follow)this.align();});
@@ -100,7 +93,7 @@ export class VertiportSchedule{
   build(){
     const e=this.el;
     this.head=e('thead',{},e('tr',{},
-      ...['계획 / 실제','도착지 / 출발지','운항편','탑승구','상태'].map(text=>e('th',{scope:'col',text}))));
+      ...['계획 / 실제','도착지 / 출발지','운항편','주기장','상태'].map(text=>e('th',{scope:'col',text}))));
     this.body=e('tbody');
     this.nowLabel=e('time');
     this.marker=e('tr',{class:'vp-now'},e('td',{colspan:'5'},e('span',{text:'현재'}),this.nowLabel));
@@ -119,8 +112,6 @@ export class VertiportSchedule{
     if(!this.body)this.build();
     const {rows,now,next}=day;
     this.marker.hidden=this.jump.hidden=now===null;
-    this.first.hidden=!panel.api?.showSchedule||!Number.isFinite(data.next_first_s);
-    if(!this.first.hidden)updateReadout(this.firstTime,scheduleClock(data.next_first_s%86400).slice(0,5));
     updateReadout(this.nowLabel,scheduleClock(data.repeated_day&&now!==null?now%86400:now));
     updateReadout(this.date,data.date??'');
     updateReadout(this.count,rows.length+'편');
@@ -159,7 +150,7 @@ export class VertiportSchedule{
     if(restore&&restore!==panel.document.activeElement)restore.focus?.({preventScroll:true});
   }
   empty(text){
-    this.first.hidden=this.jump.hidden=true;this.date.textContent='';this.count.textContent='';
+    this.jump.hidden=true;this.date.textContent='';this.count.textContent='';
     if(this.body&&!this.follow)this.savedTop=this.scroll.scrollTop;
     this.body=null;this.marker=null;this.items=[];
     this.scroll.replaceChildren(this.el('p',{class:'vp-empty',text}));

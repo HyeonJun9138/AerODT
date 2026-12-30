@@ -11,54 +11,7 @@
 /* The OpsSim design studios lay themselves out by their own width, not the window's (the workspace sidebar takes part of it). */
 .vs-vertiport,.rs-root{position:relative;container:vs / inline-size}
 
-/* ---- VertiSim and TrafficSim in the studio frame (DESIGN.md "바깥과 안"): their document, modes, state and action stand in
-   the frame's one bar; the drawing fills the page under it and everything else floats over the drawing. Without the frame
-   (a test's bare host) the same parts stand in .vs-bar, a bar of the page's own. ---- */
-.vs-bar{position:relative;z-index:4;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
-  min-height:var(--adt-toolbar-height);padding:8px 12px;border-bottom:1px solid var(--adt-color-border)}
-.vs-bar__spacer{flex:1}
-.vs-bar .adt-bar-divider{flex:none;width:1px;height:20px;background:var(--adt-color-border)}
-.vs-frame{display:flex;align-items:center;gap:8px;min-width:0}
-.vs-frame [hidden]{display:none!important}
-.vs-frame__views{flex:0 1 auto}
-.vs-frame__tools{flex:0 1 auto;min-width:min-content;justify-content:flex-end}
-/* A bar short of room shortens the sentence of the state first (whole in its tooltip), then the name of the document. */
-.studio-shell__tools:has(.vs-frame__tools){flex:0 999 auto;min-width:min-content}
-.vs-status-room{display:grid;grid-template-columns:minmax(24px,max-content);min-width:0}
-.vs-status-room:has(>.vs-status:empty){display:none}
-/* The document: its name, ▾ (열기 · 새로 만들기) and 저장, one group */
-.vs-doc{display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0}
-.vs-frame .vs-modes{flex:none}
-/* In the bar the name is as wide as its words, so ▾ and 저장 stand right after it. */
-.vs-frame .vs-name{field-sizing:content;width:auto;max-width:clamp(120px,20cqi,280px)}
-.vs-frame .vs-status{min-width:0}
-.vs-frame .vs-check-chip,.vs-frame .adt-btn{flex:none}
-.vs-frame__primary{display:flex;align-items:center;gap:8px}
-.vs-panel-sets{display:flex;align-items:center;gap:2px}
 .vs-panel-toggles[hidden],.vs-panel-toggles [hidden]{display:none!important}
-.vs-name{width:clamp(96px,14cqi,220px);min-width:64px;flex:0 1 auto;height:var(--adt-control-s);padding:0 8px;border:1px solid transparent;border-radius:var(--adt-radius-control);
-  background:transparent;color:inherit;font:inherit;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold);text-overflow:ellipsis}
-.vs-name:hover{border-color:var(--adt-color-field-border)}
-.vs-name:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px;background:var(--adt-color-field)}
-/* A narrow bar keeps everything on one line: file buttons lose their words, then the modes their second word, then the
-   action its icon (each whole name stays in its tooltip). */
-@container studio-bar (max-width:1390px){
-  .vs-frame .adt-btn--s:not(.adt-btn--primary):has(.adt-icon)>span{display:none}
-  .vs-frame .adt-btn--s:not(.adt-btn--primary):has(.adt-icon){width:var(--adt-control-s);padding:0}
-}
-/* 프리셋 keeps its word longest: it is where a study starts from an installed vertiport (or region). */
-@container studio-bar (min-width:1171px) and (max-width:1390px){
-  .vs-frame .vs-doc .vs-doc__preset.adt-btn--s:not(.adt-btn--primary):has(.adt-icon)>span{display:inline}
-  .vs-frame .vs-doc .vs-doc__preset.adt-btn--s:not(.adt-btn--primary):has(.adt-icon){width:auto;padding:0 10px}
-}
-@container studio-bar (max-width:1170px){
-  .vs-frame .vs-more{display:none}
-  .vs-frame .vs-modes button{padding:0 10px}
-}
-@container studio-bar (max-width:980px){
-  .vs-frame .adt-btn--primary .adt-icon,.vs-frame__divider{display:none}
-  .vs-frame .vs-modes button{padding:0 8px}
-}
 
 /* Fields: one sunken box for inputs and selects */
 .vs-select,.vs-input{height:var(--adt-control-s);min-width:0;padding:0 8px;border:1px solid var(--adt-color-field-border);border-radius:var(--adt-radius-control);
@@ -68,84 +21,22 @@
 .vs-input{width:84px;text-align:right}
 .vs-input--text{width:auto;flex:1;text-align:left}
 .vs-select:hover,.vs-input:hover{border-color:var(--adt-color-border-strong)}
-.vs-select:focus-visible,.vs-input:focus-visible,.vs-tool:focus-visible,.vs-checks__item:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
+.vs-select:focus-visible,.vs-input:focus-visible,.vs-checks__item:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
 /* The drawing fills the scene: its keyboard ring is drawn inside it, and a click on it draws no ring at all (an SVG's own
    focus style would frame the whole scene in a dark line). */
 .vs-plan:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
 .vs-plan:focus:not(:focus-visible){outline:none}
 .vs-select:disabled,.vs-input:disabled{opacity:.5;cursor:default}
-
-/* Status: a short word. In the tool bar it is a chip whose dot takes the level; empty, it is gone. */
-.vs-status{max-width:min(320px,32cqi);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.vs-status:empty{display:none}
-.vs-status[data-level=danger]{color:var(--adt-color-status-danger)}
-.vs-status[data-level=ok]{color:var(--adt-color-status-ok)}
-.vs-status[data-level=caution]{color:var(--adt-color-status-caution)}
-.vs-status[data-level=info]{color:var(--adt-color-status-info)}
-.adt-chip.vs-status{display:inline-block;line-height:22px}
-.adt-chip.vs-status::before{display:inline-block;margin-right:6px;vertical-align:1px}
-.adt-chip.vs-status:not([data-level=ok]):not([data-level=danger]):not([data-level=caution]):not([data-level=info])::before{
-  background:transparent;border:1.5px solid currentColor;box-sizing:border-box}
-.adt-chip.vs-status:empty{display:none}
-
-/* ---- 열기 · 새로 만들기: a sheet under ▾, placed by the page under its button ---- */
-.vs-doc-menu{position:absolute;top:8px;left:8px;z-index:40;display:grid;gap:12px;box-sizing:border-box;width:min(340px,calc(100% - 16px));
-  max-height:calc(100% - 16px);overflow:auto;padding:14px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-text-1)}
-.vs-doc-menu__part{display:grid;gap:8px;min-width:0}
-.vs-doc-menu__part+.vs-doc-menu__part{padding-top:12px;border-top:1px solid var(--adt-color-border)}
-.vs-doc-menu .vs-select{width:100%;max-width:none}
-.vs-doc-menu__actions{display:flex;flex-wrap:wrap;gap:8px}
 /* A question asked in the sheet (studio_kit.js askInSheet): its line, then its two answers. */
 .vs-ask{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--adt-color-border)}
 .vs-ask__actions{display:flex;flex-wrap:wrap;gap:8px}
-
 /* ---- the scene: the drawing (or the 3D, or the map) fills the page under the bar ---- */
-.vs-vertiport>.vs-body,.rs-root>.vs-body{position:relative;flex:1;min-height:0;overflow:hidden;
-  --adt-dock-left:clamp(260px,26cqi,340px);--adt-dock-right:clamp(280px,27cqi,360px)}
-.vs-vertiport[data-mode=analysis]>.vs-body,.rs-root[data-mode=analysis]>.vs-body{--adt-dock-right:clamp(320px,34cqi,480px)}
-/* The bottom corners belong to the scale bar (left) and the zoom (right): the side docks stop above them, the foot dock
-   keeps between them. */
-.vs-body .adt-dock--left,.vs-body .adt-dock--right{bottom:calc(var(--adt-control-m) + var(--adt-space-3))}
-/* 120 px: the longest the scale bar is drawn (plan_view.js, map_view.js). */
-.vs-body .adt-dock--bottom{left:calc(120px + var(--adt-space-3));right:calc(120px + var(--adt-space-3))}
-/* VertiSim's 3D replay at the left is short (at most 60% of the scene's height): the replay's controls keep their room
-   under it instead of squeezing between it and the results. */
-.vs-vertiport[data-mode=analysis]>.vs-body>.adt-docks[data-left=open] .adt-dock--bottom{left:calc(120px + var(--adt-space-3))}
-.vs-body .adt-docks{z-index:24}
-/* The scene's own tools at its top left: 도면 · 3D, the 3D's directions, a legend. Glass, one line. */
+/* The scene's own tools at its top left, on one line. */
 .vs-scene-tools{position:absolute;top:12px;left:12px;right:12px;z-index:25;display:flex;align-items:center;flex-wrap:wrap;gap:8px;pointer-events:none}
 .vs-scene-tools>*{pointer-events:auto}
 .vs-scene-tools>.adt-seg{min-height:var(--adt-control-m);padding:3px;border-color:var(--adt-color-border);background:var(--adt-color-surface-float);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
+  box-shadow:var(--adt-shadow-overlay)}
 .vs-scene-tools:empty{display:none}
-/* The zoom and the pointer's place, bottom right */
-.vs-corner{position:absolute;right:12px;bottom:12px;z-index:23;display:flex;align-items:center;gap:8px;pointer-events:none}
-.vs-corner>*{pointer-events:auto}
-.vs-corner .vs-zoom{position:static;flex-direction:row;border-color:var(--adt-color-border);background:var(--adt-color-surface-float);
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
-.vs-corner .vs-zoom__button{width:var(--adt-control-m);height:var(--adt-control-m);border-bottom:0;border-right:1px solid var(--adt-color-border)}
-.vs-corner .vs-zoom__button:last-child{border-right:0}
-.vs-corner .vs-coords{position:static;pointer-events:none}
-
-/* The drawing tools: a glass column at the scene's left, under its tools row. An icon and a word for each tool,
-   then undo, redo, fit and delete. */
-.vs-tools{position:absolute;left:12px;top:calc(12px + var(--adt-control-m) + 8px);z-index:23;display:flex;flex-direction:column;gap:2px;
-  max-height:calc(100% - var(--adt-control-m) - 76px);padding:6px;overflow-y:auto;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay);
-  scrollbar-width:thin}
-.vs-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:none;width:52px;min-height:46px;padding:4px 2px;
-  border:1px solid transparent;border-radius:var(--adt-radius-control);background:transparent;color:var(--adt-color-text-2);
-  font:inherit;font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);line-height:1.2;text-align:center;word-break:keep-all;cursor:pointer;
-  transition:background var(--adt-motion-hover) var(--adt-ease),color var(--adt-motion-hover) var(--adt-ease)}
-.vs-tool:hover:not(:disabled){background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
-.vs-tool[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
-.vs-tool[aria-pressed=true] .adt-icon{color:var(--adt-color-accent)}
-.vs-tool:disabled{opacity:.4;cursor:default}
-.vs-tool--action{min-height:32px}
-.vs-tools__rule{flex:none;height:1px;margin:4px 6px;background:var(--adt-color-border)}
-
-.vs-board{position:absolute;inset:0;overflow:hidden;background:var(--vs-board)}
 .vs-plan{display:block;width:100%;height:100%;touch-action:none;user-select:none;cursor:default}
 .vs-plan[data-tool=fato],.vs-plan[data-tool=stand],.vs-plan[data-tool=node],.vs-plan[data-tool=link]{cursor:crosshair}
 .vs-plan line,.vs-plan circle,.vs-plan rect,.vs-plan path{vector-effect:non-scaling-stroke}
@@ -171,6 +62,7 @@
 .vs-fato{--vs-pad-tint:var(--vs-tint-both,rgba(255,255,255,.1));fill:var(--vs-pad-tint);stroke-dasharray:1.5 1.5}
 .vs-fato[data-role=takeoff]{--vs-pad-tint:var(--vs-tint-takeoff,rgba(110,220,150,.22))}
 .vs-fato[data-role=landing]{--vs-pad-tint:var(--vs-tint-landing,rgba(120,190,255,.22))}
+/* The touchdown area and the stands, a shade darker than the deck. plan_view.js puts these two names together ('vs-' + name). */
 .vs-tlof-surface{fill:color-mix(in srgb,var(--vs-paint-asphalt,#353b3e) 68%,var(--vs-paint-deck,#999b96))}
 .vs-stand-surface{fill:color-mix(in srgb,var(--vs-paint-asphalt,#353b3e) 48%,var(--vs-paint-deck,#999b96))}
 .vs-plan .vs-stand{fill:none;stroke:var(--vs-paint-stand,#f2c744);stroke-width:.25;vector-effect:none}
@@ -225,10 +117,6 @@
 .vs-zoom__button svg{display:block;width:16px;height:16px;margin:0}
 .vs-zoom__button:hover{background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1)}
 .vs-zoom__button:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
-.vs-coords{position:absolute;right:10px;top:10px;z-index:2;padding:2px 8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-tag);
-  background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-2);font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums;
-  white-space:nowrap;pointer-events:none}
-.vs-coords:empty{display:none}
 
 /* The "?" list of controls, dropped from the bar */
 .vs-help{position:absolute;z-index:6;width:max-content;max-width:min(400px,calc(100vw - 32px));max-height:min(72vh,600px);overflow:auto;padding:12px 14px;
@@ -247,85 +135,37 @@
 /* ---- the 3D: a panel over the drawing, or the whole scene ---- */
 .vs-root{--vs-ground-plane:#1a242c;--vs-kerb:#cfd8dd;--vs-charger:#8aa9b1}
 :root[data-theme="light"] .vs-root{--vs-ground-plane:#cfd9df;--vs-kerb:#ffffff;--vs-charger:#7b98a0}
-.vs-3d-wrap{position:relative;min-height:200px;overflow:hidden;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--vs-ground)}
 .vs-3d,.vs-3d--scene{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
 .vs-3d:active,.vs-3d--scene:active{cursor:grabbing}
 .vs-3d--scene canvas{display:block;width:100%;height:100%}
-/* In a panel the 3D takes the room the panel gives it, as wide or as tall as that is (the framing fits either way). */
-.vs-body .adt-float:is([data-panel=preview],[data-panel=replay3d]){flex:1 1 300px;min-height:220px;max-height:min(60%,520px);overflow:hidden}
-.vs-body .adt-float:is([data-panel=preview],[data-panel=replay3d])>.adt-float__body{flex:1 1 auto;display:flex;overflow:hidden}
-.vs-3d-panel{flex:1;display:flex;min-width:0;min-height:0}
-/* The panel's own corners round the 3D: it is clipped to them. */
-.vs-3d-panel>.vs-3d-wrap{flex:1;min-height:0;border:0;border-radius:0}
-.vs-3d-wrap>.vs-3d-views{position:absolute;right:8px;top:8px;z-index:2;
-  background:linear-gradient(var(--adt-color-track),var(--adt-color-track)),var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-raised)}
-.vs-stage3d{position:absolute;inset:0;display:none}
-.vs-vertiport[data-stage=scene] .vs-board,.vs-vertiport[data-stage=scene] .vs-tools,.vs-vertiport[data-stage=scene] .vs-corner{display:none}
-.vs-vertiport[data-stage=scene] .vs-stage3d{display:flex}
-.vs-stage3d .vs-3d-wrap{flex:1;min-height:0;border:0;border-radius:0}
-
 /* ---- the replay's controls: a panel at the scene's foot (shell/scene_panels.js) ---- */
-.vs-transport{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-width:0}
-.vs-transport .vs-slider{flex:1 1 96px;min-width:96px}
-.vs-transport .vs-seg button{padding:0 8px}
 /* One line where the panel is wide enough; where it is narrow, the slider takes a line of its own under the play button,
    the time and the speeds, instead of the speeds dropping under them. The terminal's replay does the same. */
 :is(.vs-body,.tt-root) .adt-float[data-panel=transport]>.adt-float__body{container:vs-transport/inline-size}
 @container vs-transport (max-width:480px){
-  .adt-float__body>:is(.vs-transport,.tt-playbar){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 12px}
-  .adt-float__body>:is(.vs-transport,.tt-playbar)>input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0}
+  .adt-float__body>.tt-playbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 12px}
+  .adt-float__body>.tt-playbar>input[type=range]{grid-column:1/-1;grid-row:2;width:100%;min-width:0}
 }
-
 /* ---- the play bar under the stage ---- */
-.vs-playbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;border-top:1px solid var(--adt-color-border);background:var(--adt-color-surface-raised)}
-.vs-slider{flex:1;min-width:96px;accent-color:var(--adt-color-accent)}
-.vs-clock{min-width:64px;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
-.vs-fleet-count{font-size:var(--adt-text-small);color:var(--adt-color-text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
-.vs-vertiport .vs-playbar .vs-fleet-count,.rs-root .vs-playbar .vs-fleet-count{margin-left:auto}
 
 /* ---- what the panels hold: the chosen thing, the checks, the results. In a panel a section is a part of it, not another
    box: a line above it, no frame round it. ---- */
 .vs-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
   background:var(--adt-color-surface-raised)}
-.vs-inspect,.vs-results{display:flex;flex-direction:column;gap:12px;min-width:0}
-.vs-inspect>*,.vs-results>*{flex:none}
-.vs-inspector{display:flex;flex-direction:column;gap:8px;min-width:0}
-.vs-inspect__actions{display:flex;justify-content:flex-end}
-.vs-inspect>.vs-checks{padding:12px 0 0;border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:none}
-.vs-inspect .vs-checks__title{padding:0 0 4px}
 :is(.vs-vertiport,.rs-root) .adt-float .vs-card{padding:12px 0 0;border:0;border-top:1px solid var(--adt-color-border);border-radius:0;background:none}
-.vs-results>.vs-card:first-child{padding-top:0;border-top:0}
-.vs-pane__empty{margin:0}
 /* ---- 운영 설정, 교통 설정: forms with no picture, laid on the page itself in readable columns ---- */
-.vs-page{display:none;flex:1;min-height:0;overflow:auto}
-:is(.vs-vertiport,.rs-root)[data-mode=operate]>.vs-page{display:block}
-:is(.vs-vertiport,.rs-root)[data-mode=operate]>.vs-body{display:none}
-.vs-form{box-sizing:border-box;width:min(100%,1180px);margin:0 auto;padding:24px;columns:340px auto;column-gap:16px}
-/* Cards of any height fill the columns top to bottom, no holes between them. */
-.vs-form>*{min-width:0;margin:0 0 16px;break-inside:avoid}
-.vs-form .vs-card{background:var(--adt-color-surface-page);box-shadow:var(--adt-shadow-raised)}
-.vs-tag{padding:1px 6px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-pressed);color:var(--adt-color-text-1);
-  font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);white-space:nowrap;font-variant-numeric:tabular-nums}
-.vs-tags{display:flex;flex-wrap:wrap;gap:4px}
 .vs-field{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--adt-control-s)}
 .vs-field__label{color:var(--adt-color-text-2);font-size:var(--adt-text-body);white-space:nowrap}
 .vs-field__control{display:flex;align-items:center;gap:6px;min-width:0}
 .vs-field__unit{min-width:26px;color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
-/* On the form page the units of a card share one width, so its inputs line up; a list to choose from is wide enough for
-   its longest choice. */
-.vs-form :is(.vs-card,.rs-disclosure__body)>.vs-field .vs-field__unit{min-width:44px}
-.vs-form .vs-field .vs-select{width:220px;max-width:none}
 /* A choice that is a card's own row fills the row in equal parts. */
-.vs-card>.vs-seg,.vs-inspector>.vs-seg{display:flex}
-.vs-card>.vs-seg button,.vs-inspector>.vs-seg button{flex:1 1 0}
+.vs-card>.vs-seg{display:flex}
+.vs-card>.vs-seg button{flex:1 1 0}
 .vs-check{display:inline-flex;align-items:center;gap:8px;min-height:var(--adt-control-s);color:var(--adt-color-text-1);cursor:pointer}
 .vs-check input{width:16px;height:16px;margin:0;accent-color:var(--adt-color-accent)}
-.vs-check--tight{gap:4px;min-height:0;font-size:var(--adt-text-small)}
-.vs-note{margin:0;font-size:var(--adt-text-small);line-height:1.5;color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
 /* A dot of the level, then the words in the text colour. */
-.vs-warn,.vs-stale{display:flex;align-items:baseline;gap:8px;margin:0;font-size:var(--adt-text-small);color:var(--adt-color-text-1)}
-.vs-warn::before,.vs-stale::before,.vs-checks__item::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--adt-color-status-caution);transform:translateY(-1px)}
-.vs-stale{padding:8px 10px;border:1px solid var(--adt-color-status-caution);border-radius:var(--adt-radius-control)}
+.vs-warn{display:flex;align-items:baseline;gap:8px;margin:0;font-size:var(--adt-text-small);color:var(--adt-color-text-1)}
+.vs-warn::before,.vs-checks__item::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--adt-color-status-caution);transform:translateY(-1px)}
 .vs-checks{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-raised)}
 .vs-checks:empty{display:none}
 .vs-checks__title{padding:2px 8px 4px;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
@@ -337,26 +177,13 @@
 
 .vs-card__title{margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
 .vs-card__title[title]{width:fit-content;cursor:help;text-decoration:underline dotted var(--adt-color-border-strong);text-underline-offset:4px}
-.vs-card__foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.vs-subtitle{margin:4px 0 0;font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
-.vs-steps{display:flex;flex-direction:column;gap:6px}
-.vs-step{display:flex;align-items:center;gap:6px}
-.vs-step__index{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--adt-color-surface-pressed);
-  color:var(--adt-color-text-2);font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums}
-.vs-step .vs-input{width:72px}
-.vs-empty{margin:auto;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
-.vs-empty strong{color:var(--adt-color-text-1);font-size:var(--adt-text-strong)}
-.vs-empty p{margin:0}
-
 /* ---- figures, bars and charts ---- */
-.vs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
 .vs-tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
   background:var(--adt-color-surface-raised)}
 .vs-tile[data-state=limiting]{border-color:var(--adt-color-status-caution)}
 .vs-tile__label{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
 .vs-tile__value{overflow:hidden;font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:1.3;white-space:nowrap;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .vs-tile__note{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums;word-break:keep-all}
-.vs-tiles--small .vs-tile__value{font-size:var(--adt-text-title)}
 .vs-usage,.vs-limits{display:flex;flex-direction:column;gap:6px}
 .vs-usage__row,.vs-limits__row{display:grid;grid-template-columns:64px minmax(40px,1fr) 44px minmax(0,auto);align-items:center;gap:8px;font-size:var(--adt-text-small)}
 .vs-limits__row{grid-template-columns:minmax(64px,104px) minmax(40px,1fr) 76px}
@@ -377,7 +204,6 @@
 .vs-usage--stacked .vs-usage__track{grid-area:track}
 .vs-usage--stacked .vs-usage__value{grid-area:value}
 .vs-usage--stacked .vs-usage__note{grid-area:note}
-.vs-scroll-x{overflow-x:auto}
 .vs-chart{display:block;width:100%}
 .vs-chart-tick,.vs-chart-value{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .vs-chart-value{color:var(--adt-color-text-2)}
@@ -415,37 +241,22 @@
 .vs-legend__item[data-series=departure]::before,.vs-legend__item[data-series=takeoff]::before{background:var(--adt-color-status-ok)}
 .vs-legend__item[data-series=wait]::before{background:var(--adt-color-status-danger)}
 .vs-legend__item[data-series=reserved]::before{background:var(--adt-color-text-3)}
-.vs-table{width:100%;border-collapse:collapse;font-size:var(--adt-text-body)}
-.vs-table th,.vs-table td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--adt-color-border);font-variant-numeric:tabular-nums}
-.vs-table th:first-child,.vs-table td:first-child{text-align:left}
-.vs-table thead th{font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
-.vs-table tfoot :is(th,td){border-bottom:none}
-
 /* ---- the analysis: who is on the deck now ---- */
-.vs-traffic-summary{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.vs-ground-status,.vs-arrival-queue{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.vs-arrival-queue{padding-top:8px;border-top:1px solid var(--adt-color-border)}
-.vs-arrival-queue summary{width:fit-content;cursor:pointer}
-.vs-queue-list{display:flex;flex-wrap:wrap;gap:4px 6px;max-height:72px;margin:6px 0 0;padding:0;overflow:auto;list-style:none}
-.vs-queue-list li{padding:2px 6px;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-raised-hover);color:var(--adt-color-text-1);
-  font-family:var(--adt-font-mono);font-size:var(--adt-text-meta)}
 
 /* A part of the page that is still opening: the loader over it, never an empty area. */
 .vs-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:var(--adt-color-surface-overlay-solid)}
 .vs-loading .adt-icon.adt-loader__mark{width:48px;height:48px}
 
-@media (prefers-reduced-motion:reduce){.vs-tool,.vs-checks__item,.vs-zoom__button,.vs-select,.vs-input{transition:none}}
+@media (prefers-reduced-motion:reduce){.vs-checks__item,.vs-zoom__button,.vs-select,.vs-input{transition:none}}
 
 /* ---- the terminal: the passenger floor built and run as a tycoon game (terminal_tycoon.js). The floor fills the page;
    the palette, the settings, the results and the replay float over it as panels (shell/scene_panels.js). ---- */
 .vs-terminal{display:none;position:relative}
-.vs-root[data-mode=terminal] .vs-body{display:none}
 .vs-root[data-mode=terminal] .vs-terminal{display:flex;flex:1;min-height:0}
 .tt-root{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;outline:none;
   --adt-dock-left:clamp(232px,24cqi,292px);--adt-dock-right:clamp(280px,28cqi,380px)}
 .tt-root .adt-docks{z-index:24}
-.tt-tools .adt-btn{background:var(--adt-color-surface-float);-webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));
-  box-shadow:var(--adt-shadow-overlay)}
+.tt-tools .adt-btn{background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 .tt-tools .adt-btn:hover{border-color:var(--adt-color-accent)}
 .tt-tools .adt-btn[aria-pressed=true]{border-color:var(--adt-color-accent);
   background:linear-gradient(var(--adt-color-accent-soft),var(--adt-color-accent-soft)),var(--adt-color-surface-overlay-solid)}
@@ -536,54 +347,16 @@
 .tt-legend__item--0::before{background:var(--adt-color-accent)}.tt-legend__item--1::before{background:var(--adt-color-status-ok)}
 .tt-legend__item--2::before{background:var(--adt-color-role)}
 @media (prefers-reduced-motion:reduce){.tt-tool{transition:none}}
-
-.studio-tools-popover .vs-frame{width:100%;flex-wrap:wrap;justify-content:flex-start}
-.studio-tools-popover .vs-doc{width:100%;flex-wrap:wrap}
-.studio-tools-popover .vs-frame .vs-name{min-width:70px;max-width:none;flex:1 1 80px}
-.studio-tools-popover .vs-frame .adt-btn--s:not(.adt-btn--primary):has(.adt-icon){width:auto;padding-inline:8px}
-.studio-tools-popover .vs-frame .adt-btn--s:not(.adt-btn--primary):has(.adt-icon)>span{display:inline}
-.studio-tools-popover .vs-frame__primary{margin-inline-start:auto}
-.studio-tools-popover .vs-panel-sets{flex-wrap:wrap}
-/* In the menu there is room for the whole names of the modes and of the checks. */
-.studio-tools-popover .vs-frame .vs-more{display:inline}
-
 /* ---- phones and small windows (2026-12-16 user request "모바일 버전 화면에도, 다양한 해상도"). The page sets data-columns on the
    tool column (2 where one column is too short for its tools) and --vs-sheet on the scene (what a phone's sheet of panels
    covers of its foot, 0 without one). ---- */
-.vs-tools[data-columns="2"]{display:grid;grid-template-columns:repeat(2,52px);align-content:start}
-.vs-tools[data-columns="2"] .vs-tool:not(.vs-tool--action){min-height:42px}
-.vs-tools[data-columns="2"] .vs-tools__rule{grid-column:1/-1}
-/* On a phone the column reaches down to what stands at the scene's foot (the sheet, else the credit line); the scale bar
-   stands beside it, and the zoom rides on the sheet's top edge. */
-@media (max-width:640px),(max-height:500px) and (pointer:coarse){
-  .vs-body .vs-tools{max-height:calc(100% - var(--adt-control-m) - 20px - max(12px + var(--app-credit-room,0px),var(--vs-sheet,0px)))}
-}
-@media (max-width:640px){
-  .vs-body .vs-corner{bottom:max(12px,var(--vs-sheet,0px))}
-}
 /* A narrower replay still (a tablet held upright, the results beside it): the speeds take a line of their own under the play
    button and the time, so the time never runs over them. */
 @container vs-transport (max-width:340px){
-  .adt-float__body>:is(.vs-transport,.tt-playbar){grid-template-columns:auto minmax(0,1fr)}
-  .adt-float__body>:is(.vs-transport,.tt-playbar)>.adt-seg{grid-column:1/-1;grid-row:2;justify-self:start}
-  .adt-float__body>:is(.vs-transport,.tt-playbar)>input[type=range]{grid-row:3}
+  .adt-float__body>.tt-playbar{grid-template-columns:auto minmax(0,1fr)}
+  .adt-float__body>.tt-playbar>.adt-seg{grid-column:1/-1;grid-row:2;justify-self:start}
+  .adt-float__body>.tt-playbar>input[type=range]{grid-row:3}
 }
-/* A finger's press on the landing queue's fold. */
-@media (pointer:coarse){.vs-arrival-queue summary{padding-block:6px}}
-
-/* Presets: the installed vertiports, by area, as cards with their decks drawn small (vertiport_studio.js renderPresets). */
-.vs-presets{width:min(760px,calc(100% - 16px))}
-.vs-presets__head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.vs-presets__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
-.vs-preset{display:grid;grid-template-rows:auto auto auto auto;gap:2px;min-width:0;padding:8px;border:1px solid var(--adt-color-border);
-  border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-raised);color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer;
-  transition:border-color var(--adt-motion-hover) var(--adt-ease),background var(--adt-motion-hover) var(--adt-ease)}
-.vs-preset:hover{border-color:var(--adt-color-border-strong);background:var(--adt-color-surface-raised-hover)}
-.vs-preset:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:1px}
-.vs-preset[aria-pressed=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
-.vs-preset .tf-deck{width:100%;height:92px;margin-bottom:4px}
-.vs-preset__name{overflow:hidden;font-weight:var(--adt-weight-semibold);white-space:nowrap;text-overflow:ellipsis}
-.vs-preset__line{overflow:hidden;color:var(--adt-color-text-2);font-size:var(--adt-text-small);white-space:nowrap;text-overflow:ellipsis}
 
 /* The deck drawn small: pads and taxi links in the deck's own colours, north up (turnaround_flow.js deckSketch). */
 .tf-deck{display:block;max-width:100%}
@@ -599,79 +372,3 @@
 .tf-deck__stand[role=button]:hover circle{stroke:var(--adt-color-accent);stroke-width:2}
 .tf-deck__stand[role=button]:focus-visible{outline:none}
 .tf-deck__stand[role=button]:focus-visible circle{stroke:var(--adt-color-focus);stroke-width:2.4}
-
-/* The turn as one strip: a bar of what takes the time, then 도착, 주기장, 출발 as boxes a person types into. */
-.vs-form>.tf-card{column-span:all}
-.tf-card{gap:12px}
-.tf-card__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.tf-total{font-size:var(--adt-text-title);font-variant-numeric:tabular-nums}
-.tf-bar{display:flex;gap:2px;height:28px;overflow:hidden;border-radius:var(--adt-radius-control)}
-.tf-bar__part{display:flex;align-items:center;min-width:6px;padding:0 6px;overflow:hidden;background:var(--tf-kind,var(--adt-color-surface-pressed));
-  color:var(--adt-color-text-1);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium)}
-.tf-bar__text{overflow:hidden;white-space:nowrap;text-overflow:clip}
-:is(.tf-bar__part,.tf-item)[data-kind=landing]{--tf-kind:color-mix(in srgb,var(--adt-color-status-caution) 38%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item)[data-kind=takeoff]{--tf-kind:color-mix(in srgb,var(--adt-color-status-ok) 38%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item)[data-kind=ground]{--tf-kind:color-mix(in srgb,var(--adt-color-status-info) 30%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item)[data-kind=stand]{--tf-kind:color-mix(in srgb,var(--adt-color-accent) 26%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item)[data-kind=charge]{--tf-kind:color-mix(in srgb,var(--adt-color-accent) 44%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item)[data-kind=wait]{--tf-kind:color-mix(in srgb,var(--adt-color-status-danger) 26%,var(--adt-color-surface-raised))}
-:is(.tf-bar__part,.tf-item):is([data-kind=air],[data-kind=pad]){--tf-kind:var(--adt-color-surface-pressed)}
-.tf-groups{display:grid;grid-template-columns:var(--tf-columns,minmax(0,4fr) minmax(0,6fr) minmax(0,3fr));gap:12px}
-.tf-item__value .vs-select{width:100%;min-width:0}
-.tf-group{display:flex;flex-direction:column;gap:6px;min-width:0}
-.tf-group__title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0;padding-bottom:4px;border-bottom:1px solid var(--adt-color-border);
-  font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
-.tf-group__title small{font-weight:var(--adt-weight-medium);font-variant-numeric:tabular-nums}
-/* One size for every box, whatever it holds, so the rows of 도착, 주기장 and 출발 run level with each other. */
-.tf-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));grid-auto-rows:96px;gap:6px;margin:0;padding:0;list-style:none}
-.tf-item{display:flex;flex-direction:column;gap:4px;box-sizing:border-box;height:100%;min-width:0;padding:8px;border:1px solid var(--adt-color-border);
-  border-left:4px solid var(--tf-kind,var(--adt-color-border));border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
-.tf-item__head{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:24px}
-.tf-item__label{overflow:hidden;font-weight:var(--adt-weight-semibold);white-space:nowrap;text-overflow:ellipsis}
-.tf-item__name.vs-input{width:100%;height:24px;padding:0 4px;font-weight:var(--adt-weight-semibold);text-align:left}
-.tf-item__head .adt-icon-btn{flex:none;width:24px;height:24px;min-height:24px}
-.tf-item__value{display:flex;align-items:center;gap:4px}
-.tf-item__value .vs-input{width:100%;min-width:0;text-align:right}
-.tf-item__value .vs-field__unit{min-width:0}
-.tf-item__fixed{display:flex;align-items:center;height:var(--adt-control-s);font-variant-numeric:tabular-nums}
-.tf-item__foot{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:16px;margin-top:auto;overflow:hidden;white-space:nowrap}
-.tf-item__note{overflow:hidden;text-overflow:ellipsis}
-.tf-item__note{color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
-.tf-chip{display:inline-flex;align-items:center;gap:4px;color:var(--adt-color-text-2);font-size:var(--adt-text-meta);cursor:pointer}
-.tf-chip input{width:14px;height:14px;margin:0;accent-color:var(--adt-color-accent)}
-.tf-item--add{align-items:stretch;justify-content:center;border-style:dashed;border-left-width:1px;background:transparent}
-.tf-item--add .adt-btn{width:100%;justify-content:center}
-@container (max-width:860px){.tf-groups{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:860px){.tf-groups{grid-template-columns:minmax(0,1fr)}}
-
-/* The aircraft on the deck at the start of the day, picked on the deck itself. */
-.vs-parked{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
-.vs-parked .tf-deck{width:100%;max-height:220px}
-.vs-parked__side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.vs-parked__count{font-size:var(--adt-text-title);font-variant-numeric:tabular-nums}
-.vs-parked__quick{display:flex;flex-direction:column;gap:4px}
-.vs-parked__rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));column-gap:12px}
-.vs-parked__rows .vs-field .vs-input{width:64px}
-
-/* 운영 설정 as one rectangle (user, 2026-12-16 "높낮이 조정해서 딱 사각형 안에 들어오게"): the turn across the top, then
-   three columns whose cards end on one line whatever each holds. The parked aircraft and the money take a column each,
-   the demand and the rules share the middle one. */
-.vs-form.vs-form--ops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:16px;columns:auto}
-.vs-form.vs-form--ops>*{margin:0}
-/* A wide screen gives the rectangle its width rather than leaving it as margin on both sides. */
-.vs-form.vs-form--ops,.vs-form.vs-form--traffic{width:min(100%,1480px)}
-.vs-form--ops>[data-slot=flow]{grid-column:1/-1;grid-row:1}
-.vs-form--ops>[data-slot=parked]{grid-column:1;grid-row:2/4}
-.vs-form--ops>[data-slot=demand]{grid-column:2;grid-row:2}
-.vs-form--ops>[data-slot=rules]{grid-column:2;grid-row:3}
-.vs-form--ops>[data-slot=fees]{grid-column:3;grid-row:2/4}
-.vs-form--ops>[data-slot=parked] .vs-parked{flex:1;align-items:stretch}
-.vs-form--ops>[data-slot=parked] .tf-deck{height:100%;max-height:260px}
-@container (max-width:900px){
-  .vs-form.vs-form--ops{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .vs-form--ops>[data-slot]{grid-column:1;grid-row:auto}
-}
-@media (max-width:900px){
-  .vs-form.vs-form--ops{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .vs-form--ops>[data-slot]{grid-column:1;grid-row:auto}
-}

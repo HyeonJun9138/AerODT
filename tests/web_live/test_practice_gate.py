@@ -165,3 +165,16 @@ def test_a_flight_on_the_wing_reports_the_surfaces_of_its_flight_model():
         assert len(runtime.observe()["surface_deg"]) == 3
     finally:
         runtime.close()
+
+
+def test_without_passengers_a_flight_from_a_vertiport_begins_on_the_pad(site, tmp_path):
+    app = FastAPI()
+    app.include_router(drone_router(ROOT, tmp_path, flights_only=True))
+    start = dict(type="start", family="multirotor", model="projectairsim_airtaxi", scenario="free", site="vertiport_vp002")
+    with TestClient(app) as client:
+        for service, stand in ((None, False), (dict(passengers=1), True)):
+            with client.websocket_connect("/api/v1/drone/flight") as ws:
+                ws.send_json({**start, **({} if service is None else {"ground_service": service})})
+                state = ws.receive_json()["state"]
+                assert ("ground_service" in state) is stand
+                assert (math.hypot(state["north_m"], state["east_m"]) > 5) is stand and state["phase"] == "ready"

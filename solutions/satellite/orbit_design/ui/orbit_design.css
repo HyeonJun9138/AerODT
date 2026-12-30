@@ -62,7 +62,7 @@
 
 /* 설계: the design and the places it is judged against */
 .od-design{display:flex;flex-direction:column;gap:12px;min-width:0}
-.od-total{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
+
 .od-form{display:grid;gap:4px}
 .od-field{display:grid;grid-template-columns:minmax(0,1fr) 80px 28px;align-items:center;gap:8px;min-height:var(--adt-control-s);cursor:default}
 .od-field__label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--adt-color-text-2)}
@@ -191,7 +191,7 @@
 .od-caption strong{font-size:var(--adt-text-title);color:var(--adt-color-text-1)}
 .od-arrow{font-size:var(--adt-text-page);color:var(--adt-color-text-3)}
 .od-option:hover .od-arrow,.od-caption b{color:var(--adt-color-accent)}
-.od-current,.od-heading,.od-advice,.od-actions,.od-glance-head,.od-distance{display:flex;align-items:center;gap:8px}
+.od-current,.od-heading,.od-actions,.od-glance-head,.od-distance{display:flex;align-items:center;gap:8px}
 .od-current{margin-top:4px;border:0;border-top:1px solid var(--adt-color-border);padding:16px 0 8px;font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
 .od-current strong,.od-heading strong{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--adt-color-accent);white-space:nowrap}
 .od-current:hover{color:var(--adt-color-accent)}
@@ -201,8 +201,7 @@
 .od-pattern .od-caption{gap:2px;padding:8px 12px}
 .od-pattern strong{font-size:var(--adt-text-strong)}
 .od-pattern b{font-size:var(--adt-text-meta);font-variant-numeric:tabular-nums}
-.od-note,.od-advice{word-break:keep-all;color:var(--adt-color-text-2);line-height:1.55}
-.od-advice strong{color:var(--adt-color-accent);flex:none}
+.od-note{word-break:keep-all;color:var(--adt-color-text-2);line-height:1.55}
 
 /* The measures are numeric inputs too, so the drawing is optional. */
 .od-tuning{gap:8px;font-variant-numeric:tabular-nums}

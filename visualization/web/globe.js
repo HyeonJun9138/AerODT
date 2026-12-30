@@ -125,6 +125,8 @@ const MAP_MAX_ZOOM_DISTANCE_M=6e7;
 const RAD=Math.PI/180;
 // A vertiport pressed from no farther than this stands large in the view already (globe.flyToVertiport).
 const PRESSED_PORT_STAYS_M=800;
+// How steeply one looks down on it there (rad).
+const PORT_LOOK_DOWN=1.05;
 // How long a press waits at most for the picture it is looked up in to be whole (press).
 const PRESS_WAITS_MS=1500;
 // Two presses on an aircraft within this are one double click.
@@ -2253,10 +2255,19 @@ export class LiveGlobe {
   // Where a region is seen whole (overview_view.js), as the shader sweep and the camera take it. The flat map has a view of
   // its own: north up, straight down.
   overviewPlace() {
-    const box=this.mapBox(),covers=this.viewer.canvas?.ownerDocument?.querySelectorAll?.(MAP_COVERS)??[];
-    const taken=box.right===undefined?{}:coveredSides(box,[...covers].map(e=>e.getBoundingClientRect()));
+    const box=this.mapBox(),taken=this.takenSides(box);
     for(const [side,least] of Object.entries(MAP_EDGES))taken[side]=Math.max(taken[side]??0,least);
     return overviewView(this.overview?.ports??this.overview?.region??'seoul',box,taken);
+  }
+  // What windows and bars take of the map's sides now.
+  takenSides(box=this.mapBox()) {
+    const covers=this.viewer.canvas?.ownerDocument?.querySelectorAll?.(MAP_COVERS)??[];
+    return box.right===undefined?{}:coveredSides(box,[...covers].map(e=>e.getBoundingClientRect()));
+  }
+  // The middle of what they leave free, 0 to 1 across and down.
+  freeMiddle() {
+    const box=this.mapBox(),{left=0,right=0,top=0,bottom=0}=this.takenSides(box);
+    return [box.width>0?.5+(left-right)/2/box.width:.5,box.height>0?.5+(top-bottom)/2/box.height:.5];
   }
   // Where the map stands on the page now. The sizes its elements answer with by themselves are those of the last picture
   // (frame_pace.js): a side bar that has just come is not in them yet.
@@ -3897,8 +3908,8 @@ export class LiveGlobe {
     camera.lookAt(aim,offset);
   }
   // `pressed`: chosen by a press on it. From close by it fills the view already, and the camera stays where the operator
-  // has put it.
-  flyToVertiport(frame,range=520,{screenX=.5,instant=false,pressed=false}={}) {
+  // has put it. `screenX`, `screenY`: where on the map it comes to stand, in the middle of what is free if not said.
+  flyToVertiport(frame,range=520,{screenX,screenY,instant=false,pressed=false}={}) {
     const C=this.C;
     if(this.buildingsEnabled && this.buildingProvider==='vworld_3d')
       this.offThreadFetch?.prepareIndex?.(frame.longitude,frame.latitude,
@@ -3912,23 +3923,25 @@ export class LiveGlobe {
     if(pressed&&this.selected)return;
     this.motion.cancel();this.stopTracking();this.select(null);
     if(this.watchActive&&!instant&&far>600){
-      this.queueWatchView(()=>this.flyToVertiport(frame,range,{screenX,instant:true}));
+      this.queueWatchView(()=>this.flyToVertiport(frame,range,{screenX,screenY,instant:true}));
       return;
     }
     if(!instant && Number.isFinite(far))this.cue('trn.fly',{duration:1.6,distanceM:Math.abs(far-range)});
     const heading=C.Math.toRadians(frame.heading_deg ?? 0),frustum=this.viewer.camera.frustum;
     let cameraCentre=centre;
-    if(screenX!==.5 && Number.isFinite(frustum?.fovy)){
-      const offset=(screenX-.5)*2*range*Math.tan(frustum.fovy/2)*frustum.aspectRatio;
+    const free=screenX===undefined||screenY===undefined?this.freeMiddle?.()??[.5,.5]:[],x=screenX??free[0],y=screenY??free[1];
+    if((x!==.5||y!==.5) && Number.isFinite(frustum?.fovy)){
+      // The camera aims beside it: to its left for a place at the right, short of it on the ground for a place higher up.
+      const half=2*range*Math.tan(frustum.fovy/2),aside=(x-.5)*half*frustum.aspectRatio,short=(.5-y)*half/Math.sin(PORT_LOOK_DOWN);
       cameraCentre=C.Matrix4.multiplyByPoint(C.Transforms.eastNorthUpToFixedFrame(centre),
-        new C.Cartesian3(-offset*Math.cos(heading),offset*Math.sin(heading),0),new C.Cartesian3());
+        new C.Cartesian3(-aside*Math.cos(heading)-short*Math.sin(heading),aside*Math.sin(heading)-short*Math.cos(heading),0),new C.Cartesian3());
     }
     if(this.entityScene)this.entityScene.modelsMoving=!instant;
     const token=this.destinationPreparation?.start(centre);
     this.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(cameraCentre,120),{duration:instant?0:1.6,
       complete:()=>this.destinationPreparation?.arrive(token),
       cancel:()=>{if(this.destinationPreparation?.active?.token===token)this.destinationPreparation.cancel();},
-      offset:new C.HeadingPitchRange(heading,-1.05,range)});
+      offset:new C.HeadingPitchRange(heading,-PORT_LOOK_DOWN,range)});
   }
   // ---- multi-flight setup ------------------------------------------------
   showDemandPairs(pairs,options={}) {const count=this.pairLayer.show(pairs,options);this.viewer.scene.requestRender();return count;}

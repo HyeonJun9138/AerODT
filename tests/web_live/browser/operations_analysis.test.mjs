@@ -214,7 +214,7 @@ test('day results explain what the counts represent and hide a redundant breadcr
     assert.doesNotMatch(view.content.textContent,/도래|인회|미이행/);
     view.tabs.children[1].click();await settle();
     assert.equal(view.tab,'sorties');
-    assert.deepEqual(view.subtabs.children.map(button=>button.textContent),['비행편','버티포트','기체','이착륙장']);
+    assert.deepEqual(view.subtabs.children.map(button=>button.textContent),['비행편','버티포트','기체','FATO']);
     assert.doesNotMatch(view.content.textContent,/소티/);
     view.tabs.children[2].click();await settle();
     assert.deepEqual(view.subtabs.children.map(button=>button.textContent),['대기 원인','계획과 실제','운항 판단']);

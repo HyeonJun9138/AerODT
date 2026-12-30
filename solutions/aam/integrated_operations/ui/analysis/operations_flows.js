@@ -3,7 +3,7 @@ import {rankingChart,value,minutes,clock,withCommas} from './operations_charts.j
 const BASE='/api/simulation/analysis';
 const ROLE={both:'이착륙 공용',takeoff:'이륙 전용',landing:'착륙 전용',unknown:'기록 없음'};
 const OUTCOME={selected:'배정',assigned:'배정',hold:'대기',holding:'순서 대기',granted:'허가',released:'해제',refused:'거절'};
-const NODE={allocate:'이착륙장',arrival_gate_after_touchdown:'착륙 후 주기장',gate_admission:'주기장 진입',departure_ground:'지상 이동',terminal_departure:'이륙 경로',terminal_arrival:'접근 경로',slot_arrival:'도착 순서',slot_departure:'출발 순서',departure_slot:'공용 이착륙장 간격'};
+const NODE={allocate:'FATO',arrival_gate_after_touchdown:'착륙 후 주기장',gate_admission:'주기장 진입',departure_ground:'지상 이동',terminal_departure:'이륙 경로',terminal_arrival:'접근 경로',slot_arrival:'도착 순서',slot_departure:'출발 순서',departure_slot:'공용 FATO 간격'};
 const IO={cancelled:'중단',request_started:'요청 시작',received:'수신 완료',accepted_by_data:'저장 접수',failed:'실패',not_modified:'변경 없음',local_response_sent:'로컬 응답 전송',local_send_batch:'로컬 상태 전송',transport_failed:'전송 실패',transport_closed_or_failed:'연결 종료 또는 실패',closed:'연결 종료'};
 const KIND={source_cancelled:'수집 중단',source_request:'외부 자료 요청',source_received:'외부 자료 수신',source_registered:'자료 저장 접수',source_error:'수집 오류',source_unchanged:'자료 변경 없음',http_request:'운영 요청 수신',http_result:'운영 응답 전송',stream_delivery:'화면 상태 전송',rehearsal_request:'운영 연습 요청',rehearsal_decision:'운영 연습 판단'};
 
@@ -16,20 +16,20 @@ export function renderFatos(view){
   }
   const rows=view.showIdlePads?[...active,...idle]:active;
   const toggle=idle.length?view.button(
-    view.showIdlePads?'미사용 이착륙장 접기':`미사용 이착륙장 ${value(idle.length)}곳 더 보기`,
+    view.showIdlePads?'미사용 FATO 접기':`미사용 FATO ${value(idle.length)}곳 더 보기`,
     ()=>{view.showIdlePads=!view.showIdlePads;view.paintMain();},
     {class:'oa-idle-pads','data-focus':'idle-pads','aria-expanded':String(!!view.showIdlePads)}):null;
   const label=p=>`${view.portName(p.vertiport)} ${p.fato}`;
-  view.content.append(view.card('이착륙장별 진입 대기',['비행편별 진입 대기를 더한 시간 (분)','공중 대기와 겹칠 수 있습니다.'],
+  view.content.append(view.card('FATO별 진입 대기',['비행편별 진입 대기를 더한 시간 (분)','공중 대기와 겹칠 수 있습니다.'],
     rankingChart(view.doc,active.filter(p=>p.terminal_wait_s>0).sort((a,b)=>b.terminal_wait_s-a.terminal_wait_s),{
       label,metric:p=>p.terminal_wait_s,format:minutes,limit:12,onPick:p=>view.drill({vertiport:p.vertiport,fato:p.fato})}),
       view.button('대기 원인 보기',()=>view.open('diagnostics'))),
-    view.card('이착륙장별 운항 내역',[`계획 또는 운항 기록이 있는 이착륙장 ${value(active.length)}곳`,'이륙 시점이 없는 기록은 추정하지 않습니다.'],
-      toggle,rows.length&&view.table(['버티포트 / 이착륙장','용도','계획 출발 / 도착','배정 출발 / 도착','관측 이륙 / 착륙','진입 대기','경로 보호 시간'],rows.map(p=>[
+    view.card('FATO별 운항 내역',[`계획 또는 운항 기록이 있는 FATO ${value(active.length)}곳`,'이륙 시점이 없는 기록은 추정하지 않습니다.'],
+      toggle,rows.length&&view.table(['버티포트 / FATO','용도','계획 출발 / 도착','배정 출발 / 도착','관측 이륙 / 착륙','진입 대기','경로 보호 시간'],rows.map(p=>[
         view.button(label(p),()=>view.drill({vertiport:p.vertiport,fato:p.fato}),{class:'oa-text-button'}),ROLE[p.role]||p.role,
         `${value(p.planned_departures)} / ${value(p.planned_arrivals)}`,`${value(p.assigned_departures)} / ${value(p.assigned_arrivals)}`,
         `${value(p.takeoffs)} / ${value(p.landings)}`,minutes(p.terminal_wait_s),minutes(p.protected_s)]))),
-    Object.assign(view.note('경로 보호 시간과 이착륙장 점유 시간은 다릅니다.'),{title:'같은 이착륙장에서는 접근 간격을 유지합니다. 다른 이착륙장과 경로가 겹치면 먼저 진입한 기체가 벗어날 때까지 기다립니다.'}));
+    Object.assign(view.note('경로 보호 시간과 FATO 점유 시간은 다릅니다.'),{title:'같은 FATO에서는 접근 간격을 유지합니다. 다른 FATO와 경로가 겹치면 먼저 진입한 기체가 벗어날 때까지 기다립니다.'}));
 }
 
 // The recorded reason is the filter key and remains unchanged in exports.
@@ -48,11 +48,11 @@ export function decisionText(recorded){
 const REASON=new Map([
   ['접근 진행, 도착 예측 갱신','접근 중, 도착 예정 시각 갱신'],
   ['실제 기체의 도착 수요와 연계 출발 준비 확인','도착 예정 기체와 연결편 출발 준비 확인'],
-  ['연결 항로와 FATO별 출발 및 진입 대기 비교','항로와 이착륙장별 출발 및 진입 대기 비교'],
+  ['연결 항로와 FATO별 출발 및 진입 대기 비교','항로와 FATO별 출발 및 진입 대기 비교'],
   ['목적지 GATE 수용량 및 연계 출발 준비 대기 (GATE 유지)','주기장에서 목적지 주기 공간과 연결편 출발 준비 대기'],
   ['관측된 구간 이탈','기체가 해당 구간을 벗어남'],
-  ['이륙 경로 또는 패드 점유','이륙 경로나 이착륙장을 사용 중'],
-  ['접근 허가, 최종 패드 재확인','접근 허가, 착륙할 이착륙장 재확인'],
+  ['이륙 경로 또는 패드 점유','이륙 경로나 FATO를 사용 중'],
+  ['접근 허가, 최종 패드 재확인','접근 허가, 착륙할 FATO 재확인'],
   ['예측 슬롯 대기','예상 진입 순서 대기'],
   ['출발 슬롯 재확인','출발 순서 재확인'],
 ]);
@@ -60,7 +60,7 @@ const REASON=new Map([
 export function renderFlows(view){
   const decisions=view.report?.decisions||{};
   const records=decisions.recent||[];
-  const table=view.table(['운항 시각','비행편','판단 / 결과','이착륙장','사유 / 관련 기체'],records.map(r=>[
+  const table=view.table(['운항 시각','비행편','판단 / 결과','FATO','사유 / 관련 기체'],records.map(r=>[
     clock(r.time_s),view.button(r.flight_id,()=>view.drill({query:r.flight_id},r.flight_id),{class:'oa-text-button'}),
     `${NODE[r.node]||r.node}, ${OUTCOME[r.outcome]||r.outcome}`,r.fato||`${r.departure_fato||'—'} → ${r.arrival_fato||'—'}`,
     `${decisionText(r.reason)}${r.blockers?.length?` (${r.blockers.map(b=>b.flight_id).join(', ')})`:''}`,
@@ -68,7 +68,7 @@ export function renderFlows(view){
   table.setAttribute('class','oa-table-wrap oa-flow-table');
   view.content.append(view.kpis([
     ['기록된 운항 판단',value(decisions.total),'배정, 대기, 허가, 해제'],
-    ['이착륙장 변경',value(decisions.fato_reassignments),'출발과 도착 배정 각각 집계'],
+    ['FATO 변경',value(decisions.fato_reassignments),'출발과 도착 배정 각각 집계'],
   ]),view.card('대기 사유','같은 사유의 연속 대기는 1회 기록, 판단 횟수와 대기 기체 수는 별개',
     rankingChart(view.doc,decisions.hold_reasons||[],{label:r=>decisionText(r.reason),metric:r=>r.count,limit:12,
       onPick:r=>view.drill({decision_reason:r.reason})})),

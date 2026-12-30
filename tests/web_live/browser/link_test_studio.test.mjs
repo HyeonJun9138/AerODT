@@ -291,44 +291,33 @@ function framed({studioFrame=true,state={}}={}){
     createElementNS:(_space,tag)=>document.createElement(tag)};
   const host=document.createElement('div'),views=document.createElement('div'),tools=document.createElement('div');
   let scenes=0;
-  if(studioFrame)host.studioFrame={views,tools,key:'link_test',scene:()=>{scenes++;}};
+  const bar={set:spec=>Object.assign(bar,spec)};
+  if(studioFrame)host.studioFrame={bar,views,tools,key:'link_test',scene:()=>{scenes++;}};
   const answers={'/api/visual-assets':{assets:[{asset_id:'kp2a',kind:'aircraft',uri:'/visual-assets/kp2a.glb',title:'KP-2A',attribution:'KP-2A · AMVLab'}]},
     '/api/twinning-test':{enabled:false,connected:false,host:'0.0.0.0',port:5005,transport:'jsonl_tcp',session_id:1,count:0,sensors:{},devices:[],...state},
     '/api/twinning-test/history':{session_id:1,now_s:0,rows:[]}};
   const fetch=async url=>({ok:true,json:async()=>answers[url]});
   const s=new LinkTestStudio({document,window:{},host,fetch,style:async()=>{}});
-  return {s,host,views,tools,events,scenes:()=>scenes,settle:()=>new Promise(resolve=>setTimeout(resolve,5))};
+  return {s,host,bar,events,scenes:()=>scenes,settle:()=>new Promise(resolve=>setTimeout(resolve,5))};
 }
 
-test('in the studio frame the airframe fills the page: the bar holds the airframe, the mode, the status and the action; the panels float and shut',async()=>{
-  const {s,views,tools,events,scenes,settle}=framed();
+test('in the studio frame the airframe fills the page: the bar holds the airframe, the status and the one action; one panel holds the rest',async()=>{
+  const {s,bar,events,scenes,settle}=framed();
   await s.start();await settle();
   try{
   assert.equal(scenes(),1,'the page asks for the whole place under the bar');
-  assert.equal(s.dialog.querySelector('.lts-bar'),null,'no second bar inside the page');
-  // Beside the title: which airframe is linked. At the end: the panels' buttons, then the status, 시험 모드 and the action it arms.
-  assert.deepEqual(views.children.map(node=>node.className),['lts-bar__views']);
-  assert.equal(views.querySelector('.lts-asset'),s.$('asset'));assert.equal(s.$('asset').value,'kp2a');
-  assert.deepEqual(tools.querySelectorAll('.adt-float-toggle').map(node=>node.title),['연결','계기','수신 항목','최근 60초']);
-  const end=tools.querySelector('.lts-bar__end');
-  for(const key of ['mode','status','start','stop'])assert.ok(end.querySelectorAll(`[data-tt=${key}]`).length===1,key);
-  assert.deepEqual(end.children.map(node=>node.getAttribute('data-tt')??node.children.find(child=>child.getAttribute('data-tt'))?.getAttribute('data-tt')),
-    ['status','mode','start','stop'],'the switch stands next to the action it arms');
-  assert.equal(s.$('status').textContent,'수신 꺼짐');assert.equal(s.$('status').dataset.tone,'idle');
-  // A button that cannot be pressed says why on hover.
-  assert.deepEqual([s.$('start').disabled,s.$('start').title],[true,'시험 모드 켜기 필요']);
+  assert.equal(bar.doc.label,'KP-2A');assert.equal(s.$('asset').value,'kp2a');
+  assert.deepEqual([bar.state.text,bar.state.tone],['수신 꺼짐','idle']);
+  assert.deepEqual(bar.tools.map(tool=>tool.id),['view','panel']);
+  assert.deepEqual([bar.primary.label,bar.primary.disabled],['수신 시작',false],'one action at a time');
   assert.deepEqual([s.$('calibrate').disabled,s.$('calibrate').title],[true,'자세 수신 중에만 설정']);
   // Which MAVLink output moves which part is a disclosure of its own, shut, and only for MAVLink.
   const channels=s.part('channels');
   assert.equal(channels.tagName,'DETAILS');assert.equal(channels.getAttribute('open'),null);assert.equal(channels.hidden,true);
-  assert.deepEqual([s.$('start').hidden,s.$('stop').hidden],[false,true],'one action at a time');
-  // Only the link is open at first; the rest is a button away, and shuts again.
-  assert.deepEqual(['link','instruments','received','history'].map(id=>s.panels.isOpen(id)),[true,false,false,false]);
-  const toggle=tools.querySelectorAll('.adt-float-toggle')[1];
-  toggle.click();assert.equal(s.panels.isOpen('instruments'),true);
-  toggle.click();assert.equal(s.panels.isOpen('instruments'),false);
-  // No panel repeats its name inside, and nothing is behind tabs any more.
-  assert.equal(s.dialog.querySelectorAll('.adt-seg').length,0);
+  // The link is in sight at first; the rest are the panel's other tabs.
+  assert.deepEqual(['link','instruments','received','history'].map(id=>s.part(id).hidden),[false,true,true,true]);
+  s.panel.tabs.root.children[1].click();
+  assert.deepEqual(['link','instruments'].map(id=>s.part(id).hidden),[true,false]);
   // The credits are handed to the studio's 출처, not drawn on the ground.
   assert.equal(s.dialog.querySelector('[data-tt=engine-credit]'),null);
   const credits=events.findLast(event=>event.type==='aerodt-credits').detail;
@@ -339,21 +328,20 @@ test('in the studio frame the airframe fills the page: the bar holds the airfram
   assert.equal(s.$('model-status').textContent,'지도 엔진 없음');
   }catch(error){s.destroy();throw error;}
   s.destroy();
-  assert.deepEqual([views.children.length,tools.children.length],[0,0],'leaving takes its parts out of the bar');
   assert.equal(events.at(-1).detail.shown,false);
 });
 
-test('the row under the airframe gives up what the open instruments panel shows in full',async()=>{
-  const {s,tools,settle}=framed({state:{enabled:true,connected:true,sensors:{attitude:{status:'receiving'},gps:{status:'receiving'}},
+test('the row under the airframe gives up what the open instruments show in full',async()=>{
+  const {s,bar,settle}=framed({state:{enabled:true,connected:true,sensors:{attitude:{status:'receiving'},gps:{status:'receiving'}},
     attitude:{roll_deg:1,pitch_deg:2,yaw_deg:3},gps:{latitude_deg:37.5,longitude_deg:127,altitude_m:40},asset_id:'kp2a'}});
   await s.start();await settle();
   try{
     assert.deepEqual([...s.labels.keys()],['imu','gps'],'with the instruments shut, the JSON sender\'s attitude and position stand under the airframe');
-    tools.querySelectorAll('.adt-float-toggle')[1].click();s.paint();
+    s.panel.tabs.root.children[1].click();s.paint();
     assert.deepEqual([...s.labels.keys()],[]);
-    tools.querySelectorAll('.adt-float-toggle')[1].click();s.paint();
+    s.panel.tabs.root.children[0].click();s.paint();
     assert.deepEqual([...s.labels.keys()],['imu','gps']);
-    assert.deepEqual([s.$('start').hidden,s.$('stop').hidden],[true,false]);
+    assert.equal(bar.primary.label,'수신 중지');
   }finally{s.destroy();}
 });
 
@@ -372,15 +360,5 @@ test('what an action met is said once, at the top of the ground; a receiver that
     // It answers again: the chip is the receiver's once more.
     s.say(null);s.paint();
     assert.deepEqual([s.$('error').textContent,s.$('status').textContent,s.$('status').dataset.tone,s.$('status').title],['','수신 꺼짐','idle','']);
-  }finally{s.destroy();}
-});
-
-test('without the studio the same parts stand in a bar of the page\'s own',async()=>{
-  const {s,settle}=framed({studioFrame:false});
-  await s.start();await settle();
-  try{
-    const bar=s.dialog.children[0];
-    assert.equal(bar.className,'lts-bar');
-    assert.ok(bar.querySelector('.lts-asset')&&bar.querySelector('.adt-float-toggles')&&bar.querySelector('.lts-bar__end'));
   }finally{s.destroy();}
 });

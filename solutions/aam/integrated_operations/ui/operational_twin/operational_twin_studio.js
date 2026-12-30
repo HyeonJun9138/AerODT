@@ -5,20 +5,21 @@
 // source on the operations side (운용 현장), the three things it sends, and the P2D
 // interface, the twinning module and the current state in the digital twin. The picture is
 // the page's scene (DESIGN.md "바깥과 안"): it stands on the page's ground, and each block is a
-// button whose detail floats at the right (shell/scene_panels.js). Which view, and where the
-// link stands, are in the frame's one bar. The twinning view is laid out on the ground.
+// button whose detail opens in the page's one panel. Which view, and where the link stands,
+// are in the frame's one bar. The twinning view is laid out on the ground.
 // The Twin's reception itself is the existing Physical UAM input (GET /api/live/uam).
 // This page reads it once a second while it is on screen and holds no state of its own.
 import {StudioKit} from '../studio_kit.js';
 import {missionStage} from '../../../../../platform/web/entity_details.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {PHONE,sidePanel} from '../../../../../platform/web/design_system/parts.js';
+import {moreRows} from '../../../../../platform/web/shell/stage_tools.js';
 import {BLOCKS,DEFAULT_PORT,DOMAINS,FLOWS,LINK_TONES,SENDER_KIT,aircraftRows,blockTitle,currentState,linkLine,linkState,operationsReported,packetRate,
   sensorName,sourceParts,sourceUrl,twinningStages} from './link_model.js';
 
 const STYLE=new URL('./operational_twin.css',import.meta.url).href;
 const KIT=new URL('./sender_kit/',import.meta.url).href;
 const POLL_MS=1000;
-const VIEWS=[['link','연결'],['twinning','트위닝']];
+const VIEWS=[['link','연결 상태'],['twinning','기체 상태']];
 
 function loadStyle(document){
   const head=document.head,present=head.querySelector('link[data-operational-twin-style]');
@@ -30,20 +31,6 @@ function loadStyle(document){
   return link.ready;
 }
 const seconds=value=>Number.isFinite(value)?`${value.toFixed(2)} s`:'—';
-// On a phone held upright the detail panel is a sheet along the foot of the page (shell/scene_panels.js sheet()): the
-// picture's place is marked while it is (data-sheet), with how much of it the sheet covers, from its foot up to the
-// sheet's top, in a property of its own.
-function watchSheet(window,panels,scene,name){
-  const Observer=window?.ResizeObserver;if(!Observer||!panels?.root||!scene?.style)return null;
-  const measure=()=>{
-    const sheet=panels.sheet(),cover=sheet?Math.max(0,Math.round(scene.getBoundingClientRect().bottom-panels.root.getBoundingClientRect().top)):0;
-    if(scene.dataset.sheet!==String(sheet))scene.dataset.sheet=String(sheet);
-    scene.style.setProperty(name,`${cover}px`);
-  };
-  const watch=new Observer(measure);watch.observe(panels.root);watch.observe(scene);
-  return watch;
-}
-
 export class OperationalTwinStudio extends StudioKit{
   constructor({document=globalThis.document,window=document?.defaultView,host,fetch=(...args)=>globalThis.fetch(...args),style=loadStyle,
     now=()=>globalThis.performance.now(),setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}={}){
@@ -69,8 +56,7 @@ export class OperationalTwinStudio extends StudioKit{
     if(this.timer!==null)this.clearTimer(this.timer);
     this.timer=null;this.document.removeEventListener?.('visibilitychange',this.onVisible);
   }
-  destroy(){this.deactivate();this.sheetWatch?.disconnect();this.sheetWatch=null;this.panels?.destroy();this.panels=null;
-    for(const node of this.frameNodes??[])node.remove?.();this.frameNodes=[];this.root?.remove();this.root=null;}
+  destroy(){this.deactivate();this.sidePanel?.destroy();this.sidePanel=null;this.root?.remove();this.root=null;}
   schedule(ms){
     if(this.timer!==null)this.clearTimer(this.timer);
     this.timer=this.setTimer(()=>{this.timer=null;void this.poll();},ms);
@@ -122,35 +108,29 @@ export class OperationalTwinStudio extends StudioKit{
   }
 
   // ---- frame
-  // The picture fills the page (DESIGN.md "바깥과 안"). The two views stand beside the frame's title; the detail panel's
-  // button and where the link stands at the bar's end. The chosen block's detail floats at the picture's right
-  // (shell/scene_panels.js). Without the frame (a test's bare host) the same parts stand in a bar of the page's own.
+  // The picture fills the page. The two views and where the link stands are in the bar; the chosen block's detail is
+  // the page's one panel, which the block itself opens.
   build(){
     const h=this.h.bind(this),frame=this.host.studioFrame??null;
-    this.root=h('div',{class:'vs-root ot-root',role:'region','aria-label':'운용 트위닝'});
-    this.views=h('div',{class:'adt-seg ot-views',role:'group','aria-label':'화면'},...VIEWS.map(([id,text])=>
-      h('button',{type:'button',text,dataset:{view:id},'aria-pressed':String(id===this.view),onclick:()=>this.show(id)})));
-    // Where the link stands. Pressed, it opens the source's settings.
-    this.linkChip=h('button',{type:'button',class:'adt-chip ot-link',dataset:{tone:'idle'},title:'연결 설정',
-      onclick:()=>{this.show('link');this.select('source',{open:true});}},
-      this.live.linkLabel=h('span',{class:'ot-link__label'}),this.live.linkAddress=h('span',{class:'ot-link__address'}));
-    const end=h('div',{class:'ot-bar__end'});
+    this.bar=frame?.bar??null;this.barKey='';
+    this.root=h('div',{class:'vs-root ot-root',role:'region','aria-label':'디지털 트윈'});
     this.linkView=this.buildLink();this.twinningView=this.buildTwinning();
-    this.root.append(...(frame?[]:[h('header',{class:'ot-bar'},this.views,h('span',{class:'ot-bar__spacer'}),end)]),
-      h('div',{class:'ot-body'},this.linkView,this.twinningView));
+    this.root.append(h('div',{class:'ot-body'},this.linkView,this.twinningView));
     this.host.append(this.root);
-    if(frame){frame.scene();frame.views.append(this.views);}
-    const tools=frame?frame.tools:end;
-    const P=this.panels=new ScenePanels({document:this.document,host:this.linkView,toggles:tools,page:'operational_twin'});
-    P.group.className+=' ot-panel-toggles';
-    this.detailPanel=P.add({id:'detail',title:'상세',icon:'info',dock:'right',open:true,body:this.inspector});
-    this.detailTitle=this.detailPanel.head.querySelector('.adt-float__title');
-    // On a phone held upright the picture scrolls in what the sheet leaves above it (--ot-sheet).
-    this.sheetWatch=watchSheet(this.window,P,this.linkView,'--ot-sheet');
-    this.divider=h('span',{class:'adt-bar-divider','aria-hidden':'true'});
-    tools.append(this.divider,this.linkChip);
-    this.frameNodes=frame?[this.views,this.divider,this.linkChip]:[];
+    frame?.scene();frame?.title?.('디지털 트윈');
+    this.sidePanel=sidePanel(this.document,this.linkView,{title:blockTitle(this.node),open:!this.window?.matchMedia?.(PHONE)?.matches});
+    this.sidePanel.body.append(this.inspector);
     this.show(this.view);
+  }
+  paintBar(state,address){
+    if(!this.bar)return;
+    const key=[this.view,state.level,state.label,address].join('|');if(key===this.barKey)return;
+    this.barKey=key;
+    this.bar.set({
+      views:{kind:'tabs',label:'보기',items:VIEWS.map(([id,label])=>({id,label})),value:this.view,onChange:id=>this.show(id)},
+      state:{text:[state.label,address].filter(Boolean).join(' '),tone:LINK_TONES[state.level]??'idle'},
+      menu:()=>moreRows({document:this.document}),
+    });
   }
   nodeButton(id,icon){
     const sub=this.live[`${id}Sub`]=this.h('span',{class:'ot-node__sub'});
@@ -191,10 +171,6 @@ export class OperationalTwinStudio extends StudioKit{
     if(!this.root)return;
     this.root.dataset.view=view;
     this.linkView.hidden=view!=='link';this.twinningView.hidden=view!=='twinning';
-    for(const button of this.views.children)button.setAttribute('aria-pressed',String(button.dataset.view===view));
-    // The detail belongs to the picture: its button stands in the bar only beside it.
-    if(this.panels)this.panels.group.hidden=view!=='link';
-    if(this.divider)this.divider.hidden=view!=='link';
     if(view==='link')this.select(this.node);else this.paint();
   }
   // open: the block was pressed on the picture, so a detail panel that was put away comes back for it.
@@ -202,12 +178,8 @@ export class OperationalTwinStudio extends StudioKit{
     this.node=node;
     for(const button of this.board.querySelectorAll('[data-node]'))button.setAttribute('aria-pressed',String(button.dataset.node===node));
     this.inspector.replaceChildren(...this.panel(node));
-    if(this.detailPanel){
-      const title=blockTitle(node),flow=FLOWS.find(item=>item.id===node);
-      this.text(this.detailTitle,title);this.detailPanel.panel.setAttribute('aria-label',title);
-      this.panels.setMeta('detail',flow?(flow.required?'필수':'선택'):'');
-      if(open)this.panels.set('detail',true);
-    }
+    this.sidePanel?.title(blockTitle(node));
+    if(open)this.sidePanel?.open();
     this.paint();
   }
 
@@ -221,26 +193,24 @@ export class OperationalTwinStudio extends StudioKit{
       ...this.kit()];
     if(node==='source'){
       const known=sourceParts(this.report?.source_url),enter=event=>{if(event.key==='Enter')void this.connect();};
-      const where='이 PC, 내부망 또는 VPN의 IPv4 주소';
       // Built before the first reading, the fields take the source's address once, when it is known.
       this.prefill=!known;
-      this.hostInput=h('input',{type:'text',class:'adt-input adt-input--s ot-host',inputMode:'decimal',autocomplete:'off',placeholder:'192.168.0.12',
-        value:known?.host??'','aria-label':'송신 서버 IP 주소',title:where,onkeydown:enter});
+      this.hostInput=h('input',{type:'text',class:'adt-input ot-host',inputMode:'decimal',autocomplete:'off',placeholder:'192.168.0.12',
+        value:known?.host??'','aria-label':'송신 서버 IP 주소',onkeydown:enter});
       this.hostInput.setAttribute('spellcheck','false');
-      this.portInput=h('input',{type:'number',class:'adt-input adt-input--s ot-port',min:1024,max:65535,value:String(known?.port??DEFAULT_PORT),'aria-label':'포트',onkeydown:enter});
-      this.connectButton=this.button('연결',{primary:true,title:'연결하면 0.1초마다 조회',onclick:()=>void this.connect()});
+      this.portInput=h('input',{type:'number',class:'adt-input ot-port',min:1024,max:65535,value:String(known?.port??DEFAULT_PORT),'aria-label':'포트',onkeydown:enter});
+      this.connectButton=this.button('연결',{primary:true,small:false,onclick:()=>void this.connect()});
       this.disconnectButton=this.button('연결 해제',{onclick:()=>void this.disconnect()});
       this.enableButton=this.button('수신 켜기',{onclick:()=>void this.enable()});
       return [h('div',{class:'ot-form'},
-          h('label',{class:'adt-field',title:where},h('span',{text:'IP 주소'}),this.hostInput),
+          h('label',{class:'adt-field'},h('span',{text:'IP 주소'}),this.hostInput),
           h('label',{class:'adt-field'},h('span',{text:'포트'}),this.portInput)),
         h('div',{class:'ot-actions'},this.connectButton,this.disconnectButton,this.enableButton),
         this.live.sourceState=h('p',{class:'ot-state',role:'status'}),this.live.sourceNotice=h('p',{class:'ot-notice',role:'alert'}),
         ...this.kit()];
     }
     if(node==='p2d')return [this.live.p2dTiles=h('div',{class:'ot-tiles ot-tiles--3'}),this.live.p2dClock=h('p',{class:'ot-figure'})];
-    if(node==='twinning')return [this.live.twinningList=h('ul',{class:'ot-mini-stages'}),
-      h('div',{class:'ot-actions'},this.button('트위닝 보기',{primary:true,onclick:()=>this.show('twinning')}))];
+    if(node==='twinning')return [this.live.twinningList=h('ul',{class:'ot-mini-stages'})];
     return [this.live.stateTiles=h('div',{class:'ot-tiles'})];
   }
   // 송신 측 자료: what the sender's side needs, a row a file, the kind of file as a tag.
@@ -263,14 +233,7 @@ export class OperationalTwinStudio extends StudioKit{
     const report=this.report,state=this.failed?{level:'error',label:'서버 응답 없음'}:linkState(report),parts=sourceParts(report?.source_url);
     const address=parts?`${parts.host}:${parts.port}`:'';
     this.root.dataset.link=state.level;
-    this.text(this.live.linkLabel,state.label);this.text(this.live.linkAddress,address);
-    const tone=LINK_TONES[state.level]??'idle';
-    if(this.linkChip.dataset.tone!==tone)this.linkChip.dataset.tone=tone;
-    // The chip says the word; why, in the server's own words, is its tooltip. Spoken, the word and the address stay apart.
-    const why=this.failed?'서버 응답 없음':state.detail??report?.message??'';
-    this.tip(this.linkChip,why?`${why}, 연결 설정`:'연결 설정');
-    const spoken=`${state.label}${address?` ${address}`:''}, 연결 설정`;
-    if(this.linkChip.getAttribute('aria-label')!==spoken)this.linkChip.setAttribute('aria-label',spoken);
+    this.paintBar(state,address);
     if(this.view==='link')this.paintLink(report,state,address);else this.paintTwinning(report,state);
   }
   paintLink(report,state,address){
@@ -297,7 +260,8 @@ export class OperationalTwinStudio extends StudioKit{
       // One short line; the server's own words (an exception's name among them) are its tooltip.
       const line=this.failed?{text:state.label,detail:''}:linkLine(report,state);
       this.live.sourceState.dataset.level=state.level;
-      this.text(this.live.sourceState,line.text);this.tip(this.live.sourceState,line.detail);
+      // What the bar already says is not said again here.
+      this.text(this.live.sourceState,line.text===state.label?'':line.text);this.tip(this.live.sourceState,line.detail);
       this.text(this.live.sourceNotice,this.notice);
     }else if(this.node==='p2d'){
       // Counts are written as everywhere else on the page (1,200), an unknown one as a dash.

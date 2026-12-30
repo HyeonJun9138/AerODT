@@ -1,4 +1,4 @@
-import {choices} from './instruments.js';
+import {choices,fold} from './instruments.js';
 
 const sources={
   front:[0,0,'앞','Front'],rear:[180,0,'뒤','Rear'],
@@ -31,13 +31,10 @@ export function windControls({t,inlet},flight=false){
   const labels=Object.entries(sources).map(([key,[,,ko,en]])=>[key,t(ko,en)]);
   const title=t('바람이 오는 방향','Wind from');
   return `<div class="fl-inlet" role="group" aria-label="${title}">
-    <div class="fl-inlet-head"><strong>${title}</strong><output>${inletLabel(t,inlet)}</output></div>
+    <div class="fl-inlet-head"><span>${title}</span><output>${inletLabel(t,inlet)}</output></div>
     ${choices('inlet',labels,selected(inlet),'fl-sources')}
-    ${angle('azimuth',t('좌우각','Azimuth'),180)}
-    ${angle('elevation',t('상하각','Elevation'),90)}
-    <small>${t('왼쪽 − / 오른쪽 +, 아래 − / 위 +','Left − / right +, below − / above +')}</small>
-    ${flight?'':'<p class="fl-hint" data-floor-inlet hidden>'+t('아래쪽 송풍, 지면판 내림, 지면 효과 끔',
-      'Wind from below retracts the ground board and suspends ground effect.')+'</p>'}
+    ${fold('angles',t('세부 각도','Exact angles'),angle('azimuth',t('좌우각, 오른쪽 +','Azimuth, right +'),180)+angle('elevation',t('상하각, 위 +','Elevation, above +'),90))}
+    ${flight?'':'<p class="fl-hint" data-floor-inlet hidden>'+t('지면판 내림, 지면 효과 꺼짐','Ground board down, ground effect off')+'</p>'}
   </div>`;
 }
 
@@ -48,7 +45,7 @@ export function syncInlet(v){
   const active=selected(inlet);
   box.querySelector('output').textContent=flight?inletLabel(t,inlet):
     v.options.speed>.04?inletLabel(t,inlet):t('송풍 정지','Blower off');
-  for(const button of box.querySelectorAll('button')){
+  for(const button of box.querySelectorAll('.fl-sources button')){
     button.setAttribute('aria-pressed',String(button.dataset.do==='inlet:'+active));
   }
   for(const field of box.querySelectorAll('input')){

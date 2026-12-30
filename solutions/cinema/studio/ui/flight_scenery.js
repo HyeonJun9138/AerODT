@@ -4,9 +4,6 @@ import {cityLighting,nightDistrict} from './city_lighting.js';
 import {blendWeather,filmWeather} from './film_weather.js';
 import {DISSOLVE_S,weatherProgress} from '/visualization/weather_change.js';
 
-// The aircraft stays near the origin for the turntable and the cabin camera.
-// Geography is east (+X), up (+Y), south (+Z), in metres. A moving shot tracks it.
-export const LANDSCAPES={studio:'실내와 조명',city:'도심 상공',clouds:'구름 위',apron:'버티포트'};
 const DEG=Math.PI/180;
 // The streaks or flakes round the camera at the amount a weather comes with.
 const FALLING=11000;

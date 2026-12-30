@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import {TerminalVisits, displayedRows, occupants, singleSchedule, visitAt, visitWindow, watchDay}
   from '../../../solutions/aam/integrated_operations/ui/operations/terminal_visits.js';
 import {messages} from '../../../visualization/web/terminal_walk/board.js';
+import {PortBoard} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/port_board.js';
+import {bindFlightTerminal,terminalRow} from '../../../solutions/aam/flight_simulation/ui/flight_terminal.js';
+import {RunningPanel} from '../../../solutions/aam/integrated_operations/ui/operations/running_panel.js';
+import {FlightStrip} from '../../../platform/web/shell/flight_strip.js';
+import {pageDocument,settle} from './page_dom.mjs';
+import {miniEvent} from './shell_dom.mjs';
 
 const flight={id:'F_C',aircraft:'A3',seats:4,passengers:3,asset:'kp2a',origin:'VP1',destination:'VP2',
   scheduled:24300,gather_s:24300,boarding_s:24502.4,departure:24530,takeoff:24593,arrival:24978.4,
@@ -246,4 +252,85 @@ test('the first-entry control takes the selected party to the first traveller, e
   assert.equal(current.done,false);
   assert.equal(current.firstVisit,w.time);
   f.destroy();
+});
+
+// ---- the ways in: the card of a vertiport, the menu 시점 of a flight room, the word over the strip
+const inside={layout:{terminal:{plan:{}}}};
+
+test('the card of a vertiport has one way in, where there is an interior, and says why it is off',async()=>{
+  const board=new PortBoard(pageDocument());
+  board.set({id:'VP1',name:'잠실',record:null,visit:null});
+  assert.equal(board.visit.hidden,true);
+  let opened=0,ready;
+  const visit=()=>{opened++;return new Promise(resolve=>{ready=resolve;});};
+  board.set({id:'VP1',name:'잠실',record:null,visit,visitHeld:''});
+  assert.equal(board.visit.hidden,false);
+  assert.equal(board.visit.textContent,'실내 보기');
+  board.visit.onclick();board.visit.onclick();
+  assert.equal(opened,1);
+  assert.equal(board.visit.getAttribute('aria-busy'),'true');
+  ready();await settle();
+  assert.equal(board.visit.getAttribute('aria-busy'),null);
+  board.set({id:'VP1',name:'잠실',record:null,visit,visitHeld:'녹화 중'});
+  board.visit.onclick();
+  assert.equal(opened,1);
+  assert.equal(board.visit.title,'녹화 중');
+});
+
+test('the panel of a running day hands the same way in to that card',()=>{
+  const visited=[],cards=[];
+  const panel={chosen:{port:'VP1',record:{name:'잠실',...inside}},boardName:'VP1',ask:()=>null,api:{},status:{time_s:0},
+    portName:()=>'잠실',board:{set:card=>cards.push(card)},visit:id=>visited.push(id),visitHeld:()=>'직접 조종 중'};
+  RunningPanel.prototype.paintBoard.call(panel);
+  cards[0].visit();
+  assert.deepEqual([visited,cards[0].name,cards[0].visitHeld],[['VP1'],'잠실','직접 조종 중']);
+  panel.chosen.record={name:'잠실',layout:{}};
+  RunningPanel.prototype.paintBoard.call(panel);
+  assert.equal(cards[1].visit,null);
+});
+
+test('a flight room offers the interior only beside a vertiport that has one',()=>{
+  const records=new Map([['VP1',inside],['VP2',{layout:{}}]]);
+  let near={id:'VP1',distance:200};
+  const ports={nearest:()=>near,layers:[{records,deckTop:()=>30}]};
+  const studio={text:ko=>ko,media:{},sight:{},running:true,scene:{vertiports:ports,map:{camera:{}}}};
+  assert.deepEqual([terminalRow(studio).label,terminalRow(studio).icon,terminalRow(studio).disabled],['실내 보기','building',false]);
+  studio.media.recorder={};
+  assert.equal(terminalRow(studio).reason,'녹화 중');
+  for(const other of [null,{id:'VP1',distance:4000},{id:'VP2',distance:200}]){near=other;assert.equal(terminalRow(studio),null);}
+});
+
+test('a press on a deck offers its interior although the room keeps presses from the canvas',()=>{
+  const document=pageDocument(),field=document.createElement('div'),canvas=document.createElement('canvas');
+  field.append(canvas);canvas.getBoundingClientRect=()=>({left:0,top:0});
+  // As bindViewInput does it: the field takes the press on its way down.
+  for(const type of ['pointerdown','pointerup'])field.addEventListener(type,event=>event.stopPropagation(),{capture:true});
+  const layer={records:new Map([['VP1',{id:'VP1',...inside}]]),deckTop:()=>30,floorUnder:()=>({id:'VP1'}),pick:()=>null};
+  const offers=[];let withdrawn=0;
+  const studio={text:ko=>ko,label:()=>'잠실',media:{},sight:{},running:true,view:'chase',panel:{map:field},
+    offer:(name,action)=>{offers.push([name,action.label]);return ()=>withdrawn++;},
+    scene:{C:{Cartesian2:class{}},vertiports:{layers:[layer]},map:{canvas,camera:{getPickRay:()=>({})},scene:{pick:()=>null}}}};
+  bindFlightTerminal(studio,new AbortController().signal);
+  const at=(type,x)=>canvas.dispatchEvent(miniEvent(type,{pointerId:1,isPrimary:true,button:0,clientX:x,clientY:9}));
+  at('pointerdown',9);at('pointerup',9);
+  assert.deepEqual(offers,[['잠실','실내 보기']]);
+  at('pointerdown',9);at('pointerup',80);
+  assert.equal(offers.length,1);
+  assert.equal(withdrawn,1);
+  studio.view='pilot';at('pointerdown',9);at('pointerup',9);
+  assert.equal(offers.length,1);
+});
+
+test('the word over the strip can carry one button, and loses it with the next word',()=>{
+  const document=pageDocument(),strip=new FlightStrip(document,document.createElement('div'));
+  let pressed=0;
+  const action={label:'실내 보기',icon:'building',press:()=>pressed++};
+  strip.word('잠실',{action});strip.word('잠실',{action});
+  const buttons=strip.wordNode.querySelectorAll('button');
+  assert.equal(buttons.length,1);
+  buttons[0].onclick();
+  assert.equal(pressed,1);
+  strip.word('일시정지');
+  assert.equal(strip.wordNode.querySelectorAll('button').length,0);
+  assert.equal(strip.wordNode.textContent,'일시정지');
 });

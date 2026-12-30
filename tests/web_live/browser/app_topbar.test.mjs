@@ -7,9 +7,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {miniDocument,build,miniEvent,FakeObserver} from './shell_dom.mjs';
-import {AppTopbar,NodeLoans,railPlan,railOpen,railLabel} from '../../../platform/web/shell/app_topbar.js';
-import {AppSidebar,FOLD_SHORTCUT,isFoldKey,rowsSignature} from '../../../platform/web/shell/app_sidebar.js';
-import {workspaceSections} from '../../../platform/web/domains/workspace_tasks.js';
+import {AppTopbar,railPlan,railOpen,railLabel} from '../../../platform/web/shell/app_topbar.js';
+import {NodeLoans} from '../../../platform/web/shell/node_loans.js';
+import {AppSidebar,FOLD_SHORTCUT,isFoldKey} from '../../../platform/web/shell/app_sidebar.js';
+import {setNavigator,formatRoute} from '../../../platform/web/shell/route.js';
 import {CONTROL_TILES,controlRow} from '../../../platform/web/shell/flight_controls_menu.js';
 
 const web=new URL('../../../platform/web/',import.meta.url);
@@ -62,8 +63,9 @@ function page(){
 function sidebarOn(fixture,options={}){
   const values=new Map(),calls=[];
   const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value))};
-  const sidebar=new AppSidebar({document:fixture.document,window:fixture.window,storage,catalog:()=>catalog,rail:fixture.rail,footer:fixture.footer,
-    onOpenMode:(solution,item)=>calls.push(['mode',solution.id,item.id]),onOpenSolution:solution=>calls.push(['solution',solution.id]),...options}).mount();
+  const sidebar=new AppSidebar({document:fixture.document,window:fixture.window,storage,catalog:()=>catalog,rail:fixture.rail,
+    account:async()=>null,accountMenu:()=>calls.push('menu'),search:()=>calls.push('search'),...options}).mount();
+  setNavigator(route=>{calls.push(formatRoute(route));});
   return {sidebar,calls,values};
 }
 // Where a node stands: its parent and the node after it.
@@ -202,32 +204,6 @@ test('AAM controls share weather, display, settings and sound across flight view
   bar.destroy();
 });
 
-test('the sidebar follows the current task across products and remembers the desktop fold across narrow windows',()=>{
-  const fixture=page(),media={matches:false,addEventListener(name,cb){this.change=cb;}};
-  fixture.window.matchMedia=()=>media;
-  const {sidebar,values}=sidebarOn(fixture);
-  sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  // The three parts of AAM; this installation has no 설계.
-  const [vdt,ops]=sidebar.sections.values();
-  assert.deepEqual([...sidebar.sections.keys()],['drone','uam']);
-  assert.equal(sidebar.domainButton.textContent,'AAM');
-  assert.ok(!sidebar.root.textContent.includes('기체 연결 시험'));
-  assert.ok(!sidebar.root.textContent.includes('모델 비교'));
-  assert.deepEqual(sidebar.wayBack(),{label:'운용',title:'운용으로 돌아가기'});
-  assert.equal(ops.list.hidden,false);assert.equal(vdt.list.hidden,true);
-  vdt.toggle.click();assert.equal(ops.list.hidden,true);assert.equal(vdt.list.hidden,false);
-  sidebar.render();assert.equal(vdt.list.hidden,false,'a refresh preserves the operator’s choice');
-  sidebar.show({surface:'studio',solution:catalog.solutions[1],item:catalog.solutions[1].stages[0].items[0]});
-  assert.equal(vdt.toggle.getAttribute('aria-expanded'),'true');
-  assert.deepEqual(sidebar.wayBack(),{label:'비행 시뮬레이션',title:'비행 시뮬레이션으로 돌아가기'});
-  sidebar.toggle(false);
-  media.matches=true;media.change();assert.equal(sidebar.collapsed,true);
-  sidebar.toggle();assert.equal(sidebar.collapsed,false);
-  fixture.document.body.dispatchEvent(miniEvent('pointerdown'));assert.equal(sidebar.collapsed,true);
-  assert.equal(values.get('aerodt.sidebar.v1'),'expanded');
-  media.matches=false;media.change();assert.equal(sidebar.collapsed,false);
-  sidebar.destroy();
-});
 
 test('the bar is made again only when the set of tools changes, and the buttons that stay are the same elements',()=>{
   const {document,window,rail,footer,$}=page();
@@ -286,22 +262,6 @@ test('elements lent together go back in their old order, even when one stood nex
   assert.equal(loans.size,0);
 });
 
-test("sound and settings stand at the bar's end as icon buttons; the theme stays with the sidebar",()=>{
-  const {document,window,rail,footer,$,body}=page();
-  const bar=new AppTopbar({document,window,rail,footer,visible:button=>!button.hidden&&(!button.dataset.domainOnly||button.dataset.domainOnly===body.dataset.domain)}).mount();
-  bar.show({solution:OPS,item:OPERATIONS});
-  const feet=[...bar.footGroup.children];
-  assert.deepEqual(feet.map(node=>[node.dataset.for,node.getAttribute('aria-label'),node.title,node.getAttribute('aria-pressed')]),
-    [['sound-toggle','소리 켜기','소리 켜기','false'],['settings','설정','설정','false']]);
-  assert.ok(feet.every(node=>node.className.includes('adt-icon-btn')&&node.querySelector('svg')));
-  assert.equal(feet[0].dataset.settingsSourceId,'sound-toggle','the sound controls know it as their own button and play no click for it');
-  let opened=0;$('settings').onclick=()=>{opened++;$('settings').setAttribute('aria-expanded','true');};
-  feet[1].click();bar.sync();
-  assert.equal(opened,1);assert.equal(feet[1].getAttribute('aria-pressed'),'true','settings shows pressed while its window is open');
-  body.dataset.domain='satellite';bar.sync();
-  assert.equal(feet[0].hidden,true,'sound belongs to UAM');
-  assert.equal(bar.footGroup.children[1],feet[1],'the same element');
-});
 
 test('the clock keeps the middle of the bar until the buttons would reach it; then their names fold, then the clock takes its turn',()=>{
   const {document,window,rail,footer}=page();
@@ -319,41 +279,6 @@ test('the clock keeps the middle of the bar until the buttons would reach it; th
   layout({full:300,icons:180});bar.fit();assert.equal(bar.root.dataset.fit,'full','wide again, the names come back');
 });
 
-test('on a map the sidebar lists no tools (they are in the bar), keeps its rows across places, and the rail reaches only the bar',()=>{
-  const fixture=page();
-  const {sidebar,calls}=sidebarOn(fixture);
-  const {body,window}=fixture;
-  sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  assert.deepEqual([body.dataset.appSurface,body.dataset.appSidebar],['map','expanded']);
-  assert.equal(sidebar.topbar.shown,true,'the map has its bar');
-  assert.equal(sidebar.root.querySelectorAll('[data-for]').length,0,'no tool rows under the workspace row');
-  assert.deepEqual([...sidebar.foot.children].map(node=>node.textContent),['밝은 화면'],'sound and settings moved to the bar');
-  const current=()=>sidebar.root.querySelector('.app-sidebar__row[aria-current="page"]');
-  const ops=current();assert.equal(ops.dataset.mode,'operations');
-  const rows=[...sidebar.root.querySelectorAll('.app-sidebar__row')];
-  // A studio and back: the same rows, the current one moves.
-  sidebar.show({surface:'studio',solution:OPS,item:VERTIPORT});
-  assert.equal(sidebar.topbar.shown,false,'a studio has its own bar');
-  assert.equal(current().dataset.mode,'vertiport');
-  sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  assert.deepEqual([...sidebar.root.querySelectorAll('.app-sidebar__row')],rows,'not one row was made again');
-  assert.equal(current(),ops);
-  // Pressing the current row does nothing; another row opens what it stands for.
-  ops.click();rows.find(row=>row.dataset.mode==='vertiport').click();
-  assert.deepEqual(calls,[['mode','design_analysis','vertiport']]);
-  // The rail changes many times a second: the sidebar's rows are not touched, the bar is brought up to date.
-  let made=0;const replace=sidebar.list.replaceChildren.bind(sidebar.list);sidebar.list.replaceChildren=(...nodes)=>{made++;replace(...nodes);};
-  const observer=FakeObserver.all.find(entry=>entry.targets.some(({target})=>target===fixture.rail));
-  fixture.$('mode-analysis').setAttribute('aria-expanded','true');
-  for(let i=0;i<10;i++)observer.fire();
-  window.flush();
-  assert.equal(made,0);
-  assert.equal(sidebar.topbar.root.querySelector('[data-for="mode-analysis"]').getAttribute('aria-pressed'),'true');
-  // The rows are made again when the catalogue's set of rows changes, and only then.
-  const signature=solutions=>rowsSignature('aam',workspaceSections({solutions},'uam','ko'));
-  assert.equal(signature(catalog.solutions),signature(structuredClone(catalog.solutions)));
-  assert.notEqual(signature(catalog.solutions),signature([]));
-});
 
 test("the map's credits are lent to the 출처 list while the map is in sight and go back where they stood when it leaves",()=>{
   const fixture=page(),{$,document,body}=fixture;
@@ -361,30 +286,22 @@ test("the map's credits are lent to the 출처 list while the map is in sight an
   const homes=[$('map-credits'),list,boundaries].map(place);
   const {sidebar}=sidebarOn(fixture);
   sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  const entry=sidebar.credits.entries().find(item=>item.owner==='map');
+  const entry=sidebar.credits.book.entries().find(item=>item.owner==='map');
   assert.ok(entry,'the map is in the list');assert.equal(entry.ion,true,'the ion logo stays in sight');
   assert.deepEqual(entry.nodes,[$('map-credits'),list,boundaries],'Cesium\'s logo, the providers it lists and the boundaries\' sources');
-  assert.equal(sidebar.creditButton.hidden,false);
   sidebar.openCredits(true);
   assert.equal($('map-credits').parentNode.className,'app-credits__group','opened, the list holds the map\'s own elements');
-  assert.equal(sidebar.creditPanel.textContent.includes('Esri'),true);
+  assert.equal(sidebar.credits.root.textContent.includes('Esri'),true);
   // The 3D preview is credited only when it credits something of its own.
   assert.equal(entry.nodes.includes($('preview-credits')),false);
   $('preview-credits').append(build(document,['div.cesium-credit-textContainer',{},'모델 출처']));
   sidebar.openCredits(false);sidebar.openCredits(true);
-  assert.ok(sidebar.credits.entries().find(item=>item.owner==='map').nodes.includes($('preview-credits')));
-  // 시야 집중 puts the sidebar away: everything goes back to the map, and comes again when it ends.
-  body.setAttribute('data-focus','on');sidebar.paintSurface();
-  assert.deepEqual([$('map-credits'),list,boundaries].map(place),homes);
-  assert.equal(sidebar.credits.entries().some(item=>item.owner==='map'),false);
-  assert.equal($('clock').parentNode,body,'the clock with its 시야 집중 button stays on screen');
-  body.removeAttribute('data-focus');sidebar.paintSurface();
-  assert.equal(sidebar.credits.entries().some(item=>item.owner==='map'),true);assert.equal($('clock').parentNode,sidebar.topbar.centre);
+  assert.ok(sidebar.credits.book.entries().find(item=>item.owner==='map').nodes.includes($('preview-credits')));
   // A studio over the map: the map's credits go home and the studio hands its own.
   sidebar.openCredits(true);
   sidebar.show({surface:'studio',solution:OPS,item:VERTIPORT});
   assert.deepEqual([$('map-credits'),list,boundaries].map(place),homes);
-  assert.equal(sidebar.creditButton.hidden,true,'nothing to credit in a plan view');
+  assert.equal(sidebar.credits.mark.hidden,true,'nothing to credit in a plan view');
   sidebar.hide();sidebar.destroy();
   assert.deepEqual([$('map-credits'),list,boundaries].map(place),homes);
 });
@@ -397,18 +314,18 @@ test("the 출처 list keeps every map credit however often it opens; closed, the
   const homes=[$('map-credits'),list,boundaries].map(place);
   const {sidebar}=sidebarOn(fixture);
   sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  const listed=()=>[...sidebar.creditPanel.querySelectorAll('.app-credits__group > *')];
+  const listed=()=>[...sidebar.credits.root.querySelectorAll('.app-credits__group > *')];
   for(const time of [1,2,3]){
     sidebar.openCredits(true);
     assert.deepEqual(listed(),[$('map-credits'),list,boundaries],`opening ${time}`);
-    assert.ok(sidebar.creditPanel.textContent.includes('Esri')&&sidebar.creditPanel.textContent.includes('SGIS'),`opening ${time} names the providers`);
+    assert.ok(sidebar.credits.root.textContent.includes('Esri')&&sidebar.credits.root.textContent.includes('SGIS'),`opening ${time} names the providers`);
     sidebar.openCredits(false);
     assert.deepEqual([$('map-credits'),list,boundaries].map(place),homes,`closed after opening ${time}, back where they stood`);
   }
   // The map shown again while the list is open: what is on loan stays in the list.
   sidebar.openCredits(true);
   sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  assert.deepEqual(sidebar.credits.entries().find(item=>item.owner==='map').nodes,[$('map-credits'),list,boundaries]);
+  assert.deepEqual(sidebar.credits.book.entries().find(item=>item.owner==='map').nodes,[$('map-credits'),list,boundaries]);
   assert.deepEqual(listed(),[$('map-credits'),list,boundaries]);
   sidebar.destroy();
   assert.deepEqual([$('map-credits'),list,boundaries].map(place),homes);
@@ -433,23 +350,22 @@ test("a page's Cesium credit element brings the providers Cesium lists for it; t
   overlay.querySelector('.cesium-credit-lightbox-close').onclick=()=>{overlay.style.display='none';};
   // The page hands its credit element, kept off the page, as scene_credits.js sends it.
   document.dispatchEvent({type:'aerodt-credits',detail:{owner:'sdc_operations',shown:true,nodes:[credit],ion:true,lines:[]}});
-  assert.equal(sidebar.creditButton.hidden,false);
   sidebar.openCredits(true);
-  const group=sidebar.creditPanel.querySelector('.app-credits__group');
+  const group=sidebar.credits.root.querySelector('.app-credits__group');
   assert.deepEqual(group.children,[credit,providers],'the credit element and the providers Cesium lists for it');
-  assert.ok(sidebar.creditPanel.textContent.includes('NASA Blue Marble'));
+  assert.ok(sidebar.credits.root.textContent.includes('NASA Blue Marble'));
   assert.equal(overlay.style.display,'','Cesium\'s lightbox is closed again as it was');
   sidebar.openCredits(false);
   assert.deepEqual(place(providers),home,'closed, the list is back in Cesium\'s lightbox');
   sidebar.openCredits(true);sidebar.openCredits(false);sidebar.openCredits(true);
   assert.equal(asked,1,'Cesium is asked once which lightbox is the element\'s');
-  assert.ok(sidebar.creditPanel.textContent.includes('Bright Star Catalog'));
+  assert.ok(sidebar.credits.root.textContent.includes('Bright Star Catalog'));
   // The page leaves while the list is open: its providers go home, nothing of it stays listed.
   document.dispatchEvent({type:'aerodt-credits',detail:{owner:'sdc_operations',shown:false}});
-  assert.deepEqual(place(providers),home);assert.equal(sidebar.creditPanel.hidden,true,'nothing left to credit');
+  assert.deepEqual(place(providers),home);assert.equal(sidebar.credits.root.hidden,true,'nothing left to credit');
   // A link that opens no lightbox lists nothing and breaks nothing.
   const quiet=build(document,['div',{},['a.cesium-credit-expand-link',{},'Data attribution']]);quiet.querySelector('a').onclick=()=>{};
-  assert.deepEqual(sidebar.providerLists(quiet),[]);
+  assert.deepEqual(sidebar.credits.providerLists(quiet),[]);
   sidebar.destroy();
 });
 
@@ -480,57 +396,7 @@ test("while the bar stands, focus given to a rail button lands on the bar's butt
   bar.destroy();assert.equal(Object.hasOwn($('mode-analysis'),'focus'),false);
 });
 
-test('arrow keys walk the rows past the ones that are off; Ctrl+\\ folds the sidebar from anywhere unless a dialog covers it',()=>{
-  const fixture=page(),{document,body}=fixture;
-  const {sidebar,values}=sidebarOn(fixture);
-  sidebar.show({surface:'map',solution:OPS,item:OPERATIONS});
-  const press=(target,key,extra={})=>{const event=miniEvent('keydown',{key,...extra});target.dispatchEvent(event);return event;};
-  const rows=[...sidebar.root.querySelectorAll('.app-sidebar__domain,.app-sidebar__row')];
-  const words=()=>document.activeElement.textContent;
-  const starts=rows.findIndex(row=>row.textContent==='다수 비행');
-  rows[starts].focus();
-  assert.equal(press(document.activeElement,'ArrowDown').defaultPrevented,true);assert.equal(words(),'버티포트 설계');
-  press(document.activeElement,'ArrowDown');assert.equal(words(),'운항 결과 조회');
-  press(document.activeElement,'ArrowDown');assert.equal(words(),'밝은 화면','the planned rows are passed by');
-  press(document.activeElement,'ArrowUp');press(document.activeElement,'Home');assert.equal(document.activeElement,sidebar.domainButton);
-  press(document.activeElement,'End');assert.equal(document.activeElement,sidebar.creditButton,'the 출처 line is the last row');
-  assert.equal(press(document.activeElement,'ArrowDown',{shiftKey:true}).defaultPrevented,false,'with a modifier the key is not ours');
-  // The fold shortcut, said in the fold button's tooltip.
-  assert.equal(FOLD_SHORTCUT,'Ctrl+\\');
-  assert.equal(sidebar.toggleButton.title,'사이드바 접기 (Ctrl+\\)');assert.equal(sidebar.toggleButton.getAttribute('aria-keyshortcuts'),'Control+\\');
-  assert.equal(isFoldKey({ctrlKey:true,code:'Backslash',key:'\\'}),true);
-  assert.equal(isFoldKey({metaKey:true,code:'Backslash',key:'\\'}),true);
-  assert.equal(isFoldKey({ctrlKey:true,shiftKey:true,code:'Backslash'}),false);
-  assert.equal(isFoldKey({code:'Backslash',key:'\\'}),false);
-  const studioKey=build(document,['input',{}]);body.append(studioKey);
-  press(studioKey,'\\',{ctrlKey:true,code:'Backslash'});
-  assert.deepEqual([sidebar.collapsed,body.dataset.appSidebar,values.get('aerodt.sidebar.v1')],[true,'collapsed','collapsed']);
-  assert.equal(sidebar.toggleButton.title,'사이드바 펼치기 (Ctrl+\\)');
-  const home=build(document,['dialog',{open:true,'data-modal':''}]);body.append(home);
-  press(studioKey,'\\',{ctrlKey:true,code:'Backslash'});assert.equal(sidebar.collapsed,true,'not under a dialog');
-  home.remove();press(studioKey,'\\',{ctrlKey:true,code:'Backslash'});assert.equal(sidebar.collapsed,false);
-  sidebar.destroy();
-  press(studioKey,'\\',{ctrlKey:true,code:'Backslash'});assert.equal(sidebar.collapsed,false,'nothing is listening once it is gone');
-});
 
-test("the bar is the studio frame's bar: fixed beside the sidebar, the frame's height, folding names, everything on the map under it",()=>{
-  const css=read('shell/app_sidebar.css'),js=read('shell/app_topbar.js');
-  assert.match(css,/body\[data-app-sidebar\]\[data-app-surface="map"\]:not\(\[data-focus\]\)\{--app-topbar-height:var\(--adt-bar-height\)\}/,
-    'the map lays itself out under the bar, except in 시야 집중');
-  assert.match(css,/\.app-topbar\{position:fixed;top:0;right:0;left:var\(--app-sidebar-width,248px\);z-index:80;/);
-  assert.match(css,/\.app-topbar\{[^}]*height:var\(--adt-bar-height\)/);
-  assert.match(css,/\.app-topbar\{[^}]*background:var\(--adt-color-frame\)/,'one surface with the sidebar');
-  assert.match(css,/\.app-topbar\{[^}]*container:studio-bar\/inline-size/,'its buttons\' names fold the way a studio\'s do');
-  assert.match(css,/\.app-topbar\{[^}]*transition:left var\(--adt-motion-panel\) var\(--adt-ease\)/);
-  assert.match(css,/#app-topbar #layers \.uam-display-menu\{top:calc\(100% \+ var\(--adt-space-3\) \+ var\(--adt-space-2\)\);right:0;left:auto;/,
-    'the 시각화 menu opens under the bar');
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{[^}]*\.app-topbar/);
-  assert.match(css,/\.app-topbar__foot-button\[aria-pressed="false"\] \.sound-waves\{opacity:/,'sound off reads as on the rail, not by the fill alone');
-  assert.doesNotMatch(css,/font-size:(?:[0-9]|10)px/,'no type under 11 px');
-  assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b(?![\w-])|rgba?\(/,'tokens only');
-  assert.ok(Number(/\.app-topbar\{[^}]*z-index:(\d+)/.exec(css)[1])<Number(/\.app-sidebar\{[^}]*z-index:(\d+)/.exec(css)[1]),'under the sidebar');
-  assert.match(js,/class:tool\?'adt-btn adt-btn--quiet adt-btn--s adt-float-toggle app-topbar__tool'/);
-});
 
 test('a bar still past its end (a phone) gathers its window buttons into the one menu, and spreads them again once it is wider',()=>{
   const {document,window,rail,footer}=page();
@@ -553,4 +419,38 @@ test('a bar still past its end (a phone) gathers its window buttons into the one
   assert.deepEqual([...bar.toolGroup.children].filter(node=>node.classList?.contains?.('app-topbar__tool')),tools,'back in the bar');
   const css=read('shell/app_sidebar.css');
   assert.match(css,/\.app-topbar\[data-compact\] :is\(\.app-topbar__back span,#state-time,#clock-mode\)\{display:none\}/);
+});
+
+test('the rows are addresses, made once; the keys walk them and Ctrl+\\ folds from anywhere but under a dialog',()=>{
+  const fixture=page(),{document,body}=fixture,{sidebar,calls,values}=sidebarOn(fixture);
+  sidebar.show({surface:'map',solution:OPS,item:OPERATIONS,panel:'multi'});
+  assert.deepEqual([body.dataset.appSurface,body.dataset.appSidebar],['map','expanded']);
+  const rows=[...sidebar.root.querySelectorAll('.adt-nav__row')],here=()=>sidebar.root.querySelector('.adt-nav__row[aria-current="page"]')?.textContent;
+  assert.deepEqual([here(),sidebar.topbar.shown],['다중 운용',true]);
+  sidebar.show({surface:'studio',solution:OPS,item:VERTIPORT});
+  assert.deepEqual([here(),sidebar.topbar.shown],['버티포트',false],'a studio has its own bar');
+  assert.deepEqual([...sidebar.root.querySelectorAll('.adt-nav__row')],rows,'not one row was made again');
+  fixture.window.location={hash:'#/uam/design_analysis/vertiport'};
+  rows.find(row=>row.textContent==='버티포트').click();rows.find(row=>row.textContent==='다중 운용').click();
+  assert.deepEqual(calls,['#/uam/design_analysis/operations/multi'],'the row of the open page leads nowhere');
+  // A page inside a section has the section's row marked, and the row leads to the section's first page.
+  fixture.window.location.hash='#/uam/design_analysis/vertiport/terminal';rows.find(row=>row.textContent==='버티포트').click();
+  assert.equal(calls.at(-1),'#/uam/design_analysis/vertiport');calls.length=1;
+  const press=(target,key,extra={})=>{const event=miniEvent('keydown',{key,...extra});target.dispatchEvent(event);return event;};
+  rows[0].focus();press(rows[0],'ArrowDown');assert.equal(document.activeElement,rows[1]);
+  press(rows[1],'End');assert.equal(document.activeElement,sidebar.footButton);
+  assert.equal(FOLD_SHORTCUT,'Ctrl+\\');assert.equal(isFoldKey({ctrlKey:true,shiftKey:true,code:'Backslash'}),false);
+  const field=build(document,['input',{}]);body.append(field);
+  press(field,'\\',{ctrlKey:true,code:'Backslash'});
+  assert.deepEqual([sidebar.collapsed,body.dataset.appSidebar,values.get('aerodt.sidebar.v1')],[true,'collapsed','collapsed']);
+  assert.equal(rows[0].title,rows[0].textContent,'folded, a name is a tip');
+  const home=build(document,['dialog',{open:true,'data-modal':''}]);body.append(home);
+  press(field,'\\',{ctrlKey:true,code:'Backslash'});assert.equal(sidebar.collapsed,true,'not under a dialog');
+  home.remove();sidebar.badge('multi',{text:'62 %'});
+  assert.equal(rows.find(row=>row.dataset.key.endsWith('/multi')).querySelector('.adt-nav__badge').textContent,'62 %');
+  sidebar.badge('multi',null);assert.equal(sidebar.root.querySelector('.adt-nav__badge'),null);
+  // A page may have the middle: its own list stands there until it gives it back.
+  const models=build(document,['div#models',{}]);sidebar.fill(models);
+  assert.equal(sidebar.list.children[0],models);sidebar.fill(null);assert.equal(sidebar.root.querySelectorAll('.adt-nav__row').length,rows.length);
+  sidebar.destroy();
 });

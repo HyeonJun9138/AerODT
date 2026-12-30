@@ -23,7 +23,7 @@ test('the map gives the one settings window its look, its graphics and the few t
   assert.match(app,/activeDomain==='satellite'\?\{\.\.\.look,style:'space'\}:look/,'the whole-earth domain has its own space look (space_scene.js)');
   assert.match(app,/for\(const row of \[lookRow,graphicsPart,[^\]]*\]\)row\.dataset\.domainOnly='uam';/,'the look is the UAM map\'s');
   assert.match(app,/if\(\$\('sunlight'\)\)\$\('sunlight'\)\.hidden=drawn\.style!=='classic';/,'a time of day, or the real sun of the space look, replaces the sun switch');
-  for(const rule of ['.scene-row','.scene-choices button[aria-checked=true]','.scene-choices button:focus-visible','.view-settings .settings-advanced>summary'])assert.ok(css.includes(rule),rule);
+  for(const rule of ['.scene-row','.scene-choices button[aria-checked=true]','.scene-choices button:focus-visible'])assert.ok(css.includes(rule),rule);
   assert.doesNotMatch(css.slice(css.indexOf('.scene-look')),/#[0-9a-fA-F]{3,8}\b/,'new rules take their colours from the design tokens');
 });
 
@@ -79,7 +79,7 @@ test('the weather holds the time and the weather, graphics hold how it is drawn,
   assert.match(dialog,/if\(note\)dialog\.insertBefore\(lent,note\)/,'what is said besides stands under the rows, which are in the same place in every window');
   const studio=read('solutions/aam/flight_simulation/ui/drone_studio.js');
   assert.match(studio,/choices: \{style: SCENE_STYLES, time: SCENE_TIMES, weather: SCENE_WEATHER, season: SCENE_SEASONS, quality: FLIGHT_QUALITY\}/,'the flight rooms offer the map\'s five rows');
-  assert.match(studio,/offerViewSettings\(document, \{\s*environment: parts\.environment, graphics: \[parts\.graphics, \.\.\.city\.rows\], details: this\.nameSize\.row/,'in the map\'s groups');
+  assert.match(studio,/offerViewSettings\(document, \{\s*environment: parts\.environment, graphics: \[parts\.graphics/,'in the map\'s groups');
   assert.doesNotMatch(studio,/buildGraphics|graphicsDialog|soundDialog/,'and no graphics window of their own');
   const watch=read('solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js');
   assert.match(watch,/own\(\['time','weather','amount','coverage','ceiling'\]\)/,'the monitoring has only the observed air to itself');

@@ -21,7 +21,7 @@ export const stats=rows=>`<dl class="fl-stats">${rows.map(([key,value,unit=''])=
 export const fact=(key,value,unit='')=>`<div class="fl-fact"><span>${key}</span><b>${value}</b><small>${unit}</small></div>`;
 export const line=(label,value)=>`<div class="fl-line"><span>${label}</span><b>${value}</b></div>`;
 export const hint=t=>`<p class="fl-hint">${t}</p>`;
-export const check=(t,on,action)=>`<button type="button" class="fl-check" role="switch" aria-checked="${on}" data-do="${action}"><span>${t}</span><i></i></button>`;
+export const check=(t,on,action)=>`<button type="button" class="adt-switch fl-check" role="switch" aria-checked="${on}" data-do="${action}"><span>${t}</span><i></i></button>`;
 export const layoutNames=t=>({
   'quadrotor-x':t('쿼드로터','Quadrotor'),'hexarotor-x':t('헥사로터','Hexarotor'),
   'vtol-front-tiltrotor':t('전방 틸트, 4축','Front tilt, 4 rotors'),
@@ -38,7 +38,7 @@ export const stages=t=>({mission:t('전체 임무','Full mission'),takeoff:t('�
 export function inputs(t){
   return {
     seats:[t('좌석 수','Seats'),'',1],mtow_kg:[t('최대 이륙 중량','MTOW'),'kg',.01],length_m:[t('동체 길이','Body length'),'m',.01],
-    width_m:[t('동체 폭','Body width'),'m',.005],span_m:[t('날개 폭','Wingspan'),'m',.01],
+    width_m:[t('동체 폭','Body width'),'m',.005],span_m:[t('주익 폭','Wingspan'),'m',.01],
     area_m2:[t('주익 면적','Wing area'),'m²',.005],wing_pct:[t('주익 위치','Wing station'),'%',.1],
     wing_height:[t('주익 설치 높이','Mount height'),'%',.01],sweep_deg:[t('후퇴각','Sweep'),'°',.1],
     incidence_deg:[t('붙임각','Incidence'),'°',.1],dihedral_deg:[t('상반각','Dihedral'),'°',.1],
@@ -57,11 +57,6 @@ export function inputs(t){
 }
 
 const ratios=['wing_height','tail_ratio','fin_ratio'];
-export function designValue(labels,k,value){
-  const unit=labels[k]?.[1]??'';
-  const scaled=ratios.includes(k)?value*100:value;
-  return num(scaled,3)+(unit&&unit!=='%'&&unit!=='°'?' ':'')+unit;
-}
 export function field(lab,k){
   const {t,d,book,options}=lab;
   const [label,unit,step,min,max]=inputs(t)[k];

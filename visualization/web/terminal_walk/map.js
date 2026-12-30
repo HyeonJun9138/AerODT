@@ -49,6 +49,7 @@ export class WalkMap {
     this.floor=floor;
     this.ink=canvas.getContext('2d');
     const css=getComputedStyle(canvas);
+    this.font=css.fontFamily;
     const read=name=>css.getPropertyValue('--adt-color-'+name).trim();
     this.color={line:read('border-strong'),solid:read('surface-pressed'),text:read('text-2'),now:read('accent'),
       target:read('status-caution'),people:read('status-ok'),bg:read('surface-overlay-solid')};
@@ -95,7 +96,7 @@ export class WalkMap {
       ctx.strokeStyle=c.target;ctx.lineWidth=expanded?2:1.25;
       ctx.setLineDash(expanded?[5,4]:[3,2]);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;
     }
-    ctx.font='600 '+(expanded?13:11)+'px Inter, Segoe UI, Malgun Gothic, sans-serif';
+    ctx.font='600 '+(expanded?13:12)+'px '+this.font;
     ctx.textAlign='center';ctx.textBaseline='middle';
     const pins=[];
     const pin=(at,name)=>{

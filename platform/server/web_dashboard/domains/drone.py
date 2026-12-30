@@ -166,8 +166,9 @@ def drone_router(root, workspace, *, flights_only=False, elevation_msl=None, han
             if model.get("aam_practice"):
                 native = AamPractice(model["id"], heading_deg=heading, root=root, wind_ned_mps=wind_velocity,
                                      wind_profile=wind_profile)
-                if site.get("manual_gate"):
-                    service = request.get("ground_service", {})
+                # Without a ground service it stands on the pad, ready to lift off.
+                if site.get("manual_gate") and request.get("ground_service") is not None:
+                    service = request["ground_service"]
                     if not isinstance(service, dict) or service.get("exterior") not in (None, "wheels", "skid"):
                         raise ValueError("지상 이동 설정을 다시 확인하세요.")
                     return PracticeGateFlight(native, site, model, scenario, mode=mode, logger=log,

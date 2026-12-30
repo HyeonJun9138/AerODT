@@ -180,6 +180,22 @@ def _scenario_plan(planning,assignment,battery_pct=None):
         **({} if battery_pct is None else {'battery_start_pct':battery_pct})})
 
 
+def from_the_pad(plan):
+    """The same plan without the way to the FATO: a flight without passengers begins where it takes off."""
+    first=next((k for k,leg in enumerate(plan['legs']) if leg.get('stage')=='takeoff'),0)
+    return {**plan,'legs':plan['legs'][first:]} if first else plan
+
+
+def heading_out(plan):
+    """The way the first leg leads, in degrees; a take-off straight up looks along the leg after it."""
+    point=plan['legs'][0]['path'][0]
+    for leg in plan['legs']:
+        for there in leg['path']:
+            east,north=(there[0]-point[0])*math.cos(math.radians(point[1])),there[1]-point[1]
+            if math.hypot(east,north)>1e-5:return math.degrees(math.atan2(east,north))
+    return 0.0
+
+
 def create_manual_router(planning,workspace,prediction_history=None,scenario=None,custody=None,runtime_factory=None,
                          *, elevation=None):
     router=APIRouter();active=set()
@@ -227,11 +243,10 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 if not prepared:raise ValueError('저장된 계획을 찾을 수 없습니다.')
                 plan=prepared['plan'];flown=None
                 if plan.get('control_mode')!='manual':raise ValueError('Manual 모드로 계획을 다시 저장하세요.')
-            point=plan['legs'][0]['path'][0]
+                if hello.get('from_pad') is True:plan=from_the_pad(plan)
             altitude=hello.get('altitude_m')
             if isinstance(altitude,bool) or not isinstance(altitude,(int,float)) or not math.isfinite(altitude) or not -500<=altitude<=10000:raise ValueError('지형 고도 오류')
-            path=plan['legs'][0]['path'];next_point=path[1] if len(path)>1 else [point[0],point[1]+.001]
-            yaw=math.degrees(math.atan2((next_point[0]-point[0])*math.cos(math.radians(point[1])),next_point[1]-point[1]))
+            yaw=heading_out(plan)
             origin,decks=departure_surface(plan,altitude,hello.get('contact_decks',[]))
             # departure_surface has validated every supplied contact height.
             # Keep these immutable for the connection, including subsequent legs.

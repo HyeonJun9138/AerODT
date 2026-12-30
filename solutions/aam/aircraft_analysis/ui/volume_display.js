@@ -1,6 +1,6 @@
 import {volumeGrid} from './volume_grid.js';
 import {lineTints,cloudTints} from './volume_trails.js';
-import {fold,hint,line,num} from './instruments.js';
+import {hint,line,num} from './instruments.js';
 
 function gridLabel(t,volume,n){
   if(!n)return t('끄기, 기본 유선','Off, basic flow');
@@ -25,7 +25,7 @@ export function gridOptions(t,volume){
     const label=gridLabel(t,volume,n);
     return `<option value="${n}" ${value===n?'selected':''}>${label}</option>`;
   });
-  return `<label class="fl-text fl-drive fl-subject">${t('GPU 3D 격자','GPU 3D grid')}
+  return `<label class="fl-text fl-drive fl-subject">${t('계산 격자','Flow grid')}
     <select data-choice="volume">${options.join('')}</select></label>`;
 }
 
@@ -50,7 +50,7 @@ export function volumeGauges(t,volume){
 
 export function volumeLegend(t,volume){
   const items=volumeGauges(t,volume);
-  return items.length?'<b>GPU 3D</b>'+items.map(([key,label,value,unit])=>
+  return items.length?'<b>'+t('3D 유동','3D flow')+'</b>'+items.map(([key,label,value,unit])=>
     `<span data-gauge="${key}"><small>${label}</small><strong>${value}</strong> ${unit}</span>`).join(''):'';
 }
 
@@ -93,12 +93,9 @@ export function flowKeys(t,volume,{rake,wind,powered}){
 // What the grid is good for and where it stops, from checks of one
 // actuator disk against momentum theory and of a flat wing against
 // finite-wing theory on all four grid sizes.
-export function volumeNote(t){
-  return fold('grid-method',t('계산 방식','Method'),
-    line(t('로터','Rotors'),t('추력 원판','Actuator disks'))+
+export function methodRows(t){
+  return line(t('로터','Rotors'),t('추력 원판','Actuator disks'))+
     line(t('원판 통과 속도 오차, 제자리 비행','Disk flow error, hover'),t('운동량 이론 대비 +7~12 %','+7 to 12% of momentum theory'))+
     line(t('원판 통과 속도 오차, 전진과 측풍','Disk flow error, forward and edgewise'),t('5 % 이내','within 5%'))+
-    line(t('주익과 미익 압력차','Wing and tail pressure'),t('유한 날개 이론의 50~75 %','50 to 75% of finite-wing theory'))+
-    line(t('격자 간격','Grid spacing'),t('기체 주변 기준','near the aircraft'))+
-    line(t('기체 성능과 앞 모터 비교','Performance and front-off comparison'),t('정상상태 추정','steady estimates')));
+    line(t('주익과 미익 압력차','Wing and tail pressure'),t('유한 날개 이론의 50~75 %','50 to 75% of finite-wing theory'));
 }

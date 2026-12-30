@@ -117,8 +117,6 @@
       "operations/scenario_stakeholders.js",
       "operations/stakeholder_panel.js",
       "operations/vertiport_panel.js",
-      "planning/demand_panel.js",
-      "planning/demand_summary.js",
       "planning/plan_panel.js",
       "planning/route_card.js",
       "planning/route_panel.js",

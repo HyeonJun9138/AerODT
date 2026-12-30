@@ -69,8 +69,6 @@
   "패킷 없음": "No packets",
   "오류 {}": "Errors {}",
   "수신부 응답 없음": "No response from receiver",
-  "시험 모드 켜기 필요": "Turn on test mode first",
-  "시험 비행체 없음": "No test aircraft",
   "자세 수신 중에만 설정": "Can be set only while receiving attitude",
   "지금 받은 자세를 모델의 수평 기준으로": "Use the attitude received now as the model's level reference",
   "모델 적용": "Applied to model",
@@ -118,7 +116,6 @@
   "상태 확인 중": "Checking status",
   "연결 활동": "Connection activity",
   "이 화면에서 감지한 상태 변화": "State changes detected on this screen",
-  "Live Twinning 바로가기": "Live Twinning shortcuts",
   "기체 연결 시험": "Aircraft link test",
   "기기 한 대의 수신을 따로 시험, 실제 운항 상태는 바뀌지 않음": "Tests reception from one device on its own, the actual operations state is not changed",
   "모니터링": "Monitoring",
@@ -297,9 +294,6 @@
   "지상속도": "Ground speed",
   "지면 위": "Above ground",
   "실시간 모니터링": "Live Monitoring",
-  "고도와 상승률": "Altitude and climb rate",
-  "자세와 속도": "Attitude and speed",
-  "추진, 조종면, 전원": "Propulsion, control surfaces, power",
   "지형 없음": "No terrain",
   "건물 없음": "No buildings"
 }

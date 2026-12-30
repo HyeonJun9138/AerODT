@@ -5,12 +5,12 @@ import {readFileSync} from 'node:fs';
 
 const read=path=>readFileSync(new URL(`../../../${path}`,import.meta.url),'utf8');
 
-test('OperationalTwin offers only what exists: the link and the twinning, and the landing assist',()=>{
+test('OperationalTwin offers only what exists: the link and the twinning, the landing assist, and the data received',()=>{
   const solution=JSON.parse(read('solutions/aam/profiles/operations_twin/solution.json'));
   assert.equal(solution.entry,'modes');
   const items=solution.stages.flatMap(stage=>stage.items);
   assert.deepEqual(items.map(item=>[item.id,item.opens,item.module]),[['twinning','operational_twin','twinning'],
-    ['landing_assist','landing_assist','landing_assist']]);
+    ['landing_assist','landing_assist','landing_assist'],['sources','live_sources','twinning']]);
   assert.ok(items.every(item=>item.line&&!item.locked));
   assert.ok(solution.requires.includes('twinning'));
   const twinning=JSON.parse(read('platform/modules/twinning.module.json'));

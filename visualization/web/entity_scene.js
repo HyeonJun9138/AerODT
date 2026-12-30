@@ -1800,7 +1800,8 @@ export class EntityScene {
       let overlaps=labelBounds.some(b=>box.left<b.right+2 && box.right+2>b.left && box.top<b.bottom+2 && box.bottom+2>b.top);
       // Keep UAM names around crowded decks: try nearby slots before hiding.
       // Reuse the previous slot first to avoid swapping sides on every scan.
-      if(uam && (!item.selected || scan.overview>.5)){
+      // So does the chosen one while the map is looked at; followed, its name keeps its place beside it.
+      if(uam && (!item.selected || scan.overview>.5 || !scan.tracking)){
         const slots=[[offsetX,offsetY],[-textWidth-16,offsetY],
           [offsetX,textHeight+12],[-textWidth-16,textHeight+12],
           [offsetX,offsetY-textHeight-12],[-textWidth-16,offsetY-textHeight-12],

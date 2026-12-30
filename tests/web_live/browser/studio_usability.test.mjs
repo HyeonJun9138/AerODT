@@ -6,7 +6,7 @@ import {emptyDesign,addItem,addLink,updateItem,alignSnap,duplicateItem,nearestGa
 import {layoutOf,staticKey,VIEWS} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/deck_scene3d.js';
 import {PlanView} from '../../../solutions/aam/integrated_operations/ui/vertiport_studio/plan_view.js';
 import {emptyNetwork,addVertiport,connect,removeItem} from '../../../solutions/aam/integrated_operations/ui/route_studio/network_model.js';
-import {StudioKit,zoomControls,shortcutHelp,versus,dropSheet,sceneInsets,offerPanel,failure,askInSheet} from '../../../solutions/aam/integrated_operations/ui/studio_kit.js';
+import {versus,sceneInsets,offerPanel,failure} from '../../../solutions/aam/integrated_operations/ui/studio_kit.js';
 import {ScenePanels} from '../../../platform/web/shell/scene_panels.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {taxiDisplay} from '../../../visualization/web/taxi_display.js';
@@ -169,27 +169,12 @@ test('a route between two vertiports is removed as a pair; other links alone',()
   assert.equal(removeItem(line,past.id).links.length,line.links.length-1);
 });
 
-test('the shared board pieces: zoom buttons, the shortcut list, and the note against the last run',()=>{
-  const calls=[],box=zoomControls(fakeDocument,{zoomBy:f=>calls.push(f),fit:()=>calls.push('fit')});
-  assert.equal(box.children.length,3);for(const button of box.children)button.onclick();
-  assert.deepEqual(calls,[1.25,.8,'fit']);
-  assert.deepEqual(box.children.map(b=>b.getAttribute('aria-label')),['확대 (+)','축소 (-)','전체 보기 (0)']);
-  const [button,panel]=shortcutHelp(fakeDocument,[['Ctrl+D','복제'],['0','전체 보기']]);
-  assert.equal(panel.hidden,true);button.onclick();
-  assert.equal(panel.hidden,false);assert.equal(button.getAttribute('aria-expanded'),'true');
-  assert.deepEqual(panel.children[0].children.map(n=>n.textContent),['Ctrl+D','복제','0','전체 보기']);
-  button.onclick();assert.equal(panel.hidden,true);
+test('a figure stands beside that of the last run',()=>{
   assert.equal(versus(43.2,null,'이착륙 합계'),'이착륙 합계');assert.equal(versus(43.2,43.2,'같음'),'같음');
   assert.equal(versus(45.6,43.2,''),'이전 43.2 ▲ 2.4');assert.equal(versus(40,43.2,''),'이전 43.2 ▼ 3.2');
-  assert.ok(new FakeElement('div'));
 });
 
-test('the studio frame\'s pieces: a sheet under its button, what the floating parts cover, panels offered where they mean something, a failure in one line',()=>{
-  const button=new FakeElement('button'),panel=new FakeElement('section');let opened=0;
-  const sheet=dropSheet({document:fakeDocument,button,panel,host:new FakeElement('div'),onOpen:()=>opened++});
-  assert.deepEqual([panel.hidden,button.getAttribute('aria-expanded'),button.getAttribute('aria-haspopup')],[true,'false','dialog']);
-  sheet.toggle();assert.deepEqual([panel.hidden,button.getAttribute('aria-expanded'),opened],[false,'true',1]);
-  sheet.toggle();assert.deepEqual([panel.hidden,button.getAttribute('aria-expanded')],[true,'false']);
+test('the studio frame\'s pieces: what the floating parts cover, panels offered where they mean something, a failure in one line',()=>{
   // The drawing is fitted into what the tool column, the open right panel and the scene's tools row leave.
   const box=(left,top,width,height)=>({getBoundingClientRect:()=>({left,top,width,height,right:left+width,bottom:top+height})});
   const panels={root:{hidden:false,dataset:{left:'closed',right:'open',bottom:'closed'}},docks:{right:box(628,12,360,546)},
@@ -207,32 +192,6 @@ test('the studio frame\'s pieces: a sheet under its button, what the floating pa
   assert.deepEqual(failure('저장 실패',Object.assign(new Error('이름: 1~80자'),{status:400})),{text:'저장 실패: 이름: 1~80자',detail:'이름: 1~80자'});
   assert.deepEqual(failure('저장 실패',new TypeError('Failed to fetch')),{text:'저장 실패',detail:'Failed to fetch'});
   assert.deepEqual(failure('분석 실패',Object.assign(new Error('HTTP 502'),{status:502})),{text:'분석 실패',detail:'HTTP 502'});
-});
-
-test('unsaved changes are asked about in the sheet, never in a browser dialog: one line, two answers, gone once answered',()=>{
-  const kit=Object.assign(new StudioKit(),{document:fakeDocument}),sheet=new FakeElement('section');
-  const said=[];
-  askInSheet(kit,sheet,{text:'저장하지 않은 변경 있음',yes:'버리고 열기',onYes:()=>said.push('yes'),onNo:()=>said.push('no')});
-  const ask=()=>sheet.querySelectorAll('.vs-ask');
-  assert.equal(ask().length,1);
-  assert.deepEqual(ask()[0].querySelectorAll('button').map(button=>button.textContent),['버리고 열기','취소']);
-  assert.equal(ask()[0].querySelector('.vs-warn').textContent,'저장하지 않은 변경 있음');
-  // Asked again, the question is replaced rather than stacked.
-  askInSheet(kit,sheet,{text:'저장하지 않은 변경 있음',yes:'버리고 시작',onYes:()=>said.push('again')});
-  assert.equal(ask().length,1);
-  ask()[0].querySelectorAll('button')[1].click();
-  assert.deepEqual([said,ask().length],[[],0],'취소 answers nothing of the first question and takes the row away');
-  askInSheet(kit,sheet,{text:'저장하지 않은 변경 있음',yes:'버리고 열기',onYes:()=>said.push('yes')});
-  ask()[0].querySelectorAll('button')[0].click();
-  assert.deepEqual([said,ask().length],[['yes'],0]);
-  // A sheet that scrolls brings the question into sight, nearest first (nothing moves when it is in sight already).
-  const scrolled=[],make=kit.document.createElement;
-  kit.document={createElement:tag=>{const node=make(tag);if(tag==='div')node.scrollIntoView=options=>scrolled.push(options);return node;}};
-  askInSheet(kit,sheet,{text:'저장하지 않은 변경 있음',yes:'버리고 열기',onYes:()=>{}});
-  assert.deepEqual(scrolled,[{block:'nearest',inline:'nearest'}]);
-  for(const path of ['solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js','solutions/aam/integrated_operations/ui/route_studio/route_studio.js',
-    'solutions/aam/integrated_operations/ui/psu_lab/psu_lab.js','solutions/aam/integrated_operations/ui/comm_studio/comm_studio.js'])
-    assert.doesNotMatch(read(path),/(window|globalThis)\??\.confirm/,`${path} asks in the page`);
 });
 
 test('with the vertiport the map would draw, the plan shows its deck, cabinets and lounges where the 3D stands them',()=>{
@@ -277,21 +236,6 @@ test('the terminal replay puts a passenger where their track says, walking betwe
   assert.equal(trackAt(track,25),null,'and gone after');
   const [x,y]=toFloor({x:10,y:5,heading_deg:90},[0,0.75]);
   assert.ok(Math.abs(x-10.75)<1e-9&&Math.abs(y-5)<1e-9,'a facility facing east is served from its east side');
-});
-
-test('the studio has a terminal mode that builds the floor as a tycoon game and saves it with the study',()=>{
-  const studio=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js');
-  assert.match(studio,/\{id:'terminal',label:'터미널'\}/);
-  assert.match(studio,/terminalAnalyze:body=>send\('POST','\/terminal\/analyze',body\)/);
-  assert.match(studio,/await import\('\.\/terminal_tycoon\.js'\)/,'loaded when first opened');
-  assert.match(studio,/\.\.\.\(this\.terminal\?\{terminal:this\.terminal\}:\{\}\)/,'saved with the study');
-  assert.match(studio,/terminal:study\.terminal\?\?null/,'and opened with it');
-  const tycoon=read('solutions/aam/integrated_operations/ui/vertiport_studio/terminal_tycoon.js');
-  for(const kind of ['entrance','exit','kiosk','id_check','security_lane','cafe_counter','table_set','shop','restroom','lounge_seats','sofa','gate'])
-    assert.match(tycoon,new RegExp(`'${kind}'`),`the palette has ${kind}`);
-  assert.match(tycoon,/this\.api\.terminalAnalyze\(\{design:this\.studio\.design\(\),operations:this\.studio\.operations\(\),fees:this\.studio\.fees\(\)/);
-  const css=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css');
-  assert.match(css,/\.vs-root\[data-mode=terminal\] \.vs-body\{display:none\}/);
 });
 
 test('the terminal turns its view with icon buttons, and its 동선 choice shows the whole short name with the note in its tooltip',async()=>{

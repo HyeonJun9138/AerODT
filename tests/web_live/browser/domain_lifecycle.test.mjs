@@ -123,7 +123,7 @@ test('the page wires the map rest, the domain scope and the studio release toget
   assert.match(app,/coverWatch\.observe\(\$\('home'\),\{attributes:true,attributeFilter:\['open','data-phase'\]\}\)/);
   assert.match(app,/coverWatch\.observe\(\$\('studio-shell'\),\{attributes:true,attributeFilter:\['hidden'\]\}\)/);
   assert.match(app,/const pauseTransport=\(\)=>client\.setPaused\(document\.hidden\|\|mapRested\)/);
-  assert.match(app,/onEnter:domain=>\{[\s\S]{0,700}studioShell\.releaseOtherDomains\(domain\)/,'choosing another domain on the ring lets the studios go');
+  assert.match(app,/studioShell\.releaseOtherDomains\(partOf\(place\.solution,place\.item\)\)/,'going to another solution lets the studios go');
   const globe=read('visualization/web/globe.js');
   assert.match(globe,/const draw=!document\.hidden&&!\(this\.resting&&!this\.cockpit\?\.active&&!this\.recorder\)/,'a cockpit or a recording keeps the map drawn');
 });

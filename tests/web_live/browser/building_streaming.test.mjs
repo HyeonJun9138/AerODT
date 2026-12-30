@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {darkCss} from './css_text.mjs';
 import {BuildingTileFocus,BuildingViewCache,littleMemory,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,BUILDING_LOAD_HEIGHT,FAR_RANGE_SHARE,LEAN_RANGE_SHARE} from '../../../visualization/web/building_streaming.js';
 import {BuildingLayer} from '../../../visualization/web/building_layer.js';
 import {detailFactor} from '../../../visualization/web/height_aware_detail.js';
@@ -221,8 +220,8 @@ test('navigation temporarily relaxes building detail, preserves cache pressure a
  assert.equal(writes,2,'real memory pressure is never reset by a motion toggle');
 });
 test('settings keep readable native option backgrounds and offer how strongly the buildings are drawn, nothing the system decides',()=>{
- const css=darkCss(readFileSync(new URL('../../../platform/web/styles.css',import.meta.url),'utf8'));
- assert.match(css,/select option[^}]*background:#182630;color:#f1f6fa/);
+ const css=readFileSync(new URL('../../../platform/web/styles.css',import.meta.url),'utf8');
+ assert.match(css,/select option[^}]*background:var\(--adt-color-surface-float\);color:var\(--adt-color-text-1\)/,'the browser\'s own list follows the theme');
  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
  assert.match(app,/buildingRows\(\{[^}]*ids:\{shown:'buildings',opacity:'building-opacity'\}/);
  // 2026-12-17, the owner: "종류만 선택하게. 밝기, 높이 보정도 공개할 값은 아니잖아". The buildings' detail follows the 화질

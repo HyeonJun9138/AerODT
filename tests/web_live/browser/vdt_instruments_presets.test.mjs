@@ -12,7 +12,7 @@ import {installInteriorLanguage} from '../../../platform/web/shell/interior_lang
 const {meta, state: base} = JSON.parse(readFileSync(new URL('vdt_instruments_fixture.json', import.meta.url), 'utf8'));
 const web = new URL('../../../platform/web/', import.meta.url);
 const AGILE = {...meta.defaults, attitude_radps: 6.7, velocity_gain: 1.6, damping: 1.6};
-const LOCKED = '자동 시험 중에는 튜닝 프리셋을 바꿀 수 없습니다.';
+const LOCKED = '자동 시험 중 변경 불가';
 
 class Element extends FakeElement {
   get title() {return this.attributes.title ?? '';}
@@ -381,7 +381,7 @@ test('on an English page the reason and the server refusals reach the analysis i
   await layer.ready;
   const {view} = instruments('en');
   feed(view, flown({phase: 'climb', time: 1}));
-  assert.ok(view.presetButtons.every(b => b.title === 'The tuning preset cannot change during an automatic test'));
+  assert.ok(view.presetButtons.every(b => b.title === 'Fixed during an automatic test'));
   view.notice('튜닝 프리셋 형식을 확인하세요.');
   assert.equal(view.message.textContent, 'Check the tuning preset format');
   view.notice('튜닝 프리셋은 지상이나 수동 비행 중에 바꾸세요.');

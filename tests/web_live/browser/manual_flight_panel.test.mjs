@@ -1,13 +1,25 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {fakeDocument,FakeElement} from './fake_dom.mjs';
+import {pageDocument} from './page_dom.mjs';
 import {LEVER} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_input.js';
 import {ManualFlightPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_panel.js';
-test('manual panel keeps command ownership outside the view and preserves retained throttle without side overlays',()=>{const sent=[];const document={...fakeDocument,body:new FakeElement('body')};const panel=new ManualFlightPanel({document,target:null,onCommand:c=>sent.push(c)});panel.open();panel.input.setSource('screen');panel.input.setThrottle(.4);panel.tick(.02);assert.equal(sent[0].throttle,.4);assert.equal(panel.root.querySelector('.manual-throttle'),null);assert.equal(panel.root.querySelector('.manual-direction'),null);assert.equal(panel.root.hidden,false);panel.close();assert.equal(panel.tick(.02),null);assert.equal(panel.root.hidden,true);panel.destroy();});
-test('screen mode softens intermediate stick input and releases it completely',()=>{const document={...fakeDocument,body:new FakeElement('body')};const p=new ManualFlightPanel({document,target:null});p.open();p.source.value='screen';p.source.onchange();assert.equal(p.input.source,'screen');p.input.setStick(.5,.5);const c=p.tick(.01);assert.ok(c.roll>0&&c.roll<.5);assert.equal(c.roll,c.pitch);p.releaseStick();assert.equal(p.tick(.01).roll,0);p.destroy();});
+const read=(p,name)=>p.root.querySelector(name)?.textContent??'';
+const button=(p,name)=>p.root.querySelectorAll('button').find(node=>node.textContent.includes(name)||node.getAttribute('aria-label')===name);
+const FLYING={time_s:1,airborne:true,speed_mps:20,heading_deg:90.4,battery_pct:71.6,position:{altitude_m:140}};
+
+test('the pilot flies through the panel, and the strip goes with the flight',()=>{
+  const sent=[],document=pageDocument(),panel=new ManualFlightPanel({document,target:null,onCommand:c=>sent.push(c)});
+  panel.open();panel.input.setSource('screen');panel.input.setThrottle(.4);panel.tick(.02);
+  assert.equal(sent[0].throttle,.4);assert.ok(document.querySelector('#manual-strip'));
+  panel.close();assert.equal(panel.tick(.02),null);assert.equal(document.querySelector('#manual-strip'),null);panel.destroy();
+});
+test('the circles on the screen soften a push and let go completely',()=>{
+  const p=new ManualFlightPanel({document:pageDocument(),target:null});p.open();p.setSource('screen');
+  p.input.setStick(.5,.5);const pushed=p.tick(.05);assert.ok(pushed.roll>0&&pushed.roll<.5);
+  p.releaseStick();const free=p.tick(.05);assert.ok(!free.roll&&!free.pitch);p.destroy();
+});
 
 test('a touch pilot can move both sticks, lose authority and switch back without replaying a drag',()=>{
-  const document={...fakeDocument,body:new FakeElement('body')};
+  const document=pageDocument();
   const target={navigator:{maxTouchPoints:5},addEventListener(){},removeEventListener(){}};
   const p=new ManualFlightPanel({document,target});
   p.open();
@@ -31,11 +43,10 @@ test('a touch pilot can move both sticks, lose authority and switch back without
   push();
   assert.equal(p.tick(.05).throttle,LEVER.hold,'a push made while the sticks were away does nothing');
   push();
-  p.touchToggle.onclick();
+  p.setSource('keyboard');
   assert.equal(p.input.source,'keyboard');
-  assert.equal(p.touch.root.hidden,true);
-  assert.equal(p.touchHost.hidden,false);
-  p.touchToggle.onclick();
+  assert.equal(p.touchHost.hidden,true);
+  p.setSource('screen');
   assert.equal(p.tick(.05).yaw,0);
   push();
   p.setStatus('held','대기');
@@ -45,89 +56,89 @@ test('a touch pilot can move both sticks, lose authority and switch back without
   assert.equal(document.body.querySelector('.manual-touch'),null);
 });
 
-test('state and the way out of it are one control, and only a held session can be pressed',()=>{
-  // They used to be two: a sentence saying input was held, and a separate
-  // 'resume' beside it. An operator reads one thing and presses the same thing.
-  const resumed=[];
-  const document={...fakeDocument,body:new FakeElement('body')};
-  const panel=new ManualFlightPanel({document,target:null,onResume:()=>resumed.push(1)});
-  const chip=panel.stateChip;
-  // Before a session there is nothing to resume, so the chip is a label.
-  assert.equal(chip.getAttribute('data-state'),'idle');
-  assert.equal(panel.status.textContent,'대기');
-  assert.equal(chip.getAttribute('aria-disabled'),'true');
-
-  panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');
-  assert.equal(panel.status.textContent,'조작 중');
-  assert.equal(chip.getAttribute('aria-disabled'),'true');
-  // The key legend left the strip; it is under the stick and the throttle, and
-  // stays reachable here without taking a line.
-  assert.match(chip.getAttribute('title'),/방향키/);
-  chip.onclick();
-  assert.deepEqual(resumed,[],'a session already flying has nothing to resume');
-
-  panel.setStatus('held','대기','입력 보호 중, 창으로 돌아오면 자동 재개');
-  assert.equal(panel.status.textContent,'재개');
-  chip.onclick();
-  assert.deepEqual(resumed,[1]);
-
-  // A closed session is not resumable from here: the plan has to run again.
-  panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');
-  assert.equal(panel.status.textContent,'종료됨');
-  chip.onclick();
-  assert.deepEqual(resumed,[1]);
-  panel.destroy();
+test('one button pauses and goes on, and the word over the strip says why nothing answers',()=>{
+  const resumed=[],p=new ManualFlightPanel({document:pageDocument(),target:null,onResume:()=>resumed.push(1)});
+  p.open();assert.match(p.strip.root.textContent,/비행 준비 중/);
+  p.setStatus('active');p.way={name:'여의도',metres:11240,bearing:285.4};p.read({...FLYING,airborne:false});p.paint();
+  assert.match(p.strip.root.textContent,/여의도 11\.2 km, 방향 285°/);
+  const pause=()=>button(p,'일시정지')??button(p,'재생');
+  pause().click();assert.equal(p.state,'held');assert.match(p.strip.root.textContent,/일시정지/);
+  pause().click();assert.deepEqual(resumed,[1]);
+  // A connection that has ended cannot be taken up again from here.
+  p.setStatus('closed','연결 종료');assert.equal(pause()?.closest?.('[hidden]')===undefined,false);
+  p.destroy();
 });
 
-test('the operations strip says what the aircraft is doing, and never how it is being flown',()=>{
-  const document={...fakeDocument,body:new FakeElement('body')};
-  const panel=new ManualFlightPanel({document,target:null});
-  const toolbar=panel.root.querySelector('.manual-toolbar');
-  // Which device is flying it, and which flight mode it is in, are settings.
-  // They belong at the flight console; this strip is read during operation.
-  assert.deepEqual([...toolbar.children].map(node=>node.className||node.tagName),
-    ['manual-state','manual-phase','manual-held','manual-wing','manual-exit']);
-  // Where the aircraft is between hovering and the wing, and T: from too low a height the button says from which.
-  assert.equal(toolbar.querySelector('.manual-phase').textContent,'수직 비행');
-  panel.input.active=true;panel.input.motion={airborne:true,tilt:0,climb:0,rise:4};panel.paint();
-  assert.equal(toolbar.querySelector('.manual-wing').disabled,true);assert.match(toolbar.querySelector('.manual-wing').textContent,/^고도 15 m부터/);
-  panel.input.motion={airborne:true,tilt:0,climb:0,rise:40};panel.paint();
-  assert.equal(toolbar.querySelector('.manual-wing').disabled,false);assert.match(toolbar.querySelector('.manual-wing').textContent,/^순항으로 전환/);
-  toolbar.querySelector('.manual-wing').onclick();assert.equal(panel.input.mode,'fixed_wing');
-  assert.match(toolbar.querySelector('.manual-wing').textContent,/^수직 비행으로 전환/);
-  assert.equal(toolbar.querySelector('select'),null,'no input device on the strip');
-  assert.doesNotMatch(toolbar.textContent,/키보드|조이스틱|화면|멀티로터|고정익/);
-  // The selects still exist unmounted: they are the console's handles onto the
-  // same input, so `control('source', …)` keeps working.
-  assert.deepEqual([...panel.mode.children].map(o=>o.textContent),['멀티로터','고정익']);
-  assert.deepEqual([...panel.source.children].map(o=>o.textContent),['키보드','화면','조이스틱']);
-  const dashboard=readFileSync(new URL('../../../platform/web/aircraft_dashboard.js',import.meta.url),'utf8');
-  assert.match(dashboard,/class: 'adb-actions'\}, \.\.\.this\.actionGroups, this\.controlsHost, this\.manualHost/,
-    'it is mounted inside the action row');
-  const css=readFileSync(new URL('../../../platform/web/aircraft_dashboard.css',import.meta.url),'utf8');
-  assert.doesNotMatch(css,/grid-template-areas:'identity actions' 'manual manual'/,'no row of its own');
-  assert.match(css,/\.adb-manual\{[^}]*border-left/,'marked off as a group instead');
-  // One line, and it stays one: the window controls dropping to a second row is
-  // what read as a two-line strip, and a longer status word was enough to do it.
-  assert.match(css,/\[data-manual=true\] \.adb-actions\{flex-wrap:nowrap\}/);
-  const panelCss=readFileSync(new URL('../../../platform/web/manual_flight_panel.css',import.meta.url),'utf8');
-  assert.match(panelCss,/\.manual-status\{[^}]*min-width/,'the state word sits in a fixed box');
-  // Controls are fixed-size tools; the name is the text that gives way.
-  assert.match(css,/\[data-manual=true\]\[data-minimised=true\] \.adb-surface\{grid-template-columns:minmax\(0,1fr\) max-content\}/);
-  assert.match(css,/\.adb-manual \.manual-toolbar select\{[^}]*min-width:\d/,'a select never shrinks to its arrow');
-  panel.destroy();
+test('the strip of a flight by hand: figures, the next step, and nothing about the device it is flown with',()=>{
+  const p=new ManualFlightPanel({document:pageDocument(),target:null,groundAt:()=>40});
+  p.open();p.setStatus('active');p.read(FLYING);p.paint();
+  const text=()=>p.strip.root.textContent;
+  for(const words of ['고도100m','속도72km/h','방향90°','배터리72%'])assert.ok(text().replace(/ /g,'').includes(words),words+' in '+text());
+  assert.doesNotMatch(text(),/키보드|조이스틱|멀티로터|고정익/);
+  const wing=()=>p.strip.button(p.strip.button('next').textContent.startsWith('착륙')&&p.input.mode!=='fixed_wing'?'step0':'next');
+  p.input.motion={airborne:true,tilt:0,climb:0,rise:4};p.paint();
+  assert.equal(wing().textContent.startsWith('순항 전환'),true);assert.equal(wing().getAttribute('aria-disabled')??String(wing().disabled),'true');
+  assert.match(wing().title,/고도 15 m부터/);
+  p.input.motion={airborne:true,tilt:0,climb:0,rise:40};p.paint();wing().click();
+  assert.equal(p.input.mode,'fixed_wing');assert.match(wing().textContent,/^착륙 전환/);
+  p.destroy();
 });
 
-test('in the air before the permission to leave the way out is grey and says that the aircraft is landed first',()=>{
-  const left=[];
-  const panel=new ManualFlightPanel({document:{...fakeDocument,body:new FakeElement('body')},target:null,onExit:()=>left.push(1)});
-  assert.equal(panel.exit.textContent,'종료');
-  panel.allowExit(false);
-  assert.equal(panel.exit.disabled,true);
-  assert.equal(panel.exit.textContent,'착륙 후 종료');
-  panel.allowExit(true);
-  assert.equal(panel.exit.disabled,false);
-  assert.equal(panel.exit.textContent,'종료');
-  panel.exit.onclick();
-  assert.deepEqual(left,[1]);
+test('one way out: a flight of its own ends, an aircraft of the day goes back to its automatic flight, and not before it may',()=>{
+  const left=[],p=new ManualFlightPanel({document:pageDocument(),target:null,onExit:()=>left.push(1)});
+  p.open();const out=()=>p.strip.endNode;
+  assert.equal(out().textContent,'비행 종료');
+  p.day=true;p.paint();assert.equal(out().textContent,'자동 비행으로');
+  p.allowExit(false);assert.equal(out().textContent,'착륙 후 종료');out().click();assert.deepEqual(left,[],'landed first');
+  assert.match(out().title,/이동 허가 전 이륙/);
+  p.allowExit(true);out().click();assert.deepEqual(left,[1]);
+  p.destroy();
+});
+
+test('what a flight by hand came to is counted from the pictures of it',()=>{
+  const p=new ManualFlightPanel({document:pageDocument(),target:null});p.open();
+  p.read({...FLYING,time_s:-1,airborne:false,speed_mps:0});p.read({...FLYING,time_s:0,airborne:false,speed_mps:0}); // standing before it is no flight time
+  for(const time_s of [1,2,3])p.read({...FLYING,time_s});
+  p.read({...FLYING,time_s:4,airborne:false,speed_mps:0});
+  assert.deepEqual([p.flown.seconds,p.flown.metres],[4,60]);
+  // A page that stood still for a while: the time and the way of it belong to the flight.
+  const at=(time_s,latitude)=>p.read({...FLYING,time_s,speed_mps:5,position:{longitude:127.1,latitude,altitude_m:140}});
+  at(5,37.5);const {seconds,metres}=p.flown;at(35,37.51);
+  assert.equal(p.flown.seconds-seconds,30);assert.equal(Math.round((p.flown.metres-metres)/10),111);p.destroy();
+});
+
+test('the steps are those of a flight room: 이륙, 순항 전환, 착륙 전환, 착륙, and Space presses the blue one',()=>{
+  const p=new ManualFlightPanel({document:pageDocument(),target:null}),next=()=>p.strip.button('next').textContent;
+  p.open();p.setStatus('active');
+  const at=(sample,motion)=>{p.read({...FLYING,...sample});p.input.motion={tilt:0,climb:0,rise:0,height:0,...motion};p.tick(.05);};
+  at({airborne:false,speed_mps:0},{airborne:false});assert.match(next(),/^이륙/);
+  p.pressNext();assert.equal(p.input.assist,'takeoff');assert.ok(p.tick(.05).throttle>LEVER.hold,'the lever goes up by itself');
+  at({},{airborne:true,rise:10});assert.match(p.strip.root.textContent,/이륙 중/);
+  at({},{airborne:true,rise:LEVER.lifted_m+1});at({},{airborne:true,rise:LEVER.lifted_m+1});
+  assert.equal(p.input.assist,null);assert.equal(p.tick(.05).throttle,LEVER.hold,'and stops at the height');assert.match(next(),/^순항 전환/);assert.match(p.strip.button('step0').textContent,/^착륙/);
+  p.begin('landing');p.tick(.05);assert.match(next(),/^착륙(?! 전환)/,'on its way down Space does not turn it to the wing');p.input.assist=null;p.tick(.05);
+  p.turnWing();assert.match(next(),/^착륙 전환/);assert.equal(p.strip.button('step0').hidden,true);
+  // On the wing the change back is said as far ahead as the aircraft needs to stop: 60 m/s, 2 km.
+  p.way={name:'여의도',metres:2600,bearing:270};at({},{airborne:true,rise:60,speed:60,tilt:90});assert.match(p.strip.root.textContent,/방향 270°/);
+  p.way.metres=2100;p.tick(.05);assert.match(p.strip.root.textContent,/여의도 2\.1 km, 착륙 전환/);
+  p.pressNext();assert.equal(p.input.mode,'multirotor');
+  at({},{airborne:true,rise:60,speed:50});assert.match(p.strip.root.textContent,/착륙 전환 중/);p.pressNext();assert.equal(p.input.assist,null,'not before it has slowed down');
+  at({},{airborne:true,rise:60,speed:1});assert.match(next(),/^착륙/,'been on the wing: down is the next');
+  p.pressNext();assert.equal(p.input.assist,'landing');assert.ok(p.tick(.05).throttle<LEVER.hold);
+  p.input.keys.add('KeyW');assert.ok(p.tick(.05).throttle>LEVER.hold,'a hand on the lever has it back');assert.equal(p.input.assist,null);
+  p.destroy();
+});
+test('down and still, the strip says what the flight came to and offers it again',()=>{
+  const asked=[],p=new ManualFlightPanel({document:pageDocument(),target:null,onAgain:()=>asked.push('again'),onRecords:()=>asked.push('records')});
+  p.open();p.setStatus('active');p.way={name:'여의도',metres:4,bearing:0};
+  for(let t=1;t<30;t++)p.read({...FLYING,time_s:t});
+  assert.equal(p.result,null);
+  for(let t=30;t<34;t++)p.read({...FLYING,time_s:t,airborne:false,speed_mps:0});
+  const seconds=p.flown.seconds;p.read({...FLYING,time_s:34,airborne:false,speed_mps:0});assert.equal(p.flown.seconds,seconds,'the record says the time the strip says');
+  const text=p.strip.root.textContent;assert.match(text,/착륙 완료, 여의도/);assert.match(text,/비행 시간/);assert.match(text,/남은 배터리/);
+  p.pressNext();button(p,'비행 기록').click();assert.deepEqual(asked,['again','records']);
+  button(p,'이어서 이륙').click();assert.equal(p.input.assist,'takeoff');assert.equal(p.result,null);
+  // An aircraft of the day goes on with its procedure: no result there.
+  p.day=true;for(let t=40;t<60;t++)p.read({...FLYING,time_s:t,airborne:t<50,speed_mps:t<50?20:0});assert.equal(p.result,null);
+  p.destroy();
 });

@@ -2,6 +2,9 @@ import {buildElement,buildSvg} from '../../../../../platform/web/dom_builder.js'
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
 import {located,localEnu,headingUp,uncertaintyEllipse,checkedRiskResponse,radarLayout,reanchorPrediction} from '../../../../../platform/web/risk_radar_geometry.js';
 
+// Called as on the map.
+const {mapEntityName}=await import(import.meta.url.startsWith('file:')?'../../../../../visualization/web/entity_labels.js':'/visualization/entity_labels.js');
+
 const DEFAULTS={enabled:true,model:'prism_2d_v1',radius_m:3000,altitude_band_m:150,horizon_s:15};
 const STATES={ready:'모델 예측 수신',warming_up:'입력 이력 준비 중',unavailable:'모델 사용 불가',disabled:'AI 예측 OFF'};
 const COLORS=['#7edcc7','#c2acef','#e6bd83'];
@@ -94,7 +97,7 @@ export class RiskRadar {
   hide(){
     this.opened=false;this.stop();this.result=null;
     if(this.root)this.root.hidden=true;
-    if(this.chip){this.chip.hidden=!this.entityId;this.chip.textContent='주변 레이더 열기';}
+    if(this.chip&&!this.inline){this.chip.hidden=!this.entityId;this.chip.textContent='주변 레이더 열기';}
   }
   stop(){
     this.wheelQuietUntil=0;
@@ -161,7 +164,20 @@ export class RiskRadar {
     this.root.append(this.body);this.document.body.append(this.root,this.chip);
     this.root.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation?.();this.hide();this.chip.focus?.();}};
   }
+  // The radar inside another panel (the card of an aircraft): the picture, how far it reaches and how many are in it. It
+  // has no place, no head and no button of its own, and shows the traffic of now.
+  embed(){
+    if(this.root)return this.root;
+    this.inline=true;this.mount();
+    for(const node of [this.root.querySelector('.risk-header'),this.chip])node.remove();
+    this.root.className='risk-inline';this.root.setAttribute('aria-label','주변 교통');this.root.removeAttribute('aria-description');
+    this.radiusSelect.className='adt-select adt-select--s';
+    this.body.replaceChildren(this.plot,this.el('div',{class:'risk-foot'},this.stats,this.radiusSelect),this.detail);
+    this.root.onkeydown=null;this.root.hidden=true;
+    return this.root;
+  }
   applyLayout(){
+    if(this.inline){this.root.hidden=!this.opened;return;}
     if(this.root?.classList?.contains('ww-managed')){this.root.hidden=!this.opened;this.chip.hidden=this.opened;return;}
     const selection=this.document.getElementById?.('selection');
     const rect=selection?.getAttribute('data-open')==='true'?selection.getBoundingClientRect?.():null;
@@ -186,7 +202,7 @@ export class RiskRadar {
     }
     this.horizonSelect.value=String(this.config.horizon_s);
     const own=this.current,heading=Number.isFinite(own?.heading_deg)?own.heading_deg:0,hasHeading=Number.isFinite(own?.heading_deg);
-    this.identity.textContent=`${own?.name??this.entityId} / ${hasHeading?`${Math.round((heading+360)%360)}° HDG`:'방위 미수신 (북쪽 위)'}`;
+    this.identity.textContent=`${own?mapEntityName(own):this.entityId} / ${hasHeading?`${Math.round((heading+360)%360)}° HDG`:'방위 미수신 (북쪽 위)'}`;
     const usable=this.forecastUsable(),forecast=usable?this.result:null;
     const tracks=located(own)?(this.snapshot.entities??[]).filter(entity=>entity.entity_id!==own.entity_id&&located(entity)&&entity.kind!=='vertiport').map(entity=>{
       const point=localEnu(entity,own),distance=Math.hypot(point.east_m,point.north_m);
@@ -197,7 +213,7 @@ export class RiskRadar {
     this.paintPlot(own,heading,tracks,forecast);
     const predicted=tracks.filter(track=>track.forecast?.prediction).length;
     if(this.currentOnly()){
-      this.stats.textContent=`주변 ${tracks.length}대, 반경 ${radiusLabel(this.config.radius_m)}`;
+      this.stats.textContent=this.inline?`${tracks.length}대`:`주변 ${tracks.length}대, 반경 ${radiusLabel(this.config.radius_m)}`;
       this.status.textContent=this.stale?'현재 교통 수신 지연':'현재 교통 수신 중';
       this.status.title=this.status.textContent;
       this.status.setAttribute('data-status',this.stale?'stale':'ready');
@@ -230,7 +246,7 @@ export class RiskRadar {
       s('text',{class:'risk-ring-label',x:extent+4,y:extent-radius*i/3+12,text:`${Number((this.config.radius_m*i/3000).toFixed(2))} km`}));
     svg.append(s('path',{class:'risk-cross',d:`M26 150H274 M150 26V274`}));
     const north=headingUp(0,139,heading);svg.append(s('text',{class:'risk-north',x:extent+north.x,y:extent+north.y+4,'text-anchor':'middle',text:'N'}));
-    svg.append(s('text',{class:'risk-ahead',x:150,y:12,'text-anchor':'middle',text:'HEADING UP'}));
+    svg.append(s('text',{class:'risk-ahead',x:150,y:12,'text-anchor':'middle',text:'기수'}));
     const content=s('g',{'clip-path':`url(#${clipId})`});
     const anchor=forecast&&own?localEnu(forecast.ownship,own):null;
     const project=point=>{const rotated=headingUp(point.east_m,point.north_m,heading);return {x:extent+rotated.x*scale,y:extent+rotated.y*scale};};
@@ -253,16 +269,20 @@ export class RiskRadar {
       }
       content.append(group);
     }
+    // Aircraft side by side on one deck would write over each other: the first keeps its words, every one its tip.
+    const told=[];
     for(const track of tracks){
       const p=project(track.point),known=AIRCRAFT.has(track.entity.kind),angle=Number.isFinite(track.entity.heading_deg)?track.entity.heading_deg-heading:0;
       const altitude=track.relative===null?'고도 미상':`${track.relative>=0?'+':''}${Math.round(track.relative)} m`;
       const pick=()=>{this.detailId=track.entity.entity_id;this.paintDetail(tracks);};
       const marker=s('g',{class:'risk-track',transform:`translate(${p.x} ${p.y})`,'data-altitude':track.altitude,'data-kind':known?track.entity.kind:'unknown',
-        role:'button',tabindex:'0','aria-label':`${track.entity.name??track.entity.entity_id}, ${Math.round(track.distance)} m, ${altitude}`,onclick:pick,
+        role:'button',tabindex:'0','aria-label':`${mapEntityName(track.entity)}, ${Math.round(track.distance)} m, ${altitude}`,onclick:pick,
         onkeydown:event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();pick();}}});
-      marker.append(s('circle',{r:14,class:'risk-hit'}),s('title',{text:`${track.entity.name??track.entity.entity_id} / ${altitude}`}),
-        known?s('path',{d:'M0 -7L5 6L0 3L-5 6Z',class:'risk-symbol',transform:`rotate(${angle})`}):s('text',{class:'risk-unknown',y:4,'text-anchor':'middle',text:'?'}),
-        s('text',{class:'risk-track-label',x:9,y:-7,text:track.entity.name??track.entity.entity_id}),s('text',{class:'risk-altitude',x:9,y:5,text:altitude}));
+      marker.append(s('circle',{r:14,class:'risk-hit'}),s('title',{text:`${mapEntityName(track.entity)} / ${altitude}`}),
+        known?s('path',{d:'M0 -7L5 6L0 3L-5 6Z',class:'risk-symbol',transform:`rotate(${angle})`}):s('text',{class:'risk-unknown',y:4,'text-anchor':'middle',text:'?'}));
+      const free=!told.some(at=>Math.abs(at.x-p.x)<60&&Math.abs(at.y-p.y)<26);
+      if(free){told.push(p);marker.append(
+        s('text',{class:'risk-track-label',x:9,y:-7,text:mapEntityName(track.entity)}),s('text',{class:'risk-altitude',x:9,y:5,text:altitude}));}
       content.append(marker);
     }
     if(located(own))content.append(s('circle',{class:'risk-own-ring',cx:150,cy:150,r:12}),s('path',{class:'risk-ownship',d:'M150 139L156 159L150 155L144 159Z'},s('title',{text:'선택 기체 / 현재 관측'})));
@@ -271,10 +291,10 @@ export class RiskRadar {
   paintDetail(tracks){
     const selected=tracks.find(track=>track.entity.entity_id===this.detailId);
     this.detail.hidden=!selected;
-    if(!selected){this.detail.textContent='교통 표식 선택 시 상대고도와 분기 정보 표시';return;}
+    if(!selected){this.detail.textContent=this.inline?'':'교통 표식 선택 시 상대고도와 분기 정보 표시';return;}
     const {entity,relative,forecast}=selected,prediction=forecast?.prediction;
     const relativeText=relative===null?'고도 미상':`${relative>=0?'+':''}${Math.round(relative)} m`;
-    this.detail.replaceChildren(this.el('strong',{text:entity.name??entity.entity_id}),this.el('span',{text:`${Math.round(selected.distance)} m / 상대고도 ${relativeText}`}));
+    this.detail.replaceChildren(this.el('strong',{text:mapEntityName(entity)}),this.el('span',{text:`${Math.round(selected.distance)} m / 상대고도 ${relativeText}`}));
     if(this.currentOnly())return;
     this.detail.append(
       this.el('p',{text:prediction?`분기 가중치: ${prediction.branches.map((branch,i)=>`${i+1}번 ${Math.round(branch.weight*100)}%`).join(' / ')}`:

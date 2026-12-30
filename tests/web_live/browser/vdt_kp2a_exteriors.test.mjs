@@ -48,8 +48,7 @@ test('the VDT flight lists the KP-2A in both exteriors and poses its actuators f
   }
   assert.match(flight,/links=rotors\["tilt"\]\.get\("links", \[\]\)/);
   const studio=read('solutions/aam/flight_simulation/ui/drone_studio.js');
-  assert.match(studio,/\(item\.exteriors \?\? \[null\]\)\.map\(look => \[item, look\]\)/,'one card for each exterior');
-  assert.match(studio,/this\.selectModel\(base\.id, look\?\.exterior \?\? null\)/,'a card keeps the aircraft and picks the look');
+  assert.match(studio,/selectModel\(id, exterior = null\)/,'the aircraft comes with its look from 임무 생성');
   const scene=read('solutions/aam/flight_simulation/ui/drone_scene.js');
   assert.match(scene,/import \{linkOffsets\} from '\/visualization\/rotor_linkage\.js';/);
   assert.match(scene,/const now = \(90 - hinge\(index\)\) \* Math\.PI \/ 180;/,'the actuators follow the hinge they push');

@@ -6,7 +6,7 @@
 import {interpolateFlight} from '../drone_controls.js';
 import {FlightTimeline,TIMELINE} from '../flight_timeline.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
-import {ScenePanels} from '../../../../../platform/web/shell/scene_panels.js';
+import {bottomStrip,closeMenu,PHONE,reading,sidePanel} from '../../../../../platform/web/design_system/parts.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
 import {bracket,ExposureClock,turnBetween} from '/visualization/drone_street_motion.js';
 import {forecastVelocity} from '/visualization/drone_inertial_navigation.js';
@@ -79,31 +79,27 @@ export class BlockComparison {
     const dialog=this.dialog=studio.doc.createElement('dialog');
     dialog.className='block-comparison';
     dialog.dataset.kind=this.solo?'solo':'paired';
-    // The map fills the scene with the flight picture in a window. The cameras stand beside the flight picture.
+    // The drone's own picture on the left and the rebuilt one on the right. The menu 표시 can give the whole stage
+    // to the rebuilt one, with the drone's picture in a small window over it.
     dialog.dataset.layout=this.solo?studio.soloLayout??'split':
-      studio.blockLayout??(new URLSearchParams(studio.win.location.search).get('layout')==='block'?'split':'inset');
+      studio.blockLayout??(new URLSearchParams(studio.win.location.search).get('layout')==='inset'?'inset':'split');
     dialog.setAttribute('aria-label',this.solo?t('비행과 카메라 수신','Flight and camera receiver'):t('비행과 리얼리티 뷰','Flight and reality view'));
     dialog.innerHTML=`<div class="block-panes">
         <section class="block-external" aria-label="${t('비행 화면','Flight view')}"></section>
         <section class="block-receiver" aria-label="${this.solo?t('카메라 수신','Camera receiver'):t('리얼리티 뷰','Reality view')}"><p data-wait role="status">${t('카메라 대기 중','Waiting for cameras')}</p></section>
         <span data-observation-delay role="status" hidden>${t('지도 관측 지연','Map observations delayed')}</span>
       </div>`;
-    // What is set and what is read stand in the frame's floating windows, as in DroneSim (shell/scene_panels.js):
-    // the flight's settings and its run on the left, the flight picture under them while the map fills the scene,
-    // the readings on a strip at the bottom. The sidebar and the bar stay where they are.
+    // One panel holds what the flight is set to and how its links go; the strip under the pictures holds its run and
+    // its readings, as on every page that flies.
     const part=(className,html)=>{const node=studio.doc.createElement('div');node.className=className;node.innerHTML=html;return node;};
-    const flight=part('block-flight',`<div id="block-settings" class="block-settings" role="group" aria-label="${t('비행 설정','Flight settings')}">
+    const flight=part('block-flight',`<section id="block-settings" class="block-settings" role="group" aria-label="${t('비행 설정','Flight settings')}">
           <label>${t('경로','Route')}<select class="adt-select" data-course></select></label>
-          <label>${t('환경','Conditions')}<select class="adt-select" data-weather><option value="day">${t('주간','Day')}</option><option value="overcast">${t('흐림','Overcast')}</option><option value="dusk">${t('해질녘','Dusk')}</option></select></label>
           <label>${t('조종','Control')}<select class="adt-select" data-pilot><option value="auto">${t('자동 비행','Automatic')}</option><option value="manual">${t('직접 조종','Direct control')}</option></select></label>
-          <label>${t('카메라','Camera')}<select class="adt-select" data-camera-mode><option value="live">${t('실시간 인식','Live perception')}</option><option value="precision">${t('2048 px 원본','2048 px originals')}</option></select></label>
+          <label>${t('환경','Conditions')}<select class="adt-select" data-weather><option value="day">${t('주간','Day')}</option><option value="overcast">${t('흐림','Overcast')}</option><option value="dusk">${t('해질녘','Dusk')}</option></select></label>
           <label>${t('비행 고도','Flight altitude')}<select class="adt-select" data-level></select></label>
-          <label>${t('교통','Traffic')}<select class="adt-select" data-traffic><option value="crossing">${t('혼잡','Busy')}</option><option value="standard">${t('보통','Normal')}</option></select></label>
           <label>${t('바람','Wind')}<select class="adt-select" data-wind>${Object.entries(WIND_SPEEDS).map(([id,item])=>`<option value="${id}">${t(item.label,item.label_en)}${item.mps?' '+item.mps+' m/s':''}</option>`).join('')}</select></label>
           <label>${t('풍향','Wind from')}<select class="adt-select" data-wind-from>${COMPASS.map((name,index)=>`<option value="${index*45}">${t(name,COMPASS_EN[index])}</option>`).join('')}</select></label>
-          <label class="adt-check block-record" title="${t('카메라 원본 저장, 기록 재생 보기에서 확인','Camera originals saved, opened in the Recordings view')}"><input type="checkbox" data-record><span>${t('원본 기록','Record originals')}</span></label>
-          <label class="adt-check block-gps-denied" title="${t('비행 중 GPS 차단, 아래 카메라 영상과 항공사진 매칭으로 위치 추정','GPS cut in flight, position from the down camera matched to the aerial photograph')}"><input type="checkbox" data-gps-denied><span>${t('GPS 끊김','GPS denied')}</span></label>
-        </div>
+        </section>
         <ul class="block-keys" aria-label="${t('조종 키','Control keys')}">
           <li><kbd data-code="KeyW">W</kbd><kbd data-code="KeyS">S</kbd><span>${t('전후','Forward, back')}</span></li>
           <li><kbd data-code="KeyA">A</kbd><kbd data-code="KeyD">D</kbd><span>${t('좌우','Left, right')}</span></li>
@@ -111,11 +107,13 @@ export class BlockComparison {
           <li><kbd data-code="KeyZ">Z</kbd><kbd data-code="KeyX">X</kbd><span>${t('상하','Up, down')}</span></li>
           <li data-lift><kbd data-code="Space">Space</kbd><span>${t('이착륙','Take off, land')}</span></li>
         </ul>
-        <div class="block-controls">
-          <button class="adt-btn adt-btn--primary" type="button" data-run autofocus></button>
-          <button class="adt-btn" type="button" data-exit hidden>${t('비행 종료','End flight')}</button>
-        </div>
-        <dl class="block-diagnostics">
+        <details class="block-more"><summary>${t('시험 조건','Test conditions')}</summary><div class="block-settings">
+          <label>${t('카메라','Camera')}<select class="adt-select" data-camera-mode><option value="live">${t('실시간 인식','Live perception')}</option><option value="precision">${t('2048 px 원본','2048 px originals')}</option></select></label>
+          <label>${t('교통','Traffic')}<select class="adt-select" data-traffic><option value="crossing">${t('혼잡','Busy')}</option><option value="standard">${t('보통','Normal')}</option></select></label>
+          <label class="adt-check block-record" title="${t('카메라 원본 저장, 기록 재생 보기에서 확인','Camera originals saved, opened in the Recordings view')}"><input type="checkbox" data-record><span>${t('원본 기록','Record originals')}</span></label>
+          <label class="adt-check block-gps-denied" title="${t('비행 중 GPS 차단, 아래 카메라 영상과 항공사진 매칭으로 위치 추정','GPS cut in flight, position from the down camera matched to the aerial photograph')}"><input type="checkbox" data-gps-denied><span>${t('GPS 끊김','GPS denied')}</span></label>
+        </div></details>
+        <section class="block-state"><h3>${t('비행 상태','Flight status')}</h3><dl class="block-diagnostics">
           <div><dt>${this.solo?t('이륙점 거리','From launch'):t('비행 거리','Distance flown')}</dt><dd data-distance>0 m</dd></div>
           <div><dt>${t('방위','Heading')}</dt><dd data-heading>—</dd></div>
           <div><dt>${t('카메라 수신','Camera link')}</dt><dd data-link></dd></div>
@@ -123,41 +121,29 @@ export class BlockComparison {
           <div hidden><dt>${t('영상 전송 대비','Against video')}</dt><dd data-link-saving></dd></div>
           <div><dt>${t('실사화','Photoreal')}</dt><dd data-photoreal></dd></div>
           <div class="block-visual-fix" hidden><dt>${t('영상 위치','Visual fix')}</dt><dd data-visual-fix></dd></div>
-        </dl>`);
-    const readout=part('block-readout',`<dl class="block-readings">
-          <div class="block-speed"><dt>${t('지상 속도','Ground speed')}</dt><dd><b data-groundspeed>—</b> <span>km/h</span></dd></div>
-          <div class="block-altitude"><dt>${t('고도','Altitude')}</dt><dd><b data-height>—</b> <span>m</span></dd></div>
-        </dl>
-        <div class="block-timeline">
-          <div><span>${t('비행 시간','Flight time')}</span><time data-time>0:00</time></div>
-          <progress value="0" max="1" aria-label="${t('비행 진행 거리','Distance flown on course')}"></progress>
-        </div>`);
-    this.picture=part('block-picture','');
-    const bar=studio.host.studioFrame;
-    const panels=this.panels=new ScenePanels({document:studio.doc,host:dialog,toggles:bar?.tools,page:'drone_reality_view',label:t('창','Windows')});
-    const flightWindow=panels.add({id:'flight',title:t('비행','Flight'),icon:'drone',dock:'left',body:flight});
-    this.pictureWindow=panels.add({id:'picture',title:t('비행 장면','Flight picture'),icon:'camera',dock:'left',flush:true,body:this.picture});
-    this.pictureWindow.panel.toggleAttribute('data-unused',true);this.pictureWindow.toggle.hidden=true;
-    panels.add({id:'readings',title:t('비행 수치','Flight readings'),dock:'bottom',fixed:true,body:readout});
-    // The head of the flight window says where the flight stands.
-    flightWindow.meta.dataset.phase='';flightWindow.meta.setAttribute('role','status');
+        </dl></section>`);
+    this.picture=part('block-picture','');this.picture.hidden=true;
+    const bar=studio.host.studioFrame,phone=studio.win.matchMedia?.(PHONE)?.matches;
+    this.panel=sidePanel(studio.doc,dialog,{title:t('비행 조건','Flight settings'),open:!phone,onToggle:()=>studio.paintBar?.()});
+    this.panel.body.append(flight);
+    const strip=this.strip=bottomStrip(studio.doc,dialog,{label:t('비행','Flight')});
+    strip.root.classList.add('block-strip');
+    const phase=part('block-phase','<span data-phase role="status"></span>');
+    const cells=[['time',t('비행 시간','Flight time'),''],['groundspeed',t('대지속도','Ground speed'),'km/h'],['height',t('고도','Altitude'),'m']].map(([key,name,unit])=>{
+      const cell=reading(studio.doc,name,unit),value=cell.root.querySelector('.adt-num__value');
+      value.setAttribute('data-'+key,'');value.textContent=key==='time'?'0:00':'–';return cell.root;});
+    const run=part('block-controls',`<button class="adt-btn" type="button" data-exit hidden>${t('비행 종료','End flight')}</button>
+        <button class="adt-btn adt-btn--primary" type="button" data-run autofocus></button>`);
+    const way=part('block-course',`<progress value="0" max="1" aria-label="${t('비행 진행 거리','Distance flown on course')}"></progress>`);
+    strip.add(phase,...cells);strip.rule();strip.add(run,way);
+    dialog.append(this.picture);
     this.el=s=>dialog.querySelector(s);this.run=this.el('[data-run]');
-    // Which picture fills the scene is chosen in the bar, beside the page's views: what the cameras gave alone (the
-    // map, or the cameras themselves), or that and the flight picture side by side.
-    const split=this.split=studio.doc.createElement('div');
-    split.className='adt-seg';split.setAttribute('role','group');split.setAttribute('aria-label',t('화면 배치','Layout'));split.hidden=true;
-    for(const [layout,label] of [['inset',this.solo?t('카메라','Cameras'):t('지도','Map')],['split',t('나란히','Side by side')]]){
-      const button=studio.doc.createElement('button');button.type='button';button.dataset.layout=layout;button.textContent=label;
-      // What the viewer chose is kept for the next flight of the same kind; until then each kind has its own.
-      button.onclick=()=>{studio[this.solo?'soloLayout':'blockLayout']=layout;this.arrange(layout);};split.append(button);
-    }
-    if(studio.views?.parentNode)studio.views.after(split);else bar?.views.append(split);
     // The two pictures are two things. The flight picture is the drone's own footage of the world as it is, and is
     // only that. The reality view is the operator's reconstruction of it from the recognition messages alone (P2D),
     // and how it looks is chosen inside it (street_panel.js `3D 모델 | 실사화`): as 3D models, or as a photograph
     // painted by the photoreal student, offered when the server has one (photoreal_layer.js).
     if(!this.solo)void photorealStudent().then(described=>{this.photorealStudent=described;});
-    iconLabel(studio.doc,this.run,'start',t('비행 시작','Start flight'));
+    this.face('start',t('비행 시작','Start flight'));
     this.traffic=this.el('[data-traffic]');
     // The wind the flight is flown in (the native airframe is given it at the start): its speed, and where it
     // blows from. The flight's forecast path and the reality view's wind arrow follow it.
@@ -277,13 +263,31 @@ export class BlockComparison {
     const length=studio.urban?.course?.length_m;
     if(length)this.el('[data-distance]').textContent='0 / '+Math.round(length)+' m';
     this.el('[data-phase]').textContent=t('이륙 대기','Ready');
+    studio.paintBar?.();
     // A scene that could not be opened (the bar says why) cannot be flown. Another route can still be chosen.
     if(!studio.urban&&!studio.scene){this.run.disabled=true;this.el('[data-phase]').textContent=t('장면 없음','No scene');}
   }
+  // The run's one button: a start stands out, a pause does not.
+  face(icon,label){
+    iconLabel(this.studio.doc,this.run,icon,label);
+    this.run.classList?.toggle('adt-btn--primary',icon==='start');
+  }
   // The flight's place is given to another view of the page, and taken back (studio.js `show`).
   reveal(visible){
-    this.dialog.hidden=!visible;this.panels.group.hidden=!visible;
-    this.split.hidden=!visible||!this.dialog.hasAttribute('data-presenting');
+    this.dialog.hidden=!visible;
+  }
+  // What the rebuilt picture shows and from where is set in the page's bar (studio.js): the switches themselves are the
+  // map's own (street_panel.js), so a flight's map and a recording's map answer the same way.
+  get map(){return this.dialog.hasAttribute('data-presenting')?this.frame?.contentDocument:null;}
+  mapSwitches(){
+    const map=this.map;if(!map||this.solo)return [];
+    return ['[data-labels]','[data-motion-details]','[data-locator]','[data-walls]','[data-furniture]','[data-terrain]'].map(at=>map.querySelector(at))
+      .filter(node=>node&&!node.hidden).map(node=>({label:node.firstChild.textContent.trim(),checked:node.getAttribute('aria-pressed')==='true',press:()=>node.click()}));
+  }
+  mapView(){
+    const now=this.map?.querySelector('[data-mode][aria-pressed=true]')?.dataset.mode;
+    return {now,look:mode=>this.map?.querySelector(`[data-mode=${mode}]`)?.click(),whole:()=>this.map?.querySelector('[data-recenter]')?.click(),
+      cameras:()=>this.map?.querySelector('[data-open-rig]')?.click(),objects:()=>this.map?.getElementById('street-detections')?.togglePopover()};
   }
   // The reality view asked for its reconstruction as a picture (to paint as a photograph, 실사화): the site's optical
   // scene is this page's, so the operator's picture is drawn here, from the recognition messages alone and at the
@@ -307,11 +311,12 @@ export class BlockComparison {
   // The receiver has given its first picture: its pane is shown and the layout can be chosen.
   presenting(){
     delete this.dialog.dataset.connecting;delete this.dialog.dataset.connectionError;
-    this.dialog.dataset.presenting='true';this.split.hidden=this.dialog.hidden;this.arrange();
+    this.dialog.dataset.presenting='true';this.arrange();
   }
   connect(url){
     if(this.frame)return;
     this.setFlightSettingsLocked(true);
+    if(!this.studio.panelKept)this.panel?.close();
     const frame=this.frame=this.studio.doc.createElement('iframe');
     this.dialog.dataset.connecting='true';
     this.connectingText=this.studio.text('카메라 연결 중','Connecting cameras');
@@ -341,7 +346,8 @@ export class BlockComparison {
             return;
           }
           const message=notice?.textContent||(failed?connection.textContent:'');
-          this.el('[data-phase]').textContent=message||this.connectingText;
+          // The strip has room for what is wrong; the reason after it is in the tip.
+          const phase=this.el('[data-phase]');phase.textContent=(message||this.connectingText).split(': ')[0];phase.title=message;
           this.dialog.toggleAttribute('data-connection-error',Boolean(message));
         };
         this.linkObserver=new MutationObserver(linkStatus);
@@ -368,6 +374,8 @@ export class BlockComparison {
           this.dialog.toggleAttribute('data-tool-open',Boolean(open));
         },{capture:true,signal:this.toolEvents.signal});
         // The map is where the pilot looks and clicks: a flying key pressed there flies the aircraft too.
+        // A press on it lets go of an open menu of the bar, as a press anywhere else on the page does.
+        child.addEventListener('pointerdown',()=>closeMenu(),{capture:true,signal:this.toolEvents.signal});
         for(const type of ['keydown','keyup'])child.addEventListener(type,event=>this.studio.key(event),{capture:true,signal:this.toolEvents.signal});
         frame.contentWindow.addEventListener('blur',()=>this.studio.keyboard.releaseAll(),{signal:this.toolEvents.signal});
       }
@@ -385,6 +393,8 @@ export class BlockComparison {
       control.disabled=locked;
       control.title=locked?this.studio.text('비행 전 변경','Available before flight'):'';
     }
+    if(!locked&&this.locked&&!this.studio.win.matchMedia?.(PHONE)?.matches)this.panel?.open();
+    this.locked=locked;
     // A flight under way can be ended; before one, and after it, there is nothing to end.
     if(this.exit)this.exit.hidden=!locked;
   }
@@ -393,12 +403,11 @@ export class BlockComparison {
   arrange(layout=this.dialog.dataset.layout){
     const dialog=this.dialog,picture=this.el('.block-external');
     dialog.dataset.layout=layout;
-    for(const button of this.split.children)button.setAttribute('aria-pressed',String(button.dataset.layout===layout));
     const windowed=layout==='inset'&&dialog.hasAttribute('data-presenting');
     const home=windowed?this.picture:this.el('.block-panes');
     if(picture.parentNode!==home){if(windowed)home.append(picture);else home.prepend(picture);}
-    this.pictureWindow.panel.toggleAttribute('data-unused',!windowed);this.pictureWindow.toggle.hidden=!windowed;
-    this.painted=null;
+    this.picture.hidden=!windowed;
+    this.painted=null;this.studio.paintBar?.();
   }
   remember(packet,pass){
     const now=performance.now();
@@ -423,7 +432,7 @@ export class BlockComparison {
     if(this.solo&&!this.finished){
       if(state.street_pass?.complete){
         this.finished=true;this.setFlightSettingsLocked(false);soundCue('ntf.done',{},s.doc);
-        this.run.disabled=false;iconLabel(s.doc,this.run,'start',s.text('다시 비행','Fly again'));
+        this.run.disabled=false;this.face('start',s.text('다시 비행','Fly again'));
         delete this.run.dataset.sound;this.el('[data-phase]').textContent=s.text('착륙 완료','Landed');
         return;
       }
@@ -437,7 +446,7 @@ export class BlockComparison {
       this.held=state.paused&&pair?(pair.f>0?pair.b:pair.a):null;
       this.heldFlight=state.paused&&this.observationDelayed?this.externalState:null;
       if(this.shown)this.reportExposure(this.held??this.shown);
-      iconLabel(s.doc,this.run,state.paused?'start':'pause',state.paused?s.text('계속 비행','Resume'):s.text('일시정지','Pause'));
+      this.face(state.paused?'start':'pause',state.paused?s.text('계속 비행','Resume'):s.text('일시정지','Pause'));
       // Its next press pauses or resumes: heard as a switch, not as the start it was (shell/sound/press_cues.js).
       this.run.dataset.sound=state.paused?'ui.on':'ui.off';
       if(state.paused)this.el('[data-phase]').textContent=s.text('일시정지','Paused');
@@ -451,7 +460,7 @@ export class BlockComparison {
       // Flown by hand, that ends the flight and the next one is a press away.
       if(byHand){
         this.finished=true;this.setFlightSettingsLocked(false);
-        this.run.disabled=false;iconLabel(s.doc,this.run,'start',s.text('다시 비행','Fly again'));
+        this.run.disabled=false;this.face('start',s.text('다시 비행','Fly again'));
         delete this.run.dataset.sound;
       }else this.run.disabled=true;
     }
@@ -720,7 +729,7 @@ export class BlockComparison {
     if(state.urban_course.complete)soundCue('ntf.done',{},s.doc);
     this.setFlightSettingsLocked(false);
     this.frame.contentWindow.postMessage({type:'aerodt.block.landed',session:s.session},s.win.location.origin);
-    this.run.disabled=false;iconLabel(s.doc,this.run,'start',s.text('다시 비행','Fly again'));
+    this.run.disabled=false;this.face('start',s.text('다시 비행','Fly again'));
     delete this.run.dataset.sound;
     if(!state.paused)s.send({type:'action',action:'pause'});
     if(this.lakeside&&!this.landing){
@@ -843,6 +852,6 @@ export class BlockComparison {
     this.cameraPort?.close();this.cameraPort=null;
     this.studio.win.removeEventListener('message',this.onMessage);
     this.frames.clear();this.shown=null;this.frame?.remove();this.dialog.close();
-    this.studio.host.prepend(this.studio.stage);this.panels?.destroy();this.split?.remove();this.dialog.remove();
+    this.studio.host.prepend(this.studio.stage);this.panel?.destroy();this.dialog.remove();this.studio.paintBar?.();
   }
 }

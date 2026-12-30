@@ -112,7 +112,6 @@ test('the studio changes field of view with the wheel only in the pilot view and
   assert.match(wheel, /node\.scrollHeight > node\.clientHeight \+ 1 &&.*overflowY/, 'and so does a panel with something to scroll');
   assert.match(wheel, /return;\s+\}\s+event\.preventDefault\(\);/, 'the page keeps the wheel whenever the studio does not use it');
   assert.match(wheel, /wheelAngle\(this\.wheelRest, event\.deltaY, event\.deltaMode\)/);
-  assert.match(studio, /if \(Number\(this\.panel\.fov\.value\) !== this\.fov\) this\.panel\.fov\.value = this\.fov;/, 'the slider follows the wheel');
   assert.ok(HAND_HELP.mouse.some(([keys, words]) => keys === 'Wheel' && /화각/.test(words.ko)), 'and the help says so, in both modes');
 });
 

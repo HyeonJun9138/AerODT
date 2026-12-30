@@ -152,6 +152,23 @@ def test_two_concurrent_custom_imports_preserve_study_extent_and_publish_one_com
     assert areas.get("custom") == winners[0]
 
 
+def test_a_map_view_is_fetched_once_for_all_workspaces_of_this_computer(importer, tmp_path, monkeypatch):
+    key, bounds, built = "view_0123456789abcdef", [126.90, 37.51, 126.954, 37.548], []
+
+    def build(workspace, area_id, *, name, bounds, **_):
+        built.append(workspace)
+        area = {"id": area_id, "name": name, "schema_version": 1, "rows": 2, "cols": 2, "bounds": list(bounds),
+                "terrain_m": [1.0]*4, "building_m": [0, 12, None, 0]}
+        RadioAreas(workspace).install_custom(area)
+        return area
+
+    monkeypatch.setattr(importer, "build", build)
+    host, first, second = (tmp_path / name for name in ("host", "first", "second"))
+    one = importer.prepare_area(first, key, "View", bounds, shared=host)
+    two = importer.prepare_area(second, key, "View", bounds, shared=host)
+    assert built == [first] and one == two == RadioAreas(second).get(key)
+
+
 def test_public_overture_height_and_missing_height_survive_offline_tile_replay(importer, tmp_path, monkeypatch):
     mvt = pytest.importorskip("mapbox_vector_tile")
     from communication.external.geospatial.radio_geodata import tile_lonlat

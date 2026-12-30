@@ -59,7 +59,6 @@ $python = ".\data\workspace\environment\web_venv\Scripts\python.exe"
 |---|---|
 | [`visual_assets`](visual_assets/readme.md) | 3D 모델 수집, 제작과 검수 |
 | `generate_live_visual_assets.py` | 맞는 모델이 없을 때 쓰는 단순 모델 생성 |
-| `design_system/legacy_light_theme.py` | 기존 패널 스타일의 밝은 화면 색 생성 |
 
 ## 측정과 확인
 

@@ -6,8 +6,6 @@ import {DETAIL} from '../../../visualization/web/detail_grades.js';
 import {cityReach} from '../../../visualization/web/building_streaming.js';
 import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {flightCatalogUrl,loadFlightChoices,placeChoices,placePreview,rememberPlace,rememberedPlace} from '../../../solutions/aam/flight_simulation/ui/flight_choices.js';
-import {TaskDirectory} from '../../../platform/web/shell/task_directory.js';
-import {HomeScreen} from '../../../platform/web/shell/home_screen.js';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 
 const root=new URL('../../../',import.meta.url);
@@ -102,139 +100,10 @@ test('one place, or a list that is not a list of places, makes no shelf',()=>{
   assert.equal(shelf.home,'yeouido_hangang','with no home marked the first listed is where a flight starts');
 });
 
-test('the aircraft choices carry the places of the rotor catalog, and a runway aircraft flies from home only',async()=>{
-  const request=async url=>({ok:true,json:async()=>url.includes('conventional')
-    ?{models:[model('high_wing')],sites:[{id:'not_these',name:'x'},{id:'nor_these',name:'y'}]}
-    :{models:[model('camera'),{...model('joby_s4'),aam_practice:true}],sites:SITES}});
-  const choices=await loadFlightChoices([task('drone_flight'),task('drone_conventional')],'ko',undefined,request);
-  assert.deepEqual(choices.places.items.map(item=>item.id),SITES.map(site=>site.id));
-  const items=choices.groups.flatMap(group=>group.items);
-  assert.deepEqual(items.map(item=>[item.modelId,item.homeOnly]),[['joby_s4',false],['camera',false],['high_wing',true]]);
-  const alone=await loadFlightChoices([task('drone_conventional')],'ko',undefined,request);
-  assert.equal(alone.places,null,'the runway catalog lists no places');
-});
-
-function directoryWith(choices){
-  const rootNode=new FakeElement('dialog'),actions=new FakeElement('div'),cards=new FakeElement('div');
-  const nodes={'.home-title':new FakeElement('h2'),'[data-home-line]':new FakeElement('p'),
-    '[data-home-cards]':cards,'[data-task-browse]':new FakeElement('div'),'[data-task-actions]':actions};
-  rootNode.querySelector=selector=>nodes[selector]??null;
-  rootNode.showModal=()=>{rootNode.open=true;};rootNode.close=()=>{rootNode.open=false;};
-  return {rootNode,actions,cards,line:nodes['[data-home-line]'],choices};
-}
-const catalog={solutions:[{domain:'drone',id:'drone_sim',entry:'modes',state:'ready',label:'DroneSim',order:1,stages:[{items:[
-  {id:'fly',opens:'drone_flight',state:'ready',label:'수직 이착륙'},
-  {id:'conventional',opens:'drone_conventional',state:'ready',label:'활주 이륙'}]}]}]};
-
-test('Home shows the places under the aircraft, says the choice in its line, and starts the room there',async()=>{
-  const kept=storage(),{rootNode,actions,cards,line}=directoryWith();
-  const opened=[];
-  const home=new HomeScreen({root:rootNode,document:{...fakeDocument,documentElement:{dataset:{}}},
-    transitionMs:0,loadCatalog:async()=>catalog,onMode:(_s,item,_p,choice)=>opened.push([item.opens,choice]),
-    loadChoices:async(_domain,tasks)=>{
-      const of=(opens,id,more={})=>({name:id,hint:'수직 이륙',modelId:id,task:tasks.find(t=>t.item?.opens===opens),
-        preview:'/preview/'+id,...more});
-      return {title:'기체 선택',placeholder:'기체 검색',places:placeChoices([...SITES,...PORTS],false,kept),groups:[
-        {id:'vertical',label:'드론',items:[of('drone_flight','camera'),of('drone_flight','hex_pro')]},
-        {id:'runway',label:'고정익',items:[of('drone_conventional','high_wing',{hint:'활주로 이륙',homeOnly:true})]}]};
-    }});
-  home.domain='drone';await home.load();home.show();await home.directory.choicesReady;
-  const places=()=>cards.querySelectorAll('.task-place');
-  const pressed=()=>places().filter(node=>node.getAttribute('aria-pressed')==='true').map(node=>node.getAttribute('data-place'));
-  const tab=area=>cards.querySelector('[data-port-area='+area+']');
-  // One shelf: a tab for the airfield and the landmarks and one for each area of vertiports; the tab of the choice is open.
-  assert.deepEqual(cards.querySelectorAll('.task-places').map(s=>s.getAttribute('aria-label')),['장소 선택']);
-  assert.deepEqual(cards.querySelector('.task-places').querySelectorAll('.task-choice-tab').map(node=>node.textContent),['비행장과 서울 명소3','수도권 버티포트1','울산 실증2']);
-  assert.equal(cards.querySelector('select'),null);
-  // A first visit begins at the Jamsil vertiport.
-  assert.deepEqual(places().map(node=>node.getAttribute('data-place')),['vertiport_vp002']);
-  assert.equal(places()[0].querySelector('img').src,placePreview(PORTS[0]));
-  assert.deepEqual(pressed(),['vertiport_vp002']);
-  assert.equal(line.textContent,'camera, 잠실 버티포트');
-  tab('비행장과 서울 명소').click();
-  assert.deepEqual(places().map(node=>node.getAttribute('data-place')),SITES.map(site=>site.id));
-  assert.deepEqual(pressed(),[],'looking at another tab moves nothing');
-  assert.doesNotMatch(line.textContent,/\u00b7/);
-  // Another place: marked, said, kept for the next visit, and no room opened yet.
-  places()[2].click();
-  assert.deepEqual(pressed(),['seoul_plaza']);
-  assert.equal(line.textContent,'camera, 서울광장');
-  assert.equal(rememberedPlace(kept),'seoul_plaza');
-  assert.deepEqual(opened,[]);
-  // Another aircraft keeps the place.
-  cards.querySelector('[data-model=hex_pro]').click();
-  assert.equal(line.textContent,'hex_pro, 서울광장');
-  actions.querySelector('button').click();
-  assert.deepEqual(opened.pop(),['drone_flight',{modelId:'hex_pro',exterior:undefined,modelUrl:undefined,name:'hex_pro',preview:'/preview/hex_pro',site:'seoul_plaza'}]);
-  // A runway aircraft holds the shelf at the home field; the rotor aircraft get their place back.
-  home.show();await home.directory.choicesReady;
-  assert.deepEqual(pressed(),['seoul_plaza']);
-  cards.querySelector('[data-pick=runway]').click();
-  assert.deepEqual(pressed(),['home_field']);
-  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,true,true]);
-  assert.equal(cards.querySelector('.task-ports__note').hidden,false);
-  assert.equal(cards.querySelector('.task-ports__note').textContent,'수직 이착륙 기체 전용');
-  assert.equal(line.textContent,'high_wing, 광나루 한강드론장');
-  places()[1].click();
-  assert.deepEqual(pressed(),['home_field'],'a place that is locked is not chosen');
-  actions.querySelector('button').click();
-  assert.equal(opened.pop()[1].site,'home_field');
-  home.show();await home.directory.choicesReady;
-  cards.querySelector('[data-pick=vertical]').click();
-  assert.deepEqual(pressed(),['seoul_plaza']);
-  assert.deepEqual(places().map(node=>Boolean(node.disabled)),[false,false,false]);
-  tab('수도권 버티포트').click();
-  const old=places()[0];
-  old.click();
-  assert.deepEqual(pressed(),['vertiport_vp002']);
-  assert.match(line.textContent,/잠실 버티포트/);
-  tab('울산 실증').click();
-  assert.equal(rememberedPlace(kept),'vertiport_vp002','browsing a different region does not move the aircraft');
-  const ulsan=cards.querySelector('[data-place=vertiport_vp022]');
-  ulsan.querySelector('img').onerror();
-  assert.equal(ulsan.querySelector('.task-place__name').textContent,'울산역');
-  ulsan.click();old.click();
-  assert.deepEqual(pressed(),['vertiport_vp022']);
-  assert.equal(rememberedPlace(kept),'vertiport_vp022');
-  assert.match(line.textContent,/울산역 버티포트/);
-  cards.querySelector('[data-pick=runway]').click();
-  assert.equal(line.textContent,'high_wing, 광나루 한강드론장');
-  cards.querySelector('[data-pick=vertical]').click();
-  assert.deepEqual(pressed(),['vertiport_vp022']);
-  actions.querySelector('button').click();
-  assert.equal(opened.pop()[1].site,'vertiport_vp022');
-  home.show();await home.directory.choicesReady;
-  assert.equal(tab('울산 실증').getAttribute('aria-pressed'),'true');
-  assert.deepEqual(pressed(),['vertiport_vp022']);
-  tab('비행장과 서울 명소').click();places()[1].click();
-  assert.deepEqual(pressed(),['yeouido_hangang']);
-  home.destroy();
-});
-
-test('choices without places leave the home as it was: no shelf, and no place in what the room is given',async()=>{
-  const {rootNode,actions,cards,line}=directoryWith();
-  const opened=[];
-  const home=new HomeScreen({root:rootNode,document:{...fakeDocument,documentElement:{dataset:{}}},
-    transitionMs:0,loadCatalog:async()=>catalog,onMode:(_s,item,_p,choice)=>opened.push(choice),
-    loadChoices:async(_domain,tasks)=>({title:'기체 선택',placeholder:'기체 검색',groups:[{id:'vertical',label:'드론',
-      items:[{name:'camera',hint:'수직 이륙',modelId:'camera',task:tasks.find(t=>t.item?.opens==='drone_flight'),preview:'/p'}]}]})});
-  home.domain='drone';await home.load();home.show();await home.directory.choicesReady;
-  assert.equal(cards.querySelectorAll('.task-place').length,0);
-  assert.equal(line.textContent,'camera');
-  assert.equal(home.directory.placeOf(),undefined);
-  actions.querySelector('button').click();
-  assert.equal(opened.pop(),'camera');
-  home.destroy();
-});
-
-test('every listed place has its small picture, and the shelf is styled as one row that folds on a narrow screen',()=>{
+test('every listed place has its small picture',()=>{
   for(const {id} of listed.places){
     assert.ok(existsSync(new URL('solutions/aam/flight_simulation/ui/places/'+id+'.webp',root)),id);
   }
-  const css=read('platform/web/shell/task_directory.css');
-  assert.match(css,/\.task-places__items\{display:grid;grid-template-columns:repeat\(var\(--places,6\),minmax\(0,1fr\)\)/);
-  assert.match(css,/@media\(max-width:1100px\)\{\s*\.task-places__items\{grid-template-columns:repeat\(var\(--places-half,6\)/);
-  assert.match(css,/\.task-place:disabled\{opacity:\.4;cursor:default\}/);
 });
 
 test('the flight room opens where it is told, remembers the place, and moves only between flights',()=>{
@@ -246,25 +115,17 @@ test('the flight room opens where it is told, remembers the place, and moves onl
   assert.match(studio,/if \(this\.siteId !== undefined\) this\.siteId = loaded\.site\.id;/);
   // The flight is started at the place the room shows.
   assert.match(studio,/\.\.\.\(this\.siteId \? \{site: this\.siteId\} : \{\}\),/);
-  // Moving: the list is the bar's own disclosure, locked by a flight, and the scene is made again at the new place.
+  // Moving: 임무 생성 says the place, a flight locks it, and the scene is made again at the new place.
   const move=studio.slice(studio.indexOf('async selectSite(id) {'),studio.indexOf('// Display both instruments on connection.'));
   assert.match(move,/if \(this\.siteId === undefined\) return false;\s+if \(id === this\.config\.site\.id\) return true;\s+if \(this\.socket\) return false;/);
   assert.ok(move.indexOf('this.deactivate();')<move.indexOf('this.config = loaded;')&&
     move.indexOf('this.config = loaded;')<move.indexOf('if (active) this.activate();'),'the old scene goes before the new place is taken');
   assert.match(move,/savePlace\(this\.window\.localStorage, id\);/);
   assert.match(move,/if \(!loaded\.scenarios\.some\(item => item\.id === this\.scenarioId\)\) this\.scenarioId = 'free';/);
-  assert.match(studio,/for \(const option of p\.places\?\.values\(\) \?\? \[\]\) option\.disabled = locked;/);
-  assert.match(studio,/if \(this\.socket \|\| this\.placeChange \|\| id === this\.config\.site\.id\) return;\s+if \(this\.switchPlace\) \{void this\.switchPlace\(id\); return;\}/);
-  const list=studio.slice(studio.indexOf('buildPlace(menus) {'),studio.indexOf('async selectSite(id) {'));
-  assert.doesNotMatch(list,/ · /,'no middle dot in the place list');
-  assert.match(list,/const group = menus\.place = menus\.group\('place', 'map', title, title\);\s+group\.start = true;/);
-  const menus=read('solutions/aam/flight_simulation/ui/flight_menus.js');
-  assert.match(menus,/const x = group === this\.view \|\| group\.start \? left : right - width;/);
   // The page that opens the room moves a kept room to the place asked for, behind the room's loading screen.
   const app=read('platform/web/app.js');
-  assert.match(app,/switchLaunch:selectDroneLaunch,switchPlace:selectDronePlace,initialModel\}\)\.start\(\)/);
+  assert.match(app,/studio\.takeMission\?\.\(/);
   assert.match(app,/if\(initialModel\?\.site&&studio\.selectSite\)\{\s+await studio\.selectSite\(initialModel\.site\);\s+if\(!cover\.active\)return;/);
-  assert.match(app,/const selectDronePlace=async site=>\{/);
 });
 
 test('the scene of a place draws the national photograph, the far city, and the aircraft on the real ground',()=>{

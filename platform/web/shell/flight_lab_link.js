@@ -10,7 +10,7 @@ const valid=(target,id)=>typeof id==='string'&&(ID.test(id)||(target==='design'&
   ((target==='design'||target==='test')&&REFERENCE.test(id)));
 // Where a design is handed over to: 검증 비행 and 형상 설계 in 설계, the page of 비행 시뮬레이션 with the design picked on
 // its shelf.
-const where={test:'#/uam/flight_design/check',design:'#/uam/flight_design',drone:'#/drone'};
+const where={test:'#/uam/flight_design/check',design:'#/uam/flight_design',drone:'#/uam/flight_map/plan'};
 // The app hears this and takes the design over in the same page (app.js). It answers by preventing the default. A
 // design opened by its address has no app around it (solutions/aam/aircraft_analysis/ui/entry.js): then the page is
 // opened again at the address, once.
@@ -22,7 +22,8 @@ export function openDesign(window,target,id,exterior){
   window.sessionStorage.setItem(KEY,JSON.stringify({...detail,at:Date.now()}));
   const Event=window.CustomEvent;
   if(Event&&window.dispatchEvent&&!window.dispatchEvent(new Event(DESIGN_EVENT,{cancelable:true,detail})))return;
-  window.history.replaceState(null,'',where[target]);
+  // A step of its own in the history, as every way to another page: the browser's back leads to the design.
+  window.history.pushState(null,'',where[target]);
   window.location.reload();
 }
 function taken(window,target){

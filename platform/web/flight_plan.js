@@ -62,7 +62,7 @@ export async function resolvePlan(plan, {groundHeights = async () => null, deckT
     const deck = deckOf(datum);
     if (deck !== null) {
       const placed = deckTop(deck);
-      if(missing&&!Number.isFinite(placed))throw Error('이착륙장 높이 미확인');
+      if(missing&&!Number.isFinite(placed))throw Error('FATO 높이 미확인');
       const base = Number.isFinite(placed) ? placed : ground + (deckHeights.get(deck) ?? 0);
       return [longitude, latitude, base + designed, datum];
     }

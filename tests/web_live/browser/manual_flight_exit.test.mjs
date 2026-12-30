@@ -99,7 +99,6 @@ test('the way out is wired to undo what the way in did', () => {
   // reopen something the operator had minimised themselves.
   assert.match(entry, /manualStowed\.push\(entry\.node\);windowWorkspace\.minimize\(entry\)/);
   assert.match(entry, /&&!entry\.minimized\)/, 'an already-minimised window is not ours to restore');
-  assert.match(entry, /manualDashboardWasOpen=aircraftDashboard\?\.minimised===false/);
 
   // Coming out: every one of them, and the flight itself.
   const exit = app.slice(app.indexOf('onExit:()=>{'), app.indexOf('notify:message=>notify(\'manual-flight\''));
@@ -108,7 +107,7 @@ test('the way out is wired to undo what the way in did', () => {
     ['the strip', /manualFlight\.panel\.close\(\)/],
     ['the stale sample', /manualFlight\.sample=null/],
     ['the windows', /for\(const node of manualStowed\)windowWorkspace\.reveal\(node\)/],
-    ['the dashboard', /if\(manualDashboardWasOpen\)aircraftDashboard\?\.setMinimised\(false\)/],
+    ['the bar', /if\(wasFleet\)\{singleFlightBar\?\.hide\(\);dayPage\?\.panel\?\.panel\.open\(\);\}/],
     ['the single flight', /planPanel\.clearFlight\(\)/],
   ]) assert.match(exit, pattern, `${what} is put back`);
 
@@ -119,36 +118,6 @@ test('the way out is wired to undo what the way in did', () => {
   assert.match(flight, /const live=this\.running;this\.running=false/, 'and it is announced once');
   assert.match(flight, /ready=true;this\.running=true/, 'from the moment the engine answers');
   assert.match(source('domains/uam/planning/plan_panel.js'), /clearFlight\(\)\s*\{\s*\n?\s*this\.onManualStop\(\)/);
-});
-
-test('the strip offers 재개 only when there is something to resume, and never a dead button', () => {
-  const document = {...fakeDocument, body: new FakeElement('body')};
-  const resumed = [];
-  const panel = new ManualFlightPanel({document, target: null, onResume: () => resumed.push(1)});
-  // Before a session, and after one has closed, the chip is a label. Pressing
-  // it does nothing, which is why it must not look like a button either.
-  for (const state of ['idle', 'closed', 'active', 'preparing', 'linking']) {
-    panel.setStatus(state, '…', '');
-    assert.equal(panel.stateChip.getAttribute('aria-disabled'), 'true', state);
-    panel.stateChip.onclick();
-  }
-  assert.deepEqual(resumed, [], '누를 것이 없을 때는 아무 일도 없다');
-
-  panel.setStatus('held', '대기', '입력 보호 중');
-  assert.equal(panel.status.textContent, '재개');
-  assert.equal(panel.stateChip.getAttribute('aria-disabled'), 'false');
-  panel.stateChip.onclick();
-  assert.deepEqual(resumed, [1]);
-
-  // Closing the strip puts the toolbar back where it came from, so a dashboard
-  // that outlives the session is not left holding it.
-  const host = new FakeElement('div');
-  panel.mountDashboard({setManualControls: node => {host.replaceChildren(...(node ? [node] : []));}});
-  assert.equal(host.children.length, 1);
-  panel.close();
-  assert.equal(host.children.length, 0, '조작부가 대시보드에 남지 않는다');
-  assert.equal(panel.root.hidden, true);
-  panel.destroy();
 });
 
 test('VDT advances a completed case once and ignores a late timer after disconnection, stop or case change',async()=>{

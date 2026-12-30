@@ -33,12 +33,6 @@ export const SIDE_UNAVAILABLE='화면이 좁아 크게 보기만';
 // Fields that are not typed into: the window may change its height while one of them has the focus.
 const NOT_TYPED=new Set(['button','checkbox','radio','range','color','file','submit','reset','image','hidden']);
 
-// Fraction of the actual Cesium canvas at the centre of the unobstructed map.
-export function mapCentreX(viewport,rail,side){
-  if(!side||!viewport?.width)return .5;
-  const left=Math.max(viewport.left,rail?.right??0);
-  return Math.max(0,Math.min(1,(left+side.left-2*viewport.left)/(2*viewport.width)));
-}
 export function mainWorkspaceLayout({width,height,rail=76,minWidth=DEFAULT_MIN_WIDTH,mapMinWidth=MAP_MIN_WIDTH,mode='side',context=true,top=78,bottom=GAP}){
   // area: everything right of the sidebar. Beside the map the window may take what leaves the map its strip on the left.
   const area=Math.max(180,width-rail),room=Math.max(180,area-2*GAP),sideRoom=area-GAP-mapMinWidth;

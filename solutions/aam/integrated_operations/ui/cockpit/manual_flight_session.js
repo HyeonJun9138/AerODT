@@ -21,13 +21,25 @@ const HEARTBEAT_MS=4000;
 const APPROACH_CALL_S=60;
 // What the keys read of the flight before they move the lever: the climb, the height over the place of departure, the
 // height over a deck of this flight while the aircraft is near one of the two, and the speed the wing is to keep.
+// The same plan without the way to the FATO: a flight without passengers begins where it takes off.
+export function fromThePad(plan){
+ const first=plan.legs.findIndex(leg=>leg.stage==='takeoff');
+ return first>0?{...plan,legs:plan.legs.slice(first)}:plan;
+}
+// How far and which way the FATO of the arrival lies from here: {name, metres, bearing}, or null.
+export function wayOf(sample,plan){
+ const at=sample?.position,end=(plan?.legs?.findLast?.(leg=>leg.stage==='landing')??plan?.legs?.at?.(-1))?.path?.at?.(-1),name=plan?.arrival?.name;
+ if(!at||!name||!(end?.length>1))return null;
+ const east=(end[0]-at.longitude)*111320*Math.cos(at.latitude*Math.PI/180),north=(end[1]-at.latitude)*111320;
+ return {name,metres:Math.hypot(east,north),bearing:(Math.atan2(east,north)*180/Math.PI+360)%360};
+}
 export function motionOf(sample,plan){
  const at=sample?.position;
  if(!at)return null;
  const ends=[plan?.legs?.[0]?.path?.[0],plan?.legs?.at?.(-1)?.path?.at?.(-1)].filter(point=>point?.length>2);
  const away=point=>Math.hypot((point[0]-at.longitude)*111320*Math.cos(at.latitude*Math.PI/180),(point[1]-at.latitude)*111320);
  const near=ends.find(point=>away(point)<120);
- return {airborne:sample.airborne,tilt:sample.tilt_deg,climb:-(sample.velocity_ned_mps?.[2]??0),
+ return {airborne:sample.airborne,tilt:sample.tilt_deg,speed:sample.speed_mps,climb:-(sample.velocity_ned_mps?.[2]??0),
   rise:ends[0]?at.altitude_m-ends[0][2]:NaN,height:near?at.altitude_m-near[2]:NaN,held:sample.actuator_observation?.commanded_speed_mps??null};
 }
 let heartbeatSource=null;
@@ -42,7 +54,7 @@ function heartbeatWorker(){
  }catch{return null;}
 }
 export class ManualFlightSession {
- constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null}){Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,contactDecks,notify,onAction,onSound,onFrame});this.display=new ManualFlightDisplay();this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode)});this.frame=null;this.generation=0;}
+ constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null,onAgain=()=>{},onRecords=()=>{}}){Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,contactDecks,notify,onAction,onSound,onFrame});this.display=new ManualFlightDisplay();this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode),onAgain,onRecords,groundAt:position=>this.groundAt?.(position)??null});this.frame=null;this.generation=0;}
   readControls(){
    if(!this.socket||this.socket.readyState!==WebSocket.OPEN||!this.plan)return null;
    const input=this.panel.input,locked=this.display?.latest?.ground_handling?.locked;
@@ -60,10 +72,10 @@ export class ManualFlightSession {
    if(action==='resume'){this.resume();return;}
    // Reachable whether or not input is live -- the window is opened precisely
    // when the stick is not yet doing the right thing.
-   if(action==='tune'){this.panel.openJoystickSetup?.();return;}
+   if(action==='tune'){this.onAction?.('control_settings');return;}
    if(!this.readControls()?.enabled&&!(action==='stick'&&value?.x===0&&value?.y===0)&&!(action==='yaw'&&value===0))return;
    const p=this.panel,i=p.input;
-   if(action==='source'){p.releaseStick();i.setSource(value);p.source.value=value;if(value==='joystick')p.openJoystickSetup?.();else p.joystick?.close();}
+   if(action==='source')p.setSource(value);
    if(action==='mode')i.setMode(value);
    if(action==='stick'&&i.source==='screen')i.setStick(value.x,value.y);
    if(action==='yaw'&&i.source==='screen')i.setYaw(value);
@@ -207,9 +219,11 @@ export class ManualFlightSession {
   finally{if(twin===this.twin&&generation===this.generation){this.psuPending=null;await this.pollPsu();}}
  }
  async start({plan_id,plan,aircraft_id}){
-  this.stop(false);const generation=++this.generation;this.plan=plan;this.preparing=true;
+  this.stop(false);
+  const pad=!aircraft_id&&!plan.request?.passengers;if(pad)plan=fromThePad(plan);
+  const generation=++this.generation;this.plan=plan;this.preparing=true;
   // One airframe of a running day, or a flight of its own.
-  this.twin=aircraft_id??null;this.lastCommand=null;this.advisory=null;this.advisorySoundKey=null;this.lastSoundReply=0;this.psuReceivedAt=null;this.psuAnswer=null;this.psuError=null;this.psuRequestError=null;this.psuPending=null;this.psuSequence=0;this.displayed=null;this.targetSample=null;this.groundSequence=0;this.groundPending=null;this.groundError=null;this.capabilities=[];this.panel.input.setThrottle(0);this.panel.input.setMode('multirotor');
+  this.twin=aircraft_id??null;this.panel.day=Boolean(this.twin);this.lastCommand=null;this.advisory=null;this.advisorySoundKey=null;this.lastSoundReply=0;this.psuReceivedAt=null;this.psuAnswer=null;this.psuError=null;this.psuRequestError=null;this.psuPending=null;this.psuSequence=0;this.displayed=null;this.targetSample=null;this.groundSequence=0;this.groundPending=null;this.groundError=null;this.capabilities=[];this.panel.input.setThrottle(0);this.panel.input.setMode('multirotor');
   const point=plan.legs[0].path[0],decks=await this.contactDecks();
   if(generation!==this.generation)throw new Error('수동 시작 취소');
   const url=workspaceUrl(new URL('/api/simulation/manual',location.href));url.protocol=location.protocol==='https:'?'wss:':'ws:';
@@ -217,7 +231,7 @@ export class ManualFlightSession {
   return await new Promise((resolve,reject)=>{
    this.cancelStart=()=>{clearTimeout(timeout);reject(new Error('수동 시작 취소'));};
    const timeout=setTimeout(()=>{if(generation!==this.generation)return;if(!ready){reject(new Error('수동 엔진 연결 시간 초과, 서버 재시작과 native 빌드 확인 필요'));this.stop(false);}},12000);
-   socket.onopen=()=>socket.send(JSON.stringify(this.twin?{aircraft_id:this.twin,altitude_m:point[2],contact_decks:decks}:{plan_id,altitude_m:point[2],contact_decks:decks}));
+   socket.onopen=()=>socket.send(JSON.stringify(this.twin?{aircraft_id:this.twin,altitude_m:point[2],contact_decks:decks}:{plan_id,altitude_m:point[2],contact_decks:decks,...(pad?{from_pad:true}:{})}));
    socket.onmessage=event=>{
     if(generation!==this.generation)return;
     let message;try{message=JSON.parse(event.data);}catch{return;}
@@ -226,7 +240,7 @@ export class ManualFlightSession {
      // The day built the real plan for this flight; the page started from a
      // stand-in with just the stand in it, so take the real one now.
      if(message.plan)this.plan=message.plan;
-     ready=true;this.running=true;clearTimeout(timeout);this.run_id=message.run_id;this.display.reset(message.sample,performance.now());this.displayed=message.sample;this.onSample(message.sample);this.onTelemetry(message.sample);this.panel.open();this.panel.input.active=false;this.panel.setStatus('preparing','준비 중','조종석 준비 중, 입력 잠금');
+     ready=true;this.running=true;clearTimeout(timeout);this.run_id=message.run_id;this.display.reset(message.sample,performance.now());this.displayed=message.sample;this.onSample(message.sample);this.onTelemetry(message.sample);this.panel.open();this.panel.input.active=false;this.panel.setStatus('preparing','조종석 준비 중');
      Promise.resolve().then(()=>this.onReady()).then(()=>{if(generation!==this.generation)return;this.preparing=false;this.cancelStart=null;this.resume();resolve(message);}).catch(error=>{if(generation!==this.generation)return;reject(error);this.notify(error.message);this.stop();});
      this.last=performance.now();this.lastSend=0;this.sequence=0;this.inFlight=0;
      this.lastAck=this.lastControl=this.last;
@@ -258,7 +272,7 @@ export class ManualFlightSession {
     // means the far end went away on its own.
     if(generation!==this.generation)return;
     if(!ready){reject(new Error('수동 세션 연결 종료'));return;}
-    this.panel.input.active=false;this.panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');
+    this.panel.input.active=false;this.panel.setStatus('closed','연결 종료');
     if(this.frame)cancelAnimationFrame(this.frame);clearInterval(this.transport);
     // The session is over, so the mode is over. Leaving the strip up said
     // 종료됨 and still offered a button, over a workspace that stayed put
@@ -272,7 +286,7 @@ export class ManualFlightSession {
   const now=performance.now();
   this.sendDueControls(now);
   const sample=this.display.sample(now,this.panel.input.active,this.lastCommand);
-  if(sample){this.displayed=sample;this.onSample(sample);}
+  if(sample){this.displayed=sample;this.panel.read(sample);this.onSample(sample);}
   this.panel.allowExit?.(!this.twin||!sample?.airborne||this.advisory?.departed!==false);
   // Unconditional, unlike the sample above: a person standing on the deck
   // is still walking on the frames where the aircraft's interpolation had
@@ -314,7 +328,7 @@ export class ManualFlightSession {
   if(this.inFlight>0&&now-(this.lastAck??now)>2000&&this.panel.input.active)this.panel.input.suspend('transport');
   this.recoverTransport();
   const sample=this.display?.latest;
-  this.panel.input.motion=motionOf(sample,this.plan);
+  this.panel.input.motion=motionOf(sample,this.plan);this.panel.way=wayOf(sample,this.plan);
   const handsOff=Boolean(sample?.ground_handling?.locked || this.groundPending ||
     sample?.autopilot?.enabled || this.autopilotPending);
   let command=this.panel.tick(dt,handsOff);
@@ -325,7 +339,7 @@ export class ManualFlightSession {
   if(!command&&this.socket?.readyState===1&&now-(this.lastHeartbeat??0)>1000){this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));}
   if(command&&this.inFlight<COMMANDS_IN_FLIGHT&&this.socket?.readyState===1){this.inFlight++;this.lastSend=now;this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));}
  }
- resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','연결 중','입력 연결 중…');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','종료됨','연결 종료, 계획에서 다시 실행');}
+ resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
  // Intentional pause and temporary back-pressure must not share a recovery policy.
  handlePaused(message){
   if(this.resumePending)return; // Older queued pause replies cannot cancel a newer resume.
@@ -333,7 +347,7 @@ export class ManualFlightSession {
   if(input.active&&!this.pauseReason)this.autoRecovery=true;
   this.pauseAcknowledged=true;this.lastAck=performance.now();
   input.active=false;input.keys.clear();
-  this.panel.setStatus('held','대기',this.autoRecovery?'응답 지연, 연결 확인 후 자동 복귀':message.reason??'일시정지, 눌러서 재개');
+  this.panel.setStatus('held',this.autoRecovery?'서버 응답 지연, 자동 재개 대기':message.reason??'일시정지');
   this.recoverTransport();
  }
  recoverTransport(){

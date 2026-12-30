@@ -5,8 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {FakeElement} from './fake_dom.mjs';
-import {miniDocument} from './shell_dom.mjs';
-import {pressCue} from '../../../platform/web/shell/sound/press_cues.js';
 
 // The studio imports the served /visualization/ mount; its 3D scene is a stand-in (drone_studio_frame.test.mjs).
 const repo = new URL('../../../', import.meta.url);
@@ -116,8 +114,8 @@ function configFor(s, family) {
 }
 function studio(family = 'multirotor') {
   const events = [], sockets = [];
-  const document = {createElement: tag => new Element(tag), head: new Element('head'), hidden: false, activeElement: null,
-    defaultView: {CustomEvent: globalThis.CustomEvent}, querySelector: () => null,
+  const document = {createElement: tag => new Element(tag), createElementNS: (_namespace, tag) => new Element(tag), head: new Element('head'), body: new Element('body'), hidden: false, activeElement: null,
+    defaultView: {CustomEvent: globalThis.CustomEvent, setTimeout: () => 0, clearTimeout() {}, matchMedia: () => ({matches: false}), addEventListener() {}, removeEventListener() {}}, querySelector: () => null,
     addEventListener() {}, removeEventListener() {}, dispatchEvent: event => {events.push(event.detail); return true;}};
   const s = new DroneStudio({document, window: windowFor(sockets), host: new Element('div'), family});
   s.config = configFor(s, family);
@@ -136,75 +134,43 @@ test('a change of view is heard once, from its button or its number key; the pil
   s.chooseView('ground');
   key('Digit1');
   assert.equal(s.view, 'pilot');
-  s.panel.views.get('ground').click();
+  key('Digit4');
   key('Digit4');
   assert.deepEqual(heard(), ['ui.tab', 'trn.seat', ['trn.seat', {variant: 'out'}]]);
-  // The buttons leave the sound to chooseView, or a press would be heard twice.
-  for (const button of s.panel.views.values()) assert.equal(button.dataset.sound, 'none');
 });
 
-test('shell/sound reads each press of the studio as the plan says, and the keys\' buttons leave it to what they share', () => {
-  // The page as a browser holds it (classes and attributes), which is all a press is told from (press_cues.js).
-  const document = miniDocument(), host = document.createElement('div');
-  document.body.append(host);
-  const s = new DroneStudio({document, window: windowFor(), host, family: 'vdt'});
-  s.config = configFor(s, 'vdt');
-  s.build();
-  const p = s.panel;
-  // What a press of it is: a sound's name, 'switch' for what shell/sound tells from what the press did, or null.
-  const press = node => {const cue = pressCue(node, document); return cue === null ? null : cue.kind ?? 'switch';};
-  assert.equal(press(p.connect), 'ui.tick', 'the start is the page\'s main button');
-  assert.deepEqual([p.takeoff, p.pause, p.cruise].map(press), [null, null, null], 'Space, P and T sound in what they share with their buttons');
-  assert.deepEqual([...p.views.values()].map(press), [null, null, null, null, null], 'and so do the number keys');
-  assert.equal(press(p.return), 'ui.tab');
-  if (!p.touchBar) s.buildTouch();
-  for (const [proxy, owner] of [[p.touchReturn,p.return],[p.touchTakeoff,p.takeoff],
-    [p.touchPause,p.pause],[p.touchCruise,p.cruise]]) {
-    assert.equal(press(proxy),press(owner));
-  }
-  assert.equal(press(document.getElementById('drone-end')), 'ntf.end');
-  assert.deepEqual([p.photo, p.video].map(press), [null, null], 'the shutter and the recording are heard as they happen');
-  // The speeds are a ladder, each its own note; the one showing is silent.
-  assert.deepEqual([...p.rates.values()].map(node => pressCue(node, document)),
-    [null, {kind: 'ui.step', detail: {index: 1}}, {kind: 'ui.step', detail: {index: 2}}, {kind: 'ui.step', detail: {index: 3}}]);
-  // An aircraft is chosen with a tick; the one already chosen changes nothing and is silent.
-  assert.deepEqual([...p.models.values()].map(press), [null, 'ui.tick']);
-  s.selectModel('other');
-  assert.deepEqual([...p.models.values()].map(press), ['ui.tick', null]);
-  // The segments need no marking: wind, takeoff type, handling and the sky are tabs, silent where already chosen.
-  assert.deepEqual(p.windEditor.strengths.map(press), [null, 'ui.tab', 'ui.tab', 'ui.tab'], 'an air taxi leaves in still air');
-  assert.deepEqual(p.launchButtons.map(press), ['ui.tab', 'ui.tab']);
-  assert.deepEqual(p.setup.querySelectorAll('[data-flight-mode]').map(press), [null, 'ui.tab']);
-  assert.deepEqual(p.lookButtons.map(press).filter(Boolean).length, p.lookButtons.length - 5, 'only the selected style, time, weather, season and quality stay silent');
-  assert.ok(p.lookButtons.map(press).every(sound => sound === null || sound === 'ui.tab'));
-  // Holding a stick is flying, not a press; the studio's sound switch is a switch.
-  assert.deepEqual([...p.pilotButtons.values()].map(press), Array(8).fill(null));
-  assert.equal(press(s.settings.sound.switch), 'switch');
+test('each step of the strip is heard once: from its button or from what the button shares with its key', () => {
+  const {s} = studio('vdt'), sound = slot => s.strip.button(slot)?.dataset.sound ?? null;
+  s.socket = {readyState: 1, send() {}}; s.state = report({altitude_m: 30, cruise_requested: false});
+  s.paintStrip();
+  assert.deepEqual(['next', 'step0', 'step1'].map(sound), ['none', 'none', 'ui.tab'], 'Space and T sound in what they share with their buttons; the return is a tab');
+  assert.equal(s.strip.playNode.dataset.sound, 'none', 'and so does the pause');
+  assert.equal(s.strip.endNode.dataset.sound, 'ntf.end');
 });
 
 test('Space, P and T are heard where the key and its button meet, and only when the press does something', () => {
   const {s, heard, key} = studio('vdt');
-  const flying = more => ({phase: 'flying', grounded: false, paused: false, altitude_m: 10, cruise_requested: false, battery_pct: 90, ...more});
+  const flying = more => ({...report(), phase: 'flying', grounded: false, paused: false, altitude_m: 10, cruise_requested: false, battery_pct: 90, ...more});
   key('KeyP'); key('Space'); key('KeyT');
   assert.deepEqual(heard(), [], 'no flight, nothing to hear');
   s.socket = {readyState: 1, send() {}};
   s.state = flying();
   key('KeyP');
   s.state = flying({paused: true});
-  s.panel.pause.click();
+  s.togglePause();
   assert.deepEqual(heard(), ['ui.off', 'ui.on'], 'a pause is a switch going off, the resume its coming on');
-  key('Space');
+  s.paintStrip(); key('Space');
   assert.equal(heard().length, 2, 'paused: Space does nothing');
-  s.state = flying();
-  key('Space');
+  s.state = flying(); s.trip = {airborne: true, wing: true};
+  s.paintStrip(); key('Space');
   s.state = flying({phase: 'takeoff'});
-  s.panel.takeoff.click();
+  s.takeoffOrLand();
   assert.deepEqual(heard().slice(2), ['ui.tick'], 'a landing asked for; nothing while the takeoff runs');
   s.state = flying();
   key('KeyT');
   s.pendingCruise = undefined;
   s.state = flying({altitude_m: 2});
-  s.panel.cruise.click();
+  s.toggleCruise();
   assert.deepEqual(heard().slice(3), ['ui.tab'], 'a conversion asked for; none below its height');
 });
 
@@ -264,22 +230,13 @@ test('the studio\'s sound switch and levels are the page\'s one set (2026-12-09:
   // At the set's defaults the field's engine plays as loud as it was made to.
   assert.deepEqual(Object.values(s.sound.settings).map(value => typeof value === 'number' ? Math.round(value * 100) / 100 : value), [true, .8, 1, .7, .65]);
   s.activate();
-  s.settings.sound.switch.click();
-  assert.equal(set.value.enabled, false, 'switched off here is switched off everywhere');
+  set.set({enabled: false});
   assert.equal(s.sound.settings.enabled, false);
-  assert.equal(s.settings.sound.switch.getAttribute('aria-checked'), 'false');
   assert.equal(kept().enabled, false);
   assert.equal(s.window.localStorage.getItem('aerodt.drone.sound'), null, 'nothing is kept under the studio\'s old key');
   // Changed anywhere else (the sidebar's control, the map's), this studio follows.
   set.set({enabled: true, master: .3});
-  assert.equal(s.settings.sound.switch.getAttribute('aria-checked'), 'true');
   assert.equal(Math.round(s.sound.settings.master * 100), 40);
-  assert.equal(s.settings.sound.rows.get('master').readout.textContent, '30%');
-  // The rows are the set's, under the names they have everywhere; a field with one aircraft has no others to turn down.
-  assert.deepEqual([...s.settings.sound.rows.keys()], ['master', 'interface', 'aircraft', 'ambient']);
-  const row = s.settings.sound.rows.get('interface').input;
-  row.value = '45'; row.oninput();
-  assert.equal(set.value.interface, .45);
   s.deactivate();
   s.destroy();
   set.set({ambient: .2});
@@ -293,10 +250,9 @@ test('a rejected flight keeps the reason through the socket close and clears it 
   const socket=sockets.at(-1);
   socket.onmessage({data:JSON.stringify({type:'error',message:'기체 설정을 확인하세요.'})});
   socket.onerror();socket.onclose();
-  assert.equal(s.panel.notice.textContent,'기체 설정을 확인하세요.');
-  assert.equal(s.panel.connectionError.hidden,false);
-  assert.equal(s.panel.connectionError.textContent,'기체 설정을 확인하세요.');
+  s.paintStrip();
+  assert.deepEqual([s.stripView.word.text,s.stripView.next.label],['기체 설정을 확인하세요.','다시 연결']);
   s.connect();
-  assert.equal(s.panel.connectionError.hidden,true);
+  assert.equal(s.failure,null);
   s.destroy();
 });

@@ -35,48 +35,9 @@ function countdown() {
   tick = setTimeout(countdown, left - (seconds - 1) * 1000 + 5);
 }
 
-// Only home requests the public summaries. Render lazily and always as plain text.
-const trigger = document.getElementById('home-updates');
-const historyDialog = document.getElementById('release-history');
-let releases = [];
-
-function showHistory() {
-  const en = document.getElementById('home').lang === 'en';
-  historyDialog.lang = en ? 'en' : 'ko';
-  historyDialog.querySelector('h2').textContent = en ? 'Update history' : '업데이트 내역';
-  historyDialog.querySelector('button').setAttribute('aria-label', en ? 'Close' : '닫기');
-  const list = historyDialog.querySelector('.release-list');
-  list.replaceChildren();
-  const add = (parent, tag, text) => {
-    const node = document.createElement(tag);
-    if (text) node.textContent = text;
-    parent.append(node);
-    return node;
-  };
-  for (const [index, entry] of releases.entries()) {
-    const item = add(list, 'article');
-    const heading = add(item, 'h3', 'v' + entry.version);
-    if (!index) add(heading, 'span', en ? 'Current' : '현재 버전');
-    add(heading, 'time', entry.date).dateTime = entry.date;
-    const changes = add(item, 'ul');
-    for (const text of entry[historyDialog.lang]) add(changes, 'li', text);
-  }
-  if (!releases.length) add(list, 'p', en ? 'No updates recorded yet.' : '아직 기록된 업데이트가 없습니다.');
-  list.scrollTop = 0;
-  if (!historyDialog.open) historyDialog.showModal();
-}
-
-if (trigger && historyDialog) {
-  trigger.onclick = showHistory;
-  historyDialog.querySelector('button').onclick = () => historyDialog.close();
-  historyDialog.addEventListener('click', event => {
-    if (event.target !== historyDialog) return;
-    const rect = historyDialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom) historyDialog.close();
-  });
-  historyDialog.addEventListener('keydown', event => event.stopPropagation());
-}
+// Only the program itself (the page that holds home) asks for the summaries of the updates; 설정 > 정보 shows them
+// (shell/update_list.js).
+const program = document.getElementById('home');
 
 function signInAgain(version) {
   clearTimeout(tick);
@@ -102,13 +63,12 @@ async function askSignIn(version) {
 function update({version, state, remaining_ms, updates}) {
   document.querySelectorAll('[data-server-version]').forEach(el => { el.textContent = 'v' + version; });
   if (state === 'ready') {
-    if (trigger && historyDialog) {
-      releases = Array.isArray(updates) ? updates : [];
-      trigger.disabled = false;
-      if (historyDialog.open) showHistory();
+    if (program) {
+      window.aerodtUpdates = {version, updates: Array.isArray(updates) ? updates : []};
+      document.dispatchEvent(new Event('aerodt-updates'));
     }
     if (!pending) {
-      if (met && trigger) void askSignIn(version);
+      if (met && program) void askSignIn(version);
       met = true;
       return;
     }
@@ -116,7 +76,6 @@ function update({version, state, remaining_ms, updates}) {
     return;
   }
   if (state !== 'restart' && state !== 'shutdown') return;
-  historyDialog?.close();
   panel ??= showNotice();
   const end = performance.now() + remaining_ms;
   deadline = pending ? Math.min(deadline, end) : end;
@@ -162,7 +121,7 @@ function connect() {
   if (socket || !/^https?:$/.test(location.protocol)) return;
   clearTimeout(retry);
   const url = new URL('/ws/server-notice', location.href);
-  if (trigger) url.searchParams.set('updates', '1');
+  if (program) url.searchParams.set('updates', '1');
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const client = socket = new WebSocket(url);
   client.onmessage = event => {
@@ -186,7 +145,6 @@ window.addEventListener('pagehide', () => {
   clearInterval(placing);
   socket?.close();
   socket = null;
-  historyDialog?.close();
   panel?.box.remove();
   panel = pending = null;
   met = false;

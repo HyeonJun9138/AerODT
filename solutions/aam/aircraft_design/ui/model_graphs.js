@@ -1,4 +1,4 @@
-// The graphs of the step 6자유도 모델: curves on a canvas with their values under the pointer, bars, the drawing of the
+// The graphs of the step 비행 모델: curves on a canvas with their values under the pointer, bars, the drawing of the
 // aircraft and of the neutral point. Colours come from model_page.css, so a change of the theme only paints again.
 import {num,escapeText as esc} from '../../aircraft_analysis/ui/instruments.js';
 import {niceTicks,format} from '../../aircraft_analysis/ui/vehicle_vdt/series_plot.js';
@@ -180,14 +180,14 @@ export class LineGraph{
     const {x0,x1,y0,y1}=this.ranges(),family=this.style.fontFamily||'sans-serif';
     const top=MARGIN.top,bottom=height-MARGIN.bottom,right=width-MARGIN.right;
     const up=niceTicks(y0,y1,Math.max(3,Math.min(7,(bottom-top)/42))),said=up.map(v=>format(v,up[1]-up[0]));
-    c.font='11px '+family;
+    c.font='12px '+family;
     const left=Math.ceil(Math.max(...said.map(text=>c.measureText(text).width)))+32;
     const x=this.x=value=>left+(value-x0)/(x1-x0)*(right-left),y=this.y=value=>bottom-(value-y0)/(y1-y0)*(bottom-top);
     this.frameBox={left,right,top,bottom};this.family=family;
     c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,width,height);
     const line=(a,b,d,e,ink)=>{c.strokeStyle=ink;c.beginPath();c.moveTo(a,b);c.lineTo(d,e);c.stroke();};
     const grid=this.ink('--adt-color-border'),strong=this.ink('--adt-color-border-strong'),quiet=this.ink('--adt-color-text-2');
-    c.lineWidth=1;c.font='11px '+family;c.fillStyle=quiet;c.textBaseline='middle';
+    c.lineWidth=1;c.font='12px '+family;c.fillStyle=quiet;c.textBaseline='middle';
     const across=niceTicks(x0,x1,Math.max(3,Math.min(9,(right-left)/70)));
     up.forEach((v,i)=>{
       const at=Math.round(y(v))+.5;line(left,at,right,at,v===0?strong:grid);

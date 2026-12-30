@@ -55,7 +55,7 @@ export class MiniElement extends MiniNode{
   get textContent(){return this.childNodes.map(node=>node.textContent).join('');}
   set textContent(value){this.replaceChildren(String(value));}
   // Shell icons are written as markup: the first tag stands for the parsed element.
-  set innerHTML(html){const tag=/^\s*<([a-zA-Z0-9-]+)/.exec(String(html))?.[1];this.replaceChildren();if(tag){const node=this.ownerDocument.createElement(tag);node.setAttribute('data-markup','');this.append(node);}}
+  set innerHTML(html){const tag=/^\s*<([a-zA-Z0-9-]+)/.exec(String(html))?.[1];this.replaceChildren();if(tag){const node=this.ownerDocument.createElement(tag);const named=/^\s*<[^>]*\sclass="([^"]*)"/.exec(String(html))?.[1];if(named)node.setAttribute('class',named);node.setAttribute('data-markup','');this.append(node);}}
   adopt(node){
     if(typeof node==='string'||typeof node==='number')node=this.ownerDocument.createTextNode(node);
     for(let at=this;at;at=at.parentNode)if(at===node)throw new Error('HierarchyRequestError');
@@ -71,6 +71,8 @@ export class MiniElement extends MiniNode{
     this.childNodes.splice(at,0,node);return node;
   }
   replaceChildren(...nodes){for(const node of [...this.childNodes])node.remove();this.append(...nodes);}
+  toggleAttribute(name,force=!this.hasAttribute(name)){if(force)this.setAttribute(name,'');else this.removeAttribute(name);return force;}
+  replaceWith(...nodes){this.before(...nodes);this.remove();}
   before(...nodes){if(!this.parentNode)return;for(const node of nodes)this.parentNode.insertBefore(typeof node==='string'?this.ownerDocument.createTextNode(node):node,this);}
   after(...nodes){if(!this.parentNode)return;const next=this.nextSibling;for(const node of nodes)this.parentNode.insertBefore(typeof node==='string'?this.ownerDocument.createTextNode(node):node,next);}
   cloneNode(deep=false){

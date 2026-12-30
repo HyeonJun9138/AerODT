@@ -50,8 +50,6 @@
   clip-path: polygon(0 58%,24% 58%,36% 8%,54% 81%,67% 34%,76% 58%,100% 58%,100% 65%,74% 65%,67% 47%,54% 96%,36% 24%,26% 65%,0 65%);
 }
 .vdt-analysis-wait strong { color: var(--adt-color-text-1); font-size: var(--adt-text-page); }
-.vdt-lab .vdt-analysis-wait button { min-height: var(--adt-control-m); margin-top: 6px; padding-inline: 16px; color: var(--adt-color-on-accent); background: var(--adt-color-accent); }
-.vdt-lab .vdt-analysis-wait button:hover { background: var(--adt-color-accent-hover); }
 .vdt-lab .vdt-lab-message { padding-inline: 14px; }
 .vdt-lab [hidden] { display: none !important; }
 .vdt-lab-head, .vdt-lab nav, .vdt-actions {
@@ -133,7 +131,7 @@
   z-index: 3;
   gap: var(--adt-space-3);
   padding: var(--adt-space-1) 0;
-  background: var(--adt-color-frame);
+  background: var(--adt-color-surface-float);
 }
 .vdt-layouts { margin-inline-end: auto; }
 .vdt-export { position: relative; }
@@ -319,19 +317,16 @@
   .vdt-lab .vdt-time-toggle { margin-inline-end: auto; }
 }
 
-/* Keep the Cesium render area and its instruments beside the charts.
-   On a narrow device the sheet shares the viewport vertically. */
-.vdt-flight-host { container: vdt-room / inline-size; }
-.vdt-flight-host:has(.vdt-lab[data-layout=side]) { --lab-width: clamp(374px, 33%, 468px); }
-.vdt-flight-host:has(.vdt-lab[data-layout=side]) > .drs-studio { width: calc(100% - var(--lab-width)); }
-.vdt-flight-host > .vdt-lab[data-layout=side] { width: var(--lab-width); inset-block: 0; inset-inline-end: 0; border-radius: 0; border-width: 0 0 0 1px; box-shadow: none; }
-@container vdt-room (max-width: 999px) {
-  .vdt-flight-host:has(.vdt-lab[data-layout=side]) > .drs-studio { width: 100%; height: 55%; }
-  .vdt-flight-host > .vdt-lab[data-layout=side] { inset: 55% 0 0; width: auto; border-width: 1px 0 0; }
-}
+/* The tab 데이터 of the panel 분석: the panel has the frame, the name and the close. */
+.adt-panel__body.room-data { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.room-data > .room-panel { flex: 1; display: flex; min-height: 0; }
+.vdt-lab[data-embedded] { position: static; display: flex; flex: 1; width: auto; min-width: 0; min-height: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.vdt-lab[data-embedded] .vdt-lab-head { display: none; }
+.vdt-lab[data-embedded] > nav { border-bottom: 0; padding: 0 14px 8px; }
+.vdt-lab[data-embedded] > .vdt-lab-content { padding-inline: 18px; }
+/* The controls of the charts as the application draws its own: filled, no outlines. */
+.vdt-lab :is(button, select, .vdt-export summary) { border-color: transparent; }
+.vdt-lab button[aria-pressed=true] { border-color: transparent; color: var(--adt-color-accent); font-weight: var(--adt-weight-semibold); }
 @container flight-analysis (min-width: 1120px) {
   .vdt-charts[data-count='6'] canvas { height: clamp(126px, calc(50vh - 286px), 204px); }
-}
-@container drs (max-width: 880px) {
-  .vdt-flight-host .drs-studio[data-minimap=false] .adt-dock--right { bottom: 0; }
 }

@@ -175,31 +175,6 @@ test('a Windows browser that offers nothing is handed a page that opens the addr
   assert.equal(new HomeInstall(fakeWindow({agent:AGENTS.mac,platform:'MacIntel'})).kind,null);
 });
 
-test('the sidebar carries it as one row at its foot, with a card for the presses that shuts with the others',()=>{
-  const sidebar=read('platform/web/shell/app_sidebar.js');
-  assert.match(sidebar,/import \{HomeInstall\} from '\.\/home_install\.js';\s+import \{guideNodes\} from '\.\/install_guide\.js';/);
-  // Made with the sidebar, not when it is first shown: a browser's offer comes once, soon after the page loads.
-  assert.match(sidebar,/this\.install=install\?\?new HomeInstall\(\{window,document,onChange:\(\)=>this\.paintFoot\(\)\}\);/);
-  assert.match(sidebar,/const rows=\[this\.accountButton,this\.fullScreen\.available\?this\.fullButton:null,this\.install\.kind\?this\.installButton:null,\s+this\.soundButton,this\.themeButton\]\.filter\(Boolean\);/);
-  assert.match(sidebar,/class:'app-sidebar__row app-sidebar__row--quiet app-sidebar__install'/);
-  assert.match(sidebar,/id:'app-install',class:'app-credits app-install',role:'dialog',hidden:true/);
-  assert.match(sidebar,/if\(this\.install\.guide\)\{this\.openInstall\(this\.installPanel\.hidden\);return;\}\s+await this\.install\.run\(\);/);
-  // One card at a time, and a press inside it does not shut a phone's drawer.
-  assert.match(sidebar,/if\(open\)\{this\.openCredits\(false,false\);this\.openSound\(false,false\);\}/);
-  assert.match(sidebar,/if\(open\)\{this\.openCredits\(false,false\);this\.openInstall\(false,false\);\}/);
-  assert.match(sidebar,/if\(open\)\{this\.openSound\(false,false\);this\.openInstall\(false,false\);\}/);
-  assert.match(sidebar,/\[this\.root,this\.creditPanel,this\.soundPanel,this\.installPanel\]\.some\(node=>node\?\.contains\(event\.target\)\)/);
-  // The card shows the one guide (install_guide.js guideNodes), its title in the card's own head; a repaint follows the guide, not only the kind.
-  assert.match(sidebar,/const kind=this\.install\.kind,key=`\$\{this\.language\}\/\$\{kind\}\/\$\{this\.install\.guide\}`;/);
-  assert.match(sidebar,/this\.installBody\.replaceChildren\(\.\.\.\(sheet\?guideNodes\(this\.document,sheet,\{prefix:'app-install',title:false,/);
-  assert.match(sidebar,/const title=sheet\?\.title\?\?label;/);
-  assert.match(sidebar,/onStart:\(\)=>\{this\.openInstall\(false,false\);void this\.install\.start\(\);\}/,'the browser\'s window is opened from the guide\'s foot');
-  const css=read('platform/web/shell/app_sidebar.css');
-  assert.match(css,/\.app-install__step::before\{content:counter\(install\);/);
-  assert.match(css,/\.app-install__step\{position:relative;display:grid;grid-template-columns:minmax\(148px,11fr\) minmax\(0,10fr\);/,'a picture wide enough for its words');
-  for(const part of ['app-install__device','app-install__name','app-install__note','app-install__done','app-install__app'])assert.ok(css.includes(`.${part}{`),part);
-  for(const part of ['pic-screen','pic-on','pic-ring','pic-chosen','pic-press','pic-fill','pic-text','pic-sheet','pic-word'])assert.ok(css.includes(`.install-pic .${part}`)||css.includes(`.${part})`),part);
-});
 
 const pngSize=path=>{const bytes=readFileSync(new URL(path,root));return [bytes.readUInt32BE(16),bytes.readUInt32BE(20)];};
 

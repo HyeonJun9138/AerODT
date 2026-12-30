@@ -516,8 +516,8 @@ def test_a_provider_that_is_away_is_not_asked_for_everything_in_vain():
 def test_the_stand_ins_are_saved_as_far_out_as_the_page_draws_them():
     import re
     from pathlib import Path
-    source = (Path(__file__).parents[2] / 'visualization/web/building_streaming.js').read_text(encoding='utf-8')
-    drawn = float(re.search(r'FAR_RANGE_CEILING=(\d+)', source).group(1))
+    source = (Path(__file__).parents[2] / 'visualization/web/detail_grades.js').read_text(encoding='utf-8')
+    drawn = float(re.search(r'farMost: line\((\d+)\)', source).group(1))
     assert VWorldPrefetch(FakeClient({}), radius_m=1500).far_radius_m == drawn
 
 

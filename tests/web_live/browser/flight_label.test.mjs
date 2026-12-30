@@ -34,8 +34,8 @@ test('single-flight status stands beside the name and toggles without advancing 
   sample:{stage:'gate_out',stage_label:'지상 이동 (게이트 → FATO)',time_s:10,position:{longitude:0,latitude:0,altitude_m:100}},
   labelScratch:{},labelOffset:new V()});
  layer.setDisplayOptions({labels:true,status:true});
- assert.equal(label.text,'UAM1\n출발 지상이동');
- layer.setDisplayOptions({labels:false});assert.equal(label.text,'출발 지상이동');assert.equal(label.show,true);
+ assert.equal(label.text,'UAM1\n지상 이동');
+ layer.setDisplayOptions({labels:false});assert.equal(label.text,'지상 이동');assert.equal(label.show,true);
  layer.setDisplayOptions({status:false});assert.equal(label.show,false);
  layer.setDisplayOptions({labels:true});assert.equal(label.text,'UAM1');
  assert.equal(layer.sample.time_s,10);
@@ -114,7 +114,7 @@ test('one flight carries the plate of the many: one line, at its middle over the
   assert.equal(drawn[0].disableDepthTestDistance,0,'opaque things in front of it hide it');
   layer.loadModel=()=>{};
   layer.moveTo({stage:'climb',position:{longitude:0,latitude:0,altitude_m:20}});
-  assert.equal(label.text,'UAM1\n상승');
+  assert.equal(label.text,'UAM1\n순항 전환');
   assert.deepEqual([drawn.length,label.size.height],[2,22],'the name and the status on one line');
   assert.deepEqual(label.position,marker.position);
   listeners.forEach(cb=>cb());
@@ -139,7 +139,7 @@ test('one flight carries the plate of the many: one line, at its middle over the
   assert.equal(label.text,old);
   assert.deepEqual(marker.position,new V(4,0,10));
   layer.setCockpitLabelsHidden(false);assert.equal(label.show,true);
-  assert.equal(label.text,'UAM1\n체공');
+  assert.equal(label.text,'UAM1\n공중 대기');
   assert.deepEqual(label.position,marker.position);
   layer.setDisplayOptions({labels:false,status:false});assert.equal(label.show,false);
   layer.setDisplayOptions({labels:true,status:true});assert.equal(label.show,true);

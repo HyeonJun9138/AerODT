@@ -351,7 +351,7 @@ export class VdtModelStudio {
     const model = this.catalog.models.find(m => m.id === this.model);
     const specs = this.el('dl','vdt-specs');
     for (const [label,value,unit] of [
-      ['날개 폭',span_m,'m'], ['이륙 중량',values.mass ?? fields.mass.value,'kg'],
+      ['주익 폭',span_m,'m'], ['이륙 중량',values.mass ?? fields.mass.value,'kg'],
       [fields.area.label,values.area ?? fields.area.value,fields.area.unit], ['평균 공력시위',chord_m,'m'],
       ['프로펠러 직경',model.rotor_diameter_m,'m'], ['순항 속도',model.speed_mps,'m/s'],
     ]) {

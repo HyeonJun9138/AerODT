@@ -324,8 +324,7 @@
   .vdt-specs dd { font-size: var(--adt-text-strong); }
 }
 @container studio-bar (max-width: 500px) {
-  #studio-shell:has(.vdt-model:not([hidden])) .studio-shell__back span,
-  .studio-shell__views .vdt-package { display: none; }
+  #studio-shell:has(.vdt-model:not([hidden])) .studio-shell__back span { display: none; }
   #studio-shell:has(.vdt-model:not([hidden])) .studio-shell__title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -342,7 +341,6 @@
 .vdt-diff__grid span:nth-child(3n+2), .vdt-diff__grid span:nth-child(-n+3) { color: var(--adt-color-text-3); }
 .vdt-diff__grid span:nth-child(3n) { font-weight: 600; }
 .vdt-diff .adt-btn { justify-self: start; }
-
 
 /* The package can be flown as selected. Component plots appear only when opened. */
 .vdt-sections[hidden]{display:none}

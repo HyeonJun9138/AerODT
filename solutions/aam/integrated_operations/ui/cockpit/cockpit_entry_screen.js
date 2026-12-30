@@ -38,7 +38,7 @@ export class CockpitEntryScreen {
       'aria-label': '조종석 준비', 'aria-live': 'polite', 'aria-busy': 'false'},
       el('div', {class: 'cockpit-entry-frame'},
         this.art,
-        el('p', {class: 'cockpit-entry-eyebrow', text: '수동 비행'}),
+        el('p', {class: 'cockpit-entry-eyebrow', text: '직접 조종'}),
         this.callsign, this.route,
         el('div', {class: 'cockpit-entry-rule'}, this.fill),
         this.step, this.note));
@@ -105,7 +105,7 @@ export class CockpitEntryScreen {
     this.root.setAttribute('data-phase', 'error');
     this.root.setAttribute('aria-busy', 'false');
     this.step.textContent = message || '조종석 준비 실패';
-    this.note.textContent = '수동 비행 다시 시작 필요';
+    this.note.textContent = '직접 조종 다시 시작 필요';
     const later = this.timer();
     if (!later) {this.root.hidden = true; return;}
     this.fadeTimer = later(() => {this.fadeTimer = null; this.hide();}, FAIL_MS);

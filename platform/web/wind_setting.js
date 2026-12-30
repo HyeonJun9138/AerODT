@@ -74,11 +74,13 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
     ...known.map(([value])=>el('option',{value}))),'바람 변화','Wind profile','aria-label'):null;
   const force=intensity?word(el('select',{class:'adt-select adt-select--s',onchange:()=>change({intensity:force.value})},...options(INTENSITIES)),
     '난류 강도','Turbulence intensity','aria-label'):null;
-  const line=el('div',{class:'wind-setting__line'},from,speedBox,bearingBox),note=el('span',{class:'wind-setting__why'});
+  // The four strengths and the eight directions are the choice; the numbers wait folded under them.
+  const exactRow=el('details',{class:'wind-setting__exact'},word(el('summary',{}),'숫자로 입력','Exact numbers'),el('div',{class:'wind-setting__line'},speedBox,bearingBox));
+  const line=el('div',{class:'wind-setting__line'},from),note=el('span',{class:'wind-setting__why'});
   const row=el('div',{class:'wind-setting','data-wind':'','data-language':'keep'},word(el('span',{class:'scene-row-label'}),'바람','Wind'),
     word(el('div',{class:'adt-seg',role:'group'},...strengths),'풍속','Wind speed','aria-label'),
     line,note,
-    kind?el('div',{class:'wind-setting__line'},kind,force):null);
+    kind?el('div',{class:'wind-setting__line'},kind,force):null,exactRow);
   function paint(next=shown,{held=false,why=''}=state){
     shown=next;state={held,why};
     const calm=!(next.speed>0);
@@ -92,6 +94,7 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
     speed.value=String(Number(next.speed.toFixed(2)));bearing.value=String(Number(next.from.toFixed(1)));
     // Still air comes from nowhere.
     from.disabled=bearing.disabled=held||calm;speed.disabled=held;
+    from.title=bearing.title=held?why:calm?say('무풍','Calm'):'';
     if(kind){
       kind.value=next.kind??'steady';kind.disabled=held;
       // A gust says how far it goes.
@@ -103,7 +106,7 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
     }
     if(force){force.value=next.intensity??'moderate';force.hidden=next.kind!=='turbulence';}
     // Where the wind cannot be chosen, why stands in place of the numbers.
-    note.textContent=why;note.hidden=!why;line.hidden=Boolean(why);
+    note.textContent=why;note.hidden=!why;line.hidden=exactRow.hidden=Boolean(why);
   }
   function setLanguage(next){
     language=next;

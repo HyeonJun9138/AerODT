@@ -4,6 +4,7 @@
 // card at a time, kept inside the viewport, closed with its own button or by
 // whatever the panel decides.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
+import {iconNode} from '../../../../../platform/web/shell/icons.js';
 
 const WIDTH_PX = 248;
 const MARGIN_PX = 10;
@@ -33,9 +34,9 @@ export class RouteCard {
   open({screen = {x: 0, y: 0}, title = '', label = title, id = 'route-card', mode = 'node-info'} = {}, ...content) {
     this.close({silent: true});
     this.body = this.el('div', {class: 'route-card-body'}, ...content);
-    const card = this.el('div', {class: 'route-card glass', role: 'dialog', 'aria-label': label, id, 'data-mode': mode},
+    const card = this.el('div', {class: 'route-card', role: 'dialog', 'aria-label': label, id, 'data-mode': mode},
       this.el('header', {}, this.el('b', {class: 'route-tag', text: TAGS[mode] ?? mode}), this.el('strong', {text: title}),
-        this.el('button', {type: 'button', class: 'place-close', 'aria-label': '카드 닫기', text: '×', onclick: () => this.close()})),
+        this.el('button', {type: 'button', class: 'place-close', 'aria-label': '카드 닫기', onclick: () => this.close()}, iconNode(this.document, 'close', {size: 16}))),
       this.body);
     this.anchor = screen;
     this.fit(card, HEIGHT_PX);

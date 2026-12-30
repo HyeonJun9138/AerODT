@@ -6,6 +6,7 @@
 // switch move the view without the aircraft feeling it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {pageDocument} from './page_dom.mjs';
 import {fakeDocument, FakeElement} from './fake_dom.mjs';
 import {defaultProfile, normaliseProfile, loadProfile, saveProfile, forgetProfile,
   shapeCentred, shapeLever, readView, mapPad, movedAxis, pressedButton, settle, stabilityBand}
@@ -214,29 +215,28 @@ test('the aircraft is held while the bindings are set, and flies again when the 
   // Finding an axis means pushing the stick to its stop. Doing that to a flying
   // aircraft is exactly what the operator did not ask for -- the window holds
   // the session for as long as it is open, and hands it back on the way out.
-  const document = panelDocument();
+  const document = pageDocument();
   const resumed = [];
   const paused = [];
   const panel = new ManualFlightPanel({document, target: null, getGamepads: () => [pad()],
     storage: fakeStorage(), onResume: () => resumed.push(1), onPause: () => paused.push(1)});
-  assert.deepEqual([...panel.source.children].map(o => o.getAttribute('value')), ['keyboard', 'screen', 'joystick']);
   assert.equal(panel.joystick, undefined, 'the window is not built until a stick is asked for');
   panel.open();
   panel.input.start();
   assert.equal(panel.input.active, true);
 
-  panel.source.value = 'joystick';
-  panel.source.onchange();
+  panel.setSource('joystick');
   assert.equal(panel.input.source, 'joystick');
-  assert.ok(panel.joystick, '설정 창이 열린다');
-  assert.equal(panel.joystick.root.hidden, false);
+  assert.equal(panel.input.active, true, 'choosing the stick alone holds nothing');
+  panel.beginTuning();
+  assert.equal(panel.joystick.isOpen, true);
   assert.equal(panel.input.active, false, '설정 중에는 기체가 움직이지 않는다');
   assert.equal(paused.length, 1, 'and the session is told');
   assert.equal(panel.tick(0.05), null, 'no command leaves while it is open');
 
   const before = resumed.length;
-  panel.joystick.close();
-  assert.equal(panel.joystick.root.hidden, true);
+  panel.endTuning();
+  assert.equal(panel.joystick.isOpen, false);
   assert.equal(resumed.length, before + 1, '닫으면 다시 조작으로 돌아온다');
   // Closing again is not a second handover.
   panel.joystick.close();
@@ -246,7 +246,7 @@ test('the aircraft is held while the bindings are set, and flies again when the 
   // it was not this window that stopped it.
   panel.input.active = false;
   const quiet = resumed.length;
-  panel.openJoystickSetup();
+  panel.beginTuning();
   panel.joystick.close();
   assert.equal(resumed.length, quiet, '멈춰 있던 세션을 임의로 재개하지 않는다');
   panel.destroy();
@@ -261,7 +261,7 @@ test('the setup window shows what the device is doing and binds what the operato
     getGamepads: () => [current], onApply: p => applied.push(p)});
   setup.open();
   assert.equal(setup.device.children[0].getAttribute('value'), '0');
-  assert.match(setup.deviceNote.textContent, /1개 연결됨/);
+  assert.equal(setup.deviceNote.textContent, '', 'a device that is there needs no word');
 
   // The bars follow the device, which is what makes the window worth opening.
   current = pad({id: 'Airbus Sidestick', axes: [0.8, 0, 0, -1], buttons: {1: 1}});
@@ -609,23 +609,23 @@ test('an empty device list says which silence it is: no input yet, no API, or th
   const ancient={navigator:{},isSecureContext:true,location:{origin:'http://127.0.0.1:8766'}};
 
   const usual=open(secure);
-  assert.match(usual.deviceNote.textContent,/버튼을 한 번 누르면/,'평소에는 눌러 보라고만 한다');
+  assert.match(usual.deviceNote.textContent,/버튼 한 번 누르기/,'평소에는 눌러 보라고만 한다');
   assert.doesNotMatch(usual.deviceNote.textContent,/http/,'멀쩡한 주소를 의심하게 만들지 않는다');
 
   const remote=open(plain);
-  assert.match(remote.deviceNote.textContent,/버튼을 한 번 누르면/,'흔한 이유가 먼저다');
+  assert.match(remote.deviceNote.textContent,/버튼 한 번 누르기/,'흔한 이유가 먼저다');
   assert.ok(remote.deviceNote.textContent.includes(plain.location.origin),'그 다음에 실제 주소를 짚는다');
   assert.match(remote.deviceNote.textContent,/127\.0\.0\.1|https/,'그리고 무엇을 하면 되는지 말한다');
 
   const old=open(ancient);
-  assert.match(old.deviceNote.textContent,/Gamepad API/,'아예 없는 경우는 다른 이야기다');
-  assert.doesNotMatch(old.deviceNote.textContent,/버튼을 한 번 누르면/,'누를 곳이 없는데 누르라고 하지 않는다');
+  assert.match(old.deviceNote.textContent,/미지원 브라우저/,'아예 없는 경우는 다른 이야기다');
+  assert.doesNotMatch(old.deviceNote.textContent,/버튼 한 번 누르기/,'누를 곳이 없는데 누르라고 하지 않는다');
 
   // A device present is a device present: none of this appears.
   const found=new JoystickSetupPanel({document:panelDocument(),window:plain,storage:fakeStorage(),
     getGamepads:()=>[pad({id:'Test Stick'})]});
   found.open();
-  assert.match(found.deviceNote.textContent,/1개 연결됨/);
+  assert.equal(found.deviceNote.textContent,'');
   assert.doesNotMatch(found.deviceNote.textContent,/보안 연결/);
   for(const panel of [usual,remote,old,found])panel.destroy();
 });

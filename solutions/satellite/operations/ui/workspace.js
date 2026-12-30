@@ -78,6 +78,12 @@ export class SatelliteWorkspace {
     const row={...created,kind,body};this.rows.set(kind,row);
     this.watch(row);this.paint(row);this.mark(row);
   }
+  // The same content in a place of the page (map_bar.js) instead of a window: painted once a second as the windows are.
+  place(kind,body){
+    ensureSpaceViewStyle(this.document);
+    const row={kind,body,placed:true};this.rows.set(kind,row);this.draw(row);
+  }
+  leave(kind){if(this.rows.get(kind)?.placed)this.rows.delete(kind);}
   // In sight: open and not minimised (window_workspace.js keeps both on the window's entry).
   inSight(row){const entry=row?.entry??{};return entry.open!==false&&!entry.minimized&&entry.shell?.hidden!==true;}
   mark(row){markButton(buttonOf(this.document,row.kind),this.rows.get(row.kind)===row&&this.inSight(row));}
@@ -173,7 +179,7 @@ export class SatelliteWorkspace {
     }
   }
   destroy(){
-    for(const row of this.rows.values()){row.watch?.disconnect();this.workspace.release?.(row.node);row.node.remove();markButton(buttonOf(this.document,row.kind),false);}
+    for(const row of this.rows.values()){if(row.placed)continue;row.watch?.disconnect();this.workspace.release?.(row.node);row.node.remove();markButton(buttonOf(this.document,row.kind),false);}
     this.rows.clear();
   }
 }

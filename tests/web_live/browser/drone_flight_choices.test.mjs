@@ -52,7 +52,7 @@ test('two KP2A exteriors have different previews but keep one physical aircraft 
   const {groups}=await loadFlightChoices([vertical],'ko',undefined,request);
   const rows=groups[0].items;
   assert.deepEqual(rows.map(({modelId,exterior,name})=>[modelId,exterior,name]),
-    [['kp2a','wheels','KP2A'],['kp2a','skid','KP2A-SKID']]);
+    [['kp2a','wheels','KP-2A'],['kp2a','skid','KP-2A 스키드']]);
   assert.notEqual(rows[0].preview,rows[1].preview);
 });
 
@@ -75,20 +75,20 @@ test('three ways of flying stand on the shelf; what an aircraft cannot do is gre
   const kept=store(),asked=[],choices=await loadFlightChoices(open,'ko',undefined,server(asked),kept);
   assert.deepEqual(choices.ways,[{id:'free',label:'자유 비행'},{id:'plan',label:'계획 비행'},{id:'together',label:'동시 접속 비행'}]);
   const item=name=>choices.groups.flatMap(g=>g.items).find(x=>x.name===name);
-  const limits=way=>['KP2A','KP2A-SKID','Joby S4','VoloCity','camera','high_wing'].map(name=>choices.limitOf(way,item(name)));
+  const limits=way=>['KP-2A','KP-2A 스키드','Joby S4','VoloCity','camera','high_wing'].map(name=>choices.limitOf(way,item(name)));
   assert.deepEqual(limits('free'),['','','','','','']);
   assert.deepEqual(limits('plan'),['','','','계획 비행 미지원','계획 비행 미지원','계획 비행 미지원']);
-  assert.deepEqual(limits('together'),['','','KP2 계열 전용','KP2 계열 전용','KP2 계열 전용','KP2 계열 전용']);
+  assert.deepEqual(limits('together'),['','','KP-2A, KP-2A 스키드 전용','KP-2A, KP-2A 스키드 전용','KP-2A, KP-2A 스키드 전용','KP-2A, KP-2A 스키드 전용']);
   // The first visit: free flight, KP2A, 잠실.
-  assert.equal(choices.way,'free');assert.equal(choices.first,item('KP2A'));assert.equal(choices.places.selected,'vertiport_vp002');
+  assert.equal(choices.way,'free');assert.equal(choices.first,item('KP-2A'));assert.equal(choices.places.selected,'vertiport_vp002');
   assert.ok(!asked.some(url=>/plans|together/.test(url)),'neither the plans nor the gates are asked for before their way is chosen');
   // KP2A flies from its gate at 잠실, and like the rest of the shelf at every other place.
-  assert.equal(choices.taskFor('free',item('KP2A'),'vertiport_vp002').key,'free');
-  assert.equal(choices.taskFor('free',item('KP2A'),'seoul_plaza'),vertical);
+  assert.equal(choices.taskFor('free',item('KP-2A'),'vertiport_vp002').key,'free');
+  assert.equal(choices.taskFor('free',item('KP-2A'),'seoul_plaza'),vertical);
   assert.equal(choices.taskFor('free',item('Joby S4'),'vertiport_vp002'),vertical);
   assert.equal(choices.taskFor('free',item('high_wing'),'home_field'),runway);
   assert.equal(choices.taskFor('plan',item('Joby S4')).item.opens,'flight_plan');
-  assert.equal(choices.taskFor('together',item('KP2A-SKID')).key,'together');
+  assert.equal(choices.taskFor('together',item('KP-2A 스키드')).key,'together');
   // Afterwards the last choice.
   choices.remember('plan',item('Joby S4'));
   const again=await loadFlightChoices(open,'en',undefined,server(),kept);
@@ -101,12 +101,12 @@ test('a room opened by its address or a reload takes the last choice, or the fir
   let choices=await shelf();
   const item=name=>choices.groups.flatMap(g=>g.items).find(x=>x.name===name);
   const first=choices.opening('free','vehicle_vdt');
-  assert.deepEqual([first.name,first.site,first.vdt.id],['KP2A','vertiport_vp002','kp2a_v04']);
+  assert.deepEqual([first.name,first.site,first.vdt.id],['KP-2A','vertiport_vp002','kp2a_v04']);
   choices.remember('free',item('Joby S4'));rememberPlace('seoul_plaza',kept);choices=await shelf();
   const last=choices.opening('free','drone_flight');
   assert.deepEqual([last.modelId,last.site,last.way],['joby_s4','seoul_plaza','free']);
   assert.equal(choices.opening('free','drone_conventional').site,'home_field','the runway aircraft from their field');
-  choices.remember('together',item('KP2A-SKID'));choices.together.remember('철수');choices=await shelf();
+  choices.remember('together',item('KP-2A 스키드'));choices.together.remember('철수');choices=await shelf();
   const shared=choices.opening('together','vehicle_vdt');
   assert.deepEqual([shared.exterior,shared.site,shared.nickname],['skid','vertiport_vp002','철수'],'at its gates whatever place was chosen last');
   assert.equal(choices.opening('free','nothing'),null);
@@ -115,11 +115,11 @@ test('a room opened by its address or a reload takes the last choice, or the fir
 test('concept aircraft come with the planned flight only, and the gates of a shared flight say who is there',async()=>{
   const choices=await loadFlightChoices(open,'ko',undefined,server(),store());
   const concepts=await choices.concepts();
-  assert.deepEqual(concepts.map(row=>[row.name,row.concept,choices.limitOf('plan',row)]),[['X-57',true,''],['NASA QSMR 연동',true,'']]);
+  assert.deepEqual(concepts.map(row=>[row.name,row.concept,choices.limitOf('plan',row)]),[['X-57',true,''],['저소음 헬기',true,'']]);
   for(const way of ['free','together'])assert.ok(concepts.every(row=>choices.limitOf(way,row)),way+' names the reason');
   const now=await choices.together.summary();
   assert.equal(choices.together.say(now),'접속 2명');assert.equal(choices.together.say(null),'접속 확인 불가');
-  assert.equal(choices.together.say({count:12,capacity:12,pilots:[]}),'빈 게이트 없음');
+  assert.equal(choices.together.say({count:12,capacity:12,pilots:[]}),'빈 주기장 없음');
   assert.equal(choices.together.remember('  철수   김  '),'철수 김');
   // What this installation does not have is not offered.
   const alone=await loadFlightChoices([vertical],'ko',undefined,server(),store());

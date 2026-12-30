@@ -8,7 +8,7 @@ import {parseRoute,formatRoute,requiresSharedGlobe} from '../../../platform/web/
 import {AAM_PARTS,isAam,partOf,sameField} from '../../../platform/web/shell/home_domain.js';
 import {roomFor,showRoom} from '../../../platform/web/shell/design_rooms.js';
 import {carriedResearch,carryResearch,researchOpen} from '../../../platform/web/shell/research_access.js';
-import {taskBack} from '../../../platform/web/domains/workspace_tasks.js';
+import {LAB_LIST,pageBack,researchTask} from '../../../platform/web/domains/workspace_tasks.js';
 import {FLIGHT_KEYS,FLIGHT_VIEWS,chaseWay,firstView,flightViews,viewKey,viewLabel} from '../../../visualization/web/flight_views.js';
 import {solutionCatalog} from './solution_profiles.mjs';
 
@@ -28,7 +28,7 @@ test('every address of before leads to the screen that took its place',()=>{
     ['#/uam/flight_test_twin/vdt/tests','#/uam/flight_design/check',light],
     ['#/flight_design','#/uam/flight_design',light],['#/flight_design/model','#/uam/flight_design/model',light],
     ['#/flight_design/control','#/uam/flight_design/control',light],['#/flight_design/check','#/uam/flight_design/check',light],
-    ['#/flight_lab','#/uam/flight_lab/tunnel',light],['#/uam/flight_lab','#/uam/flight_lab',light],
+    ['#/flight_lab','#/uam/flight_lab',light],['#/uam/flight_lab','#/uam/flight_lab',light],
     ['#/uam/flight_lab/tunnel','#/uam/flight_lab/tunnel',light],['#/uam/flight_lab/thrust','#/uam/flight_lab/thrust',light],
     ['#/uam/design_analysis/operations/single','#/drone',light],['#/uam/design_analysis/operations/records','#/uam/flight_map/records',light],
     ['#/uam/flight_map/plan','#/uam/flight_map/plan',light],['#/uam/flight_map/flight','#/uam/flight_map/flight',light],
@@ -70,24 +70,20 @@ test('between the parts of AAM nothing is asked, to another field it is',()=>{
     assert.ok(!isAam(field));
     assert.ok(AAM_PARTS.every(part=>!sameField(part,field)));
   }
-  const app=read('/static/app.js');
-  assert.match(app,/confirmSwitch:domain=>openField\(\)&&!sameField\(openField\(\),domain\)/);
-  assert.doesNotMatch(app.slice(app.indexOf('const openMode=async'),app.indexOf('const home=new HomeScreen')),/confirm\(/);
 });
 
 test('연구실 opened by its address asks for the number before it loads anything',()=>{
   const entry=read('/solutions/aam/aircraft_analysis/ui/entry.js');
   const asked=entry.indexOf('await requestResearch('),start=entry.indexOf('await startWorkspace('),list=entry.indexOf("fetch('/api/v1/solutions')");
   assert.ok(asked>0&&start>asked&&list>start);
-  assert.match(entry,/if\(designing\|\|await requestResearch\([^\n]*\)\)await open\(\);\s*else leave\(\);/,'refused, the cards of AAM');
-  assert.match(entry,/const leave=\(\)=>\{history\.replaceState\(null,'','#\/aam'\);location\.reload\(\);\};/);
+  assert.match(entry,/if\(designing\|\|await requestResearch\([^\n]*\)\)await open\(\);\s*else leave\(\);/,'refused, home');
+  assert.match(entry,/const leave=\(\)=>openProgram\('#\/home'\);/);
   // Its button back names 연구실, as in the program, and leads to that list: the number of a moment ago holds this once.
-  assert.match(entry,/const back=taskBack\(shell\.language,solution,item\);/);
-  assert.match(entry,/returnTo:leaveRoom,backLabel:back\.label,backTitle:back\.title\}/);
-  assert.match(entry,/const leaveRoom=\(\)=>\{if\(designing\)return leave\(\);carryResearch\(history,'#\/aam'\);location\.reload\(\);\};/);
-  for(const [language,words] of [['ko',['연구실','연구실로 돌아가기']],['en',['Research Lab','Back to Research Lab']]])for(const item of itemsOf(find('uam','flight_lab')))
-    assert.deepEqual(Object.values(taskBack(language,find('uam','flight_lab'),item)),words);
-  assert.deepEqual(Object.values(taskBack('ko',find('uam','flight_design'),itemsOf(find('uam','flight_design'))[0])),['AAM','AAM으로 돌아가기']);
+  for(const [language,words] of [['ko',['연구실','연구실로 돌아가기','#/uam/flight_lab']],['en',['Research Lab','Back to Research Lab','#/uam/flight_lab']]])for(const item of itemsOf(find('uam','flight_lab')))
+    assert.deepEqual(Object.values(pageBack(language,find('uam','flight_lab'),item)),words);
+  assert.equal(pageBack('ko',find('uam','flight_design'),itemsOf(find('uam','flight_design'))[0]),null,'the sidebar is the way');
+  // The list itself is behind the number as its rooms are.
+  assert.ok(researchTask(find('uam','flight_lab'),LAB_LIST));
   const kept={state:null,replaceState(state){this.state=state;}};
   carryResearch(kept,'#/aam');
   assert.equal(carriedResearch(kept),false,'never opened, nothing to carry');
@@ -120,7 +116,7 @@ test('the four steps of 설계 open in its one page, the rows of 연구실 on th
 
 test('one list of views and keys for every flight',()=>{
   assert.deepEqual(FLIGHT_VIEWS.map(view=>[view.key,view.id,view.ko]),
-    [['1','pilot','조종석'],['2','chase','추적'],['3','fpv','기체 카메라'],['4','ground','육안'],['5','top','상공']]);
+    [['1','pilot','조종석'],['2','chase','추적'],['3','fpv','기체 카메라'],['4','ground','지상'],['5','top','상공']]);
   const drone=['chase','fpv','ground','top'];
   assert.equal(viewKey('Digit2',drone),'chase');assert.equal(viewKey('Numpad5'),'top');
   assert.equal(viewKey('Digit1',drone),null,'the number of a view that is missing stays free');

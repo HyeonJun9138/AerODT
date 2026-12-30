@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import {SCENE_WEATHER,lookParameters,sceneLook} from '../../../visualization/web/scene_look.js';
 import {watchSnapshot,watchSchedule,watchSky,watchStart,watchDeck,aircraftState} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
 import {hourLook,OperationsWatch} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js';
-import {cityLabelPosition,fleetStatus} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_panel.js';
-import {departureBoard,flightProgress} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_schedule.js';
+import {cityLabelPosition} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_overview.js';
+import {phaseWord} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_words.js';
+import {minutesLeft} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_side.js';
+import {busiestHour,softCurve} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/day_strip.js';
+import {departureBoard,flightProgress,portBoard} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_schedule.js';
 import {WatchClock,WatchSlices,clockText,projectTrack,trafficAt,parkedAt,totalsAt,regionalDay}
   from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_day.js';
+import {uamPhaseName} from '../../../visualization/web/entity_labels.js';
 import {requiresSharedGlobe,parseRoute} from '../../../platform/web/shell/route.js';
 
+// The parts of the page around the map that a test of the day alone does not need.
+const bare=(weather=()=>{})=>({regionCounts:{},regions:{root:{},set(){}},curve:{setDay(){}},paintCard(){},paintSide(){},paintBar(){},
+  side:{stamps:{},view:'now',tab:'now',show(){}},overview:{counts(){},weather}});
 test('country labels keep the map controls clear only where their heights overlap',()=>{
   const box={left:60,top:52,width:807,height:617};
   const camera={left:807,top:390,bottom:647,width:38,height:257};
@@ -151,15 +158,17 @@ test('watch battery follows the parked charging record through a seek and the ne
     [516,33,'connecting'],[546,33,'charging'],[606,39,'charging'],[690,45,'complete']]};
   const daily={...day,ports:{B:{deck_m:25}},flights:[trip]};
   const at=t=>parkedAt(daily,t,[])[0];
-  assert.equal(fleetStatus(at(700),true),'Charged, 45%');
-  assert.equal(fleetStatus(at(576),false),'충전 중, 36%');
-  assert.equal(fleetStatus(at(536),false),'연결 중, 33%');
+  const word=(t,english)=>phaseWord(at(t).phase,english,at(t).chargeState)+', '+Math.round(at(t).battery)+'%';
+  assert.equal(word(700,true),'Charged, 45%');
+  assert.equal(word(576,false),'충전 중, 36%');
+  assert.equal(word(536,false),'충전 연결 중, 33%');
   assert.equal(aircraftState(daily,at(576)).battery_pct,36);
   assert.equal(aircraftState(daily,at(576)).energy.charge_state,'charging');
   assert.equal(at(720),undefined);
-  assert.equal(fleetStatus({phase:'parked'},false),'주기 중');
-  assert.equal(fleetStatus({phase:'cruise',battery:0},true),'Cruise, 0%');
-  assert.equal(fleetStatus({phase:'cruise',battery:56.5},false),'순항, 57%');
+  // The words of the panel are those of the names on the map.
+  for(const phase of ['parked','gate_out','takeoff','climb','cruise','hold','descent','landing','gate_in']){
+    assert.equal(phaseWord(phase,false),uamPhaseName(phase));assert.match(phaseWord(phase,true),/^[A-Z]/);
+  }
 });
 
 test('watch flight and history use recorded endpoint datums even without a ground sample in the current chunk',()=>{
@@ -219,7 +228,7 @@ test('both fleets share one clock and map, while the selected region scopes the 
   const views=[];
   const watch=new OperationsWatch({day:combined,traffic,time:450,clock:new WatchClock(0),
     globe:{select(){},reset(){},setOverview(region,ports){views.push([region,ports.map(p=>p.lon)]);}},
-    panel:{prepare(){},regions(){},weather(){}}});
+    ...bare()});
   watch.clock.move(450,0,0);
   watch.showRegion('ulsan');
   assert.equal(watch.area.ports.A,undefined);
@@ -253,6 +262,26 @@ test('vertiport schedule uses the watch cursor, separating gate and pad events w
   assert.equal(departure.actual_takeoff_s,null);
   assert.equal(departure.counterpart,'B');
   assert.equal(watchSchedule(day,'B',410).movements[0].gate,null);
+});
+
+test('the board of a vertiport shows what is still to come, then the first flights of the next day',()=>{
+  const first={...flight,id:'F1',scheduled:400,planned_landing:500,departure:403,takeoff:420,arrival:505,in_block:516};
+  const second={...first,id:'F2',scheduled:900,planned_landing:1000,departure:960,takeoff:980,arrival:1070,in_block:1090};
+  const daily={flights:[second,first]},ids=(id,time,side)=>portBoard(daily,id,time)[side].rows.map(f=>f.id);
+  assert.deepEqual(ids('B',100,'arrivals'),['F1','F2']);
+  assert.deepEqual(ids('B',510,'arrivals'),['F1','F2'],'landed, still taxiing in');
+  assert.deepEqual(ids('B',516,'arrivals'),['F2']);
+  assert.deepEqual(ids('A',970,'departures'),['F2'],'left its stand, not yet in the air');
+  assert.deepEqual(portBoard(daily,'A',980).departures,{nextDay:true,rows:[first,second]});
+  assert.deepEqual(portBoard(daily,'A',980).arrivals,{nextDay:true,rows:[]});
+  assert.equal(portBoard({flights:Array(20).fill(first)},'B',0,{limit:8}).arrivals.rows.length,8);
+  assert.equal(minutesLeft(first,100),7);assert.equal(minutesLeft({planned_landing:200},199),1,'never nought minutes while it flies');
+});
+test('the busiest hour of the day is found on its curve',()=>{
+  const curve=softCurve(Array.from({length:1440},(_,i)=>i>=300&&i<900?(i>=600&&i<660?30:10):0));
+  const from=busiestHour(curve);
+  assert.ok(from>=585&&from<=615,String(from));
+  assert.equal(busiestHour(curve),from);
 });
 
 test('ground monitor distinguishes an aircraft taxiing in from an occupied or cleared stand',()=>{
@@ -339,7 +368,7 @@ test('the actual service day rolls at 06:30 KST even across sleep, independent o
   clock.calibrate(before,before+4500,before+5500);
   const client=before+5000;
   const cleared=[];
-  const watch=new OperationsWatch({clock,override:true,epoch:10,traffic:[1],nextWeather:Infinity,
+  const watch=new OperationsWatch({clock,override:true,epoch:10,traffic:[1],nextWeather:Infinity,...bare(),
     globe:{flightTrack:{clear:()=>cleared.push('track')},trajectory:{clear:()=>cleared.push('path')}}});
   watch.checkDay(client);
   assert.equal(watch.override,true);
@@ -379,8 +408,8 @@ test('the way back to the observed weather puts back what stood before the choic
   let shown={...seen};
   const watch=new OperationsWatch({look:seen,applySceneLook:look=>drawn.push(look),
     sceneControl:{get value(){return shown;},reflect(look){shown=look;}}});
-  watch.choose();watch.look=shown={...seen,weather:'snow',amount:.3,coverage:93,ceiling:600,station:undefined,season:'winter'};
-  watch.choose();                                      // a second choice does not become the observed weather
+  watch.chooseSky();watch.look=shown={...seen,weather:'snow',amount:.3,coverage:93,ceiling:600,station:undefined,season:'winter'};
+  watch.chooseSky();                                   // a second choice does not become the observed weather
   assert.equal(watch.override,true);
   watch.observe();
   assert.equal(watch.override,false);assert.equal(watch.skyKey,'','the next tick reads the newest report');
@@ -393,28 +422,28 @@ test('the way back to the observed weather puts back what stood before the choic
 });
 
 test('weather follows both cities and a late or failed response cannot replace the other city',async t=>{
-  const pending={},shown={};
+  const pending={},cards=[];
   t.mock.method(globalThis,'fetch',async url=>new Promise(resolve=>{
     pending[url.split('=')[1]]=point=>resolve({ok:!!point,json:async()=>({
       points:[{temperature_c:12,pressure_hpa:1010,observed_time:new Date().toISOString(),...point}],
       received_time:Date.now()/1000})});
   }));
   const watch=new OperationsWatch({day:{regions:{seoul:{},ulsan:{}}},clock:new WatchClock(23400),weatherCity:'seoul',
-    panel:{weather:(point,kind,label,city)=>{shown[city]=point;}}});
+    ...bare((city,text)=>cards.push([city,text]))});
   const seoul={latitude:37.55,longitude:127,weather_code:61,wind_direction_deg:90,wind_speed_ms:4};
   const ulsan={latitude:35.54,longitude:129.3,weather_code:71,wind_direction_deg:180,wind_speed_ms:6};
   const first=watch.refreshWeather();
   assert.deepEqual(Object.keys(pending),['seoul','ulsan']);
   watch.weatherCity='ulsan';
   pending.ulsan(ulsan);pending.seoul(seoul);await first;
-  assert.equal(shown.seoul.wind_speed_ms,4);
+  assert.match(cards.find(([city])=>city==='seoul')[1],/12/);
   assert.equal(watch.kind,'snow');assert.equal(watch.point.wind_speed_ms,6);
   const next=watch.refreshWeather();
   pending.ulsan(null);pending.seoul(seoul);await next;
-  assert.equal(shown.ulsan.stale,true);
+  assert.equal(cards.filter(([city])=>city==='ulsan').at(-1)[1],'','an old report is not said');
   assert.equal(watch.point,null);
   watch.showWeather('seoul');
-  assert.equal(shown.seoul.stale,false);
+  assert.equal(cards.at(-1)[0],'seoul');assert.match(cards.at(-1)[1],/12/);
   assert.ok(watch.nextWeather<=Date.now()+60000);
 });
 
@@ -429,3 +458,40 @@ test('strong display winds retain their speed and bearing without a departure sa
   assert.equal(Math.hypot(calm.station.wind_north_mps,calm.station.wind_east_mps),0);
 });
 
+test('a planned flight is shown by the aircraft that stands ready for it, and by no other',()=>{
+  const flight=(id,aircraft,scheduled)=>({id,aircraft,scheduled}),first=flight('F1','A',100),second=flight('F2','A',900),other=flight('F3','B',300);
+  const watch=Object.assign(Object.create(OperationsWatch.prototype),{day:{flights:[second,other,first]},time:500,
+    traffic:[{flight:other}],parked:[{flight:first}]});
+  assert.equal(watch.nextFlight('A'),second);
+  assert.equal(watch.nextFlight('B'),null);
+  assert.equal(watch.shownBy(second),'A');
+  assert.equal(watch.shownBy(other),'B','the one that flies it');
+  assert.equal(watch.shownBy(flight('F9','A',2000)),null,'its flight after the next');
+});
+test('minutes late count from five, and a replay knows where the present is',async()=>{
+  const {lateMinutes}=await import('../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_delay.js');
+  const flight=late=>({planned_landing:1000,landing:1000+late,arrival:1000+late,landed:1000+late});
+  assert.equal(lateMinutes(flight(120)),0);assert.equal(lateMinutes(flight(420)),7);
+  const clock=new WatchClock(0),now=Date.UTC(2026,0,1,3);
+  assert.equal(clock.present(now),clock.seconds(now));
+  clock.move(clock.present(now)-600,10,now);
+  assert.equal(Math.round(clock.present(now)-clock.seconds(now)),600);
+  assert.ok(clock.present(now+70000)-clock.seconds(now+70000)<0);
+});
+
+test('a late flight says what was planned and why it is late, the flight before it included', () => {
+  const before = {id: 'A', aircraft: 'U1', scheduled: 1800, planned_landing: 3000, arrival: 4200}, late = {id: 'B', aircraft: 'U1', scheduled: 3600, departure: 4800, planned_landing: 7200, arrival: 8400};
+  const watch = Object.assign(Object.create(OperationsWatch.prototype), {t: ko => ko, time: 5000, day: {flights: [before, late]}, slices: {}});
+  assert.deepEqual(watch.lateBy(late), {by: '20분 지연', plan: '계획 02:00 도착', why: '출발\u00a020분\u00a0늦음\u00a0(앞\u00a0편\u00a0지연)'});
+  assert.equal(watch.lateBy({...late, arrival: 7300}), null);
+});
+
+test('an aircraft that holds says whom it waits for: on its pad, before it there, or still on its stand', () => {
+  const held = {id: 'A', aircraft: 'U1', origin: 'P1', destination: 'P2', arrival_fato: 'F2', stand: 'G3', arrival: 500};
+  const why = (others, traffic = []) => OperationsWatch.prototype.waitsFor.call({t: ko => ko, time: 100, traffic, day: {flights: [held, ...others]}}, {phase: 'hold', flight: held});
+  const lands = {id: 'B', aircraft: 'U2', origin: 'P3', destination: 'P2', arrival_fato: 'F2', arrival: 300}, lifts = {id: 'C', aircraft: 'U3', origin: 'P2', departure_fato: 'F2', takeoff: 200};
+  assert.deepEqual(why([], [{flight: lands, phase: 'landing'}]), {text: 'FATO 2 사용 중', label: 'B', id: 'U2'});
+  assert.equal(why([lands]).text, 'FATO 2 앞 순서'); assert.equal(why([lands, lifts]).text, 'FATO 2 이륙 먼저');
+  assert.deepEqual(why([{id: 'D', aircraft: 'U4', origin: 'P2', departure_fato: 'F1', departure_stand: 'G3', stand_cleared: 550}]), {text: '주기장 3 사용 중', label: 'D', id: 'U4'});
+  assert.equal(why([]), null, 'nothing is said that the day does not tell');
+});

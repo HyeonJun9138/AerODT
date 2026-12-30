@@ -11,7 +11,7 @@ export const KEY_WORDS=Object.freeze({Space:word('스페이스','Space'),Drag:wo
 export const HAND_HELP=Object.freeze({
   mouse:Object.freeze([['Drag',word('추적에서 기체 주위 회전, 조종석에서 둘러보기','Orbit the aircraft in Chase, look around in the cockpit')],
     ['Pan',word('추적에서 회전 중심 이동','Move the orbit centre in Chase')],
-    ['Wheel',word('추적에서 거리, 조종석과 육안에서 화각','Distance in Chase, angle of view in the cockpit and Ground view')]]),
+    ['Wheel',word('추적에서 거리, 조종석과 지상에서 화각','Distance in Chase, angle of view in the cockpit and Ground view')]]),
   touch:Object.freeze([['Finger',word('추적에서 기체 주위 회전, 조종석에서 둘러보기','Orbit the aircraft in Chase, look around in the cockpit')],
     ['Fingers',word('추적에서 거리, 조종석에서 화각','Distance in Chase, angle of view in the cockpit')]]),
 });

@@ -1,5 +1,7 @@
 import {KOREA,ContextTiles} from './national_context.js';
 import {propagationFrame} from './link_replay.js';
+import {linkMargin} from './comm_design.js';
+import {CLASS_PAINT} from './class_paint.js';
 
 // A north-up map with a movable camera and a geographically fixed analysis grid.
 const metricM = 111320;
@@ -23,23 +25,24 @@ export function mapFrame(bounds, width, height, zoom = 1, center, fitScale) {
   }};
 }
 
-export function categoryFor(cell, layer, threshold = 5, sensitivity = -100) {
-  if (!cell) return 'unknown';
-  if (layer === 'coverage') return cell.covered === true ? 'pass' : cell.covered === false ? 'fail' : 'unknown';
+// What can be painted: how much the link has to spare, how strong it arrives, whether the two see each other.
+export const LAYERS=Object.freeze([{id:'margin',label:'링크 여유'},{id:'rx',label:'수신 세기'},{id:'los',label:'가시선'}]);
+const STEP={margin:10,rx:15};
+export function categoryFor(cell, layer, settings) {
+  if (!cell || typeof cell.covered !== 'boolean') return 'unknown';
   if (layer === 'los') return cell.los === true ? 'clear' : cell.los === false ? 'blocked' : 'unknown';
-  const value = layer === 'rx' ? cell.rx_dbm : cell.sinr_db;
-  const limit = layer === 'rx' ? sensitivity : threshold;
+  const value = layer === 'rx' ? cell.rx_dbm - settings.sensitivity_dbm : linkMargin(cell, settings);
   if (!finite(value)) return 'unknown';
-  if (value < limit) return 'fail';
-  return value < limit + 10 ? 'margin' : 'strong';
+  const step = STEP[layer];
+  return value < 0 ? 'cut' : value < step ? 'low' : value < 2 * step ? 'good' : 'strong';
 }
-export function schemeFor(layer, threshold = 5, sensitivity = -100) {
-  const limit = layer === 'rx' ? sensitivity : threshold;
-  const unit = layer === 'rx' ? ' dBm' : ' dB';
-  const groups = layer === 'los' ? [['clear','가시','ok'],['blocked','차폐','danger']] :
-    layer === 'coverage' ? [['pass','수신 가능','ok'],['fail','기준 미달','danger']] :
-    [['strong','≥ ' + (limit + 10) + unit,'ok'],['margin',limit + ' ~ ' + (limit + 10) + unit,'caution'],['fail','< ' + limit + unit,'danger']];
-  return [...groups, ['unknown','판정 불가','idle']].map(([id,label,tone]) => ({id,label,tone}));
+// The classes of a layer, the best first.
+export function schemeFor(layer, settings) {
+  const none = {id:'unknown',label:'자료 없음'};
+  if (layer === 'los') return [{id:'clear',label:'있음'},{id:'blocked',label:'막힘'},none];
+  const step = STEP[layer], from = layer === 'rx' ? settings.sensitivity_dbm ?? -100 : 0, unit = layer === 'rx' ? ' dBm' : ' dB';
+  return [{id:'strong',label:(from + 2 * step) + unit + ' 이상'},{id:'good',label:(from + step) + unit + ' 이상'},
+    {id:'low',label:from + unit + ' 이상'},{id:'cut',label:'끊김'},none];
 }
 
 function palette(studio) {
@@ -64,34 +67,31 @@ function reliefBitmap(document, area, p, terrain, buildings) {
   const elevations = dem.filter(finite);
   let low = Infinity, high = -Infinity;
   for (const h of elevations) {low = Math.min(low, h);high = Math.max(high, h);}
-  ctx.fillStyle = p.surface;ctx.fillRect(0, 0, cols, rows);
+  const step = Math.max(1, (high - low) / 40);
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x, z = dem[i];
       if (terrain && finite(z)) {
-        const slope = (dem[i - 1] ?? z) - (dem[i + 1] ?? z) + (dem[i - cols] ?? z) - (dem[i + cols] ?? z);
-        ctx.fillStyle = p.ok;
-        ctx.globalAlpha = clamp(.09 + (z - low) / Math.max(1, high - low) * .35 + clamp(slope / 55, -.12, .16), .03, .65);
-        ctx.fillRect(x,y,1,1);
-      } else if (terrain) {
-        ctx.fillStyle = p.idle;ctx.globalAlpha = (x + y) % 2 ? .1 : .3;ctx.fillRect(x,y,1,1);
+        // Light from the north west: a slope that faces away is darker.
+        const slope = (dem[i + 1] ?? z) - (dem[i - 1] ?? z) + (dem[i + cols] ?? z) - (dem[i - cols] ?? z);
+        const shade = clamp(-slope / step * .05, 0, .5);
+        if (shade > .02) {ctx.fillStyle = p.ink;ctx.globalAlpha = shade;ctx.fillRect(x,y,1,1);}
       }
       if (buildings && !area.outlines?.length && (roofs[i] > 0 || roofs[i] === null)) {
         ctx.globalAlpha = roofs[i] === null ? .22 : clamp(.24 + roofs[i]/150, .24, .82);
-        ctx.fillStyle = roofs[i] === null ? p.caution : p.text;ctx.fillRect(x,y,1,1);
+        ctx.fillStyle = p.text;ctx.fillRect(x,y,1,1);
       }
     }
   }
   return stamp;
 }
-function rfBitmap(document, result, layer, p, settings) {
+function rfBitmap(document, result, layer, settings) {
   const stamp = document.createElement('canvas');stamp.width = result.cols;stamp.height = result.rows;
   const ctx = stamp.getContext('2d');
-  const lookup = Object.fromEntries(schemeFor(layer, settings.min_sinr_db, settings.sensitivity_dbm).map(s => [s.id, p[s.tone]]));
   result.cells.forEach((cell,i) => {
-    const id = categoryFor(cell, layer, settings.min_sinr_db, settings.sensitivity_dbm);
-    const x = i % result.cols, y = Math.floor(i/result.cols);
-    ctx.fillStyle = lookup[id];ctx.globalAlpha = id === 'unknown' ? ((x+y)%4 ? .08 : .19) : .9;ctx.fillRect(x,y,1,1);
+    const id = categoryFor(cell, layer, settings);
+    if (id === 'unknown') return;
+    ctx.fillStyle = CLASS_PAINT[id];ctx.fillRect(i % result.cols,Math.floor(i / result.cols),1,1);
   });
   return stamp;
 }
@@ -99,22 +99,22 @@ function rfBitmap(document, result, layer, p, settings) {
 export class CommMap {
   constructor(studio, canvas) {
     this.s = studio;this.canvas = canvas;this.zoom = 1;this.center = null;
-    this.mode='map';
+    this.painted=true;
     this.touches = new Map();this.tiles=new ContextTiles(studio,()=>this.draw());
-    this.drag = null;this.terrain = true;this.buildings = true;this.layer = 'coverage';
+    this.drag = null;this.terrain = true;this.buildings = true;this.layer = 'margin';
     canvas.onpointerdown = e => this.pointerDown(e);canvas.onpointermove = e => this.pointerMove(e);
     canvas.onpointerup = e => this.pointerUp(e);canvas.onpointercancel = e => {this.endGesture(e);this.drag=null;this.draw();};
-    canvas.onpointerleave = () => {if(!this.drag)this.s.coords.textContent='';};
     canvas.onwheel = e => {
       e.preventDefault();
       const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?160:1);
       this.zoomBy(Math.exp(clamp(-delta*.0025,-.7,.7)),this.pixel(e));
     };
     canvas.onkeydown = e => {
-      if (e.key === 'Escape') {this.s.setTool('select');return;}
+      if (e.ctrlKey || e.metaKey) return;
+      if (e.key === 'Enter' && this.s.tool !== 'select') {this.s.setTool('select');return;}
       if (e.key === '+' || e.key === '=') this.zoomBy(1.25);
       else if (e.key === '-') this.zoomBy(.8);
-      else if (e.key === '0') this.fitOpeningView();
+      else if (e.key === '0') this.s.fit();
       else if (this.frame && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
         e.preventDefault();
         const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
@@ -129,19 +129,22 @@ export class CommMap {
     this.fitScale=w&&h?mapFrame(this.focusBounds(),w,h).scale:undefined;
     this.zoom=1;this.center=null;
     if(bounds) {
-      const [west,south,east,north]=this.focusBounds();
-      const [left,bottom,right,top]=bounds;
-      this.zoom=Math.min((east-west)/(right-left),(north-south)/(top-bottom));
-      this.center=[(left+right)/2,(bottom+top)/2];
+      // Into the part of the stage that no panel, card or strip covers.
+      const {top=0,right=0,bottom=0,left=0}=w&&h?this.s.insets?.()??{}:{},free=[Math.max(120,w-left-right),Math.max(120,h-top-bottom)];
+      const [west,south,east,north]=bounds,at=[(west+east)/2,(south+north)/2];
+      this.center=at;
+      if(w&&h){
+        this.zoom=clamp(mapFrame(bounds,...free).scale/this.fitScale,this.minZoomAt(w,h),12);
+        const f=mapFrame(this.focusBounds(),w,h,this.zoom,at,this.fitScale);
+        this.setCenter(f.geo([w/2+(right-left)/2,h/2+(bottom-top)/2],false));
+      } else {
+        const [a,b,c,d]=this.focusBounds();this.zoom=Math.min((c-a)/(east-west),(d-b)/(north-south));
+      }
     }
-    this.s.coords.textContent='';this.draw();
+    this.draw();this.s.viewMoved?.();
   }
   fitOpeningView() {
     this.fit(this.homeBounds||yeouidoOverview);
-  }
-  setMode(mode) {
-    if(this.mode===mode)return;
-    this.mode=mode;this.drag=null;this.touches.clear();this.pinching=false;
   }
   country() {return this.s.geography?.bounds||KOREA;}
   focusBounds() {return this.referenceBounds||this.s.area?.bounds||yeouidoOverview;}
@@ -153,18 +156,11 @@ export class CommMap {
   }
   centerPoint() {return this.frame?.geo([this.w/2,this.h/2],false)||[(yeouidoOverview[0]+yeouidoOverview[2])/2,(yeouidoOverview[1]+yeouidoOverview[3])/2];}
   baseScale() {return this.fitScale??mapFrame(this.focusBounds(),this.w,this.h).scale;}
-  minZoom() {
-    return mapFrame(this.country(),this.w,this.h).scale/this.baseScale();
-  }
+  minZoomAt(w,h) {return mapFrame(this.country(),w,h).scale/this.baseScale();}
+  minZoom() {return this.minZoomAt(this.w,this.h);}
   fitCountry() {
     const [w,s,e,n]=this.country();
-    this.zoom=this.minZoom();this.center=[(w+e)/2,(s+n)/2];this.draw();
-  }
-  analysisVisible() {
-    if(this.mode!=='analysis'||!this.frame||!this.s.area)return false;
-    const [w,s,e,n]=this.s.area.bounds;
-    const [x,y]=this.frame.xy([(w+e)/2,(s+n)/2]);
-    return x>=0&&x<=this.w&&y>=0&&y<=this.h;
+    this.zoom=this.minZoom();this.center=[(w+e)/2,(s+n)/2];this.draw();this.s.viewMoved?.();
   }
   focusLink(model) {
     if(!this.frame||!this.s.area)return;
@@ -175,7 +171,7 @@ export class CommMap {
     const fitted=mapFrame([Math.min(cx-.001,west),Math.min(cy-.001,south),
       Math.max(cx+.001,east),Math.max(cy+.001,north)],this.w,this.h);
     this.zoom=clamp(fitted.scale*.74/this.baseScale(),this.minZoom(),12);
-    this.setCenter([cx,cy]);this.draw();
+    this.setCenter([cx,cy]);this.draw();this.s.viewMoved?.();
   }
   zoomBy(factor, pixel) {
     if (!this.frame) return;
@@ -185,7 +181,7 @@ export class CommMap {
       const f = this.makeFrame(), next = f.geo(pixel,false), current = f.geo([this.w/2,this.h/2],false);
       this.setCenter([current[0]+anchor[0]-next[0],current[1]+anchor[1]-next[1]]);
     }
-    this.draw();
+    this.draw();this.s.viewMoved?.();
   }
   makeFrame() {return mapFrame(this.focusBounds(),this.w,this.h,this.zoom,this.center,this.fitScale);}
   setCenter([x,y]) {
@@ -200,7 +196,7 @@ export class CommMap {
   }
   pixel(e) {const box = this.canvas.getBoundingClientRect();return [e.clientX-box.left,e.clientY-box.top];}
   pointerDown(e) {
-    if (e.button !== 0 || !this.frame || this.s.loading) return;
+    if (e.button !== 0 || !this.frame) return;
     const pixel = this.pixel(e);
     if(e.pointerType==='touch') {
       this.touches.set(e.pointerId,pixel);
@@ -208,8 +204,8 @@ export class CommMap {
     }
     this.canvas.setPointerCapture?.(e.pointerId);
     if(this.pinching){this.drag=null;return;}
-    const site = this.mode==='analysis' && this.s.tool==='select' && this.s.sites.findLast(s => {
-      const [x,y] = this.frame.xy([s.lon,s.lat]);return Math.hypot(x-pixel[0],y-pixel[1]) < 16;
+    const site = this.s.tool==='select' && this.s.sites.findLast(s => {
+      const [x,y] = this.frame.xy([s.lon,s.lat]);return Math.hypot(x-pixel[0],y-pixel[1]) < (e.pointerType==='touch'?26:16);
     });
     this.drag = {id:e.pointerId,start:pixel,frame:this.frame,site,point:null,moved:false};
   }
@@ -231,22 +227,13 @@ export class CommMap {
       return;
     }
     if(this.touches.has(e.pointerId))this.touches.set(e.pointerId,pixel);
-    const bounds=this.s.area?.bounds;
-    if (this.mode==='analysis'&&bounds&&point[0]>=bounds[0]&&point[0]<=bounds[2]&&point[1]>=bounds[1]&&point[1]<=bounds[3]) {
-      const a=this.s.area,[w,s,e,n]=a.bounds;
-      const cell=Math.round((n-point[1])/(n-s)*(a.rows-1))*a.cols+Math.round((point[0]-w)/(e-w)*(a.cols-1));
-      const roof=a.building_m[cell];
-      this.s.coords.textContent=point[1].toFixed(5)+'° N  '+point[0].toFixed(5)+'° E, 지면 '+
-        (finite(a.terrain_m[cell])?Math.round(a.terrain_m[cell])+' m':'미상')+', 건물 '+(finite(roof)?Math.round(roof)+' m':'미상');
-    } else {
-      const [x,y]=this.frame.geo(pixel,false);
-      this.s.coords.textContent=y.toFixed(5)+'° N  '+x.toFixed(5)+'° E';
-    }
     if (!drag || drag.id !== e.pointerId) return;
     if (Math.hypot(pixel[0]-drag.start[0],pixel[1]-drag.start[1]) > 3) drag.moved = true;
     if (!drag.moved) return;
     if (drag.site) {
-      drag.point = point;this.draw();
+      const [w,s,east,n]=this.country();
+      drag.point=[clamp(point[0],w,east),clamp(point[1],s,n)];this.s.selected=drag.site.id;
+      this.s.editSite(drag.site.id,{lon:drag.point[0],lat:drag.point[1]},{live:true});
     } else {
       const a = drag.frame.geo(drag.start,false), b = drag.frame.geo(pixel,false);
       const center = drag.frame.geo([this.w/2,this.h/2],false);
@@ -259,12 +246,13 @@ export class CommMap {
     const point=this.frame.geo(this.pixel(e),false),[w,s,east,n]=this.country();this.drag = null;
     const onMap=point[0]>=w&&point[0]<=east&&point[1]>=s&&point[1]<=n;
     if (drag.site) {
+      if (drag.moved && drag.point) this.s.editSite(drag.site.id,{lon:drag.point[0],lat:drag.point[1]},{panel:false});
       this.s.pickSite(drag.site.id);
-      if (drag.moved && onMap) this.s.editSite(drag.site.id,{lon:point[0],lat:point[1]});
-    } else if (!drag.moved&&onMap&&this.mode==='analysis') {
+    } else if (drag.moved) this.s.viewMoved?.();
+    else if (onMap) {
       if (this.s.tool === 'add') this.s.addSite(point);
       else if (this.s.tool === 'route') this.s.appendRoute(point);
-      else if (this.s.tool === 'probe') this.s.pickProbe(point);
+      else this.s.pickProbe(point);
     }
     this.draw();
   }
@@ -281,8 +269,8 @@ export class CommMap {
     this.canvas.dataset.mapScale=String(f.scale);
     this.paintScale(f);
     this.drawContext(ctx,p,f,w,h);
-    if(this.mode==='map')return;
-    if(s.area&&s.result)this.drawOverlay(ctx,p,f,w,h,dpr);
+    if(s.view==='globe')return;
+    if(s.area)this.drawOverlay(ctx,p,f,w,h,dpr);
     this.drawLinks(ctx,p,project,w,h);
   }
   drawOverlay(ctx,p,f,w,h,dpr) {
@@ -313,28 +301,35 @@ export class CommMap {
       this.baseCache={key,canvas:base};
     }
     if(this.terrain||this.buildings) {
-      ctx.globalAlpha=.43;ctx.drawImage(this.baseCache.canvas,0,0,w,h);
+      ctx.globalAlpha=.5;ctx.drawImage(this.baseCache.canvas,0,0,w,h);
     }
-    const result = !s.stale && s.result;
-    if (result?.cells?.length && this.layer !== 'base') {
-      if (!this.rf) this.rf = rfBitmap(s.document,result,this.layer,p,s.settings);
-      const [rw,rs,re,rn]=result.bounds;
-      const [x,y]=project([rw,rn]),[x2,y2]=project([re,rs]);
-      const dx=(x2-x)/(this.rf.width-1),dy=(y2-y)/(this.rf.height-1);
-      ctx.globalAlpha=.47;ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(this.rf,x-dx/2,y-dy/2,x2-x+dx,y2-y+dy);
-      ctx.imageSmoothingEnabled=true;
+    if(this.painted&&s.result?.cells?.length) {
+      this.rf??={whole:rfBitmap(s.document,s.result,this.layer,s.settings),fine:s.fine?.cells?.length?rfBitmap(s.document,s.fine,this.layer,s.settings):null};
+      const place=(image,bounds)=>{
+        const [x,y]=project([bounds[0],bounds[3]]),[x2,y2]=project([bounds[2],bounds[1]]),dx=(x2-x)/(image.width-1),dy=(y2-y)/(image.height-1);
+        return [x-dx/2,y-dy/2,x2-x+dx,y2-y+dy];
+      };
+      // What is being worked out again stands paler until its answer is in.
+      ctx.globalAlpha=s.stale&&!s.origin?.32:.62;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+      const fine=this.rf.fine&&place(this.rf.fine,s.fine.bounds);
+      ctx.save();
+      if(fine){ctx.beginPath();ctx.rect(left,top,W,H);ctx.rect(...fine);ctx.clip('evenodd');}
+      ctx.drawImage(this.rf.whole,...place(this.rf.whole,s.result.bounds??s.area.bounds));
+      ctx.restore();
+      if(fine)ctx.drawImage(this.rf.fine,...fine);
     }
     ctx.globalAlpha=1;
     if(this.buildings) this.drawLabels(ctx,p,project,w,h);
     ctx.restore();
+    // Where the calculation ends.
+    ctx.save();ctx.strokeStyle=p.text;ctx.globalAlpha=.55;ctx.lineWidth=1;ctx.setLineDash([5,5]);ctx.strokeRect(left,top,W,H);ctx.restore();
   }
   drawLinks(ctx,p,project,w,h) {
     const s=this.s;
     ctx.save();
     if (s.settings.route?.length) {
       ctx.beginPath();strokeLine(ctx,s.settings.route,project);ctx.strokeStyle=p.surface;ctx.lineWidth=4;ctx.stroke();
-      ctx.strokeStyle=p.accent;ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeStyle=p.accent;ctx.lineWidth=2.5;ctx.stroke();
       for (const point of s.settings.route) {const [x,y]=project(point);ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fillStyle=p.accent;ctx.fill();}
     }
     const probe = s.settings.probe;
@@ -448,17 +443,23 @@ export class CommMap {
     }
   }
   siteMark(ctx, site, p, project, width) {
-    const pos = this.drag?.site?.id === site.id && this.drag.point ? this.drag.point : [site.lon,site.lat];
-    const [x,y]=project(pos), selected=site.id===this.s.selected, angle=(site.azimuth_deg-90)*Math.PI/180;
+    const s=this.s,[x,y]=project([site.lon,site.lat]),selected=site.id===s.selected,angle=(site.azimuth_deg-90)*Math.PI/180;
+    ctx.save();
+    if(site.service!==s.settings.service)ctx.globalAlpha=.45;
+    const strength=ctx.globalAlpha;
     if (site.h_beam_deg < 360) {
-      const half=site.h_beam_deg*Math.PI/360, r=selected?36:26;
-      ctx.fillStyle=p.accent;ctx.globalAlpha=selected?.32:.17;ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,r,angle-half,angle+half);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+      const half=site.h_beam_deg*Math.PI/360, r=selected?46:34;
+      ctx.fillStyle=p.accent;ctx.globalAlpha=strength*(selected?.34:.2);ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,r,angle-half,angle+half);ctx.closePath();ctx.fill();ctx.globalAlpha=strength;
     }
-    ctx.beginPath();ctx.arc(x,y,selected?8:6,0,Math.PI*2);ctx.fillStyle=selected?p.accent:p.surface;ctx.fill();
-    ctx.strokeStyle=selected?p.surface:p.ink;ctx.lineWidth=2;ctx.stroke();
-    ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle=selected?p.white:p.ink;ctx.fill();
-    ctx.font='bold 11px Consolas, monospace';const size=ctx.measureText(site.id).width;
-    const off=x+16+size>width ? x-size-14 : x+10;
-    ctx.fillStyle=p.surface;ctx.fillRect(off,y-8,size+8,16);ctx.fillStyle=p.ink;ctx.fillText(site.id,off+4,y+4);
+    ctx.beginPath();ctx.arc(x,y,selected?11:9,0,Math.PI*2);ctx.fillStyle=p.accent;ctx.fill();ctx.strokeStyle=p.surface;ctx.lineWidth=2.5;ctx.stroke();
+    // An antenna: the mast's head and a wave on each side.
+    ctx.strokeStyle=ctx.fillStyle=p.white;ctx.lineWidth=1.5;ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(x,y,1.6,0,Math.PI*2);ctx.fill();
+    for(const turn of [0,Math.PI]){ctx.beginPath();ctx.arc(x,y,4.8,turn-.75,turn+.75);ctx.stroke();}
+    const name=s.siteName(site);
+    ctx.font=(selected?'700':'600')+' 12.5px "Pretendard Variable",Pretendard,"Segoe UI","Malgun Gothic",sans-serif';const size=ctx.measureText(name).width;
+    const off=x+20+size>width ? x-size-16 : x+16;
+    ctx.strokeStyle=p.surface;ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeText(name,off,y+4.5);ctx.fillStyle=p.ink;ctx.fillText(name,off,y+4.5);
+    ctx.restore();
   }
 }

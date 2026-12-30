@@ -18,12 +18,12 @@ export function flightShots(group,motion){
   if(passenger)add('boarding','승객 탑승',7);
   add('taxi_out','출발지 지상 이동',7);
   add('takeoff','이륙',4);
-  if(motion.tilt)add('tilt','틸트 전환',4);
+  if(motion.tilt)add('tilt','순항 전환',4);
   add('cruise','순항',6);
   add('landing','착륙',7);
   add('taxi_in','도착지 지상 이동',7);
   if(passenger)add('deboarding','승객 하차',7);
-  add('outro','AeroDT 엔딩',3);
+  add('outro','끝 화면',3);
   return shots;
 }
 

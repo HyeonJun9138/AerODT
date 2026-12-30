@@ -118,7 +118,7 @@ export function describePilotDecision(detail) {
   if(guidance)add('guidance','실제 조종사 유도',guidance[0]);
   if(clearance){
     if(finite(clearance.sequence)&&clearance.sequence>0)add('sequence','접수 번호',`${clearance.sequence}번`);
-    if(order)add('arrival_order','예상 접지 순서',`${clearance.fato??'패드'} ${order}번째`);
+    if(order)add('arrival_order','예상 접지 순서',`${clearance.fato??'FATO'} ${order}번째`);
     for(const [key,label] of [['approach_s','접근 배정 시각'],['eta_s','예측 도착 시각'],['cleared_s','착륙 슬롯 시각']]){
       if(finite(clearance[key]))add(key,label,clock(clearance[key]));
     }

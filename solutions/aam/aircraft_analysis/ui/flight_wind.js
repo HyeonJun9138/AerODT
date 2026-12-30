@@ -1,28 +1,18 @@
-import {btn,fold,check,choices,field,line,num,smart,stats,stages} from './instruments.js';
-import {windControls,inletLabel} from './wind_controls.js';
+import {btn,field,num,smart,stats,stages} from './instruments.js';
+import {windControls} from './wind_controls.js';
 import {flightForces} from './flight_flow.js';
 
 export function weatherInputs(v){
-  const {t,book,weather,options}=v;
-  const summary=weather.speed?inletLabel(t,weather)+', '+num(weather.speed)+' m/s':t('무풍','Calm');
-  const controls=field({...v,options:{wind_speed_mps:weather.speed}},'wind_speed_mps')+
-    windControls({t,inlet:weather},true)+field(v,'height');
-  if(!book.directional_wind)return '';
-  return (v.trial?line(t('바람','Wind'),summary):'')+controls;
+  const {t,weather}=v;
+  return field({...v,options:{wind_speed_mps:weather.speed}},'wind_speed_mps')+windControls({t,inlet:weather},true);
 }
 
-export function flightReadings(v){
-  const {t}=v;
+export function flightReadings({t}){
   const readings=[
     [t('최대 모터 부하','Motor load'),'maxLoad','%'],[t('상승률','Climb'),'climb','m/s'],[t('틸트 각도','Tilt'),'tilt','°'],
-    [t('수직 추력','Up thrust'),'up','N'],[t('전방 추력','Fwd thrust'),'forward','N'],[t('출력','Power'),'power','kW']
+    [t('수직 추력','Up thrust'),'up','N'],[t('전방 추력','Fwd thrust'),'forward','N'],[t('외부 풍속','Wind'),'wind','m/s']
   ];
-  return fold('air',t('실시간 추력과 흐름 표시','Live thrust and flow display'),'<div class="fl-air-readout">'+
-    stats(readings.map(([label,key,unit])=>[label,'<output data-flight="'+key+'">–</output>',unit]))+
-    (v.stage?'<div class="fl-display-options">'+check(t('추력 벡터','Thrust vectors'),v.flightArrows,'flight:arrows')+
-      check(t('표면 압력','Pressure'),v.flightPressure,'flight:pressure')+'</div>'+
-      choices('tracer',[['smoke',t('연무','Smoke')],['line',t('유선','Traces')],['off',t('흐름 끄기','Hide flow')]],
-        v.flow?v.flowStyle:'off'):'')+'</div>');
+  return '<div class="fl-air-readout">'+stats(readings.map(([label,key,unit])=>[label,'<output data-flight="'+key+'">–</output>',unit]))+'</div>';
 }
 
 // Score the held-altitude portions only. A departure starts at ground
@@ -46,7 +36,7 @@ export function flightMoment(v){
 export function showFlightReadings(v,f){
   const {up,forward}=flightForces(v.stats.geometry,f);
   const values={maxLoad:100*f.saturation,climb:f.climb_mps,tilt:f.tilt_deg,
-    up,forward,power:f.power_kw};
+    up,forward,wind:Math.hypot(...(f.wind_ned_mps??[0,0,0]))};
   for(const node of v.root.querySelectorAll('[data-flight]')){
     const value=num(values[node.dataset.flight],1);
     if(node.textContent!==value)node.textContent=value;

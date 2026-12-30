@@ -60,45 +60,6 @@ export class StudioKit{
     this.h('strong',{class:'vs-tile__value',text:value}),note?this.h('span',{class:'vs-tile__note',text:note}):null);}
 }
 
-// Zoom buttons that sit on a drawing board. `view` has zoomBy(factor) and fit().
-export function zoomControls(document,view){
-  const box=document.createElement('div');box.className='vs-zoom';box.setAttribute('role','group');box.setAttribute('aria-label','확대와 축소');
-  for(const [icon,label,run] of [['plus','확대 (+)',()=>view.zoomBy(1.25)],['minus','축소 (-)',()=>view.zoomBy(.8)],['fit','전체 보기 (0)',()=>view.fit()]]){
-    const button=document.createElement('button');button.type='button';button.className='vs-zoom__button';button.title=label;
-    button.setAttribute('aria-label',label);button.append(iconNode(document,icon,{size:17,className:'adt-icon'}));button.onclick=run;box.append(button);
-  }
-  return box;
-}
-// A "?" button and the list of controls it shows. Returns [button, panel]; the panel starts hidden.
-// `rows` is a list of [keys, what], or a function giving one, asked again each time the list opens
-// (so it can follow the studio's current view). A row [title, null] heads a group.
-export function shortcutHelp(document,rows){
-  const panel=document.createElement('div');panel.className='vs-help';panel.hidden=true;panel.setAttribute('role','note');
-  const paint=()=>{
-    const list=document.createElement('dl');
-    for(const [keys,what] of typeof rows==='function'?rows():rows){
-      if(what===null||what===undefined){
-        const group=document.createElement('dt');group.className='vs-help__group';group.textContent=keys;list.append(group);continue;
-      }
-      const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=keys;dd.textContent=what;list.append(dt,dd);
-    }
-    panel.replaceChildren(list);
-  };
-  paint();
-  const button=document.createElement('button');button.type='button';button.className='adt-btn adt-btn--quiet adt-btn--s adt-icon-btn vs-help-button';
-  button.title='조작 도움말';button.setAttribute('aria-label','단축키 보기');button.setAttribute('aria-expanded','false');
-  button.append(iconNode(document,'help',{size:18,className:'adt-icon'}));
-  // A press anywhere else closes the list.
-  const outside=event=>{if(!panel.contains?.(event.target)&&!button.contains?.(event.target))show(false);};
-  const show=open=>{
-    if(open&&typeof rows==='function')paint();
-    panel.hidden=!open;button.setAttribute('aria-expanded',String(open));
-    if(open)document.addEventListener?.('pointerdown',outside,true);else document.removeEventListener?.('pointerdown',outside,true);
-  };
-  button.onclick=()=>show(panel.hidden);
-  panel.close=()=>show(false);
-  return [button,panel];
-}
 // A tile's note that says how a figure moved since the run before, or `otherwise` on a first run.
 export function versus(now,before,otherwise,format=value=>String(Math.round(value*10)/10)){
   if(before===null||before===undefined||Math.abs(now-before)<1e-9)return otherwise;
@@ -106,31 +67,6 @@ export function versus(now,before,otherwise,format=value=>String(Math.round(valu
 }
 
 // ---- the studio frame (design_system/DESIGN.md "바깥과 안"): what VertiSim and TrafficSim share over their scene.
-
-// A sheet that drops from a button in the bar and stays inside the page: the button says whether it is open,
-// a press elsewhere or Escape closes it, and it is placed under the button. Returns {open(), close(), toggle()}.
-export function dropSheet({document,button,panel,host,onOpen=()=>{}}){
-  const outside=event=>{if(!panel.contains?.(event.target)&&!button.contains?.(event.target))show(false);};
-  const key=event=>{if(event.key==='Escape'&&!panel.hidden){event.stopPropagation?.();show(false);button.focus?.({preventScroll:true});}};
-  const place=()=>{
-    const at=button.getBoundingClientRect?.(),box=host?.getBoundingClientRect?.();
-    if(!at||!box?.width)return;
-    const width=panel.offsetWidth||320;
-    panel.style.setProperty('left',`${Math.round(Math.max(8,Math.min(at.left-box.left,box.width-width-8)))}px`);
-    panel.style.setProperty('top',`${Math.round(Math.max(8,at.bottom-box.top+8))}px`);
-  };
-  const show=open=>{
-    panel.hidden=!open;button.setAttribute('aria-expanded',String(open));
-    if(open){
-      onOpen();place();document.addEventListener?.('pointerdown',outside,true);panel.addEventListener?.('keydown',key);
-      // The keyboard goes where the choices are.
-      panel.querySelector?.('select,input,button')?.focus?.({preventScroll:true});
-    }else{document.removeEventListener?.('pointerdown',outside,true);panel.removeEventListener?.('keydown',key);}
-  };
-  button.setAttribute('aria-expanded','false');button.setAttribute('aria-haspopup','dialog');
-  panel.hidden=true;
-  return {open:()=>show(true),close:()=>show(false),toggle:()=>show(Boolean(panel.hidden)),place};
-}
 
 // How much of a scene its floating parts cover, in pixels from each edge, so a drawing can be fitted into what
 // is left in sight: the tool column at the left, the open docks of the panels, the scene's own tools row on top.
@@ -183,16 +119,4 @@ export function retitlePanel(entry,title,meta=''){
   if(name&&name.textContent!==title)name.textContent=title;
   entry.panel?.setAttribute?.('aria-label',title);
   if(entry.meta&&entry.meta.textContent!==meta)entry.meta.textContent=meta;
-}
-// A question asked in a sheet, under what asked it, never in a browser dialog: one short line and its two answers
-// (`yes`, and 취소). Asking again replaces it; either answer takes it away. `kit` builds the parts (h, button).
-export function askInSheet(kit,sheet,{text,yes,onYes,onNo=()=>{}}){
-  for(const old of sheet?.querySelectorAll?.('.vs-ask')??[])old.remove?.();
-  let row=null;
-  const answer=run=>{row?.remove?.();run();};
-  const go=kit.button(yes,{onclick:()=>answer(onYes)}),no=kit.button('취소',{quiet:true,onclick:()=>answer(onNo)});
-  row=kit.h('div',{class:'vs-ask',role:'group','aria-label':text},kit.h('p',{class:'vs-warn',text}),kit.h('div',{class:'vs-ask__actions'},go,no));
-  // A sheet that scrolls (a panel, a long menu) brings the question into sight; one already in sight moves nothing.
-  sheet?.append?.(row);row.scrollIntoView?.({block:'nearest',inline:'nearest'});go.focus?.({preventScroll:true});
-  return row;
 }

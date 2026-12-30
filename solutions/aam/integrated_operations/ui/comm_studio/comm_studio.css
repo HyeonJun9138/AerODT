@@ -1,270 +1,109 @@
-/* CommSim. The map fills the page under the frame's one bar (DESIGN.md "바깥과 안"): the design, the view and the
-   receiver stand beside the bar's title, the panels' buttons, the state, help and the main action at its end.
-   분석 결과 and 분석 설정 float at the map's right edge (shell/scene_panels.js); the map keeps its own tools in its
-   corners. Tokens only. */
-.cs-root{
-  height:100%;display:flex;flex-direction:column;min-height:0;overflow:hidden;container-type:inline-size;
-  color:var(--adt-color-text-1);font:var(--adt-text-body)/var(--adt-leading) var(--adt-font);
-  --cs-surface:var(--adt-color-surface-overlay-solid);--cs-line:var(--adt-color-border);--cs-mute:var(--adt-color-text-3);
-  --cs-gap:var(--adt-space-3);
+/* 통신 범위: a map that fills the stage, with the shared parts over it (design_system/parts.css). Tokens only. */
+.cs-root{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:var(--adt-color-text-1);font:var(--adt-text-body)/var(--adt-leading) var(--adt-font)}
+.cs-root *,.cs-root *::before,.cs-root *::after{box-sizing:border-box}
+.cs-root [hidden]{display:none!important}
+.cs-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--adt-space-2);min-height:var(--adt-bar-height)}
+.cs-stage{position:relative;flex:1;min-height:0;overflow:hidden;isolation:isolate;background:var(--adt-color-bg)}
+.cs-map{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:default}
+.cs-map:active{cursor:grabbing}
+.cs-map[data-tool="add"],.cs-map[data-tool="route"]{cursor:crosshair}
+.cs-map:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.cs-globe-host:empty{display:none}
+.cs-globe-host{position:absolute;inset:0}
+
+/* What lies on the map: one surface for all of it. */
+.cs-rail,.cs-nav,.cs-card{position:absolute;z-index:4;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);border-radius:var(--adt-radius-card)}
+.cs-rail{top:60px;left:12px;display:grid;gap:4px;padding:4px}
+.cs-rail hr{width:20px;height:1px;margin:2px auto;border:0;background:var(--adt-color-border)}
+.cs-root[data-view="globe"] .cs-rail{display:none}
+.cs-nav{right:12px;bottom:12px;display:grid;gap:2px;padding:4px}
+.cs-here{position:absolute!important;z-index:4;top:12px;left:50%;translate:-50% 0;background:var(--adt-color-surface-float);color:var(--adt-color-accent);box-shadow:var(--adt-shadow-overlay)}
+.cs-here:hover{background:var(--adt-color-surface-inset)}
+.cs-stage[data-panel="open"]>.cs-here{left:calc((100% - var(--adt-panel-width) - 12px)/2)}
+
+/* The painted layer and what its colours say */
+.cs-card{left:12px;bottom:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:272px;padding:10px 12px 12px}
+.cs-card .adt-seg{margin:0 -4px}
+.cs-legend{display:grid;gap:4px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.cs-legend>span{display:flex;align-items:center;gap:8px;min-height:20px}
+.cs-legend b{margin-left:auto;color:var(--adt-color-text-1);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
+.cs-legend i{flex:none;width:14px;height:14px;border-radius:4px;background:var(--swatch,transparent)}
+.cs-legend i[data-class="unknown"]{box-shadow:inset 0 0 0 1.5px var(--adt-color-border-strong)}
+.cs-card__foot{display:grid;gap:10px}
+.cs-scale{display:flex;align-items:center;gap:8px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.cs-scale i{height:5px;border:1.5px solid currentColor;border-top:0}
+
+/* The chosen link: the strip, with the cut through ground and roofs. Everything lower left makes room for it. */
+.cs-stage[data-link] .cs-card{bottom:124px}
+.cs-link-profile{width:300px;height:78px}
+.cs-link-profile--side{display:none;width:100%;height:92px}
+.cs-profile{display:block;width:100%;height:100%}
+.cs-profile text{fill:var(--adt-color-text-3);font-size:12px;font-family:var(--adt-font);font-variant-numeric:tabular-nums}
+.cs-profile-grid{stroke:var(--adt-color-border);stroke-width:1}
+.cs-ground{fill:var(--adt-color-text-3);opacity:.55}
+.cs-roof{fill:var(--adt-color-text-3);opacity:.35}
+.cs-ray{fill:none;stroke:var(--adt-color-accent);stroke-width:2}
+.cs-link-none{display:grid;place-items:center;height:100%;margin:0;color:var(--adt-color-text-3)}
+
+/* Panel. Two choices under each other share their edges, whatever is chosen. */
+.cs-stage .adt-panel .adt-select{min-width:148px}
+.cs-list{display:grid;gap:2px;margin:0 -8px}
+.cs-item{display:flex;align-items:center;gap:10px;min-height:var(--adt-control-m);padding:0 10px;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer;transition:background var(--adt-motion-hover)}
+.cs-item:hover{background:var(--adt-color-surface-raised)}
+.cs-item[aria-pressed="true"]{background:var(--adt-color-accent-soft);color:var(--adt-color-accent);font-weight:var(--adt-weight-semibold)}
+.cs-item>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-item>small{font-size:var(--adt-text-small);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.cs-item[data-off]{opacity:.55}
+.cs-item[data-wrong]>small{color:var(--adt-color-status-caution)}
+.cs-item:focus-visible,.cs-fold>summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.cs-root .adt-panel__body h3{align-items:center;min-height:var(--adt-control-s)}
+.cs-root .adt-panel__body h3>.adt-btn{margin-left:auto;margin-right:-6px}
+.cs-fold{border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.cs-fold>summary{display:flex;align-items:center;justify-content:space-between;min-height:var(--adt-control-m);padding:0 12px;border-radius:inherit;list-style:none;cursor:pointer;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
+.cs-fold>summary::-webkit-details-marker{display:none}
+.cs-fold>summary:hover{color:var(--adt-color-text-1)}
+.cs-fold>summary .adt-icon{transition:transform var(--adt-motion-spring) var(--adt-spring)}
+.cs-fold[open]>summary .adt-icon{transform:rotate(180deg)}
+.cs-fold:not([open])>.cs-fold__body{display:none}
+.cs-fold__body{display:grid;gap:6px;padding:0 12px 12px}
+.cs-results{transition:opacity var(--adt-motion-hover)}
+.cs-results[data-stale]{opacity:.5}
+.cs-numbers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cs-numbers .adt-num b{font-size:var(--adt-text-page)}
+.cs-numbers [data-tone="ok"] b{color:var(--adt-color-status-ok)}
+.cs-numbers [data-tone="danger"] b{color:var(--adt-color-status-danger)}
+.cs-route-bar{display:flex;height:14px;overflow:hidden;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-inset)}
+.cs-route-bar i{flex:1;min-width:0}
+.cs-route-bar i[data-tone="ok"]{background:var(--adt-color-status-ok)}
+.cs-route-bar i[data-tone="danger"]{background:var(--adt-color-status-danger)}
+.cs-route-ends{display:flex;justify-content:space-between;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
+.cs-results>.adt-chip{justify-self:start;margin:0}
+.cs-name{width:100%}
+.cs-help{gap:12px}
+.cs-credit p,.cs-credit{margin:0}.cs-credit{display:grid;gap:4px}
+
+/* Middle widths: the strip keeps its numbers, the picture gets smaller. */
+@media(max-width:1500px){.cs-stage[data-panel="open"] .cs-link-profile{width:230px}}
+@media(max-width:1200px){.cs-stage[data-panel="open"] .cs-link-profile{display:none}}
+
+/* A phone: the legend is one low card over the strip or the sheet; the hands of the thumb stay free. */
+@media(max-width:640px){
+  .cs-card{left:8px;right:auto;bottom:8px;width:200px;padding:8px 10px 10px}
+  .cs-stage[data-link] .cs-card{bottom:80px}
+  .cs-stage[data-link] .cs-nav{bottom:80px}
+  .cs-nav{right:8px;bottom:8px}
+  .cs-stage[data-panel="open"] :is(.cs-card,.cs-nav){display:none}
+  .cs-stage[data-panel="open"]>.cs-here{left:50%}
+  .cs-link-profile{display:none}
+  .cs-stage[data-panel] .cs-link-profile.cs-link-profile--side{display:block}
+  .cs-link-close{margin-left:auto}
 }
-.cs-root *,.cs-root *::before,.cs-root *::after,.cs-frame *,.cs-frame *::before,.cs-frame *::after{box-sizing:border-box}
-.cs-root [hidden],.cs-frame [hidden]{display:none!important}
-.cs-root :is(h2,h3,p,dl,dd),.cs-frame :is(h2,h3,p,dl,dd){margin:0}
-.cs-root :is(input,select,button,summary,a):focus-visible,.cs-frame :is(input,select,button,summary,a):focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-.cs-root canvas:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
-.cs-root a{color:var(--adt-color-accent);text-underline-offset:2px}
-.cs-frame .adt-btn[aria-expanded=true]{background:var(--adt-color-surface-pressed);border-color:transparent;color:var(--adt-color-text-1)}
-
-/* ---- in the bar: the design (its name opens its file menu), the view and the receiver; the state, help and the main action ---- */
-.cs-frame{display:flex;align-items:center;gap:var(--adt-space-2);min-width:0;color:var(--adt-color-text-1);font-family:var(--adt-font)}
-.cs-frame--views{flex:0 1 auto}
-.cs-frame--end{flex:0 1 auto;justify-content:flex-end}
-.cs-frame--end>.adt-btn{flex:none}
-.cs-study{position:relative;flex:0 1 auto;min-width:0}
-.cs-study__summary{list-style:none;max-width:100%;gap:4px;padding-inline:8px 6px;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);
-  color:var(--adt-color-text-1)}
-.cs-study__summary::-webkit-details-marker{display:none}
-.cs-study[open]>.cs-study__summary{background:var(--adt-color-surface-pressed)}
-.cs-doc-name{min-width:0;max-width:clamp(88px,18cqi,280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cs-study-form{position:absolute;z-index:8;top:calc(100% + 6px);left:0;display:grid;gap:var(--adt-space-3);width:min(288px,80vw);padding:var(--adt-space-3);
-  background:var(--adt-color-surface-overlay-solid);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-overlay);
-  font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);white-space:normal}
-.cs-views{flex:none}
-.cs-rx{flex:none;color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-/* The status chip keeps its words; a long one (a failure) ends in an ellipsis, the whole of it in the tooltip. When the bar
-   is full, the design's name and then the chip give way (they end in an ellipsis), so nothing at the end spills over the
-   panels' buttons. */
-.cs-status{flex:0 1 auto;min-width:0;max-width:clamp(96px,22cqi,320px)}
-.cs-help-panel{position:absolute;z-index:8;top:calc(100% + 6px);right:var(--adt-space-3);left:auto;bottom:auto;width:max-content;max-width:min(340px,calc(100% - 24px));
-  padding:var(--adt-space-3) var(--adt-space-4);border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-panel);
-  background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);font-size:var(--adt-text-small);color:var(--adt-color-text-1)}
-.cs-help-panel dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}
-.cs-help-panel dt{color:var(--adt-color-text-1);white-space:nowrap;font-variant-numeric:tabular-nums}
-.cs-help-panel dd{margin:0;color:var(--adt-color-text-2)}
-/* The bar narrows: the receiver line goes first (분석 설정 holds it too), then a state that only says all is well or
-   waiting (분석 완료, 분석 대기) steps aside while one in progress, a warning or a failure stays; at the narrowest the main
-   action keeps its mark (its name stays in its tooltip). */
-@container studio-bar (max-width:1400px){.cs-rx{display:none}}
-@container studio-bar (max-width:1040px){.cs-status:is([data-tone=ok],[data-tone=idle]){display:none}}
-@container studio-bar (max-width:880px){.cs-frame .cs-run>span{display:none}.cs-frame .cs-run{width:var(--adt-control-s);padding:0}}
-/* Without the frame (a bare host) the same parts stand in a bar of the page's own. */
-.cs-bar{position:relative;z-index:30;flex:none;display:flex;align-items:center;gap:var(--adt-space-2);
-  min-height:var(--adt-toolbar-height);padding:0 var(--cs-gap);border-bottom:1px solid var(--cs-line)}
-.cs-spacer{flex:1 1 0;min-width:0}
-
-/* ---- the map fills the page ---- */
-.cs-body{position:relative;flex:1;min-height:0;isolation:isolate;overflow:hidden;background:var(--adt-color-bg);
-  --adt-dock-right:clamp(300px,30cqi,400px)}
-.cs-map{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}
-.cs-map[data-view=map],.cs-map[data-tool=select]{cursor:grab}
-.cs-map[data-view=map]:active,.cs-map[data-tool=select]:active{cursor:grabbing}
-.cs-map[data-view=analysis]:not([data-tool=select]){cursor:crosshair}
-/* What stands on the map is glass, in one look with the panels. */
-.cs-body :is(.cs-map-top>.adt-btn,.cs-tool-seg,.cs-layer-card,.cs-scale,.cs-coords,.cs-north,.cs-zoom){
-  -webkit-backdrop-filter:blur(var(--adt-blur));backdrop-filter:blur(var(--adt-blur));box-shadow:var(--adt-shadow-overlay)}
-.cs-body :is(.cs-map-top>.adt-btn,.cs-layer-card,.cs-scale,.cs-coords,.cs-north,.cs-zoom){background:var(--adt-color-surface-float)}
-.cs-body .cs-map-top>.adt-btn:hover:not(:disabled){border-color:var(--adt-color-accent)}
-.cs-root .cs-body .cs-map-top>.adt-btn:disabled{opacity:1;color:var(--adt-color-text-3)}
-.cs-body .cs-map-top>.adt-btn[data-playing=true]{border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
-/* An open panel at the right edge: the map's own tools end where it begins. */
-.cs-body:has(>.adt-docks[data-right="open"]) .cs-map-top{right:calc(var(--adt-dock-right) + 2*var(--cs-gap))}
-.cs-body:has(>.adt-docks[data-right="open"]) .cs-map-corner{max-width:calc(100% - var(--adt-dock-right) - 4*var(--cs-gap))}
-/* The panels stand above the bottom line of the map's own controls (scale and zoom). */
-.cs-body>.adt-docks .adt-dock--right{bottom:calc(var(--adt-control-m) + var(--adt-space-2))}
-
-/* Top left, in the analysis view: the map tools as one choice, then replay and the 3D view. */
-.cs-map-top{position:absolute;z-index:25;top:var(--cs-gap);left:var(--cs-gap);right:var(--cs-gap);display:flex;flex-wrap:wrap;align-items:center;
-  gap:var(--adt-space-2);pointer-events:none}
-.cs-map-top>*{pointer-events:auto}
-.cs-tool-seg{background:linear-gradient(var(--adt-color-track),var(--adt-color-track)),var(--adt-color-surface-float)}
-.cs-tool-seg button{padding:0 10px}
-
-/* Bottom left: what the analysis layer shows (its legend), then the scale and the pointer's position.
-   The credits are not here: they are in the frame's 출처 (shell/scene_credits.js). */
-.cs-map-corner{position:absolute;z-index:25;left:var(--cs-gap);bottom:var(--cs-gap);display:flex;flex-direction:column;align-items:flex-start;
-  gap:var(--adt-space-2);max-width:calc(100% - 2*var(--cs-gap) - 200px);pointer-events:none}
-.cs-map-corner>*{pointer-events:auto}
-.cs-layer-card{display:grid;gap:var(--adt-space-2);width:clamp(208px,24cqi,264px);max-width:100%;padding:var(--adt-space-2) var(--cs-gap) var(--adt-space-1);
-  border:1px solid var(--cs-line);border-radius:var(--adt-radius-panel)}
-.cs-layer-card .adt-select{width:100%}
-.cs-legend{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--adt-color-text-2);font-size:var(--adt-text-small);line-height:1.4}
-.cs-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.cs-legend i{width:10px;height:10px;flex:none;background:var(--adt-color-status-idle)}
-.cs-legend i[data-tone=ok]{background:var(--adt-color-status-ok)}
-.cs-legend i[data-tone=caution]{background:var(--adt-color-status-caution)}
-.cs-legend i[data-tone=danger]{background:var(--adt-color-status-danger)}
-.cs-legend i[data-tone=idle]{background:repeating-linear-gradient(45deg,var(--adt-color-status-idle) 0 2px,transparent 2px 4px);
-  outline:1px solid var(--adt-color-status-idle);outline-offset:-1px}
-.cs-layers{display:flex;gap:var(--adt-space-4);border-top:1px solid var(--cs-line)}
-.cs-map-info{display:flex;align-items:center;flex-wrap:wrap;gap:var(--adt-space-2);min-width:0}
-.cs-scale,.cs-coords{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 8px;border:1px solid var(--cs-line);
-  border-radius:var(--adt-radius-pill);color:var(--adt-color-text-2);font-size:var(--adt-text-meta);
-  font-variant-numeric:tabular-nums;white-space:nowrap}
-.cs-scale i{display:block;height:6px;border:solid var(--adt-color-text-2);border-width:0 1.5px 1.5px}
-.cs-coords{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.cs-coords:empty{display:none}
-
-/* Bottom right: north and zoom. */
-.cs-map-nav{position:absolute;z-index:25;right:var(--cs-gap);bottom:var(--cs-gap);display:flex;align-items:center;gap:var(--adt-space-2)}
-.cs-north{position:relative;display:grid;place-items:center;width:28px;height:28px;padding-top:5px;border:1px solid var(--cs-line);border-radius:50%;
-  color:var(--adt-color-text-1);font-size:var(--adt-text-meta);font-weight:var(--adt-weight-bold);line-height:1;cursor:default}
-.cs-north::before{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);border:3.5px solid transparent;border-top:0;
-  border-bottom:5px solid var(--adt-color-accent)}
-.cs-zoom{display:flex;gap:2px;padding:2px;border:1px solid var(--cs-line);border-radius:var(--adt-radius-control)}
-.cs-zoom .adt-btn{border-radius:var(--adt-radius-tag)}
-
-/* 3D (comm_globe.js, comm_globe.css): the analysed area in the map's place while its view is chosen in the bar. The map and
-   its own tools step aside; the 3D's tools and key take their corners, and the panels float over it as over the map. */
-.cs-globe-host{display:none}
-.cs-root[data-view=globe] .cs-globe-host{position:absolute;inset:0;z-index:1;display:block}
-.cs-root[data-view=globe] .cs-body>:is(.cs-map,.cs-map-top,.cs-map-corner,.cs-map-nav){display:none}
-
-/* ---- 분석 설정: the stations, the receiver, the corridor and the data, one tab at a time ---- */
-.cs-side,.cs-results{display:flex;flex-direction:column;min-width:0}
-.cs-tabs.adt-seg{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.cs-tabs button{padding:0 8px}
-.cs-inspector{display:grid;padding-top:var(--cs-gap)}
-.cs-section{display:grid;gap:var(--adt-space-2);min-width:0;padding:var(--cs-gap) 0 var(--adt-space-4);border-top:1px solid var(--cs-line)}
-.cs-section:first-child{border-top:0;padding-top:0}
-.cs-section:last-child{padding-bottom:var(--adt-space-1)}
-.cs-section h3,.cs-fold>summary{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
-.cs-fold>summary{cursor:pointer;color:var(--adt-color-text-1)}
-.cs-section .adt-btn{width:fit-content}
-.cs-section code{white-space:normal;overflow-wrap:anywhere;font:var(--adt-text-small) var(--adt-font-mono)}
-.cs-note,.cs-meta{font-size:var(--adt-text-small);line-height:1.5;color:var(--adt-color-text-2);overflow-wrap:anywhere}
-.cs-note{color:var(--adt-color-text-3)}
-.cs-wide-field,.cs-field{display:grid;gap:4px;min-width:0;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.cs-wide-field .adt-select,.cs-wide-field .adt-input{width:100%}
-.cs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-2)}
-.cs-control{display:flex;align-items:center;gap:6px;min-width:0}
-.cs-control .adt-input{flex:1 1 0;width:0}
-.cs-unit{flex:none;min-width:22px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);white-space:nowrap}
-.cs-inline{display:flex;flex-wrap:wrap;align-items:center;gap:var(--adt-space-2)}
-.cs-site-list{display:flex;flex-wrap:wrap;gap:6px}
-.cs-site-list button{display:inline-flex;align-items:center;gap:6px;min-height:var(--adt-control-s);padding:0 8px;border:1px solid var(--cs-line);
-  border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised);color:var(--adt-color-text-2);font:inherit;cursor:pointer;
-  transition:background var(--adt-motion-hover) var(--adt-ease),border-color var(--adt-motion-hover) var(--adt-ease)}
-.cs-site-list button:hover{background:var(--adt-color-surface-raised-hover)}
-.cs-site-list button[aria-pressed=true]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
-.cs-site-list .adt-icon{width:16px;height:16px}
-.cs-site-list strong{font:var(--adt-weight-semibold) var(--adt-text-small) var(--adt-font-mono)}
-.cs-site-list span{font-size:var(--adt-text-meta)}
-.cs-source{display:grid;gap:2px}
-.cs-source+.cs-source{margin-top:var(--adt-space-1);padding-top:var(--adt-space-2);border-top:1px solid var(--cs-line)}
-.cs-fold-note{font-size:var(--adt-text-small)}
-.cs-fold-note>summary{width:fit-content;cursor:pointer;color:var(--adt-color-text-2)}
-.cs-fold-note .cs-note{margin-top:4px}
-
-/* 분석 결과: three figures, then the link to the chosen point. Before any analysis, one line. */
-.cs-metrics{display:grid}
-.cs-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px var(--cs-gap);min-width:0;
-  padding:var(--cs-gap) 0;border-bottom:1px solid var(--cs-line);font-variant-numeric:tabular-nums}
-.cs-metric:first-child{padding-top:0}
-.cs-metric>span{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}
-.cs-metric>strong{text-align:right;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:var(--adt-leading-tight)}
-.cs-metric>small{grid-column:1/-1;color:var(--adt-color-text-3);font-size:var(--adt-text-meta)}
-.cs-metric:first-child{grid-template-columns:minmax(0,1fr)}
-.cs-metric:first-child>strong{text-align:left;font-size:var(--adt-text-display);color:var(--adt-color-accent)}
-.cs-compare{grid-column:1/-1;display:grid;gap:2px;padding-top:6px;font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.cs-metric:first-child .cs-compare strong{font-size:var(--adt-text-small);font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-2)}
-.cs-route-strip{grid-column:1/-1;display:flex;min-height:6px;overflow:hidden;border-radius:var(--adt-radius-tag)}
-.cs-route-strip i{flex:1;background:var(--adt-color-status-idle)}
-.cs-route-strip i[data-state=pass]{background:var(--adt-color-status-ok)}
-.cs-route-strip i[data-state=fail]{background:var(--adt-color-status-danger)}
-.cs-link{display:grid;gap:var(--adt-space-2);padding:var(--cs-gap) 0 var(--adt-space-1)}
-.cs-metrics[hidden]+.cs-link{padding-top:0}
-/* That one line stays whole beside a long 분석 설정 in the same dock: the panel does not give way below it. */
-.cs-body .adt-float[data-panel="results"]:has(.cs-metrics[hidden]){flex-shrink:0}
-.cs-link-title{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px var(--adt-space-2)}
-.cs-link-title h3{font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
-.cs-link-title>span{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.cs-empty.adt-empty{justify-items:start;padding:var(--adt-space-1) 0;text-align:left}
-.cs-path-key{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;color:var(--adt-color-text-2);font-size:var(--adt-text-small);font-variant-numeric:tabular-nums}
-.cs-path-key span::before{content:"";display:inline-block;width:14px;margin-right:6px;vertical-align:middle;border-top:2px solid currentColor}
-.cs-path-key span:last-child::before{display:none}
-.cs-path-direct{color:var(--adt-color-accent)}
-.cs-path-reflected{color:var(--adt-color-status-caution)}
-.cs-path-blocked{color:var(--adt-color-status-danger)}
-.cs-path-key :is(.cs-path-reflected,.cs-path-blocked)::before{border-top-style:dashed}
-.cs-profile-body{display:grid;gap:var(--adt-space-2)}
-.cs-profile-wrap{min-width:0}
-.cs-profile{display:block;width:100%;height:auto}
-.cs-profile text{font:12px var(--adt-font);fill:var(--cs-mute)}
-.cs-profile-grid{stroke:var(--cs-line);stroke-width:1}
-.cs-roof{fill:var(--adt-color-status-idle);fill-opacity:.65}
-.cs-ground{fill:var(--adt-color-status-ok);fill-opacity:.8}
-.cs-ray{fill:none;stroke:var(--adt-color-accent);stroke-width:2;stroke-dasharray:6 3}
-.cs-profile-key{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--adt-color-text-2);font-size:var(--adt-text-meta)}
-.cs-profile-key span{display:inline-flex;align-items:center;gap:6px}
-.cs-profile-key span::before{content:"";width:12px;height:4px;background:var(--adt-color-status-idle)}
-.cs-profile-key .ground::before{background:var(--adt-color-status-ok)}
-.cs-profile-key .ray::before{height:0;border-top:2px dashed var(--adt-color-accent);background:none}
-.cs-link-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--adt-space-2) var(--cs-gap);padding:var(--adt-space-2) 0;
-  border-block:1px solid var(--cs-line)}
-.cs-link-values dt{font-size:var(--adt-text-meta);color:var(--adt-color-text-2)}
-.cs-link-values dd{font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums}
-.cs-budget{font-size:var(--adt-text-small);border-bottom:1px solid var(--cs-line);padding-bottom:var(--adt-space-2)}
-.cs-budget>summary{cursor:pointer;color:var(--adt-color-text-2)}
-.cs-budget .cs-note{margin-top:4px}
-
-/* A narrow page: its own bar (bare host) takes two lines, the map keeps the rest. */
-@container (max-width:860px){
-  .cs-bar{flex-wrap:wrap;row-gap:var(--adt-space-1);padding-block:var(--adt-space-2)}
-  .cs-map-corner{max-width:calc(100% - 24px)}
+@media(max-height:500px){
+  .cs-card{display:none}
+  .cs-rail{top:12px;left:auto;right:64px;display:flex}
+  .cs-rail hr{width:1px;height:20px;margin:auto 2px}
+  .cs-stage[data-panel="open"] :is(.cs-rail,.cs-nav){display:none}
+  .cs-link-profile{width:220px}
 }
-@container (max-width:560px){.cs-rx{display:none}}
-@media(prefers-reduced-motion:reduce){.cs-site-list button{transition:none}}
-
-/* Opened from a direct link (entry.js) there is no workspace sidebar to keep the credits: a quiet 출처 at the bar's end
-   lists them, under it. Nothing of them stands on the map. */
-.cs-credits-button{flex:none;color:var(--adt-color-text-2)}
-.cs-credits-button[hidden]{display:none}
-.cs-credits{position:absolute;z-index:8;top:calc(100% + 6px);right:var(--adt-space-3);box-sizing:border-box;width:min(380px,calc(100vw - 24px));
-  max-height:min(60vh,480px);overflow:auto;padding:var(--adt-space-3) var(--adt-space-4);border:1px solid var(--adt-color-border);
-  border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-overlay-solid);box-shadow:var(--adt-shadow-overlay);
-  font-family:var(--adt-font);font-size:var(--adt-text-small);line-height:1.55;color:var(--adt-color-text-2)}
-.cs-credits[hidden]{display:none}
-.cs-credits p{margin:0}
-.cs-credits a{color:var(--adt-color-text-1);text-underline-offset:2px}
-.cs-credits__group,.cs-credits .cs-credit{display:grid;gap:var(--adt-space-1)}
-.cs-credits__group+.cs-credits__group{margin-top:var(--adt-space-2);padding-top:var(--adt-space-2);border-top:1px solid var(--adt-color-border)}
-/* Cesium's own block (the 3D's) moved into the list as it is: plain lines in the list's tones, as in the sidebar's 출처. */
-.cs-credits :is(.cesium-widget-credits,.cesium-credit-textContainer,.cesium-credit-logoContainer){display:block!important;position:static!important;
-  padding:0!important;color:inherit!important;font-size:var(--adt-text-small)!important;line-height:1.55!important;text-shadow:none!important;
-  white-space:normal!important}
-.cs-credits .cesium-credit-logoContainer img{max-width:110px;height:auto;vertical-align:middle}
-.cs-credits :is(.cesium-credit-expand-link,.cesium-credit-lightbox-overlay){display:none!important}
-:root[data-theme="light"] .cs-credits .cesium-credit-logoContainer img{filter:invert(.78) hue-rotate(180deg) saturate(.6)}
-
-.studio-tools-popover .cs-frame{width:100%;flex-wrap:wrap;justify-content:flex-start}
-.studio-tools-popover .cs-study{width:100%}
-.studio-tools-popover .cs-doc-name{max-width:100%}
-.studio-tools-popover .cs-study-form{position:static;box-sizing:border-box;width:100%;max-width:100%;margin-top:6px;box-shadow:none}
-.studio-tools-popover .cs-frame .cs-run{width:auto;padding-inline:12px;margin-inline-start:auto}
-.studio-tools-popover .cs-frame .cs-run>span{display:inline}
-.studio-tools-popover .cs-help-panel{position:static;flex:1 1 100%;max-width:100%;box-shadow:none}
-.studio-tools-popover :is(.cs-study-form,.cs-study-form label,.cs-study-form input,.cs-study-form select){min-width:0;max-width:100%}
-
-/* ---- a phone's bar and scene (2026-12-16 user request "모바일 버전 화면에도"). ---- */
-/* Opened from a direct link on a narrow bar: 출처 keeps its mark (its name stays in its tooltip). A name too long for the
-   bar ends in the frame's ellipsis (design_system/studio.css). */
-@container studio-bar (max-width:525px){
-  #studio-shell .cs-credits-button{width:var(--adt-control-s);padding:0}
-  #studio-shell .cs-credits-button>span{display:none}
-}
-/* Held upright every panel is one sheet along the scene's foot (design_system/studio.css): the map's own corners and the
-   3D's key ride on its top edge (--cs-sheet, set by the page), and they keep their own width, since no panel stands at the
-   right edge there. */
-@media (max-width:640px){
-  .cs-body>:is(.cs-map-corner,.cs-map-nav),.cs-body .cs-legend.cs-globe-key{bottom:max(var(--cs-gap),var(--cs-sheet,0px))}
-  /* The map's tools stay one strip at the top (sideways when it is longer than the phone), so what stands at the foot
-     keeps clear of them above a tall sheet. */
-  .cs-map-top{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
-  .cs-map-top>*{flex:none}
-  .cs-body:has(>.adt-docks[data-right="open"]) .cs-map-top{right:var(--cs-gap)}
-  .cs-body:has(>.adt-docks[data-right="open"]) .cs-map-corner{max-width:calc(100% - 2*var(--cs-gap))}
-  .cs-body:has(>.adt-docks[data-right="open"]) .cs-globe-key{max-width:calc(100% - 2*var(--cs-gap))}
-}
-/* A finger's press on a fold (프리셋 가정, 자료 설명, 링크 예산 상세). */
-@media (pointer:coarse){:is(.cs-fold,.cs-fold-note,.cs-budget)>summary{padding-block:6px}}
+@media(hover:none) and (pointer:coarse){.cs-stage>.adt-seg button,.cs-views button,.cs-card .adt-seg button{min-height:40px}.cs-rail .adt-btn,.cs-nav .adt-btn{width:44px;height:44px}.cs-item,.cs-fold>summary{min-height:44px}}
+@media(hover:none) and (pointer:coarse) and (min-height:501px){.cs-rail{top:70px}}

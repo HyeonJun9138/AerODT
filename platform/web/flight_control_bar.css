@@ -1,143 +1,38 @@
-/* Detached replay instrumentation. No global panel overrides. */
-/* Recorded time runs along the bottom edge. The live clock stays at the top. */
-.flight-console{position:fixed;left:calc(var(--left-offset) + var(--edge));right:calc(var(--right-offset,0px) + var(--edge));
-  bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:flex;flex-direction:column;align-items:center;gap:var(--adt-space-2);
-  pointer-events:none;container:flight-console / inline-size;transition:left .22s ease,right .22s ease}
-body:has(.aircraft-dashboard[data-open=true]) .flight-console{bottom:calc(var(--aircraft-dashboard-height,80px) + 12px)}
-body[data-app-surface=map] .flight-console{right:calc(var(--right-offset,0px) + 68px)}
-/* The surface is the shared one — .glass's tokens — so this reads as the same
-   material as the settings panel and the layer bar. Only the drop shadow is its
-   own: it floats over imagery rather than over a page. */
-.flight-console-surface{width:min(880px,100%);min-width:0;color:var(--adt-color-text-1);border:1px solid var(--glass-border);border-radius:12px;background:var(--panel-glass);box-shadow:var(--adt-shadow-overlay);pointer-events:auto;overflow:hidden;font-size:12px;font-variant-numeric:tabular-nums}
-.flight-console-header{display:flex;align-items:center;gap:16px;padding:9px 14px;border-bottom:1px solid var(--adt-color-border)}
-.flight-console-identity{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:3px 10px;min-width:0;flex:1}
-.flight-console-identity>strong{font-size:14px;font-weight:650;letter-spacing:.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.flight-console-route{color:var(--adt-color-text-2);font-size:12px;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.flight-console-live{display:flex;flex-direction:column;gap:5px;align-items:flex-end;min-width:0}
-.flight-phase-badge{color:var(--adt-color-text-2);font-size:12px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.flight-phase-badge:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--adt-color-status-ok);margin-right:7px;vertical-align:1px}
-.flight-console-clock{font-size:12px;letter-spacing:.4px;color:var(--adt-color-text-1);white-space:nowrap}
-.flight-console-primary{display:flex;gap:6px;align-items:center}
-.flight-console button{font:inherit;border:1px solid var(--adt-color-border);border-radius:7px;color:var(--adt-color-text-1);background:var(--adt-color-surface-raised);cursor:pointer;white-space:nowrap;min-height:32px;padding:5px 10px;transition:background .15s,border-color .15s}
-.flight-console button:hover{background:var(--adt-color-surface-raised-hover);border-color:var(--adt-color-border-strong)}
-.flight-console button:focus-visible,.flight-console input:focus-visible,.flight-console summary:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px}
-.flight-console :is(.flight-play,#flight-mini-play){background:var(--adt-color-accent);color:var(--adt-color-on-accent);border-color:transparent;font-weight:650}
-.flight-console .flight-play{min-width:82px}
-.flight-console :is(.flight-play,#flight-mini-play):hover{background:var(--adt-color-accent-hover)}
-.flight-console .flight-collapse{width:32px;font-size:inherit;padding:5px;border-color:transparent;background:transparent}
-.flight-console .flight-dismiss{color:var(--adt-color-text-2)}
-.flight-console-content{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .25s ease,opacity .18s ease}
-.flight-console-clip{min-height:0;overflow:hidden}
-.flight-console-body{padding:8px 14px 6px;max-height:60vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--adt-color-thumb) transparent}
-
-/* Minimised: the row an operator presses while watching the map, and nothing
-   that has to be read. The same set the day's console keeps. */
-.flight-mini{display:none;align-items:center;gap:6px;padding:5px 8px}
-.flight-console[data-collapsed=true] .flight-console-surface{width:auto;overflow:visible}
-.flight-mini-tools>summary{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;cursor:pointer;list-style:none;border-radius:7px}
-.flight-mini-tools>summary::after{content:"";width:6px;height:6px;border-left:1.5px solid;border-top:1.5px solid;transform:translateY(2px) rotate(45deg)}
-.flight-mini-tools[open]>summary::after{transform:translateY(-2px) rotate(225deg)}
-.flight-mini-tools>summary:hover,.flight-mini-tools[open]>summary{background:var(--adt-color-surface-raised-hover)}
-.flight-mini-tray{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;
-  width:max-content;max-width:100%;box-sizing:border-box;gap:6px;padding:6px;background:var(--adt-color-surface-float);border:1px solid var(--adt-color-border);
-  border-radius:var(--adt-radius-panel);box-shadow:var(--adt-shadow-overlay)}
-.flight-console[data-collapsed=true] .flight-console-header{display:none}
-.flight-console[data-collapsed=true] .flight-mini{display:flex}
-.flight-mini-clock{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:2px}
-.flight-console .flight-mini-icon{min-width:34px;text-align:center}
-.flight-console .flight-mini-rate{min-width:42px}
-.flight-console .flight-mini-close{color:var(--adt-color-text-2)}
-/* Out of the layout entirely, not just flattened: a hidden body still has a
-   width, and the surface was sizing itself to the phase list nobody could see. */
-.flight-console[data-collapsed=true] .flight-console-content{display:none}
-.flight-phase-caption{display:flex;align-items:center;gap:10px;color:var(--adt-color-text-2);font-size:11px;margin:0 0 4px}
-.flight-phase-caption>span:first-child{font-weight:650;color:var(--adt-color-text-1)}
-.flight-phase-caption #plan-leg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.flight-phase-caption #flight-phase-count{margin-left:auto;flex:none}
-.flight-phase-flow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(98px,1fr);gap:6px;list-style:none;margin:0;padding:2px 1px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#59798b transparent}
-.flight-phase-flow>li{min-width:0;position:relative}
-.flight-phase-flow>li+li:before{content:'›';position:absolute;left:-6px;top:24px;color:#65899d;font-size:12px}
-.flight-console .flight-phase{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;position:relative;overflow:hidden;min-height:64px;padding:7px 8px;text-align:left}
-.flight-phase-number{font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-weight:550;line-height:1}
-.flight-phase strong{font-size:11px;font-weight:550;color:var(--adt-color-text-1);line-height:1.4}
-.flight-phase small{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
-.flight-console .flight-phase[data-state=now]{border-color:var(--adt-color-accent);background:var(--adt-color-accent-soft)}
-.flight-phase[data-state=now] strong,.flight-phase[data-state=now] .flight-phase-number{color:var(--adt-color-accent);font-weight:650}
-.flight-console[data-playback=playing] .flight-phase[data-state=now] .flight-phase-number:after{content:'  재생 중'}
-.flight-phase[data-state=done] .flight-phase-number:after{content:'  완료';color:var(--adt-color-status-ok)}
-.flight-phase[data-state=done] strong{color:var(--adt-color-text-2)}
-.flight-phase-progress{position:absolute;bottom:0;left:0;height:2px;background:var(--adt-color-accent);width:0}
-.flight-phase[data-state=done] .flight-phase-progress{background:var(--adt-color-status-ok)}
-.flight-console :is(#plan-follow,#flight-mini-follow)[aria-pressed=true]{background:var(--adt-color-accent-soft);border-color:transparent;color:var(--adt-color-accent)}
-.flight-console .flight-focus-mode{color:var(--adt-color-accent)}
-.flight-scrubber{flex:1;min-width:70px;margin:0 9px}
-.flight-console #plan-scrub{appearance:none;display:block;width:100%;height:28px;margin:0;accent-color:var(--adt-color-accent);cursor:pointer;background:transparent;color-scheme:inherit}
-.flight-console #plan-scrub::-webkit-slider-runnable-track{height:4px;border-radius:3px;background:linear-gradient(to right,var(--adt-color-accent) var(--progress,0%),var(--adt-color-border-strong) var(--progress,0%))}
-.flight-console #plan-scrub::-webkit-slider-thumb{appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:var(--adt-color-accent);box-shadow:var(--adt-shadow-thumb)}
-.flight-console #plan-scrub::-moz-range-track{height:4px;background:var(--adt-color-border-strong)}
-.flight-console #plan-scrub::-moz-range-progress{height:4px;background:var(--adt-color-accent)}
-.flight-console-details{margin-top:7px;color:var(--adt-color-text-2);font-size:10px}
-.flight-console-details summary{cursor:pointer;width:max-content;max-width:100%;font-size:var(--adt-text-small);padding:2px 0}
-.flight-console-details>div{border-top:1px solid var(--adt-color-border);margin-top:7px;padding-top:4px}
-.flight-console-details p{font-size:var(--adt-text-small);line-height:1.6;overflow-wrap:anywhere;margin:5px 0;color:var(--adt-color-text-2)}
-.flight-console-surface [hidden]{display:none}
-.flight-console-header{box-sizing:border-box;gap:12px;border:0}
-.flight-console-header .flight-console-identity{display:grid;grid-template-columns:minmax(0,1fr);row-gap:2px}
-.flight-console-header .flight-scrubber{flex:1;min-width:82px;margin:0 4px}
-.flight-console-body,.flight-rates{border-bottom:1px solid var(--adt-color-border)}
-.flight-console-transport,.flight-rates{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
-.flight-console-transport button{font-size:var(--adt-text-small);padding:4px 9px}
-.flight-console .flight-dismiss{margin-inline-start:auto}
-.flight-rates{justify-content:flex-end;padding:10px 12px}
-.flight-rates span{color:var(--adt-color-text-2);margin-inline-end:auto}
-.flight-rates button{min-width:50px}
-.flight-console :is(#plan-rate,#plan-more,#plan-show-steps)::after{
-  content:"";width:5px;height:5px;transform:translateY(1px) rotate(-135deg);
-  border-bottom:1.5px solid;border-right:1.5px solid;margin-inline:2px
+/* One flight on the map: what its strip and its panel 비행 정보 add to the shared parts (shell/flight_strip.css,
+   design_system/parts.css). */
+.flight-film__time{font-variant-numeric:tabular-nums}
+.flight-info{display:grid;gap:18px}
+.flight-info[hidden],.flight-info .adt-line[hidden]{display:none}
+.flight-info section{display:grid;gap:2px}
+.flight-graph{padding-right:40px;position:relative}
+.flight-graph .adt-line{margin-right:-40px}
+.flight-graph__plot{position:relative;height:72px;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-raised)}
+.flight-graph__plot[data-seek]{cursor:pointer}
+.flight-graph__plot svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.flight-graph__plot path{stroke:var(--adt-color-accent);stroke-width:2;stroke-linejoin:round}
+.flight-graph__plot .flight-graph__area{fill:var(--adt-color-accent-soft);stroke:none}
+.flight-graph__marks i,.flight-graph__at,.flight-graph__hover{position:absolute;top:0;bottom:0;width:1px;pointer-events:none}
+.flight-graph__marks i{background:var(--adt-color-border)}
+.flight-graph__at{left:var(--at,0%);width:2px;margin-left:-1px;background:var(--adt-color-text-1)}
+.flight-graph__hover{left:var(--hover,0%);background:var(--adt-color-text-2);display:none}
+.flight-graphs[data-hover] .flight-graph__hover{display:block}
+.flight-graph__range{position:absolute;inset:4px -40px 4px auto;width:36px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;font-size:var(--adt-text-meta);color:var(--adt-color-text-3);font-variant-numeric:tabular-nums}
+.flight-graph__range span{text-align:right;line-height:1}
+/* The way out in words: a bare square says nothing to somebody who sees it for the first time. */
+:is(#map-stage,#studio-shell) .flight-strip3 .flight-strip__end .adt-btn{width:auto;padding:0 12px}
+:is(#map-stage,#studio-shell) .flight-strip3 .flight-strip__end .adt-btn__label{display:inline}
+:is(#map-stage,#studio-shell) .flight-strip3 .flight-strip__end .adt-icon{display:none}
+/* A phone held upright: the tools of the map and Cesium's mark stand clear of the strip, which fills the width there. */
+@media(max-width:640px){
+  body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])) #camera{bottom:148px}
+  body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])) .stage-credit{bottom:144px}
+  body[data-app-sidebar]:has(#map-stage[data-panel=open]>.flight-strip3:not([hidden])) .stage-credit{top:calc(var(--app-topbar-height,52px) + 80px);bottom:auto}
+  body[data-app-sidebar]:has(#map-stage[data-panel=open]>.flight-strip3:not([hidden])):has(.picture-window:not([hidden])) .stage-credit{left:auto;right:8px}
+  :is(#map-stage,#studio-shell) .flight-strip3 .flight-strip__end{margin-left:auto}
 }
-.flight-console [aria-expanded=true]:is(#plan-rate,#plan-more,#plan-show-steps)::after{transform:translateY(-1px) rotate(45deg)}
-.flight-console #plan-rate{min-width:58px}
-.flight-console-transport button,.flight-console-primary button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.flight-console button .adt-icon{width:16px;height:16px;flex:none}
-#plan-transport-state{color:var(--adt-color-text-2);font-weight:600;font-size:var(--adt-text-small)}
-.flight-console[data-playback=playing] #plan-transport-state{color:var(--adt-color-status-ok)}
-.flight-console :is(#plan-rate,#plan-more,#plan-show-steps)[aria-expanded=true],.flight-rates button[aria-pressed=true]{
-  background:var(--adt-color-accent-soft);color:var(--adt-color-accent);border-color:var(--adt-color-accent)
+/* A very low phone lying on its side: the tools of the map close up. */
+@media (max-height:355px) and (pointer:coarse){
+  body[data-workspace-mode=operations] #camera{gap:0}
+  body[data-workspace-mode=operations] #camera>span{margin-block:0}
+  body[data-workspace-mode=operations] #camera #zoom{height:32px}
 }
-@container flight-console (max-width:795px){
-  .flight-console-header .flight-console-identity{display:flex;flex-direction:column;align-items:flex-start}
-  .flight-console-identity>*{max-width:100%}
-  .flight-console .flight-play{min-width:75px}
-  .flight-console-header{gap:8px}
-  .flight-console-primary{gap:4px}
-  .flight-console-primary button{padding-inline:7px}
-}
-@container flight-console (max-width:685px){
-  .flight-console-header{padding:8px;flex-wrap:wrap}
-  .flight-console-header .flight-console-primary{flex-basis:100%;justify-content:flex-start;flex-wrap:wrap}
-  #flight-console-toggle{margin-inline-start:auto}
-  .flight-mini{flex-wrap:wrap;justify-content:center}
-  .flight-phase-badge{max-width:140px}
-  .flight-console-body{padding:8px}
-}
-@container flight-console (max-width:455px){
-  .flight-console-header{position:relative;gap:6px}
-  .flight-console-header .flight-console-identity{display:none}
-  .flight-console-header .flight-scrubber{flex:1 0 100%;order:2;min-width:0;margin:0}
-  .flight-console-header .flight-console-live{order:3;flex-direction:row;flex:1 0 100%;justify-content:space-between}
-  .flight-console .flight-console-primary button{padding-inline:6px;min-width:0}
-  .flight-console .flight-play{flex:1}
-  .flight-console .flight-console-primary :is(#plan-rate,#plan-show-steps,#plan-more)::after,
-  .flight-console #plan-show-steps .adt-icon{display:none}
-  .flight-console #plan-scrub{height:20px}
-  .flight-rates{padding:8px;justify-content:flex-start}
-  .flight-rates span{flex-basis:100%}
-  .flight-rates button{min-width:38px;padding:4px 7px}
-}
-@media(max-width:700px){.flight-console{left:calc(var(--left-offset) + 8px);right:8px}}
-@media(max-width:520px){
-  body[data-app-surface=map] .flight-console{right:8px}
-  body[data-app-surface=map]:has(#flight-console:not([hidden])) #camera{bottom:calc(var(--flight-console-height,118px) + 20px)}
-  body:has(#flight-console:not([hidden])) #camera :is(#zoom,span:empty){display:none}
-}
-@media(prefers-reduced-motion:reduce){.flight-console,.flight-console-content,.flight-console button{transition:none}}
