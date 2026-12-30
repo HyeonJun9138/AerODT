@@ -172,14 +172,12 @@ test('a pressed aircraft of the fleet is reached from behind in one move, while 
   assert.ok(ways.every(d => d > 0) || ways.every(d => d < 0), 'one turn, never back');
   assert.ok(Math.max(...turned.map(Math.abs)) < 2.4, `no swing: ${Math.max(...turned.map(Math.abs)).toFixed(2)}° a frame at most`);
   // From here the follow camera has nothing of its own left to do.
-  let origin = {...w.camera.transform.at}, offset = {...w.camera.position}, before = w.stands().round;
-  for (let k = 0; k < 60; k += 1) {
-    now += 16;
-    const move = w.chase.step({offset, origin, anchor: w.item.position, up: {x: 0, y: 0, z: 1}, heading: w.entity.heading_deg, now, key: 'UAM7', fovy: 40 * DEG, height: 900});
-    origin = {...move.aim};
-    const round = wrap(Math.atan2(offset.x, offset.y) / DEG - w.entity.heading_deg);
+  let before = w.stands().round;
+  follow(w, 60, now, () => {
+    const round = w.stands().round;
     assert.ok(Math.abs(wrap(round - before)) < .2, 'nothing turns after the arrival'); before = round;
-  }
+    near(inPicture({offset: w.from(), direction: w.camera.directionWC, up: w.camera.upWC}).above, 0, .01);
+  });
 });
 
 test('a line of sight that looks down steeply still has a place to turn round while the aircraft is in the picture', () => {
@@ -204,12 +202,11 @@ test('in the free way the bearing the operator had is kept', () => {
 
 // The follow camera's own frames after a move, as globe.js frame() steps it.
 function follow(w, frames, now, each = () => {}) {
-  const {camera, chase, item, entity} = w;
+  const {camera, globe, item, entity} = w;
   for (let k = 0; k < frames; k += 1) {
     now += 16;
-    const offset = {...camera.position}, move = chase.step({offset, origin: {...camera.transform.at}, anchor: item.position, up: {x: 0, y: 0, z: 1},
-      heading: entity.heading_deg, now, key: 'UAM7', fovy: 40 * DEG, height: 900});
-    camera.lookAt(move.off ? move.aim : item.position, offset); each(k, move);
+    const offset = {...camera.position};
+    camera.lookAt(globe.chaseAim(item.position, offset, entity.heading_deg, now, globe.selected), offset); each(k);
   }
   return now;
 }
@@ -234,8 +231,44 @@ test('a hand on the way stops the move without a jump, and the aircraft glides f
     assert.ok(first < most / 5 && most < off / 15, `eased: ${first.toFixed(3)}, ${most.toFixed(2)} of ${off.toFixed(1)} degrees`);
     const seen = inPicture({offset: w.from(), direction: w.camera.directionWC, up: w.camera.upWC});
     near(seen.across, 0, 1e-6);
-    near(seen.above, style === 'free' ? 0 : -lookTilt(Math.asin(w.from().z / size(w.from())), 40 * DEG, CHASE.below) / DEG, .02);
+    near(seen.above, 0, .02);
     assert.equal(w.chase.aside, null);
+  }
+});
+
+test('the fleet card can open beside either wing and close without moving the eye off its orbit',()=>{
+  for(const [height,width,top,bottom,side] of [[748,1540,0,80,372],[341,852,133,80,372],[762,390,130,346,0],[700,1500,0,68,-350]]){
+    const w=world({heading:31}),{globe,camera}=w;
+    globe.viewer.canvas.clientHeight=height;
+    camera.frustum.aspectRatio=width/height;
+    camera.frustum.fovy=2*Math.atan(.59/Math.max(1,width/height));
+    globe.focus(true,0);
+    let now=0;
+    while(globe.approach&&now<6000){now+=16;globe.stepApproach(now);}
+    const eye={...camera.positionWC},focal=height/(2*Math.tan(camera.frustum.fovy/2));
+    const seen=()=>{
+      const to=unit(minus(w.item.position,camera.positionWC)),forward=camera.directionWC;
+      const scale=focal/dot(to,forward);
+      return [scale*dot(to,cross(forward,camera.upWC)),-scale*dot(to,camera.upWC)];
+    };
+    let last=seen()[0];
+    for(const panel of [true,false]){
+      globe.setFollowCover(top,bottom,panel?-side/height:0);
+      now=follow(w,150,now,()=>{
+        const [x]=seen();
+        same(camera.positionWC,eye,1e-5);
+        same(globe.followOffset(),w.from(),1e-5);
+        assert.ok(Math.abs(x-last)<24,'no cut when a panel changes');
+        last=x;
+      });
+      near(last,panel?-side/2:0,.3);
+      near(seen()[1],(top-bottom)/2,.3);
+      w.entity.heading_deg+=75;
+      now=follow(w,140,now);
+      near(seen()[0],last,.3);
+      Object.assign(eye,camera.positionWC);
+      w.chase.leap();now=follow(w,1,now);Object.assign(eye,camera.positionWC);
+    }
   }
 });
 
@@ -446,6 +479,7 @@ test('leaving the cabin goes out behind the aircraft, where the follow camera th
     }
     assert.equal(w.globe.exteriorPullback, null);
     assert.equal(w.chase.settle, null, 'nothing left to turn');
-    near(w.chase.lift, liftFor(w.from(), lookTilt(15 * DEG, 40 * DEG, CHASE.below)), .2);
+    // A fleet pick is centred. Single flight keeps its own forward view.
+    near(w.chase.lift, single ? liftFor(w.from(), lookTilt(15 * DEG, 40 * DEG, CHASE.below)) : 0, .2);
   }
 });

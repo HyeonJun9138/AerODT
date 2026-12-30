@@ -6,8 +6,8 @@
 // its own depth and from where the camera stood a picture ago, and gathers the light that lay along it.
 //
 // What flies with the camera stays sharp: a ball round the followed aircraft, or round the eye in a cockpit, and whatever is
-// drawn on the front layer (names, route lines, turning rotors). A cut, a pause, slow motion, a hand on the view, a second
-// eye and a system that asks for less motion leave the picture alone. Where nothing flies the stage is not drawn at all.
+// drawn on the front layer (names, route lines, turning rotors). Navigation has a shorter shutter of its own, measured
+// in display time. A cut, a second eye and a system that asks for less motion leave the picture alone.
 
 import {ATMOSPHERE_STAGE,frontLayers,groundDepthCleared} from './atmosphere_pass.js';
 import {prelinkViewport} from './parallel_shader_compile.js';
@@ -25,6 +25,7 @@ const CUT=Object.freeze({metres:45,cosine:Math.cos(7*Math.PI/180)});
 // Under this an eye stands still for every part of the picture: a third of a pixel ten metres off (m, squared sine).
 const REST=Object.freeze({metres:.005,sine2:9e-8});
 const RISE_MS=500,LINGER_MS=2500;
+const NAVIGATION={riseMs:95,trailPx:6,share:.35};
 
 export const EXPOSURE_SHADER=`
 uniform sampler2D colorTexture;
@@ -108,9 +109,9 @@ export function ballOnScreen({x,y,z,w},fx,fy,roomX,roomY,result={}){
   return result;
 }
 // Whether the way from one pose to the next is flown and not cut.
-export function flown(now,before){
+export function flown(now,before,limit=CUT.metres){
   const p=now.position,q=before.position,a=now.rotation,b=before.rotation;
-  if(!(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<=CUT.metres))return false;
+  if(!(Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<=limit))return false;
   // The third row of a view rotation is the axis the eye looks along, the second its up.
   return a[2]*b[2]+a[5]*b[5]+a[8]*b[8]>=CUT.cosine&&a[1]*b[1]+a[4]*b[4]+a[7]*b[7]>=CUT.cosine;
 }
@@ -145,11 +146,11 @@ export class FlightExposure{
   }
   // Called once a picture, when the camera has the pose it is drawn from. `seconds` is the time of the flight, `centre` the
   // followed aircraft (world), left out in a cockpit; `radius` how far round it, or round the eye, everything flies along.
-  step(now,{flying=true,seconds=now/1000,centre=null,radius=12,hand=false,still=this.still,lean=false}={}){
+  step(now,{flying=true,seconds=now/1000,centre=null,radius=12,hand=false,navigating=false,still=this.still,lean=false}={}){
     if(this.off)return;
     const {scene}=this,camera=scene.camera,gap=now-this.at,passed=(seconds-this.seconds)*1000;
     this.at=now;this.seconds=seconds;this.share=0;
-    const wanted=flying&&!still&&!lean&&scene.aerodtAtmosphere?.active===true&&scene.mode===this.C.SceneMode?.SCENE3D&&
+    const wanted=(flying||navigating)&&!still&&!lean&&scene.aerodtAtmosphere?.active===true&&scene.mode===this.C.SceneMode?.SCENE3D&&
       !groundDepthCleared(scene.globe)&&Number.isFinite(camera?.frustum?.fovy);
     if(!wanted){this.rest(now);return;}
     this.rate=!this.known?1:passed>0&&passed<3000&&gap>0?this.rate+.2*(passed/gap-this.rate):.8*this.rate;
@@ -157,12 +158,15 @@ export class FlightExposure{
     [this.last,this.now]=[this.now,this.last];
     this.read(camera,this.now);
     const known=this.known;this.known=true;
-    const share=known&&!hand&&flown(this.now,this.last)?shutterShare(this.pictureMs,gap,this.rate):0;
+    // A pan at map scale covers more ground than a chase. A discontinuous camera switch still closes the shutter.
+    const limit=navigating?Math.min(1000,Math.max(CUT.metres,(camera.positionCartographic?.height??0)*.10)):CUT.metres;
+    const continuous=known&&(navigating||!hand)&&flown(this.now,this.last,limit);
+    const share=continuous?(navigating?Math.min(NAVIGATION.share,.5*shutterShare(this.pictureMs,gap)):shutterShare(this.pictureMs,gap,this.rate)):0;
     if(!share){this.level=0;this.settle(now);return;}
     if(!travelled(this.now,this.last)){this.settle(now);return;}
     this.wantedAt=now;
     if(!this.prepare())return;
-    this.level=Math.min(1,this.level+gap/RISE_MS);
+    this.level=Math.min(1,this.level+gap/(navigating?NAVIGATION.riseMs:RISE_MS));
     this.share=share*this.level*this.level*(3-2*this.level);
     const {C,values:v}=this,projection=camera.frustum.projectionMatrix;
     C.Matrix4.fromArray(carryBack(this.now,this.last,projection[0],projection[5],v.columns),0,v.before);
@@ -170,6 +174,7 @@ export class FlightExposure{
     if(centre)C.Matrix4.multiplyByPoint(camera.viewMatrix,centre,v.subject);
     else v.subject.x=v.subject.y=v.subject.z=0;
     v.shutter.y=LONGEST_TRAIL*scene.drawingBufferWidth;
+    if(navigating)v.shutter.y=Math.min(NAVIGATION.trailPx,v.shutter.y);
     // The steps reach half a trail to either side.
     ballOnScreen(v.subject,projection[0],projection[5],.52*LONGEST_TRAIL,.52*LONGEST_TRAIL*scene.drawingBufferWidth/Math.max(1,scene.drawingBufferHeight),v.reach);
     this.place();

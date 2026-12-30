@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CITY_ARRIVAL,CityArrival,PlaceDocuments,metresBetween,photoFadeMs,standInOf,viewedPlace} from '../../../visualization/web/city_arrival.js';
+import {GroundLead} from '../../../visualization/web/camera_motion.js';
 import {beginBuildingArrivals} from '../../../visualization/web/building_arrival.js';
 
 const UNLOADED=0,LOADING=1,READY=3,FAILED=5,BASE=.8;
@@ -368,6 +369,33 @@ test('a flight asks for the documents of the place it goes to, once, and a cut f
   const level={...over(127,37.5,300)};level.directionWC={x:-Math.sin(127*rad),y:Math.cos(127*rad),z:0};
   assert.ok(Math.abs(metresBetween(viewedPlace(C,level),{longitude:127,latitude:37.5})-2500)<30);
 });
+test('only a sustained pan predicts a bounded place, resetting on a reversal, cut, pause or missed pick',()=>{
+  const lead=new GroundLead(),at=(x,ms)=>lead.next({longitude:127+x,latitude:37.5},ms);
+  assert.equal(at(0,0),null);
+  assert.equal(at(.002,220),null);
+  const point=at(.004,440);
+  assert.ok(point.longitude>127.007&&point.longitude<127.009);
+  assert.equal(point.latitude,37.5);
+  assert.equal(at(.003,660),null);
+  assert.equal(at(-.065,880),null);
+  assert.equal(at(-.066,1100),null);
+  assert.equal(at(-.068,2100),null);
+  assert.equal(lead.next(null,2320),null);
+  assert.equal(at(.01,2540),null);
+  assert.equal(at(.02,2760),null);
+  assert.ok(metresBetween(at(.03,2980),{longitude:127.03,latitude:37.5})<=1000.01);
+  assert.equal(at(.03,3200),null,'still');
+});
+
+test('a named aircraft wins over a pan and two clicks in its neighbourhood share the index',()=>{
+  const places=[],docs=new PlaceDocuments({},{},(x,y)=>places.push([x,y]));
+  docs.prepare(127,37.5,100);
+  docs.prepare(127.001,37.5,125);
+  docs.prepare(NaN,37.5,130);
+  docs.prepare(127.05,37.6,150);
+  assert.deepEqual(places,[[127,37.5],[127.05,37.6]]);
+});
+
 test('the cross-fade keeps the lengths of the arrival it takes the place of',()=>{
   assert.deepEqual([100,340,1500,5000].map(photoFadeMs),[320,320,476.4,680]);
 });

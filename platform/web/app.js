@@ -37,6 +37,7 @@ import {overTheMap} from './over_the_map.js';
 import {OperationsFocus} from '../../solutions/aam/integrated_operations/ui/operations/operations_focus.js';
 import {LiveGlobe,defaultFlightTrack,defaultTrajectory} from '/visualization/globe.js';
 import {FOLLOW_STYLE_KEY} from '/visualization/chase_follow.js';
+import {followCover} from '/visualization/overview_view.js';
 import {viewKey} from '/visualization/flight_views.js';
 import {LANGUAGE_EVENT} from './shell/home_language.js';
 import {interiorLanguageState,interiorText} from './shell/interior_language.js';
@@ -2831,23 +2832,22 @@ try {
   // 진행 방향 고정 or 자유 시점 while following (chase_follow.js), kept in this browser. The menu 시점 of the bar has the
   // two, with the side and the angle the aircraft is seen from (mapViews).
   {let kept=null;try{kept=localStorage.getItem(FOLLOW_STYLE_KEY);}catch{}globe.setFollowStyle(kept);}
-  // What covers the middle of the map along its top and bottom (the summary strip, the flight console, the top bars):
-  // the chase view puts the aircraft in the lower middle of what they leave open.
+  // Read layout after painting. A narrow screen can put the fleet panel below the aircraft.
   function measureFollowCover(){
-    if(globe.followStyle!=='heading')return;
+    if(globe.followStyle!=='heading'&&!globe.watchActive)return;
     const box=globe.viewer?.canvas?.getBoundingClientRect?.();
     if(!(box?.height>0))return;
-    const x=box.left+box.width/2,middle=box.top+box.height/2;let top=0,bottom=0;
-    for(const element of document.querySelectorAll('.adt-strip,.app-topbar,#clock')){
-      if(element.hidden||element.checkVisibility?.()===false)continue;
-      const r=element.getBoundingClientRect();
-      if(!(r.width>0&&r.height>0)||r.left>x||r.right<x)continue;
-      if(r.top>=middle)bottom=Math.max(bottom,box.bottom-r.top);
-      else if(r.bottom<=middle)top=Math.max(top,r.bottom-box.top);
-    }
-    globe.setFollowCover(top,bottom);
+    const visible=selector=>[...document.querySelectorAll(selector)]
+      .filter(e=>!e.hidden&&!e.hasAttribute('data-leaving')&&e.checkVisibility?.()!==false)
+      .map(e=>e.getBoundingClientRect());
+    const panels=visible('.adt-panel[data-map-cover]'),bars=visible('.adt-strip,.app-topbar,#clock,[data-follow-cover]');
+    const {top,bottom,across}=followCover(box,panels,bars);
+    globe.setFollowCover(top,bottom,across);
   }
   const readFollowCover=afterPaint(measureFollowCover);
+  const mapStage=$('map-stage');
+  if(mapStage&&typeof MutationObserver==='function')
+    new MutationObserver(readFollowCover).observe(mapStage,{attributes:true,attributeFilter:['data-panel']});
   // The strip that opens for a pressed aircraft is part of the picture the camera is on its way to.
   $('zoom-out').onclick=()=>globe.zoom(operationsWatch?1.3:operationsMap.active?1.1:1.5);
   const zoomFloor=()=>globe.minimumRange();

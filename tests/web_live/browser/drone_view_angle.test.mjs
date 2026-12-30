@@ -199,6 +199,8 @@ test('a drag is cushioned as on the map: a mouse followed closely, a finger soft
   const wheel=new ChaseOrbit(airframe),before=wheel.range;
   for(let i=0;i<5;i++)wheel.wheel(-100,0);
   wheel.advance(1/30,false);
+  assert.ok(wheel.range<before && wheel.range>before*Math.exp(-120*.00028));
+  for(let k=0;k<15;k++)wheel.advance(1/30,false);
   near(wheel.range,before*Math.exp(-120*.00028));
   for (const hz of [24,30,60,120]) {
     const stand=new ChaseOrbit(airframe,{onStand:true});

@@ -109,19 +109,25 @@ vec2 windAt(){return u_weather.xy/CLOUD_SCALE;}
 // footprint in the existing air pass. Reject flat surfaces and the outline
 // of a nearby subject, even when the centre pixel belongs to the skyline.
 
+// Sample the same opaque image as the centre. The cyan of a route or a label over a roof is composited later.
+vec3 distantNeighbour(vec2 at,vec3 centre){
+  vec4 sampleColor=u_frontMode>0.?textureLod(u_frontSolid,at,0.):textureLod(colorTexture,at,0.);
+  // A neighbour in the clear sky has not been lit by this pass yet. Do not bring its backdrop into a roof.
+  return u_backdrop.w>0.&&sampleColor.a<.955?centre:sampleColor.rgb;
+}
 vec3 softenDistance(vec3 color,float d){
   float amount=u_farEdges*smoothstep(120.0,520.0,d)*(1.0-smoothstep(6500.0,16000.0,d));
   if(amount<.001)return color;
   vec2 uv=v_textureCoordinates,px=1.0/czm_viewport.zw;
   vec2 dx=vec2(px.x,0.0),dy=vec2(0.0,px.y);
-  vec3 l=textureLod(colorTexture,uv-dx,0.).rgb,r=textureLod(colorTexture,uv+dx,0.).rgb;
-  vec3 b=textureLod(colorTexture,uv-dy,0.).rgb,t=textureLod(colorTexture,uv+dy,0.).rgb;
+  vec3 l=distantNeighbour(uv-dx,color),r=distantNeighbour(uv+dx,color);
+  vec3 b=distantNeighbour(uv-dy,color),t=distantNeighbour(uv+dy,color);
   const vec3 y=vec3(.2126,.7152,.0722);
   float centre=dot(color,y);
   vec4 taps=vec4(dot(l,y),dot(r,y),dot(b,y),dot(t,y));
   float hi=max(centre,max(max(taps.x,taps.y),max(taps.z,taps.w)));
   float lo=min(centre,min(min(taps.x,taps.y),min(taps.z,taps.w)));
-  amount*=smoothstep(.035,.17,hi-lo);
+  amount*=smoothstep(.025,.15,hi-lo);
   if(amount<.001)return color;
   float nearestDepth=min(min(textureLod(depthTexture,uv-dx,0.).r,textureLod(depthTexture,uv+dx,0.).r),
                          min(textureLod(depthTexture,uv-dy,0.).r,textureLod(depthTexture,uv+dy,0.).r));
@@ -130,7 +136,9 @@ vec3 softenDistance(vec3 color,float d){
     amount*=smoothstep(100.0,150.0,length(nearest.xyz)/max(nearest.w,.000001));
   }
   vec3 mid=(l+r+b+t)*.25;
-  float gain=mix(.4,.6,smoothstep(.08,.32,abs(centre-dot(mid,y))));
+  // A single subpixel mullion changes faster than a solid wall. Keep contrast on broad edges and use the
+  // existing four neighbours to attenuate the isolated peak, also on long-distance silhouettes.
+  float gain=mix(.48,.70,smoothstep(.045,.24,abs(centre-dot(mid,y))));
   return mix(color,mid,amount*gain);
 }
 // The depth here belongs to the opaque city. Separate Cesium's weighted

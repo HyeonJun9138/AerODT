@@ -5,7 +5,7 @@
 // Presentation only: nothing here touches the flight.
 import {CHASE, HeadingSpring, SIDE_DEG, lookTilt, outsideView, uncoveredBelow, OUTSIDE} from './chase_follow.js';
 import {AngleGlide} from './camera_glide.js';
-import {HAND, cameraEase, easeRange, queueWheel} from './camera_motion.js';
+import {HAND, cameraEase, easeRange, queueWheel, wheelStep} from './camera_motion.js';
 import {SEAT, clampLens} from './cockpit_camera.js';
 import {CHASE_WAY_KEY, chaseWay} from './flight_views.js';
 
@@ -222,7 +222,8 @@ export class ChaseOrbit {
 
   // A touch can interrupt the long automatic move from the stand. Start at
   // the visible pose once, then accumulate every hand delta between frames.
-  takeControl() {
+  takeControl(wheeling = false) {
+    if (!wheeling) this.wheelPixels = this.wheelVelocity = 0;
     this.manuallyFramed = true;
     this.onStand = false;
     if (!this.tracking) return;
@@ -294,7 +295,8 @@ export class ChaseOrbit {
 
   // The wheel: what one picture may take of it, and no more (camera_motion.js).
   wheel(deltaY, deltaMode, page) {
-    this.takeControl();
+    this.takeControl(true);
+    if (!(this.wheelPixels * deltaY > 0)) this.wheelVelocity = 0;
     this.wheelPixels = queueWheel(this.wheelPixels, deltaY, deltaMode, page);
   }
 
@@ -302,6 +304,9 @@ export class ChaseOrbit {
   close(factor) {
     if (!(factor > 0) || factor === 1) return;
     this.takeControl();
+    this.scaleRange(factor);
+  }
+  scaleRange(factor) {
     this.range = this.targetRange = Math.max(this.minRange, Math.min(this.maxRange, this.range * factor));
   }
 
@@ -333,8 +338,10 @@ export class ChaseOrbit {
   advance(seconds, reducedMotion) {
     const still = reducedMotion || !(seconds > 0);
     if (this.wheelPixels) {
-      this.close(Math.exp(this.wheelPixels * HAND.wheel));
-      this.wheelPixels = 0;
+      const {step, remaining, velocity} = wheelStep(this.wheelPixels, this.wheelVelocity, seconds, still);
+      this.scaleRange(Math.exp(step * HAND.wheel));
+      this.wheelPixels = remaining;
+      this.wheelVelocity = velocity;
     }
     const names = ['azimuth', 'elevation', 'range', 'pivotUp', 'pivotSide'];
     const target = name => this['target' + name[0].toUpperCase() + name.slice(1)];

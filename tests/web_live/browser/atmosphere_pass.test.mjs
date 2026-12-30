@@ -355,6 +355,8 @@ test('distant edge filtering is opt-in per viewer, independent of cockpit data a
  assert.match(first.fragmentShader,/smoothstep\(120\.0, ?520\.0, ?d\)/);
  assert.match(first.fragmentShader,/czm_windowToEyeCoordinates\(gl_FragCoord.xy, ?nearestDepth\)/);
  assert.match(first.fragmentShader,/color=softenDistance\(color,d\);/);
+ assert.match(first.fragmentShader,/textureLod\(u_frontSolid,at,0\.\)/,'neighbours come from the city below route graphics');
+ assert.match(first.fragmentShader,/smoothstep\(100\.0,150\.0,/,'no outline drawn into the followed aircraft');
 });
 
 test('performance view keeps skyline smoothing down low and releases the route map from it at altitude',()=>{

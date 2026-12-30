@@ -146,6 +146,30 @@ test('a hand, a pause, slow motion, a cut and reduced motion leave the picture a
   assert.equal(slow.exposure.share,0);
 });
 
+test('a deliberate camera move has a short exposure independent of the simulation clock and never bridges a cut',()=>{
+  const {exposure,scene,put,fly,stage}=rig(),nav={navigating:true,hand:true,flying:false,seconds:0,still:false,centre:{x:0,y:40,z:150}};
+  const next=fly(5,nav);
+  assert.ok(exposure.share>0&&exposure.share<=.35);
+  assert.ok(stage().uniforms.u_shutter().y<=6);
+  assert.equal(stage().uniforms.u_subject().w,12);
+  const at=1000+40*next;
+  put(0,[0,120,150]);exposure.step(at,nav);
+  assert.equal(exposure.share,0,'a jump at a low height');
+  scene.camera.positionCartographic={height:3500};
+  put(0,[0,240,150]);exposure.step(at+40,nav);
+  assert.ok(exposure.share>0,'the same distance from high up on the map');
+  put(0,[0,360,150]);exposure.step(at+240,nav);
+  assert.equal(exposure.share,0,'an interrupted gesture');
+  put(1,[0,370,150]);exposure.step(at+280,nav);
+  assert.equal(exposure.share,0,'a sudden turn');
+  for(const guard of [{lean:true},{still:true}]) {
+    const r=rig();r.fly(10,{...nav,...guard});
+    assert.equal(r.built(),0);
+  }
+  exposure.step(at+320,{flying:false,still:false});
+  assert.equal(exposure.share,0);
+});
+
 test('an eye that hovers draws no trails and spends no pass',()=>{
   const here=looking(.4,[100,200,30]);
   assert.equal(travelled(here,here),false);

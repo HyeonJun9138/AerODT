@@ -83,7 +83,78 @@ function turnFading(layers) {
   return were.length ? {seen: were.some(([, alpha]) => alpha > .5), back: () => {for (const [layer, alpha] of were) layer.alpha = alpha;}} : null;
 }
 
-export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, maxHiddenLevels = 3} = {}) {
+// A close tile can have two different photographs of exactly the same
+// ground. During a link the one above can stand on its own only if opaque
+// national imagery covers the whole tile. Full-width bands in the same
+// projection suffice. Coastlines, partial coverage and error pixels keep
+// the world image. Never detach any of Cesium's tile references.
+function coveredWorld(tile) {
+  if(!(tile.level>=14))return;
+  let world;
+  const bands=[];
+  for(const entry of tile.data?.imagery??[]){
+    const image=entry.readyImagery, layer=image?.imageryLayer;
+    if(!layer?.show||layer.alpha!==1)continue;
+    if(layer.aerodtRole==='world_imagery')world=layer;
+    if(layer.aerodtRole!=='vworld'||!layer.aerodtPhoto||!layer.aerodtComing||
+        !entry.useWebMercatorT||!(image.textureWebMercator?.width>1)||!(image.level>=tile.level))continue;
+    const r=entry.textureCoordinateRectangle;
+    if(r?.x<=0&&r.z>=1)bands.push(r);
+  }
+  if(!world||!bands.length)return;
+  let top=0;
+  for(const r of bands.sort((a,b)=>a.y-b.y)){
+    if(r.y>top)return;
+    top=Math.max(top,r.w);
+    if(top>=1)return world;
+  }
+}
+
+// On 1.143 a high overview uses floating-point terrain, while the same
+// photographs near the airport use 12-bit terrain. Ask the shader cache for
+// the two usual close views while the overview is displayed. Only the vertex
+// layout changes. No extra tile, texture, draw or synchronous link.
+function prepareTerrain(C, scene, parallel, gl) {
+  if(!C?.VERSION?.startsWith?.('1.143.')||!C.ShaderProgram?.fromCache||
+      !C.DrawCommand?.shallowClone||!scene.updateDerivedCommands)return null;
+  const held=new Set(), remaining=new Set(['TEXTURE_UNITS 2','TEXTURE_UNITS 3']);
+  return {
+    offer(command,frame){
+      if(!remaining.size||!(scene.camera?.positionCartographic?.height>5000))return;
+      const base=command.shaderProgram,vs=base?.vertexShaderSource,fs=base?.fragmentShaderSource;
+      const count=fs?.defines?.[1], layout=base?._attributeLocations;
+      if(!remaining.has(count)||vs?.defines?.[0]!=='APPLY_MATERIAL'||vs.defines[1]!==''||
+          !vs.clone||layout?.position3DAndHeight!==0||layout.textureCoordAndEncodedNormals!==1||
+          layout.geodeticSurfaceNormal!==2)return;
+      remaining.delete(count);
+      try{
+        const packed=vs.clone();
+        if(packed.defines===vs.defines)return;
+        packed.defines[1]='QUANTIZATION_BITS12';
+        const shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:packed,
+          fragmentShaderSource:fs,attributeLocations:{compressed0:0,compressed1:1,geodeticSurfaceNormal:2}});
+        if(!shader)return;
+        held.add(shader);
+        let copy=C.DrawCommand.shallowClone(command);
+        copy.shaderProgram=shader;
+        copy.receiveShadows=copy.castShadows=false;
+        scene.updateDerivedCommands(copy);
+        if(frame.useLogDepth)copy=copy.derivedCommands?.logDepth?.command??copy;
+        if(scene._hdr)copy=copy.derivedCommands?.hdr?.command??copy;
+        parallel.prepare(gl,copy.shaderProgram,frame.frameNumber);
+      }catch{
+        // An optional warm-up must not interrupt the real surface pass.
+        remaining.clear();
+      }
+    },
+    release(){
+      for(const shader of held)if(!shader.isDestroyed?.())shader.destroy();
+      held.clear();
+    }
+  };
+}
+
+export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, maxHiddenLevels = 3, C} = {}) {
   const provider = scene?.globe?._surface?._tileProvider;
   const quadtree = provider?._quadtree;
   const gl = scene?.context?._gl;
@@ -97,6 +168,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
   if (provider.aerodtGlobeTileRetention) return provider.aerodtGlobeTileRetention;
 
   const originalEnd = provider.endUpdate;
+  const terrain=prepareTerrain(C,scene,parallelCompile,gl);
   const originalPick = provider.updateForPick;
   const counters = {fallbackFrames: 0, plainFrames: 0, substitutedTiles: 0, pendingWithoutFallbackFrames: 0,
     pendingWithoutCandidateFrames: 0, pendingWithUnreadyParentFrames: 0, refusedCoarseFrames: 0, coarsestFallbackGap: 0};
@@ -155,7 +227,10 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
           return stagedPrograms.get(shader);
         }
       }
-      if (!readyPrograms.has(shader)) readyPrograms.set(shader, parallelCompile.prepare(gl, shader));
+      if (!readyPrograms.has(shader)) {
+        readyPrograms.set(shader, parallelCompile.prepare(gl, shader, frameState.frameNumber));
+        if(refinements)terrain?.offer(command,frameState);
+      }
       return readyPrograms.get(shader);
     };
     const readyTiles = new Set(), blocked = new Set();
@@ -201,18 +276,64 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
     };
     // Tiles as they were before the layer that is fading: those of them whose program for that is there.
     let turned = null;
-    const before = tiles => {
+    const inFront=new Set();
+    const before = (tiles,selected=false) => {
       const drawable = new Map();
+      const prepare = group => {
+        for (const [tile, commands] of drawsOf(group)) {
+          if (commands.every(command => canDraw(command))) drawable.set(tile, commands);
+        }
+      };
+      if(tiles.length){
+        const close=[];
+        let world;
+        for(const tile of tiles){
+          const under=coveredWorld(tile);
+          if(under&&(!world||world===under)){world=under;close.push(tile);}
+        }
+        if(world){
+          world.alpha=0;
+          try{prepare(close);}finally{world.alpha=1;}
+          if(selected)for(const tile of drawable.keys())inFront.add(tile);
+          tiles=tiles.filter(tile=>!drawable.has(tile));
+        }
+      }
       turned = tiles.length ? turnFading(this._imageryLayers) : null;
       if (!turned) return drawable;
-      let draws;
-      try {draws = drawsOf(tiles);} finally {turned.back();}
-      for (const [tile, commands] of draws) if (commands.every(command => canDraw(command))) drawable.set(tile, commands);
+      const streets = new Map();
+      try {
+        const count=drawable.size;
+        prepare(tiles);
+        // A cut from the overview can bring the street paint and fine imagery together. In that case even
+        // the previous composition is new to the driver. Try the photograph already on this terrain by itself
+        // before falling back to coarser terrain. No requests, no changes to other imagery or the tile cache.
+        if (turned.seen && drawable.size-count < tiles.length) {
+          const bare = [];
+          for (const tile of tiles) {
+            if (drawable.has(tile)) continue;
+            let photo = false, paint = false;
+            for (const entry of tile.data?.imagery ?? []) {
+              const image = entry.readyImagery, layer = image?.imageryLayer;
+              if (!layer?.show || !layer.alpha) continue;
+              if (layer.aerodtRole === 'surroundings') {paint = true; streets.set(layer, layer.alpha);}
+              if (layer.aerodtRole === 'world_imagery' && (entry.useWebMercatorT ? image.textureWebMercator : image.texture)?.width > 1) photo = true;
+            }
+            if (photo && paint) bare.push(tile);
+          }
+          if (bare.length) {
+            for (const layer of streets.keys()) layer.alpha = 0;
+            prepare(bare);
+          }
+        }
+      } finally {
+        for (const [layer, alpha] of streets) layer.alpha = alpha;
+        turned.back();
+      }
       return drawable;
     };
-    const plain = before(selected.filter(tile => !readyTiles.has(tile)));
+    const plain = before(selected.filter(tile => !readyTiles.has(tile)),true);
     // As long as it can hardly be seen nobody misses it. Later a parent that has it comes first.
-    const alone = new Set(turned && !turned.seen ? plain.keys() : []);
+    const alone = turned && !turned.seen ? new Set(plain.keys()) : inFront;
     const choices = new Map(), candidates = new Set();
     // Do not create extra terrain commands on the common ready path. Only a
     // pending shader triggers the coarse-parent search and second small pass.
@@ -255,7 +376,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
     const older = before([...candidates].filter(parent => !parentCommands.get(parent)?.every(command => canDraw(command))));
     for (const [parent, commands] of older) parentCommands.set(parent, commands);
     const selectedDraws = frameState.commandList.slice(start,end);
-    // The finest finished tile under each candidate: what using it would take out of the picture.
+    // Protect complete tiles, including the close ones already showing their entire front photograph.
     const finest = new Map();
     for (const tile of [...readyTiles, ...alone]) {
       for (let p = tile.parent; p; p = p.parent) {
@@ -263,7 +384,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       }
     }
     const fallback = new Set(), prepared = new Map(), refused = new Set();
-    for (const parents of choices.values()) {
+    for (const [tile,parents] of choices) {
       for (const parent of parents) {
         if (!prepared.has(parent)) {
           const commands = parentCommands.get(parent);
@@ -271,7 +392,10 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
         }
         if (!prepared.get(parent)) continue;
         // Far coarser than finished ground it would cover: leave that ground alone (see the top of this file).
-        if ((finest.get(parent) ?? -1) - parent.level > maxHiddenLevels) {refused.add(parent); continue;}
+        // A provisional image also beats a distant parent (level 18 vs 11 in Jamsil).
+        // A sibling with no image at all may still need that parent to avoid a hole.
+        if ((finest.get(parent) ?? -1) - parent.level > maxHiddenLevels ||
+            plain.has(tile) && tile.level - parent.level > maxHiddenLevels) {refused.add(parent); continue;}
         fallback.add(parent); break;
       }
     }
@@ -339,6 +463,7 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
       return () => {if (!resumed) {auxiliaryDepth--; resumed = true;}};
     },
     release() {
+      terrain?.release();
       if (provider.endUpdate === wrappedEnd) provider.endUpdate = originalEnd;
       if (provider.updateForPick === wrappedPick) provider.updateForPick = originalPick;
       delete provider.aerodtGlobeTileRetention;

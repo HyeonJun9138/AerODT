@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {overviewView,flatView,projectFrom,coveredSides,horizonDip,REGION_EDGES} from '../../../visualization/web/overview_view.js';
+import {overviewView,flatView,projectFrom,coveredSides,followCover,horizonDip,REGION_EDGES} from '../../../visualization/web/overview_view.js';
+
+test('the aircraft is framed between a side panel or phone sheet and the instruments still across its path',()=>{
+  const box={left:0,right:852,top:52,bottom:393},panel={left:480,right:840,top:64,bottom:381},
+    weather={left:12,right:265,top:122,bottom:185},strip={left:14,right:466,top:313,bottom:379};
+  assert.deepEqual(followCover(box,[panel],[weather,strip]),{top:133,bottom:80,across:-372/341});
+  assert.deepEqual(followCover(box,[],[weather,strip]),{top:0,bottom:80,across:0});
+  assert.deepEqual(followCover({left:0,right:390,top:52,bottom:814},[{left:8,right:382,top:468,bottom:806}],[weather]),{top:133,bottom:346,across:0});
+});
 
 const shapes={wide:[1352,848],laptop:[1288,678],small:[1032,588],upright:[390,792],side:[844,342]};
 const seen=(view,[width,height],region)=>REGION_EDGES[region].map(place=>projectFrom(view,{width,height},place));

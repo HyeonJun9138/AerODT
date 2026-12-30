@@ -1979,10 +1979,11 @@ export class DroneScene {
     const outside = index === 0 && (this.view === 'chase' || this.view === 'top');
     flight.centre = outside ? this.dronePosition : null;
     flight.span = this.model?.span_m;
-    // A view turned or drawn near by hand has no trails.
+    // A short exposure follows only the main, exterior view. The pilot and sensor feeds keep their own optics.
     const orbit = seat || index ? null : this.chaseOrbit, off = (aim, at) => Math.abs((aim ?? 0) - (at ?? 0));
     flight.hand = Boolean(orbit) && (off(orbit.targetAzimuth, orbit.azimuth) > .2 || off(orbit.targetElevation, orbit.elevation) > .2 ||
-      off(orbit.targetRange, orbit.range) > .02 * orbit.range);
+      off(orbit.targetRange, orbit.range) > .02 * orbit.range || Boolean(orbit.wheelPixels));
+    flight.navigating = Boolean(outside && shown && !this.preparing && (flight.hand || this.transition));
     const input = this.worldInput ??= {};
     input.shown = shown;
     input.seconds = this.sky.elapsed;
@@ -1991,11 +1992,11 @@ export class DroneScene {
     input.flown = index === 1 || this.view !== 'ground';
     const camera = [this.map, this.feed][index].camera, photo = input.photo ??= {}, haze = input.haze ??= {};
     photo.camera = shown ? camera : null;
-    photo.moving = flight.flying || Boolean(this.transition);
+    photo.moving = flight.flying || flight.navigating || Boolean(this.transition);
     haze.following = Boolean(flight.centre);
     haze.range = flight.centre ? this.C.Cartesian3.distance(camera.positionWC, flight.centre) : 0;
     input.laid = this.sky.worlds[index]?.started || groundIn(this.sky.atmospheres[index].scene.globe);
-    input.flight = flown ? flight : null;
+    input.flight = flown || flight.navigating ? flight : null;
     input.recording = Boolean(this.recordingNow);
     input.streaming = Boolean(this.terrainPressure);
     return input;

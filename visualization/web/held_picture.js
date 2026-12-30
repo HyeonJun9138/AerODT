@@ -33,7 +33,34 @@ export function keepStill(viewer, {maxWidth = 1024, fadeMs = 240} = {}) {
 export function dissolve(parts, fadeMs = 240, immediate = false) {
   if (immediate) {for (const part of parts) part.remove(); return;}
   for (const part of parts) part.style.opacity = '0';
-  globalThis.setTimeout(() => {for (const part of parts) part.remove();}, fadeMs + 60);
+  const remove = () => {for (const part of parts) part.remove();};
+  const timer = globalThis.setTimeout(remove, fadeMs + 60);
+  return () => {globalThis.clearTimeout(timer); remove();};
+}
+
+// A change of neighbourhood. Keep just one still, even on a large desktop. The
+// incoming canvas is defocused only during the overlap, never during the wait.
+// The labels, controls and the scene's own drawing buffer stay untouched.
+export const WATCH_VIEW = Object.freeze({
+  bounds: [230, 4500, 2100], fadeMs: 620, noticeMs: 780, soundMs: 1100,
+});
+
+export function focusView(canvas, fadeMs, small = false) {
+  if (!canvas?.animate || !fadeMs) return null;
+  const blur = small ? 2 : 4;
+  return canvas.animate([
+    {filter: `blur(${blur}px)`},
+    {filter: `blur(${blur * .48}px)`, offset: .42},
+    {filter: 'blur(0px)'},
+  ], {duration: fadeMs, easing: 'cubic-bezier(.25,.08,.25,1)'});
+}
+
+// Audio follows wall time, including at 0x/8x replay speed. A new selection
+// closes the previous mix while the listener is placed at the new aircraft.
+export function viewGain(now, openedAt) {
+  if (openedAt === undefined) return 1;
+  const t = Math.min(1, Math.max(0, (now - openedAt) / WATCH_VIEW.soundMs));
+  return t * t * (3 - 2 * t);
 }
 
 // Holds the picture of a view until `met` says that what is behind is whole, or `most` milliseconds are over. Returns what

@@ -251,13 +251,13 @@ test('a transplanted cockpit is fitted once, so the cockpit that compares it eve
 test('a far pick on a handheld page is covered by a still until the new place has arrived',()=>{
   const globe=read('visualization/web/globe.js');
   assert.ok(HANDHELD_FRAME.pickHoldMs[0]>=500&&HANDHELD_FRAME.pickHoldMs[1]<=5000&&HANDHELD_FRAME.annotationHz<=15);
-  assert.match(globe,/if\(this\.handheld&&operationsAircraft&&far&&!map&&this\.holdPicture\(item\)\)/);
+  assert.match(globe,/if\(covered\|\|this\.handheld&&operationsAircraft&&!monitor&&far&&!map&&this\.holdPicture\(item\)\)/);
   // An aircraft's still waits for its model (needsModel defaults on; only a satellite drawn as a dot skips it).
-  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false\}=\{\}\)/);
-  assert.match(globe,/const stands=this\.groundStands\(\)&&this\.destinationSettled\(\)\|\|late;\n\s+return age>=least&&stands&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
+  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false,watch=false\}=\{\}\)/);
+  assert.match(globe,/const stands=this\.groundStands\(\)&&this\.destinationSettled\(\)&&\(!watch\|\|!pendingView\(this\)\)\|\|late;\n\s+return age>=least&&stands&&\(!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed\);/);
   assert.match(globe,/if\(reasons\.every\(reason=>now>=reason\.until\|\|reason\.met\(\)\)\)this\.releasePicture\(\);/);
   assert.match(globe,/if\(this\.heldPicture&&this\.heldPicture\.report!==false&&state\?\.phase==='ready'\)return;/,'nothing else calls the place ready while its still is up');
-  assert.match(globe,/destroy\(\) \{this\.releasePicture\(true\);/);
+  assert.match(globe,/destroy\(\) \{this\.endWatchView\(\);this\.releasePicture\(true\);/);
 });
 
 test('a handheld map never waits on the GPU for a depth read and does not blur its panels over the live map',async()=>{

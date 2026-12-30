@@ -20,7 +20,11 @@ class SampleRing {
       const missing=entity?.source==='physical_uam' && i>=2?NaN:0;
       this.data[base+5+i]=entity?.[key] ?? missing;
     }
-    if(entity?.kind==='uam' && (entity.source==='scenario' || entity.display_observation)){
+    // The monitor has already sampled the recorded path (watch_day.js). Its fallback velocity points along the
+    // nose with no descent, even when travelling backwards or vertically. Applying it as a second set of Hermite
+    // tangents brakes and accelerates the model every 80 ms. Join those short display intervals directly.
+    if(entity?.monitor_replay)this.velocities=null;
+    else if(entity?.kind==='uam' && (entity.source==='scenario' || entity.display_observation)){
       this.velocities ??= new Float64Array(this.capacity*3).fill(NaN);
       for(let k=0;k<3;k++)this.velocities[this.head*3+k]=entity.velocity_ecef_mps?.[k] ?? NaN;
     }

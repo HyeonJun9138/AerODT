@@ -5,6 +5,7 @@
 import {loadOrthophotoProvider} from './orthophoto_imagery.js';
 import {recoverImageryTiles} from './visual_asset_loader.js';
 import {handheld} from './memory_class.js';
+import {GroundLead} from './camera_motion.js';
 
 export const KOREA = {west: 124.0, south: 32.8, east: 132.2, north: 39.2};
 export const TILE_LEVELS = {minimum: 6, maximum: 19};
@@ -370,6 +371,7 @@ export class VWorldImagery {
     }
     if(moving&&height<=10000)this.foregroundUntil=now+1100;
     if(height>10000||!(now<this.foregroundUntil)){
+      this.groundLead=null;
       if(this.foreground){for(const image of this.foreground.values())releasePhoto(image);this.foreground=null;}
       if(this.photoBindings?.size)this.showForeground(now);
       return;
@@ -379,13 +381,22 @@ export class VWorldImagery {
       const canvas=this.viewer.canvas,previous=this.foreground??new Map(),next=new Map();
       const detail=height<2000?15:height<5000?14:13;
       this.foregroundPixel??=new C.Cartesian2();
-      for(let i=0;i<FOREGROUND_SAMPLES.length;i++){
-        const [x,y]=FOREGROUND_SAMPLES[i],pixel=this.foregroundPixel;
-        pixel.x=x*canvas.clientWidth;pixel.y=y*canvas.clientHeight;
-        const world=camera.pickEllipsoid(pixel,C.Ellipsoid.WGS84);
-        if(!world)continue;
-        const point=C.Cartographic.fromCartesian(world);
-        if(!C.Rectangle.contains(layer.imageryProvider.rectangle,point))continue;
+      const rad=Math.PI/180,lead=this.groundLead??=new GroundLead();
+      let ahead=null;
+      // The predicted parent comes last. It shares the single request and upload slots below.
+      for(let i=0;i<=FOREGROUND_SAMPLES.length;i++){
+        let point;
+        if(i===FOREGROUND_SAMPLES.length){
+          if(!ahead)break;
+          point={longitude:ahead.longitude*rad,latitude:ahead.latitude*rad,height:0};
+        }else{
+          const [x,y]=FOREGROUND_SAMPLES[i],pixel=this.foregroundPixel;
+          pixel.x=x*canvas.clientWidth;pixel.y=y*canvas.clientHeight;
+          const world=camera.pickEllipsoid(pixel,C.Ellipsoid.WGS84);
+          point=world&&C.Cartographic.fromCartesian(world);
+          if(i===0)ahead=lead.next(moving&&point&&!this.leaning()?{longitude:point.longitude/rad,latitude:point.latitude/rad}:null,now);
+        }
+        if(!point||!C.Rectangle.contains(layer.imageryProvider.rectangle,point))continue;
         const level=i===0?Math.min(11,detail-2):detail,tile=scheme.positionToTileXY(point,level);
         if(!tile)continue;
         const key=level+'/'+tile.x+'/'+tile.y;
@@ -482,7 +493,7 @@ export class VWorldImagery {
   clearForeground() {
     if(this.photoBindings){for(const item of this.photoBindings)unbindPhoto(item);this.photoBindings.clear();}
     if(this.foreground)for(const image of this.foreground.values())releasePhoto(image);
-    this.foreground=null;this.foregroundUntil=0;this.nextPhotoScan=0;
+    this.foreground=null;this.groundLead=null;this.foregroundUntil=0;this.nextPhotoScan=0;
   }
   remove() {
     this.clearForeground();

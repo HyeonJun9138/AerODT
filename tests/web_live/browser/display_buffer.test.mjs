@@ -19,6 +19,19 @@ function replay({count=16,gap=2.5,lag=k=>k%2?4400:3000,stepMs=100,samples=new Di
 }
 const deltas=frames=>frames.slice(1).map((f,i)=>f.x-frames[i].x);
 
+test('the watch follows recorded height and reverse taxi between local snapshots without pulsing at each tick',()=>{
+  const samples=new DisplaySamples();
+  for(let k=0;k<=10;k++){
+    const t=k*.08;
+    samples.replace({...snapshot(k+1,t,[sample(t,{kind:'uam',source:'scenario',monitor_replay:true,
+      position_ecef_m:[-t*1.5,0,120-t*2],velocity_ecef_mps:[1.5,0,0]})]),clock_rate:1},t*1000);
+  }
+  for(let j=0;j<=80;j++){
+    const t=j*.01,[x,y,z]=samples.positionAt('a',t);
+    assert.ok(Math.abs(z-(120-2*t))<1e-8 && Math.abs(x+1.5*t)<1e-8 && y===0,`pulse at ${t}s, ${x},${z}`);
+  }
+});
+
 test('10x simulation remains continuous between packets, with no 2x catch-up ceiling',()=>{
   const samples=new DisplaySamples();const frames=[];
   for(let now=0;now<=8000;now+=20){

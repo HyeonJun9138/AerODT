@@ -109,6 +109,24 @@ function stageInterval(points,index,next){
   return cache.stages[index];
 }
 
+// Shape-preserving tangents from the recorded positions. At a stop or reversal the slope is zero. Only adjacent
+// samples of the same track participate, even when several flights share the same packed columns.
+function tangent(left,right,h,k){
+  if(left*right<=0)return 0;
+  return 3*(h+k)/((h+2*k)/left+(2*h+k)/right);
+}
+function segment(column,times,a,from,end,f,angle=false){
+  if(!f)return column[a];
+  const b=a+1,h=times[b]-times[a],prev=a>from?times[a]-times[a-1]:0,next=b+1<end?times[b+1]-times[b]:0;
+  const diff=i=>angle?wrap(column[i+1]-column[i]+1800,3600)-1800:column[i+1]-column[i];
+  const d=diff(a);
+  if(!d)return column[a];
+  const v=d/h;
+  const u0=prev>0&&prev<=30?tangent(diff(a-1)/prev,v,prev,h):v;
+  const u1=next>0&&next<=30?tangent(v,diff(b)/next,h,next):v;
+  return column[a]+f*d+f*(1-f)*((1-f)*(h*u0-d)-f*(h*u1-d));
+}
+
 // Per-flight binary lookup makes reverse scrubbing independent of previous frames.
 // Do not bridge missing samples, an arrival or a change to a new flight.
 export function projectTrack(points,time){
@@ -122,8 +140,8 @@ export function projectTrack(points,time){
   if(a<from||t-c.time[a]>20)return null;
   const ratio=b<end&&c.time[b]-c.time[a]<=30?(t-c.time[a])/(c.time[b]-c.time[a]):0;
   const lerp=column=>column[a]+(ratio?(column[b]-column[a])*ratio:0);
-  const heading=c.hdg[a]+(ratio?(wrap(c.hdg[b]-c.hdg[a]+1800,3600)-1800)*ratio:0);
-  return {lon:lerp(c.lon)/1e7,lat:lerp(c.lat)/1e7,alt:lerp(c.alt)/10,hdg:wrap(heading,3600)/10,
+  const path=(column,angle=false)=>segment(column,c.time,a,from,end,ratio,angle);
+  return {lon:path(c.lon)/1e7,lat:path(c.lat)/1e7,alt:path(c.alt)/10,hdg:wrap(path(c.hdg,true),3600)/10,
     speed:lerp(c.speed)/10,battery:lerp(c.charge)/10,phase:c.phase[a],points,index:a-from,
     pose:replayPose(poseAt(track,a),ratio?poseAt(track,b):undefined,ratio)};
 }

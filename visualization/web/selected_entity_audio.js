@@ -231,8 +231,12 @@ export class SelectedEntityAudio {
   }
   applyVolume(){
     if(!this.master)return;
-    target(this.master.gain,this.enabled&&!this.hidden?this.volume**1.3*.85:0,this.context.currentTime,.16);
-    target(this.roomOut.gain,this.enabled&&!this.hidden&&this.volume>0?1:0,this.context.currentTime,.16);
+    // The engine and the rest of the scene have separate output paths. Shape
+    // both without changing saved levels or the independent warning duck.
+    const view=this.enabled&&!this.hidden?(this.viewGain??1):0;
+    const tau=view<1?.055:.16;
+    target(this.master.gain,this.volume**1.3*.85*view,this.context.currentTime,tau);
+    target(this.roomOut.gain,this.volume>0?view:0,this.context.currentTime,tau);
   }
   setVolume(value){if(Number.isFinite(value)){this.volume=Math.max(0,Math.min(1,value));this.applyVolume();}}
   setMix(channel,value){
@@ -269,6 +273,8 @@ export class SelectedEntityAudio {
     try{this.mixScene(sample);}catch{void this.releaseFailedGraph();}
   }
   mixScene(sample){
+    const view=Number.isFinite(sample?.viewGain)?between(sample.viewGain,0,1):1;
+    if(view!==(this.viewGain??1)){this.viewGain=view;this.applyVolume();}
     const c=this.context,profile=this.profileFor(sample),key=sample?.entity?.entity_id??null;
     const pace=Number.isFinite(sample?.timeScale)?sample.timeScale:1,heard=paceShare(pace);
     const equipment=heard>0&&this.volume>0?(sample?.carriers??[]).map(s=>({...s,

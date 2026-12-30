@@ -20,6 +20,9 @@ import {VERTEX_BYTES,STEP_M} from './city_infill_mesh.js';
 import {DEPTH_PROMISE,PIXEL_DEPTH,canPromiseDepth,cornerDepth} from './depth_ahead.js';
 
 export const CELL_DEGREES=.01,GROUND_SIDE=33;
+// A building is assigned by its centre and may cross the cell edge. Include neighbouring photo bounds
+// for the footprint test only. The 10 by 10 occupancy samples remain inside the original cell.
+const FOOTPRINT_MARGIN=CELL_DEGREES*.1;
 // How far cells are raised, how many are kept, how many are asked for at once (detail_grades.js).
 export const INFILL={wide:DETAIL.auto.city.infill,plain:DETAIL.slow.city.infill,hand:HAND_DETAIL.auto.city.infill};
 // Towns for which there is a file of buildings the register lacks (tools/visual_assets/build_city_outlines.py).
@@ -59,7 +62,8 @@ void main(){
   // A shed of a pixel or two goes before it can sparkle, the whole city at its rim.
   float turn=fract(place.w*.618034);
   v_show=u_infill.x*inTurn(smoothstep(.95,1.7,place.w*.1*u_infill.z/max(1.,away)),turn)*inTurn(1.-smoothstep(.84*u_infill.y,.97*u_infill.y,away),turn);
-  if(v_show<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}
+  // Adjacent corners have different distances. Moving just one to a clip corner stretches a triangle over the
+  // skyline. Cull complete groups with the index count, and finish the distance fade per fragment.
   v_along=along;v_extent=extent;v_paint=paint;
   gl_Position=czm_projection*vec4(v_positionEC,1.);
 #if defined(DEPTH_AHEAD) && defined(LOG_DEPTH)
@@ -130,7 +134,8 @@ function walkCity({open,out,box:[west,south,east,north]},until=Infinity){
 const sumOf=boxes=>{let sum=boxes.length;for(const [w,s,e,n] of boxes)sum=(sum*31+Math.round((w+2*s+4*e+8*n)*1e5))%2147483647;return sum;};
 export function coverOf(boxes,[west,south,east,north]){
   const inside=[];
-  for(const b of boxes)if(b[0]<east&&b[2]>west&&b[1]<north&&b[3]>south)inside.push(b);
+  for(const b of boxes)if(b[0]<east+FOOTPRINT_MARGIN&&b[2]>west-FOOTPRINT_MARGIN&&
+    b[1]<north+FOOTPRINT_MARGIN&&b[3]>south-FOOTPRINT_MARGIN)inside.push(b);
   const sum=sumOf(inside),bare=new Uint8Array(100);let taken=0,holes=null;
   for(let k=0;k<100;k++){
     const x=west+(east-west)*(k%10+.5)/10,y=south+(north-south)*(Math.floor(k/10)+.5)/10;
@@ -190,14 +195,17 @@ export class CityInfill{
     for(const cell of this.cells.values()){
       const newest=cell.sheets.at(-1);
       if(!newest)continue;
-      if(newest.share<1&&!newest.leaving){
+      if(newest.share<1&&newest.leaving===undefined){
         // Not before the picture really has it: its program may still be on its way (parallel_shader_compile.js).
         if(newest.drawn){newest.since??=now;newest.share=smooth((now-newest.since)/ARRIVAL_MS);}
         moving=true;
       }
-      if(newest.share<1&&!newest.leaving)continue;
-      for(const sheet of [...cell.sheets])if(sheet!==newest||sheet.leaving){
-        sheet.leaving??=now;sheet.share=1-smooth((now-sheet.leaving)/LEAVE_MS);
+      if(newest.share<1&&newest.leaving===undefined)continue;
+      for(const sheet of [...cell.sheets])if(sheet!==newest||sheet.leaving!==undefined){
+        // An updated photo catalogue can retire a block halfway through
+        // arrival, or before it has drawn at all. Never flash it at 100%.
+        sheet.leaving??=now;sheet.exitShare??=sheet.share;
+        sheet.share=sheet.exitShare*(1-smooth((now-sheet.leaving)/LEAVE_MS));
         if(sheet.share<=0)this.drop(cell,sheet);
         moving=true;
       }
@@ -244,7 +252,8 @@ export class CityInfill{
     if(!tileset?.root){this.boxes??=null;this.walk=null;return;}
     if(this.walk||!wanted.length||now-(this.readAt??-Infinity)<CATALOGUE_MS)return;
     const box=[Math.min(...wanted.map(c=>c.column)),Math.min(...wanted.map(c=>c.row)),Math.max(...wanted.map(c=>c.column))+1,
-      Math.max(...wanted.map(c=>c.row))+1].map(v=>v*CELL_DEGREES),grown=tileset._statistics?.numberOfTilesTotal,said=box.join()+'/'+grown;
+      Math.max(...wanted.map(c=>c.row))+1].map((v,i)=>v*CELL_DEGREES+(i<2?-FOOTPRINT_MARGIN:FOOTPRINT_MARGIN));
+    const grown=tileset._statistics?.numberOfTilesTotal,said=box.join()+'/'+grown;
     this.readAt=now;
     if(said===this.boxesOf&&this.boxesTileset===tileset)return;
     this.walk={open:[tileset.root],out:[],box,said,tileset};
@@ -291,11 +300,12 @@ export class CityInfill{
     this.ask(job);
   }
   ask({cell,cover,heights}){
+    if(cover.sum!==cell.cover.sum||this.taken(cell))return;
     try{this.worker??=this.start();}catch{this.failed=true;}
     if(this.failed)return;
     const middle=(GROUND_SIDE**2-1)/2,ground0=heights[middle],id=++this.serial,side=GROUND_SIDE;
     const [w,s,e,n]=cell.bounds,spots=[[4,4],[28,4],[16,16],[4,28],[28,28]].map(([i,j])=>[w+(e-w)*i/(side-1),s+(n-s)*j/(side-1),heights[j*side+i]]);
-    cell.asked=id;cell.from=cover.sum;cell.stale=false;this.waiting.set(id,{cell,ground0,spots});
+    cell.asked=id;cell.from=cover.sum;cell.stale=false;this.waiting.set(id,{cell,ground0,spots,coverage:cover.sum});
     const here=globalThis.location?.href??'http://localhost/',town=outlinesFor(cell.bounds);
     this.worker.postMessage({id,url:new URL(this.address(cell.column,cell.row),here).href,column:cell.column,row:cell.row,outlines:town&&new URL(town,here).href,
       bounds:cell.bounds,heights,side,ground0,covered:cover.inside,holes:cover.share>MOSTLY?cover.holes:null,cleared:(this.cleared??[]).filter(ring=>this.ringIn(ring,cell)),photo:true},[heights.buffer]);
@@ -307,7 +317,9 @@ export class CityInfill{
       this.waiting.delete(data?.id);
       if(!job||this.closed||this.cells.get(job.cell.key)!==job.cell)return;
       const {cell}=job;cell.asked=null;
-      if(this.taken(cell))return;   // the photo city came while this was on its way
+      // A partly updated catalogue can still have holes, just not the ones the worker filled. Keep the last
+      // accepted sheet until the new one is ready. A deck edited during this request also changes the mask.
+      if(this.taken(cell)||cell.cover.sum!==job.coverage||cell.stale){cell.from=undefined;return;}
       // Asked again soon after a first failure, ever more seldom after more.
       if(data.failed){cell.failures=cell.failedAt===undefined?0:(cell.failures??0)+1;cell.failedAt=this.now;cell.from=undefined;return;}
       cell.failedAt=undefined;cell.stood=job.spots;

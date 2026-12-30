@@ -7,7 +7,7 @@
 import {CHUNKS,PIECE,ROW,pixelMetres,placePixel} from './grove_planting.js';
 import {KINDS,plantReach,PICTURE_VERTEX,PICTURE_FRAGMENT,MESH_VERTEX,MESH_FRAGMENT,PATCH_VERTEX,PATCH_FRAGMENT,CAP_VERTEX,CAP_FRAGMENT} from './groves_shader.js';
 import {LEAF_SHARE,SEASON_PALETTE} from './season_palette.js';
-import {squeeze} from './texture_squeeze.js';
+import {preparePacking,squeeze} from './texture_squeeze.js';
 import {vegetationSeason} from './ground_trees.js';
 
 const KIT='/visual-assets/environment/tree_kit/';
@@ -228,8 +228,21 @@ export class Groves{
       return createImageBitmap(blob,share===1?plain:{...plain,resizeWidth:width*share,resizeHeight:height*share,resizeQuality:'medium'});
     };
     const small=this.handheld?.5:1,wrap=C.TextureWrap.CLAMP_TO_EDGE;
-    const sources=await Promise.all([read(pack?kit:half,colours,size==='size'?1:small),read(pack&&size==='size'?kit:half,directions,small)]);
-    if(this.closed){for(const source of sources)source.close();return null;}
+    let failed=false;
+    const stopped=()=>failed||this.closed||context.isDestroyed?.()||context._gl?.isContextLost?.();
+    const preparing=pack&&size==='size'&&!stopped()?preparePacking(C,this.scene,stopped).catch(()=>{}):null;
+    const reads=[read(pack?kit:half,colours,size==='size'?1:small),read(pack&&size==='size'?kit:half,directions,small)];
+    let sources;
+    try{
+      sources=await Promise.all(reads);
+    }catch(error){
+      // A failed pair never draws. Also close the other picture if it arrives later.
+      failed=true;
+      for(const job of reads)job.then(source=>source.close(),()=>{});
+      throw error;
+    }
+    if(preparing)await preparing;
+    if(stopped()){for(const source of sources)source.close();return null;}
     const made=[];
     for(const [k,source] of sources.entries()){
       const plain=new C.Texture({context,source,flipY:false,preMultiplyAlpha:false,skipColorSpaceConversion:true,
@@ -239,7 +252,11 @@ export class Groves{
       const packed=pack?await squeeze(C,context,plain,{covered:!k}).catch(()=>null):null;
       if(packed)plain.destroy();
       made.push(packed??plain);
-      if(this.closed){for(const texture of made)texture.destroy();return null;}
+      if(stopped()){
+        for(const unused of sources.slice(k+1))unused.close();
+        for(const texture of made)texture.destroy();
+        return null;
+      }
     }
     return made;
   }

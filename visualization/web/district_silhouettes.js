@@ -4,6 +4,7 @@ import {siteFrame} from './skyline_mesh.js';
 import {ringKind,RING_KIND} from './far_building_ring.js';
 import {handheld} from './memory_class.js';
 import {BLOCK_PAINT_GLSL} from './block_faces_shader.js';
+import {heldBack} from './parallel_shader_compile.js';
 
 export const DISTRICT_BOUNDS={capital:[126.75,37.395,127.21,37.67],ulsan:[129.15,35.41,129.46,35.674]};
 const RAD=Math.PI/180,GRID=512,HOLD_MS=300,ARRIVAL_MS=110;
@@ -117,7 +118,10 @@ export class DistrictCoverage{
       }
       this.stamp(apron.box,now);
     }
-    const step=Math.max(1,Math.round(Math.min(100,now-(this.at??now-100))*.45));
+    // This runs before tileVisible. A long frame (or a resumed tab) is not evidence that the buildings left.
+    // Give the last traversal one draw to renew its stamps, then let a genuinely uncovered cell return.
+    const previous=this.at??now-100;
+    const step=Math.max(1,Math.round(Math.min(100,now-previous)*.45));
     this.at=now;
     // Keep the fade step on display time even while the mask is settled.
     // A new rectangle wakes it immediately, a departing one at expiry.
@@ -125,7 +129,7 @@ export class DistrictCoverage{
     let changed=false,covered=0,checkAt=Infinity;
     const {levels,cells,seen}=this;
     for(const i of this.active??levels.keys()){
-      const last=seen[cells[i]],loaded=now-last<HOLD_MS;
+      const last=seen[cells[i]],loaded=now-last<HOLD_MS||previous-last<ARRIVAL_MS+24;
       // tileVisible precedes the photo material's initial 0..680 ms
       // arrival ramp. Keep the proxy through the first transparent draws.
       if(loaded){
@@ -350,9 +354,12 @@ export class DistrictSilhouettes{
       catch(e){this.batch.destroy();this.batch=null;this.fail(e);return;}
     }
     const {eye,center,range,level,reach,share,parameters}=frame;
-    this.started??=now;
-    const fade=Math.min(1,Math.max(0,now-this.started)/820);
-    if(fade<1)this.scene.requestRender();
+    // A cold city program may still be linking long after its geometry
+    // arrives. Offer the invisible draw, then start the fade on screen.
+    if(this.started===undefined&&this.offered&&!heldBack(this.C,this.scene,this))this.started=now;
+    const fade=this.started===undefined?0:Math.min(1,Math.max(0,now-this.started)/820);
+    this.warming=fade===0&&share>0;
+    if(fade<1&&share>0)this.scene.requestRender();
     const {frustum}=this.scene.camera;
     const focal=.5*this.scene.drawingBufferHeight/Math.tan(.5*frustum.fovy);
     const V=this.C.Cartesian4;
@@ -361,11 +368,13 @@ export class DistrictSilhouettes{
     V.fromElements(Number.isFinite(focal)?focal:1400,level,share*fade*fade*(3-2*fade),parameters.light.direct,this.look);
   }
   update(frame){
-    if(!this.batch||!this.show||!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D||!this.look.z)return;
+    if(!this.batch||!this.show||!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D||(!this.look.z&&!this.warming))return;
     const commands=this.batch.commands;
+    this.offered=false;
     for(const command of commands){
       if(commands.length>1 && frame.cullingVolume?.computeVisibility(command.boundingVolume)===this.C.Intersect.OUTSIDE)continue;
       frame.commandList.push(command);
+      this.offered=true;
     }
   }
   isDestroyed(){return !!this.closed;}

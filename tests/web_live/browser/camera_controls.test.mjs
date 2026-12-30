@@ -124,8 +124,8 @@ test('the unselected watch map leaves zoom to the map, keeps a mouse one-to-one,
  globe.range=()=>1000;
  let target;
  globe.moveManualRange=(_,to)=>{target=to;};
- globe.queueWheelZoom({deltaY:-120,deltaMode:0});globe.applyWheelZoom();
- assert.ok(target>800&&target<900);
+ globe.queueWheelZoom({deltaY:-120,deltaMode:0});globe.applyWheelZoom(0);
+ assert.ok(target>940&&target<1000,'one step starts the zoom without consuming the entire notch');
  globe.setWatchNavigation(false);
  assert.deepEqual(ctrl,prior);
 });
@@ -186,13 +186,16 @@ test('operations wheel input is drawn once per frame and a reversal discards the
  for(let i=0;i<30;i++)globe.queueWheelZoom({deltaY:-120,deltaMode:0});
  assert.equal(picks,0,'events share one range read on the frame that consumes them');
  assert.equal(globe.motion.active,false);
- globe.applyWheelZoom();
+ globe.applyWheelZoom(0);
  const close=camera.position.z;
- assert.equal(picks,1);assert.ok(close<start*.98 && close>start*.96);
+ assert.equal(picks,1);assert.ok(close<start && close>start*.99);
+ globe.applyWheelZoom(16);
+ assert.ok(camera.position.z<close,'a held distance settles after release');
+ for(let t=32;t<=480;t+=16)globe.applyWheelZoom(t);
  assert.equal(globe.pendingWheelPixels,0);
- globe.applyWheelZoom();assert.equal(camera.position.z,close,'there is no tail');
+ assert.ok(Math.abs(camera.position.z-start*Math.exp(-120*.00028))<1e-8);
  globe.queueWheelZoom({deltaY:-120,deltaMode:0});globe.queueWheelZoom({deltaY:1,deltaMode:2});
- globe.applyWheelZoom();
+ for(let t=500;t<=980;t+=16)globe.applyWheelZoom(t);
  assert.ok(Math.abs(camera.position.z-start)<1e-8,'the reversed page delta cancels the first applied step');
  globe.queueWheelZoom({deltaY:-3,deltaMode:1});
  assert.equal(globe.pendingWheelPixels,-48);
@@ -202,6 +205,20 @@ test('operations wheel input is drawn once per frame and a reversal discards the
  assert.equal(globe.motion.target,200);
  globe.queueWheelZoom({deltaY:-3,deltaMode:1});
  globe.setManualCameraInertia(true);
+ assert.equal(globe.pendingWheelPixels,0);
+});
+
+test('a wheel reverses on its very next frame and reduced motion consumes a single bounded step',()=>{
+ const {globe,camera}=cameraHarness({selected:null,tracking:false});
+ globe.cameraGlide=new CameraGlide();
+ globe.viewer.scene.requestRender=()=>{};
+ globe.range=()=>camera.position.z;
+ globe.queueWheelZoom({deltaY:120});globe.applyWheelZoom(0);globe.applyWheelZoom(20);
+ const before=camera.position.z;
+ globe.queueWheelZoom({deltaY:-50});globe.applyWheelZoom(35);
+ assert.ok(camera.position.z<before);
+ globe.reducedMotion=true;
+ globe.queueWheelZoom({deltaY:120});globe.applyWheelZoom(50);
  assert.equal(globe.pendingWheelPixels,0);
 });
 
@@ -1051,6 +1068,20 @@ test('a distant watch pick holds the old view, then anchors once at the latest p
  camera.positionWC.z=110;
  globe.focus(true,800);
  assert.ok(!globe.approach.cut);
+});
+test('a nearby monitor pick softens the sound before the first selection callback, without a cut',t=>{
+ t.mock.method(performance,'now',()=>5000);
+ const {globe,camera}=cameraHarness({tracking:false,selected:null});
+ globe.operationsView=true;globe.entityScene.sizeOf=()=>12;
+ camera.positionWC.z=100;
+ globe.items.get('a').entity={kind:'uam',entity_id:'a',source:'scenario',monitor_replay:true,heading_deg:35};
+ let volume;
+ globe.refreshDetails=()=>{volume=globe.viewSoundGain(5000);};
+ globe.select('a',{focus:true});
+ assert.equal(volume,0);
+ assert.ok(!globe.heldPicture&&!globe.approach.cut);
+ assert.equal(globe.viewSoundGain(5550),.5);
+ assert.equal(globe.viewSoundGain(6100),1);
 });
 test('home and another region are a cut under a held picture, not a flight; the first view of all needs none',()=>{
  const {globe,camera,C}=cameraHarness();

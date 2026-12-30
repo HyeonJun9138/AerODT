@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {miniDocument} from './shell_dom.mjs';
+import {LiveGlobe} from '../../../visualization/web/globe.js';
 import {headingAxis, iconRotation, paintIcon} from '../../../visualization/web/entity_icon.js';
 import {NameplateCollection, PLATE_HEIGHT, PLATE_PADDING, UNDER_COPY_ALPHA} from '../../../visualization/web/entity_nameplates.js';
 
@@ -125,5 +126,20 @@ test('a watched aircraft whose only model is its full rig keeps it, and a mark t
   assert.match(scene, /if\(item\.glyphFade===undefined\)item\.billboard\.color=marked\?colour:this\.C\.Color\.WHITE;/);
   // The held picture of a far pick carries the names with it and lets them go with it.
   assert.match(globe, /names=\[this\.entityScene\.layers\?\.uam\?\.labels,this\.flightLayer\?\.names\]\.map\(plates=>plates\?\.still\?\.\(\)\)\.filter\(Boolean\);/);
-  assert.match(globe, /dissolve\(\[held\.still,\.\.\.held\.names\?\?\[\]\],held\.fadeMs\?\?240,immediate\);/);
+});
+
+test('the picture and both sets of names thin out and leave together on a phone', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  for (const watch of [undefined, 'watch-aircraft']) {
+    const drawn = ['image', 'fleet', 'flight'].map(() => ({style:{opacity:'1'}, remove(){this.gone=true;}}));
+    const g = Object.assign(Object.create(LiveGlobe.prototype), {
+      handheld:true, viewer:{canvas:{}}, heldPicture:{watch, still:drawn[0], names:drawn.slice(1), fadeMs:620, report:false},
+    });
+    g.releasePicture();
+    assert.ok(drawn.every(part => part.style.opacity === '0' && !part.gone));
+    t.mock.timers.tick(619);
+    assert.ok(drawn.every(part => !part.gone));
+    t.mock.timers.tick(100);
+    assert.ok(drawn.every(part => part.gone));
+  }
 });

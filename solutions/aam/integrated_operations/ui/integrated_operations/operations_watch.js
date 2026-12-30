@@ -202,6 +202,7 @@ export class OperationsWatch{
     this.regions=segmented(this.document,{label:this.t('운항 지역','Region'),value:'seoul',onChange:id=>{this.showRegion(id);},
       items:Object.entries(REGIONS).map(([id,[ko,en]])=>({id,label:this.t(ko,en)}))});
     this.regions.root.classList.add('adt-seg--float','watch-regions');this.regions.root.hidden=true;
+    this.regions.root.setAttribute('data-follow-cover','');
     this.regionCounts=Object.fromEntries([...this.regions.root.children].map(node=>{
       const count=buildElement(this.document,'b');node.append(count);return [node.dataset.id,count];
     }));
@@ -216,6 +217,7 @@ export class OperationsWatch{
   buildCard(){
     this.card=weatherReadout(this.document,()=>this.openWeather());
     this.card.button.id='watch-weather';this.card.button.hidden=true;this.stage.append(this.card.button);
+    this.card.button.setAttribute('data-follow-cover','');
   }
   paintCard(){
     const {point,english}=this,{sky}=weatherWords(this.point,this.kind,this.kindWord??'',english);
@@ -319,7 +321,7 @@ export class OperationsWatch{
   }
   paintState(){
     const {t}=this,live=this.clock?.live&&!this.waiting,past=this.clock&&!this.clock.live;
-    const word=this.clockLabel(),tone=live?'ok':past&&!this.waiting?'caution':'idle';
+    const word=this.clockLabel(),tone=this.globe?.watchPreparation?'idle':live?'ok':past&&!this.waiting?'caution':'idle';
     if(this.stateChip.dataset.tone!==tone)this.stateChip.dataset.tone=tone;
     updateReadout(this.stateChip,word);
     updateReadout(this.stateTime,Number.isFinite(this.time)?clockText(this.time):'');
@@ -541,6 +543,8 @@ export class OperationsWatch{
     const {t}=this;
     if(this.waiting||!this.clock)return this.waiting==='lost'?t('재연결 중','Reconnecting'):!this.clock?t('연결 중','Connecting'):
       t('항적 불러오는 중','Loading tracks');
+    if(this.globe?.watchPreparation==='watch-aircraft')return t('기체 준비 중','Loading aircraft');
+    if(this.globe?.watchPreparation==='watch-map')return t('지도 준비 중','Loading map');
     return this.clock?.live?t('실시간','Live'):this.planned?t('예정','Planned'):t('다시 보기','Replay');
   }
   millis(){return this.clock?.date(Date.now()).getTime()??null;}

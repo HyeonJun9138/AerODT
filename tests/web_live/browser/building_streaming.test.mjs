@@ -529,6 +529,20 @@ test('photo facades get no extra haze of ours; plain grey blocks keep theirs',()
  assert.match(plain,/haze \* u_buildingHazeStrength\)/);
 });
 
+test('minified facade photos use the stable pixel footprint and stay within the joined texture border',()=>{
+ const focus=new BuildingTileFocus(cesium(),{},{textured:true}),shader=focus.shader;
+ const camera={positionWC:{x:2,y:1,z:4},positionCartographic:{height:170}};
+ focus.setCityLight(camera,.25,true,{look:{softEdges:true}});
+ assert.ok(shader.uniforms.u_cityFilter.value>0);
+ const text=shader.fragmentShaderText;
+ assert.match(text,/photoScale > 1\.0/);
+ assert.match(text,/3\.0 \/ max\(3\.0, max\(length\(tapA\), length\(tapB\)\)\)/);
+ assert.match(text,/photoAt - tapB/);
+ assert.doesNotMatch(text,/czm_frameNumber/);
+ focus.setCityLight(camera,.25,true,{look:{softEdges:false}});
+ assert.equal(shader.uniforms.u_cityFilter.value,0);
+ assert.equal(shader,focus.shader);
+});
 test('photo roofs use the actual direct share even when noon illumination exceeds the old upper clip',()=>{
  const focus=new BuildingTileFocus(cesium(),{},{textured:true});
  const camera={positionCartographic:{longitude:2.2,latitude:.65,height:350}};

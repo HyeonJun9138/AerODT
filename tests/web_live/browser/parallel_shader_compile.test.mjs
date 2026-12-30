@@ -88,8 +88,31 @@ test('a program whose owner is destroyed mid-compile is dropped by the sweep', (
   const handle = compileShadersInParallel(C);
   const shader = {...shaderProgram(), isDestroyed: () => true};
   new C.DrawCommand({_shaderProgram: shader, pass: C.Pass.TRANSLUCENT}).execute(context);
+  const program=gl.calls.find(call=>call[0]==='link')[1];
+  const freed=()=>gl.calls.filter(call=>call[0]==='delete').map(call=>call[1]);
   assert.equal(handle.sweep(gl), 1);
   assert.equal(handle.stats().abandoned, 1);
+  assert.equal(handle.sweep(gl),0);
+  assert.deepEqual(freed(),[],'deleting a program still translating can block the whole device queue');
+  gl.done.add(program);
+  handle.sweep(glWith());
+  assert.deepEqual(freed(),[],'the other scene owns a different context');
+  handle.sweep(gl);handle.sweep(gl);
+  assert.deepEqual(freed(),[program],'released exactly once when the driver finishes, even without a new draw');
+  handle.release();
+});
+
+test('a lost context forgets abandoned native handles before another completion query', () => {
+  const {C}=cesium(),gl=glWith(),handle=compileShadersInParallel(C);
+  const shader={...shaderProgram(),isDestroyed:()=>true};
+  assert.equal(handle.prepare(gl,shader),false);
+  assert.equal(handle.sweep(gl),1);
+  gl.isContextLost=()=>true;
+  gl.getProgramParameter=()=>assert.fail('the handle belongs to the lost context');
+  handle.sweep(gl);
+  gl.isContextLost=()=>false;
+  handle.sweep(gl);
+  assert.equal(gl.calls.some(call=>call[0]==='delete'),false);
   handle.release();
 });
 
@@ -107,6 +130,43 @@ test('preparing a globe shader leaves its completed background link for the draw
   new C.DrawCommand({_shaderProgram: shader, pass: C.Pass.GLOBE}).execute(context);
   assert.equal(executed.length, 1);
   assert.equal(handle.stats().completed, 1);
+  handle.release();
+});
+
+test('all tiles sharing a pending program ask the driver once per frame and appear together',()=>{
+  const {C,executed}=cesium(),gl=glWith(),status=gl.getProgramParameter;
+  let polls=0;
+  gl.getProgramParameter=(...args)=>{polls++;return status(...args);};
+  const frameState={frameNumber:7},context={_gl:gl,uniformState:{frameState}};
+  const handle=compileShadersInParallel(C),shader=shaderProgram();
+  const tiles=Array.from({length:80},()=>new C.DrawCommand({pass:C.Pass.GLOBE,_shaderProgram:shader}));
+  assert.equal(handle.prepare(gl,shader,7),false);
+  assert.equal(handle.prepare(gl,shader,7),false);
+  for(const draw of tiles)draw.execute(context);
+  assert.equal(polls,1);
+  gl.done.add(gl.calls.find(c=>c[0]==='link')[1]);
+  assert.equal(handle.warm(gl,shader,7),false);
+  assert.equal(executed.length,0);
+  frameState.frameNumber++;
+  for(const draw of tiles)draw.execute(context);
+  assert.equal(executed.length,80);
+  assert.equal(polls,2);
+  handle.release();
+});
+
+test('globe refinement and its fallback share the same readiness check within a frame',()=>{
+  const {C}=cesium(),gl=glWith(),handle=compileShadersInParallel(C);
+  const shader=shaderProgram(),status=gl.getProgramParameter;
+  let count=0;
+  gl.getProgramParameter=(...args)=>{count++;return status(...args);};
+  assert.equal(handle.warm(gl,shader,2),false);
+  assert.equal(handle.warm(gl,shader,3),false);
+  assert.equal(handle.prepare(gl,shader,3),false);
+  assert.equal(count,1);
+  gl.done.add(gl.calls.find(c=>c[0]==='link')[1]);
+  assert.equal(handle.warm(gl,shader,3),false,'a fallback has committed to waiting');
+  assert.equal(handle.prepare(gl,shader,4),true);
+  assert.equal(count,2);
   handle.release();
 });
 

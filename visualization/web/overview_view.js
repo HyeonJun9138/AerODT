@@ -134,3 +134,21 @@ export function coveredSides(canvas,covers) {
   }
   return sides;
 }
+
+// The same panel can stand to the right of a wide map or below an upright one.
+// Only count bars across the aircraft, once we know where that leaves it.
+// "across" uses the height as its unit because the lens gives us a vertical field of view.
+export function followCover(box, panels, bars) {
+  const width=box.right-box.left, height=box.bottom-box.top;
+  if(!(width>0&&height>0))return {top:0,bottom:0,across:0};
+  const sides=coveredSides(box,panels);
+  let {top,bottom}=sides;
+  const x=(box.left+box.right+sides.left-sides.right)/2, middle=(box.top+box.bottom)/2;
+  const wing=panels.length?Math.min(.13*width,.21*height):0;
+  for(const r of bars){
+    if(r.left>x+wing||r.right<x-wing||!(r.bottom>r.top&&r.right>r.left))continue;
+    if(r.top>=middle)bottom=Math.max(bottom,box.bottom-r.top);
+    else if(r.bottom<=middle)top=Math.max(top,r.bottom-box.top);
+  }
+  return {top,bottom,across:(sides.left-sides.right)/height};
+}

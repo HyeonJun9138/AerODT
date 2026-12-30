@@ -16,6 +16,19 @@ import {requiresSharedGlobe,parseRoute} from '../../../platform/web/shell/route.
 // The parts of the page around the map that a test of the day alone does not need.
 const bare=(weather=()=>{})=>({regionCounts:{},regions:{root:{},set(){}},curve:{setDay(){}},paintCard(){},paintSide(){},paintBar(){},
   side:{stamps:{},view:'now',tab:'now',show(){}},overview:{counts(){},weather}});
+test('the watch bar explains a long view change until the map opens, while a lost feed takes priority',()=>{
+  const watch=new OperationsWatch({clock:{live:true},globe:{},t:ko=>ko});
+  assert.equal(watch.clockLabel(),'실시간');
+  watch.globe.watchPreparation='watch-aircraft';
+  assert.equal(watch.clockLabel(),'기체 준비 중');
+  watch.waiting='lost';
+  assert.equal(watch.clockLabel(),'재연결 중');
+  watch.waiting='';watch.t=(ko,en)=>en;watch.globe.watchPreparation='watch-map';
+  assert.equal(watch.clockLabel(),'Loading map');
+  watch.globe.watchPreparation='';watch.clock.live=false;
+  assert.equal(watch.clockLabel(),'Replay');
+});
+
 test('country labels keep the map controls clear only where their heights overlap',()=>{
   const box={left:60,top:52,width:807,height:617};
   const camera={left:807,top:390,bottom:647,width:38,height:257};
@@ -61,6 +74,19 @@ test('a manual replay can reach actual late parking past the next live service d
   const tomorrow=(start+86401-9*3600)*1000;
   assert.equal(clock.seconds(tomorrow),start+1);
   assert.equal(clock.serviceDay(tomorrow),1);
+});
+
+test('a watch track eases into a stop without drifting past a deck or swinging the nose through north',()=>{
+  const p=[[100,1270000100,375000000,110,3580,20,982,0],[110,1270000000,375000000,100,0,0,980,0],
+    [120,1270000000,375000000,100,0,0,980,0],[130,1270000020,375000000,110,3590,10,979,0]];
+  const stop=projectTrack(p,11),near=projectTrack(p,10.99);
+  assert.ok(near.alt>=10 && near.alt-10<.001);
+  assert.ok(near.lon>=127 && near.lon-127<1e-8);
+  assert.ok(near.hdg>359.99);
+  for(let j=0;j<20;++j){
+    const x=projectTrack(p,11+j*.05);
+    assert.deepEqual([x.alt,x.lon,x.hdg],[stop.alt,stop.lon,stop.hdg]);
+  }
 });
 
 test('interpolated pose crosses north by the short arc and expires in a gap',()=>{

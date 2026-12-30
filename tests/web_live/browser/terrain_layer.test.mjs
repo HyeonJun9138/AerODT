@@ -281,7 +281,7 @@ test('the map tells the ground queue, the detail and the request window when its
   const at=text=>{const index=frame.indexOf(text);assert.ok(index>0,text);return index;};
   assert.match(frame,/const resting=this\.eyeRest\?\.observe\(v\.camera,now\)===true&&!moving&&!this\.travelling&&!this\.entryActive&&!this\.transitioning;/);
   // Before the arrival's early return: the number of a resting view must not stay behind in a flight.
-  assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
+  assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0||!!this.heldPicture?.watch,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
   assert.match(frame,/this\.detail\.observe\(this\.pendingTiles \?\? 0,this\.viewHeight\(\),now,\s*\{resting,onTime:/);
   // Nobody who flies by hand waits behind twelve tiles.
   assert.match(frame,/const arriving=resting && !this\.resting && !this\.cockpit\?\.active && !this\.entityScene\.manualDisplay && !this\.flightLayer\?\.sample\?\.manual &&/);

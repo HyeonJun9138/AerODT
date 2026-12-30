@@ -20,10 +20,10 @@ function rig({style = 'heading', heading = 0, offset = {x: 0, y: -300, z: 80}, f
   chase.setStyle(style);
   const at = {x: 1000, y: 2000, z: 120};
   const r = {chase, at, heading, offset: {...offset}, origin: {...at}, aim: {...at}, now: 0, fovy, height};
-  r.frame = ({dt = 1000 / 60, key = 'UAM7', hold = false} = {}) => {
+  r.frame = ({dt = 1000 / 60, key = 'UAM7', hold = false, below} = {}) => {
     r.now += dt;
     r.move = chase.step({offset: r.offset, origin: r.origin, anchor: r.at, up: {x: 0, y: 0, z: 1}, heading: r.heading, now: r.now,
-      key, fovy: r.fovy, height: r.height, hold});
+      key, fovy: r.fovy, height: r.height, hold, below});
     r.aim = {...r.move.aim}; r.origin = {...r.move.aim};
     return r.move;
   };
@@ -89,6 +89,17 @@ test('the spring arm keeps a flown aircraft\'s yaw ripple off the picture', () =
     return value;
   };
   for (const hz of [24, 60, 120]) assert.ok(Math.abs(turn(hz) - turn(60)) < .4 && turn(hz) > 360 && turn(hz) < 370.5, `${hz} Hz: ${turn(hz)}`);
+});
+
+test('an aircraft picked on the operations map stays centred in the clear part through a turn and panel changes', () => {
+  const r = rig({height: 750, fovy: radians(25)});
+  run(r, 180, () => {r.heading += .1;}, {below: 0});
+  assert.ok(Math.abs(r.below()) < .01);
+  r.chase.cover.top = 30;
+  r.chase.cover.bottom = 130;
+  run(r, 180, () => {r.heading += .1;}, {below: 0});
+  const y = (1 + Math.tan(radians(r.below())) / Math.tan(r.fovy / 2)) * r.height / 2;
+  assert.ok(Math.abs(y - (30 + (750 - 30 - 130) / 2)) < .1);
 });
 
 test('the aircraft sits in the lower middle of what the panels leave open', () => {
@@ -202,7 +213,7 @@ test('the map follows with it and the view menu offers it, in noun words', async
   assert.doesNotMatch(page, /camera-follow|camera-height|camera-orbit/);
   const app = await read('platform/web/app.js');
   assert.match(app, /localStorage\.getItem\(FOLLOW_STYLE_KEY\)/);
-  assert.match(app, /globe\.setFollowCover\(top,bottom\)/);
+  assert.match(app, /globe\.setFollowCover\(top,bottom,across\)/);
   for (const text of [page]) {
     for (const words of text.match(/(자유 시점|진행 방향 고정)[^<'"]*/g) ?? []) assert.ok(!words.includes('·'), words);
   }

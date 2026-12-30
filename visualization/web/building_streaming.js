@@ -294,7 +294,30 @@ export const CITY_SURFACE=`
         const vec3 photoLuma = vec3(0.2126, 0.7152, 0.0722);
         float around = dot(czm_srgbToLinear(textureLod(u_baseColorTexture, photoAt, 2.0).rgb), photoLuma);
         float detail = (dot(material.diffuse, photoLuma) - around) / (around + 0.02);
-        material.diffuse *= 1.0 + clamp(detail * 0.55, -0.38, 0.32) * smoothstep(1.0, 0.35, photoScale);
+        material.diffuse *= 1.0 + clamp(detail * 0.55, -0.38, 0.32) * (1.0 - smoothstep(0.35, 1.0, photoScale));
+    } else if (photoScale > 1.0 && u_cityFilter > 0.0) {
+        // Joined BC/ASTC facades have one level. A single sample aliases every row of windows during a slow pan.
+        // Integrate a fixed rotated grid over the pixel's footprint. With the bilinear half texel this remains
+        // inside the 4-texel guard around each facade (vworld_join.py), even at grazing angles.
+        vec2 tapA = 0.36 * photoX + 0.15 * photoY;
+        vec2 tapB = 0.36 * photoY - 0.15 * photoX;
+        // With only two taps keep the main direction of minification, including vertical window rows.
+        if (u_cityFilter < 1.5 && dot(tapB,tapB) > dot(tapA,tapA)) tapA = tapB;
+        vec2 guard = (3.0 / max(3.0, max(length(tapA), length(tapB)))) / photoSize;
+        tapA *= guard;
+        tapB *= guard;
+        vec3 pair = textureLod(u_baseColorTexture, photoAt + tapA, 0.0).rgb
+                  + textureLod(u_baseColorTexture, photoAt - tapA, 0.0).rgb;
+        if (u_cityFilter > 1.5) {
+            pair += textureLod(u_baseColorTexture, photoAt + tapB, 0.0).rgb
+                  + textureLod(u_baseColorTexture, photoAt - tapB, 0.0).rgb;
+            pair *= 0.5;
+        }
+        vec3 filtered = czm_srgbToLinear(0.5 * pair);
+#ifdef HAS_BASE_COLOR_FACTOR
+        filtered *= u_baseColorFactor.rgb;
+#endif
+        material.diffuse = mix(material.diffuse, filtered, 0.8 * smoothstep(1.0, 5.0, photoScale));
     }
 #endif
     material.diffuse = buildingPhotoShade(material.diffuse, fsInput.attributes.positionEC, fsInput.attributes.positionWC);
@@ -315,10 +338,11 @@ export const CITY_SURFACE_GLSL=CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE;
 export class FacadeLight{
   constructor(C){
     this.cityEye=new C.Cartesian3();this.cityWeather=new C.Cartesian3();
-    this.cityNight=0;this.citySky=0;
+    this.cityNight=0;this.citySky=0;this.cityFilter=0;
   }
   uniforms(C){
     return {u_citySky:{type:C.UniformType.FLOAT,value:this.citySky},
+      u_cityFilter:{type:C.UniformType.FLOAT,value:this.cityFilter},
       u_cityWeather:{type:C.UniformType.VEC3,value:this.cityWeather},
       u_cityEye:{type:C.UniformType.VEC3,value:this.cityEye},u_cityNight:{type:C.UniformType.FLOAT,value:this.cityNight}};
   }
@@ -327,6 +351,8 @@ export class FacadeLight{
     if(night!==this.cityNight)shader.setUniform('u_cityNight',this.cityNight=night);
     const sky=enabled&&camera?.positionWC&&Number.isFinite(camera?.positionCartographic?.height)?1:0;
     if(sky!==this.citySky)shader.setUniform('u_citySky',this.citySky=sky);
+    const filter=sky&&look?.look?.softEdges!==false?(HAND||LITTLE_MEMORY?1:2):0;
+    if(filter!==this.cityFilter)shader.setUniform('u_cityFilter',this.cityFilter=filter);
     const w=this.cityWeather,sample=sky?look:null;
     const overcast=sample?.overcast??0,rain=sample?.precipitation?.rain??0,snow=sample?.precipitation?.snow??0;
     if(w.x!==overcast||w.y!==rain||w.z!==snow){

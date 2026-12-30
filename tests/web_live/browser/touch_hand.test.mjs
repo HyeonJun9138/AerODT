@@ -138,7 +138,7 @@ test('the map follows the fingers itself: on press, on move and on lift, with th
   assert.match(source, /import \{TouchHand,TOUCH_FLICK_INERTIA\} from '\.\/touch_hand\.js';/);
   assert.match(source, /this\.onPointerDown=event=>\{\s+this\.takeTouch\(event\);/, 'before anything decides whether the press may steer');
   assert.match(source, /this\.onCameraDragEnd=event=>\{this\.liftTouch\(event\);this\.endCameraDrag\(event\.pointerId\);\};/);
-  assert.match(source, /if\(this\.pendingWheelPixels\)this\.applyWheelZoom\(\);\s+this\.applyTouchZoom\(now\);/);
+  assert.match(source, /if\(this\.pendingWheelPixels\)this\.applyWheelZoom\(now\);\s+this\.applyTouchZoom\(now\);/);
   assert.match(source, /if\(this\.transitioning\)\{this\.pendingWheelPixels=0;this\.touchHand\?\.forget\(\);/);
   // The engine's own zoom stays off on every map (the monitoring map let its pinch through, in uneven steps).
   assert.ok(!/zoomEventTypes:\[this\.C\.CameraEventType\.PINCH\]/.test(source));
@@ -146,10 +146,10 @@ test('the map follows the fingers itself: on press, on move and on lift, with th
   // A finger on a phone's map holds the ground's refinement until it lifts.
   assert.match(source, /const handFloor=this\.handheld&&\(this\.touchHand\?\.count>0\|\|moving&&this\.fingers\)\?HANDHELD_FRAME\.handError:0;/);
   // And the view under a finger glides, the free monitoring map included.
-  assert.match(source, /const enabled=\(!this\.freeWatchMap\(\)\|\|fingers\)&&!this\.cockpit\?\.active&&/);
+  assert.match(source, /const enabled=!this\.reducedMotion&&!this\.cockpit\?\.active&&/);
   assert.match(source, /glide\.apply\(camera,\{anchored,size,steering,rangeMotion,handOrbit,touch:fingers,pixelsPerRadian,now\}\);/);
-  // A finger's turn of a followed aircraft is let down gently when it lifts; a mouse's stays where it was drawn.
-  assert.match(source, /if\(drag\.touch\)this\.orbitEasing=true;else this\.cameraGlide\.stopAtShown\(\);/);
+  // Finger and mouse both ease out. The mouse has a shorter remaining turn.
+  assert.match(source, /drag\.touch\|\|this\.cameraGlide\.releaseTurn\?\.\(\)/);
   assert.match(source, /if\(this\.orbitEasing\)\{this\.orbitEasing=false;this\.cameraGlide\?\.stopAtShown\(\);\}/, 'and a new press takes it where it is');
   assert.match(source, /const handOrbit=anchored && \(this\.cameraDrag\?\.moved===true\|\|this\.orbitEasing===true\) && Boolean\(this\.tracking\|\|this\.flightAnchor\);/);
 });

@@ -217,15 +217,30 @@ function materialLinks(gl, processors) {
   if (!(processors > 0) || !direct3D11(gl)) return MAX_MATERIAL_LINKS;
   return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 1));
 }
+// Several hundred tiles can use one program. Asking ANGLE about it at each
+// draw costs a driver round-trip and can reveal just the last tiles of a row.
+// A new frame gets a fresh answer. Standalone preheating can retry before
+// the first draw, e.g. while loading a static view with no advancing clock.
+function linkReady(gl,state,entry,frame,drawing=true){
+  if(entry.finished)return true;
+  if(Number.isFinite(frame)&&entry.polledFrame===frame){
+    if(drawing)entry.waitedFrame=frame;
+    if(entry.waitedFrame===frame)return false;
+  }
+  if(gl.getProgramParameter(entry.program,state.ext.COMPLETION_STATUS_KHR)){
+    entry.finished=true;
+    return true;
+  }
+  entry.polledFrame=frame;
+  if(drawing)entry.waitedFrame=frame;
+  return false;
+}
 function availableMaterialSlot(state, gl, frame, links) {
   if (state.materials.size < links) return true;
   if (Number.isFinite(frame) && state.inspected === frame) return false;
   state.inspected = frame;
   for (const entry of state.materials) {
-    if (gl.getProgramParameter(entry.program, state.ext.COMPLETION_STATUS_KHR)) {
-      entry.finished = true;
-      state.materials.delete(entry);
-    }
+    if (linkReady(gl,state,entry,frame)) state.materials.delete(entry);
   }
   return state.materials.size < links;
 }
@@ -243,14 +258,14 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
     let state = contexts.get(gl);
     if (state === undefined) {
       const ext = gl?.getExtension?.('KHR_parallel_shader_compile') ?? null;
-      state = ext ? {ext, pending: new Map(), materials:new Set(), links:materialLinks(gl, processors), deferred:0} : null;
+      state = ext ? {ext, pending: new Map(), retired:new Set(), materials:new Set(), links:materialLinks(gl, processors), deferred:0} : null;
       contexts.set(gl, state);
     }
     return state;
   };
   // True when Cesium may link now (already linked, background link done, or a
   // program this cannot mirror); false while the background link runs.
-  const ready = (gl, state, shader, consume = true, frame, links = state.links) => {
+  const ready = (gl, state, shader, consume = true, frame, links = state.links, drawing = true) => {
     let entry = state.pending.get(shader);
     if (!entry) {
       const vs = shader._vertexShaderText, fs = shader._fragmentShaderText;
@@ -271,8 +286,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       stats.started++;
       return false;
     }
-    if (!entry.finished && !gl.getProgramParameter(entry.program, state.ext.COMPLETION_STATUS_KHR)) return false;
-    entry.finished = true;
+    if (!linkReady(gl,state,entry,frame,drawing)) return false;
     state.materials.delete(entry);
     if (!consume) return true;
     // Either transfer ownership to the Cesium program or release the background copy.
@@ -344,7 +358,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       const state=stateOf(gl);
       if(!state)return true;
       const again=state.linkedFrame===frame;
-      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
+      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined,false)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
       const began=now();
       ready(gl,state,shader);
       forgetFirstLook(shader);
@@ -356,17 +370,18 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       return true;
     },
     // Whether a large program is still being linked, for whatever it is.
-    translating(gl) {
+    translating(gl,frame) {
       const state=contexts.get(gl);
-      return Boolean(state)&&[...state.materials].some(({program})=>!gl.getProgramParameter(program,state.ext.COMPLETION_STATUS_KHR));
+      if(state)for(const entry of state.materials)if(!linkReady(gl,state,entry,frame))return true;
+      return false;
     },
     // Tile selection may ask whether this shader can draw before Cesium runs
     // its command. Keep a finished background program until execute consumes
     // it; deleting it here would start the same link again on that draw.
-    prepare(gl, shader) {
+    prepare(gl, shader, frame) {
       if (!gl || !shader || shader._program) return true;
       const state = stateOf(gl);
-      return !state || ready(gl, state, shader, false);
+      return !state || ready(gl, state, shader, false, frame);
     },
     // Programs whose Cesium owner went away while their background link ran.
     sweep(gl) {
@@ -376,8 +391,20 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       for (const [shader, entry] of state.pending) {
         if (shader._program || shader.isDestroyed?.()) {
           state.pending.delete(shader); state.materials.delete(entry);
-          gl.deleteProgram(entry.program); dropped++;
+          // After a cut the old far-city tile can go away mid-link. On ANGLE
+          // deleting that program stalls the GPU command queue until the link
+          // finishes, even if deleteProgram itself returns immediately. Retain
+          // only the native handle, never the shader or the discarded tile.
+          if (entry.finished) gl.deleteProgram(entry.program);
+          else state.retired.add(entry.program);
+          dropped++;
         }
+      }
+      if (state.retired.size && gl.isContextLost?.()) state.retired.clear();
+      for (const program of state.retired) {
+        if (!gl.getProgramParameter(program, state.ext.COMPLETION_STATUS_KHR)) continue;
+        state.retired.delete(program);
+        gl.deleteProgram(program);
       }
       stats.abandoned += dropped;
       return dropped;
@@ -413,7 +440,7 @@ export function prelinkViewport(C,scene,source){
 
 function ownLink(compiler,scene,gl,shader){
   return {
-    warm:()=>compiler.warm(gl,shader,scene.frameState.frameNumber),
+    warm:(spendMs=0)=>compiler.warm(gl,shader,scene.frameState.frameNumber,spendMs),
     release(){if(!shader.isDestroyed?.())shader.destroy();},
   };
 }
@@ -768,7 +795,7 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     if(!programs.size)return;
     let ready=!next;
     for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber,spendMs,spendMs>0||scene.aerodtCovered===true))ready=false;
-    if(!ready)trial?.linked(visible,compiler.translating(gl));
+    if(!ready)trial?.linked(visible,compiler.translating(gl,frame.frameNumber));
     const tries=ready&&trial&&dual&&(aside||!scene.aerodtCovered)?trial.next(frame,start,visible):null;
     if(tries)ready=false;
     if(ready&&visible&&scene.shadowMap?.enabled&&scene.shadowMap.darkness>=.999){

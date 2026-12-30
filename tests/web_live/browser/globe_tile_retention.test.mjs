@@ -129,6 +129,44 @@ test('preflight uses the log-depth program Cesium will really execute, not the b
   retention.release();
 });
 
+test('an overview can prelink the matching packed terrain without a draw or a change to its own program',()=>{
+  const f=fixture(), acquired=[], released=[];
+  const C={VERSION:'1.143.0',DrawCommand:{shallowClone:d=>({...d})},ShaderProgram:{
+    fromCache(options){
+      acquired.push(options);
+      return {packed:true,destroy(){released.push(this);}};
+    },
+  }};
+  const source={defines:['APPLY_MATERIAL','','INCLUDE_WEB_MERCATOR_Y'],clone(){return {defines:this.defines.slice()};}};
+  const two={defines:['APPLY_MATERIAL','TEXTURE_UNITS 2']};
+  Object.assign(f.root.shader,{vertexShaderSource:source,fragmentShaderSource:two,
+    _attributeLocations:{position3DAndHeight:0,textureCoordAndEncodedNormals:1,geodeticSurfaceNormal:2}});
+  f.scene.camera={positionCartographic:{height:36000}};
+  f.scene.updateDerivedCommands=cmd=>{
+    if(cmd.shaderProgram.packed)cmd.derivedCommands={logDepth:{command:{shaderProgram:{packedLog:true}}}};
+  };
+  const original=f.provider.endUpdate;
+  f.provider.endUpdate=function(frame){frame.useLogDepth=true;return original.call(this,frame);};
+  const control=retainGlobeTiles(f.scene,f.parallel,{C});
+  for(let i=0;i<4;i++){
+    const frame=f.frame([f.root]);
+    assert.equal(frame.commandList.length,1);
+    assert.equal(frame.commandList[0].shaderProgram,f.root.shader);
+  }
+  assert.equal(acquired.length,1);
+  assert.equal(acquired[0].vertexShaderSource.defines[1],'QUANTIZATION_BITS12');
+  assert.equal(source.defines[1],'');
+  assert.equal(acquired[0].fragmentShaderSource,two);
+  assert.deepEqual(acquired[0].attributeLocations,{compressed0:0,compressed1:1,geodeticSurfaceNormal:2});
+  assert.equal(f.prepared.filter(s=>s.packedLog).length,1);
+  // A context may be torn down between selection and prelink. Leave the live commands alone.
+  f.root.shader.fragmentShaderSource={defines:['APPLY_MATERIAL','TEXTURE_UNITS 3']};
+  C.ShaderProgram.fromCache=()=>{throw Error('context unavailable');};
+  assert.equal(f.frame([f.root]).commandList[0].shaderProgram,f.root.shader);
+  control.release();
+  assert.equal(released.length,1);
+});
+
 test('auxiliary camera render does not replace the main map tile history', () => {
   const f = fixture();
   const retention = retainGlobeTiles(f.scene, f.parallel);
@@ -314,6 +352,82 @@ test('once it is seen, a parent that has the photograph comes before a tile with
   assert.deepEqual(f.frame([f.a, f.b, f.c]).commandList.map(c => c.owner.id), ['root']);
   f.ready.delete(f.root.shader);
   assert.deepEqual(f.drawn(f.frame([f.a, f.b, f.c])), ['a,one', 'b,one', 'c,one'], 'without one, better the other photograph than the sky');
+});
+
+test('a coarse parent never covers fine world photos while the national photo program warms up', () => {
+  const f=fading(1);
+  f.root.level=9;f.root.data.vertexArray={};
+  f.frame([f.root]);
+  f.a.level=17;f.b.level=18;f.c.level=19;
+  const pending=f.frame([f.a,f.b,f.c]);
+  assert.deepEqual(f.drawn(pending),['a,one','b,one','c,one'],'keep ground detail with the available photograph');
+  assert.equal(f.retention.bare(),0);
+  assert.deepEqual(f.retention.lastDecision().refused,[9]);
+  assert.equal(f.retention.lastDecision().plain,3);
+  const pick={commandList:[]};
+  f.provider.updateForPick(pick);
+  assert.deepEqual(f.drawn(pick),f.drawn(pending));
+  for(const tile of [f.a,f.b,f.c])f.ready.add(tile.two);
+  assert.deepEqual(f.drawn(f.frame([f.a,f.b,f.c])),['a,two','b,two','c,two']);
+  f.retention.release();
+});
+
+test('a partial set of provisional photos still needs the last complete ground',()=>{
+  const f=fading(1);
+  f.root.level=9;f.root.data.vertexArray={};
+  f.frame([f.root]);
+  f.a.level=17;f.b.level=17;
+  f.ready.delete(f.b.one);
+  assert.deepEqual(f.frame([f.a,f.b]).commandList.map(c=>c.owner.id),['root']);
+  assert.equal(f.retention.bare(),0);
+  f.ready.add(f.b.one);
+  assert.deepEqual(f.drawn(f.frame([f.a,f.b])),['a,one','b,one']);
+  f.retention.release();
+});
+
+test('a complete close photograph keeps its street detail while a covered world layer links',()=>{
+  const f=fading(1),base={aerodtRole:'world_imagery',show:true,alpha:1};
+  Object.assign(f.layer,{aerodtRole:'vworld',aerodtPhoto:true});
+  f.provider._imageryLayers={length:2,get:i=>[base,f.layer][i]};
+  const photo=(y,w)=>({textureCoordinateRectangle:{x:0,y,z:1,w},useWebMercatorT:true,
+    readyImagery:{level:18,imageryLayer:f.layer,textureWebMercator:{width:256}}});
+  const lower=photo(0,.26),upper=photo(.26,1),entries=[
+    {readyImagery:{level:16,imageryLayer:base,texture:{width:256}}},upper,lower];
+  f.root.level=16;f.root.data.vertexArray={};f.root.data.imagery=[entries[0]];f.frame([f.root]);
+  const child={level:17,parent:f.root,data:{imagery:entries},
+    get shader(){return !base.alpha?f.b.one:f.layer.alpha?f.a.two:f.a.one;}};
+  const render=()=>{const frame=f.frame([child]);assert.equal(frame.commandList.length,1);
+    assert.equal(base.alpha,1);assert.equal(f.layer.alpha,1);return frame.commandList[0].shaderProgram;};
+  assert.equal(render(),f.b.one);
+  upper.textureCoordinateRectangle.y=.29;
+  assert.equal(render(),f.root.shader,'a gap needs the underlying photograph');
+  upper.textureCoordinateRectangle.y=.26;
+  lower.readyImagery.textureWebMercator.width=1;
+  assert.equal(render(),f.root.shader,'an error pixel cannot replace the whole photograph');
+  lower.readyImagery.textureWebMercator.width=256;
+  f.layer.alpha=.8;
+  assert.equal(f.frame([child]).commandList[0].shaderProgram,f.root.shader,'a blend needs both photographs');
+  f.layer.alpha=1;
+  f.ready.add(f.a.two);assert.equal(render(),f.a.two);
+  f.retention.release();
+});
+
+test('the ground under the streets can draw alone while both composite programs are pending',()=>{
+  const f=fading(1),streets={aerodtRole:'surroundings',alpha:1,show:true};
+  const base={aerodtRole:'world_imagery',show:true,alpha:1};
+  f.provider._imageryLayers={length:3,get:i=>[base,f.layer,streets][i]};
+  f.root.level=9;f.root.data.vertexArray={};f.frame([f.root]);
+  const child={id:'close',level:18,parent:f.root,data:{imagery:[
+    {readyImagery:{imageryLayer:base,texture:{width:256}}},
+    {readyImagery:{imageryLayer:streets,texture:{width:512}}}
+  ]},get shader(){return f.layer.alpha?f.a.two:streets.alpha?f.b.two:f.c.one;}};
+  const render=()=>{const list=f.frame([child]).commandList;assert.equal(list.length,1);return list[0].shaderProgram;};
+  assert.equal(render(),f.c.one);
+  assert.equal(f.retention.bare(),0);
+  assert.deepEqual([f.layer.alpha,streets.alpha],[1,1]);
+  f.ready.add(f.b.two);assert.equal(render(),f.b.two);
+  f.ready.add(f.a.two);assert.equal(render(),f.a.two);
+  f.retention.release();
 });
 
 test('a photograph that has just gone stays, unseen, until the programs without it are there', () => {

@@ -68,6 +68,64 @@ function page() {
   return {globe,parts,cards,frame:()=>{for(const f of [...frames])f();},watchers:()=>frames.size};
 }
 
+test('a monitor pick waits for its model and surroundings, then dissolves and brings back the sound', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=100;
+  t.mock.method(performance,'now',()=>now);
+  for(const handheld of [false,true]){
+    const p=page(),g=p.globe,focus=[];
+    Object.assign(g,{handheld,settled:true,is2D:()=>false,vworld3d:{enabled:true,near:true,tileset:{show:true,tilesLoaded:false}}});
+    g.viewer.canvas.animate=(keys,options)=>{focus.push({keys,options});};
+    const plane={entity:{entity_id:'a'},loading:true};
+    g.items.set('a',plane);
+    assert.ok(g.holdWatchView(plane));
+    now+=300;p.frame();assert.equal(g.viewSoundGain(now),0);
+    assert.equal(p.watchers(),1);
+    plane.loading=false;plane.model={ready:true};p.frame();
+    assert.equal(focus.length,0,'the missing city keeps the old picture');
+    g.vworld3d.tileset.tilesLoaded=true;
+    now+=100;p.frame();assert.equal(p.watchers(),0);
+    assert.deepEqual(p.cards,[],'a warm place has no flashing loading notice');
+    assert.equal(focus.length,1);assert.match(focus[0].keys.at(-1).filter,/blur\(0px\)/);
+    assert.equal(g.viewSoundGain(now),0);assert.equal(g.viewSoundGain(now+550),.5);assert.equal(g.viewSoundGain(now+1100),1);
+    t.mock.timers.tick(1500);assert.equal(p.parts.length,0);
+  }
+});
+
+test('a reduced-motion monitor still waits for its scene and softens sound, without a canvas animation', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe;
+  Object.assign(g,{settled:true,reducedMotion:true});
+  g.viewer.canvas.animate=()=>assert.fail('no blur');
+  g.holdWatchView();
+  assert.equal(g.viewSoundGain(0),0);
+  g.releasePicture();
+  assert.equal(p.parts.length,0);assert.equal(p.watchers(),0);
+  assert.equal(g.viewSoundGain(g.watchOpenedAt+550),.5);
+});
+
+test('a second watch pick replaces the first wait, a hand takes over and a lost renderer cannot strand a cover', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe;
+  g.is2D=()=>false;
+  g.holdWatchView({entity:{entity_id:'a'}});
+  const first=g.heldPicture.still;
+  t.mock.timers.tick(600);g.holdWatchView();
+  assert.equal(g.heldPicture.still,first);assert.equal(p.watchers(),1);
+  assert.equal(g.heldPicture.reasons.length,1);
+  t.mock.timers.tick(400);assert.deepEqual(p.cards,[]);
+  assert.equal(g.watchPreparation,'');
+  t.mock.timers.tick(400);assert.deepEqual(p.cards,['watch-map']);
+  assert.equal(g.watchPreparation,'watch-map');
+  g.takeOver();assert.equal(g.heldPicture,null);
+  assert.equal(g.watchPreparation,'');
+  assert.equal(p.watchers(),0);assert.deepEqual(p.cards,['watch-map','ready']);
+  g.holdWatchView();assert.equal(p.parts.length,3,'one still plus its two sets of names');
+  t.mock.timers.tick(4500);assert.equal(p.watchers(),0);
+  t.mock.timers.tick(750);assert.equal(p.parts.length,0);
+  g.holdWatchView();g.endWatchView();assert.equal(p.parts.length,0);assert.equal(g.viewSoundGain(0),1);
+});
+
 test('a picture held for the look and one held for a place are one picture, which waits for both', () => {
   for(const order of ['look first','place first']){
     const p=page(),look={met:false},holdLook=()=>p.globe.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>look.met});

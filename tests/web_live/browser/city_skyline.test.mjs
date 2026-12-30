@@ -239,8 +239,10 @@ test('loaded areas gradually replace silhouettes, held across a tile handoff and
   assert.ok(previous>=coverage.levels[0]&&previous-coverage.levels[0]<64);
  }
  assert.equal(coverage.levels[0],0);assert.equal(coverage.levels[1],255);
- coverage.advance(1200);assert.equal(coverage.levels[0],0);
- for(let t=1300;t<=2300;t+=100)coverage.advance(t);
+ // sync precedes tileVisible. A long frame must not unmask a proxy during that single still-visible frame.
+ coverage.advance(1580);assert.equal(coverage.levels[0],0);
+ coverage.mark(tile,1580);coverage.advance(1620);assert.equal(coverage.levels[0],0);
+ for(let t=1700;t<=2800;t+=100)coverage.advance(t);
  assert.equal(coverage.levels[0],255);
 });
 
@@ -303,6 +305,26 @@ test('only covered district blocks wake, including stamps during loading, overla
  assert.equal(indexed.checkAt,Infinity);
 });
 
+test('the skyline starts to fade in only after a district can actually draw',async()=>{
+ const {DistrictSilhouettes}=await import('../../../visualization/web/district_silhouettes.js');
+ let waiting=true;
+ const scene={camera:{frustum:{fovy:1}},drawingBufferHeight:800,frameState:{frameNumber:4},requestRender(){}};
+ const C={DrawCommand:class{},SceneMode:{SCENE3D:3},Cartesian4:{fromElements:(x,y,z,w,out)=>Object.assign(out,{x,y,z,w})}};
+ C.DrawCommand.prototype.aerodtParallelCompile={heldBack:()=>waiting};
+ const layer=Object.assign(Object.create(DistrictSilhouettes.prototype),{C,scene,show:true,mask:{advance:()=>false},batch:{commands:[{}]},
+   eye:{},look:{},focus:{},origin:[1,2,3]});
+ const v={x:0,y:0,z:0},line={eye:v,center:v,range:9000,level:1,reach:6500,share:1,parameters:{light:{direct:1}}};
+ const draw=now=>{
+   const commandList=[];
+   layer.sync(now,line);
+   layer.update({commandList,mode:3,passes:{render:true}});
+   assert.equal(commandList.length,1,'allow the first program to be linked');
+   return layer.look.z;
+ };
+ assert.equal(draw(0),0);assert.equal(draw(4300),0);
+ waiting=false;
+ assert.equal(draw(4500),0);assert.equal(draw(4910),.5);assert.equal(draw(5320),1);
+});
 test('silhouette layer cancels pending data and detaches the photo listener on region change',async()=>{
  const {DistrictSilhouettes}=await import('../../../visualization/web/district_silhouettes.js');
  const saved=globalThis.fetch;

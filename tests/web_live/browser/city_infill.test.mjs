@@ -25,6 +25,17 @@ test('a cell is made of closed bodies whose walls and roofs face outward, on the
   assert.ok(foot(110, 130) - foot(-235, -165) > 4);
   assert.ok(at.some(v => v.face === FACE.front) && at.some(v => v.face === FACE.end) && at.some(v => v.face === FACE.low) && at.some(v => v.face === FACE.hall));
 });
+test('a tall footprint can meet a photo in the next cell without occupying any of its owner cell', () => {
+  const edge = (BOUNDS[2] - lon0) * metres.east;
+  const tower = building(box(edge - 7, 0, 44, 18), 72);
+  const out = [...place([edge + 2, -15]), ...place([edge + 40, 15])];
+  const mask = coverOf([out], BOUNDS);
+  assert.equal(mask.share, 0);
+  assert.equal(make([tower]).blocks, 1);
+  assert.equal(make([tower], {covered: mask.inside}).blocks, 0);
+  assert.equal(make([building(box(edge - 40, 0, 20, 20), 54)], {covered: mask.inside}).blocks, 1);
+});
+
 test('the triangles stand in the order of what a building is worth from afar', () => {
   const mesh = make(Array.from({length: 40}, (_, k) => building(box(-300 + 15 * k, 40, 10, 8), 4 + k)));
   assert.deepEqual(mesh.steps.map(([tall]) => tall), TALLS);
@@ -41,6 +52,10 @@ test('a building is raised once, and not where the photo city, a deck or another
   assert.equal(make(list).blocks, 2);
   assert.deepEqual(make(list).vertices, make(list).vertices);
   assert.equal(make(list, {covered: [[...place([80, -40]), ...place([140, 40])]]}).blocks, 1);
+  assert.equal(make(list, {covered: [[...place([5, -20]), ...place([14, 20])]]}).blocks, 1,
+    'a wall crossing the edge of the detailed district must not cut through a photo building');
+  assert.equal(make(list, {covered: [[...place([13, -20]), ...place([60, 20])]]}).blocks, 2,
+    'a neighbour across the street is still needed');
   assert.equal(make(list, {cleared: [box(5, 0, 30, 30).map(place).map(([longitude, latitude]) => ({longitude, latitude}))]}).blocks, 1);
   const edge = building(box((BOUNDS[2] - lon0) * metres.east + 3, 0, 20, 10), 12), next = boundsOfCell(COLUMN + 1, ROW);
   assert.equal(make([edge]).blocks + cellMesh([edge], {bounds: next, heights: slope, side: SIDE}).blocks, 1);
@@ -165,6 +180,31 @@ function layer({fails = false, known = false} = {}) {
   const step = (ms = 100, on = true) => { now += ms; infill.sync(now, on, {focus}); list.length = 0; infill.update({passes: {render: true}, mode: 3, camera, commandList: list, frameNumber: now}); return list.length; };
   return {C, infill, asked, worker, answer, step, list, focus, camera};
 }
+test('a late cell built before a partial photo update is never put over the arriving walls', () => {
+  const {infill, asked, answer, step} = layer();
+  for (let i=0;i<30&&!asked.length;++i) step(100);
+  const {cell}=infill.waiting.get(asked[0].id);
+  cell.cover=coverOf([[...place([5,-20]),...place([14,20])]],cell.bounds);
+  answer();
+  assert.equal(cell.asked,null);
+  assert.equal(cell.sheets.length,0);
+  assert.equal(cell.from,undefined);
+});
+test('replacement of an unfinished block never brings it to full opacity for a frame', () => {
+  const {infill}=layer();
+  const sheet={share:.23,drawn:true,array:{destroy(){}}};
+  const cell={sheets:[sheet]};
+  infill.cells.set('edge',cell);
+  infill.leave(cell,0);
+  infill.age(0);assert.equal(sheet.share,.23);
+  infill.age(80);assert.ok(sheet.share>0&&sheet.share<.23);
+  infill.leave(cell,100);
+  infill.age(250);assert.equal(sheet.share,.115);
+  infill.age(520);assert.equal(cell.sheets.length,0);
+  cell.sheets.push({...sheet,leaving:undefined,exitShare:undefined,share:0,drawn:false});
+  infill.leave(cell,800);infill.age(810);
+  assert.equal(cell.sheets.length,0,'a block that never drew is not shown on its way out');
+});
 test('a quarter without a photo city dissolves in, and out again when one arrives', () => {
   const {C, infill, asked, answer, step, list, focus} = layer();
   for (let k = 0; k < 12; k++) step();
@@ -179,6 +219,7 @@ test('a quarter without a photo city dissolves in, and out again when one arrive
   // With a matrix of its own a draw gets the camera in that frame too: a place worked out from the world's middle would
   // lie thousands of kilometres off, and nothing would show, without an error.
   const vertex = list[0].shaderProgram.vertexShaderSource.sources.join('');
+  assert.doesNotMatch(vertex,/if\s*\(v_show\s*<=/, 'adjacent vertices can straddle the distance fade and must stay on the same wall');
   assert.ok(list[0].modelMatrix); assert.match(vertex, /czm_modelView\*vec4\(place\.xyz/); assert.doesNotMatch(vertex, /CameraPosition/);
   assert.equal(infill.standing().length, 1);
   focus.tileset.root.children = [{_header: region(...cell.bounds)}]; focus.tileset._statistics.numberOfTilesTotal++;

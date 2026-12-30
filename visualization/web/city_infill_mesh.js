@@ -239,6 +239,12 @@ export function cellMesh(buildings,{bounds,heights,side,cleared=[],covered=[],ph
     return (h(i,j)*(1-u)+h(i+1,j)*u)*(1-v)+(h(i,j+1)*(1-u)+h(i+1,j+1)*u)*v-ground0;
   };
   const decks=cleared.map(ring=>ring.map(p=>local([p.longitude??p[0],p.latitude??p[1]])));
+  // The catalogue bounds are in degrees. Convert once per cell, then check intersecting footprints in metres.
+  // A tower whose centre just misses a photo tile used to insert a second wall across the original facade.
+  const photos=covered.map(([w,s,e,n])=>{
+    const [x0,y0]=local([w,s]),[x1,y1]=local([e,n]);
+    return {x0,y0,x1,y1,box:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]};
+  });
   const list=[],crowd=[];
   for(const {rings,height_m,floors,name,use} of buildings)for(const {outer} of rings??[]){
     const raw=outer.map(local),ring=tidyRing(raw.length>3&&Math.hypot(raw[0][0]-raw.at(-1)[0],raw[0][1]-raw.at(-1)[1])<.05?raw.slice(0,-1):raw);
@@ -249,7 +255,11 @@ export function cellMesh(buildings,{bounds,heights,side,cleared=[],covered=[],ph
     // Every building belongs to the cell its middle lies in: the service names it in all the cells it touches.
     if(lon<west||lon>=east||lat<south||lat>=north)continue;
     if(holes)crowd.push([...middle,area]);
-    if(covered.some(([w,s,e,n])=>lon>=w&&lon<=e&&lat>=s&&lat<=n))continue;
+    if(photos.length){
+      let l=Infinity,b=Infinity,r=-Infinity,t=-Infinity;
+      for(const [x,y] of ring){l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y);}
+      if(photos.some(({x0,y0,x1,y1,box})=>l<x1&&r>x0&&b<y1&&t>y0&&ringsMeet(ring,box)))continue;
+    }
     if(decks.some(deck=>ringsMeet(ring,deck)))continue;
     const px=Math.round(lon*28000),py=Math.round(lat*35000),own=salt=>chance(px,py,salt);
     // The register leaves the floors of many sheds and old houses open and the relay then says three metres.

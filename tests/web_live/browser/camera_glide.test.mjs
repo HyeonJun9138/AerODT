@@ -241,9 +241,8 @@ function orbitCamera(range = 300, elevation = 20) {
   camera.aim(0);
   return camera;
 }
-// A thumb's sweep round a followed aircraft: `asked` degrees in `seconds`, then the hand lifts and the view is left
-// to the glide (the map keeps a finger's turn the hand's until it has been shown, a mouse's is stopped where drawn).
-function sweep(touch, {asked = 120, seconds = .4, after = 70} = {}) {
+// A sweep round a followed aircraft, then a lift or an immediate stop.
+function sweep(touch, {asked = 120, seconds = .4, after = 70, release = false} = {}) {
   const glide = make(), camera = orbitCamera(), shown = [];
   const frame = turn => {
     glide.restore(camera);
@@ -256,7 +255,7 @@ function sweep(touch, {asked = 120, seconds = .4, after = 70} = {}) {
   const count = Math.round(seconds * 1000 / FRAME);
   for (let k = 0; k < count; k += 1) frame(asked / count);
   const lifted = shown.length;
-  if (touch) for (let k = 0; k < after; k += 1) frame(0);
+  if (touch || (release && glide.releaseTurn())) for (let k = 0; k < after; k += 1) frame(0);
   else glide.stopAtShown();
   const steps = shown.map((bearing, i) => i ? bearing - shown[i - 1] : bearing);
   return {shown, steps, lifted, during: steps.slice(3, lifted), tail: steps.slice(lifted), gliding: glide.gliding};
@@ -286,6 +285,17 @@ test('a finger turning a followed aircraft is cushioned: it starts behind, turns
   const behind = 30 - slow.shown[slow.lifted - 1], lag = (TOUCH_ORBIT.first_s + TOUCH_ORBIT.second_s) * 20;
   assert.ok(behind > lag * .6 && behind < lag * 1.3, `the two lags behind (${lag.toFixed(1)} degrees), was ${behind.toFixed(2)}`);
   assert.ok(Math.abs(slow.shown.at(-1) - 30) < 1e-6, 'and all of its turn is shown');
+});
+
+test('a released mouse eases through at most four more degrees and comes to rest without recoil', () => {
+  for (const asked of [-120, 120, 12]) {
+    const {shown, lifted, tail, gliding} = sweep(false, {asked, release: true});
+    const left = (shown.at(-1) - shown[lifted - 1]) * Math.sign(asked);
+    assert.ok(left > 0 && left <= 4.0001, `coasted ${left} degrees`);
+    assert.ok(tail.every(step => step * Math.sign(asked) >= -1e-8));
+    assert.equal(gliding, false);
+    assert.equal(tail.at(-1), 0);
+  }
 });
 
 test('a finger on a map with nothing selected is drawn with the settings a mouse has there', () => {

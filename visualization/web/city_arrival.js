@@ -21,6 +21,7 @@
 // first and are level after some ten seconds.
 // Display only. It leans on names inside Cesium 1.143 and is not installed where one of them is missing.
 import {RING_KIND,ringKind} from './far_building_ring.js';
+import {GroundLead} from './camera_motion.js';
 
 export const CITY_ARRIVAL=Object.freeze({
   atOnce:2,          // stand-ins on their way at a time, of the relay's six connections
@@ -304,7 +305,15 @@ export class CityArrival{
 export class PlaceDocuments{
   constructor(C,scene,ask,{clock=()=>performance.now()}={}){
     Object.assign(this,{C,scene,ask,clock});this.place=null;this.eye=null;this.askedAt=-Infinity;this.lookedAt=-Infinity;
+    this.lead=new GroundLead();
     this.stop=scene.preUpdate?.addEventListener(()=>this.update());
+  }
+  prepare(longitude,latitude,now=this.clock()){
+    if(!Number.isFinite(longitude)||!Number.isFinite(latitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
+    const place={longitude,latitude};
+    if(this.place&&metresBetween(place,this.place)<CITY_ARRIVAL.placeMetres)return;
+    if(this.ask(longitude,latitude)===false)return;
+    this.place=place;this.askedAt=now;
   }
   update(now=this.clock()){
     const {C,scene}=this,{camera}=scene;
@@ -315,11 +324,11 @@ export class PlaceDocuments{
     if(at)this.eye={x:at.x,y:at.y,z:at.z};
     if(!cut&&now-this.lookedAt<(flight?60:200))return;
     this.lookedAt=now;
-    if(!cut&&!flight&&now-this.askedAt<CITY_ARRIVAL.askMs)return;
     const place=viewedPlace(C,flight?scene.preloadFlightCamera:camera);
-    if(!place||this.place&&metresBetween(place,this.place)<CITY_ARRIVAL.placeMetres)return;
-    if(this.ask(place.longitude,place.latitude)===false)return;
-    this.place=place;this.askedAt=now;
+    const ahead=this.lead.next(cut||flight?null:place,now);
+    if(!place||!cut&&!flight&&now-this.askedAt<CITY_ARRIVAL.askMs)return;
+    const target=ahead??place;
+    this.prepare(target.longitude,target.latitude,now);
   }
   destroy(){this.stop?.();}
 }

@@ -28,7 +28,7 @@ export const GLIDE = Object.freeze({
 // A hand turning a selected aircraft needs a short follow distance. Two
 // small filters smooth uneven pointer arrival. Even after a stall, accept
 // at most 12 degrees of backlog and show less than 8 degrees in one step.
-const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.016, second_s:.023,
+const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.025, second_s:.031,
   turn_dps:145, turn_gain:2.5, turn_behind_deg:12});
 // A finger (2026-12-17, the owner on a phone, twice: "스무스하게 회전되게하는 그런게 전혀 없어진거 같거든", then of a
 // first version that kept the view close to the finger: "마우스 처럼 좀 완충 되어 따라오게 해달래도?? 너무 빠르면
@@ -36,7 +36,7 @@ const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.016, second_s:.023,
 // a fraction of a second, several times what a mouse asks for, and every degree of it uncovers ground the phone
 // has to load. So a finger is cushioned, not followed closely.
 //   On a map with nothing selected it is drawn with the glide's own settings (GLIDE), the ones a mouse has there;
-//   the monitoring map, drawn exactly where a mouse puts it, glides under a finger (globe.js glideCamera).
+//   the monitoring map uses the same glide (globe.js glideCamera).
 //   Turning a selected aircraft it has these. The view starts after the finger and comes up to it over a quarter
 //   of a second, turns no faster than 42 to 64 degrees a second (a full circle in about six seconds, where a
 //   mouse may turn it in two), keeps at most 22 degrees still to show, and when the finger lifts shows them as
@@ -176,6 +176,15 @@ export class CameraGlide {
     this.goal = this.middle = this.shown;
     this.pending = null;
     this.panning = false;
+  }
+  releaseTurn() {
+    if (!this.anchored || !this.gliding || !this.shown || !this.goal) return false;
+    // Keep only a few degrees of the user's own turn. Never add angular momentum after release.
+    for (const name of ['goal','middle']) {
+      const angle = apart(this.shown, this[name], true).turn;
+      if (angle > 4) this[name] = between(this.shown, this[name], 4 / angle, true);
+    }
+    return true;
   }
   // Apply a manual zoom to both the camera and the saved drag poses. The zoom
   // is complete on this frame, while a simultaneous turn keeps its smoothing.

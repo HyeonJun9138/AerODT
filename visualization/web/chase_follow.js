@@ -115,9 +115,24 @@ export function lookLift(offset, fovy, below = CHASE.below) {
 // The same as the angle (radians) the camera looks over the aircraft, for a camera `elevation` radians above level.
 export function lookTilt(elevation, fovy, below = CHASE.below) {
   if (!(fovy > 0 && fovy < Math.PI) || !Number.isFinite(below) || below === 0) return 0;
+  return Math.atan(Math.max(-.6, Math.min(.6, below)) * levelShare(elevation) * Math.tan(fovy / 2));
+}
+function levelShare(elevation) {
   const steep = Math.abs(elevation) / RAD;
-  const fade = steep <= 45 ? 1 : steep >= 75 ? 0 : (1 + Math.cos((steep - 45) / 30 * Math.PI)) / 2;
-  return Math.atan(Math.max(-.6, Math.min(.6, below)) * fade * Math.tan(fovy / 2));
+  return steep <= 45 ? 1 : steep >= 75 ? 0 : (1 + Math.cos((steep - 45) / 30 * Math.PI)) / 2;
+}
+
+// Aim beside the aircraft without moving the eye. For a yaw change a, a horizontal distance h
+// becomes h*cos(a) forward and -h*sin(a) across. The screen x is the latter divided by depth.
+// Leave the lens symmetric so terrain picking, depth effects and the cockpit use their usual rays.
+function besideAircraft(c, fovy, across, below) {
+  const h=Math.hypot(c.x,c.y), elevation=Math.atan2(c.z,h);
+  const tilt=lookTilt(elevation,fovy,below);
+  const q=across*Math.tan(fovy/2)*levelShare(elevation)*Math.cos(tilt);
+  if(!q||h<1e-6)return NOWHERE;
+  const sin=Math.max(-.8,Math.min(.8,-q*Math.hypot(h,c.z)/(h*Math.hypot(1,q))));
+  const cos=Math.sqrt(1-sin*sin);
+  return {x:sin*(c.x*sin-c.y*cos),y:sin*(c.y*sin+c.x*cos),z:0};
 }
 // The height above the aircraft of the point that a camera at `offset` sees `tilt` radians over it.
 export function liftFor(offset, tilt) {
@@ -163,7 +178,7 @@ export class ChaseFollow {
     this.reset();
   }
   // A new follow: the spring starts from the heading then and, in the heading style, the camera eases in behind.
-  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.aside = null; this.origin = null; this.settle = null; this.leapt = false;}
+  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.aside = null; this.origin = null; this.settle = null; this.leapt = false; this.across = 0; this.shift = NOWHERE;}
   // The aircraft is at another time of its flight than a moment ago (a day played from elsewhere, a slider): that is no
   // turn to follow. The view goes round with it in that very frame and keeps its place.
   leap() {this.leapt = true;}
@@ -210,11 +225,13 @@ export class ChaseFollow {
     this.heading = this.spring.value; this.at = now; this.settle = null;
     this.lift = lift; this.origin = {x: origin.x, y: origin.y, z: origin.z};
     this.aside = aside && Math.hypot(aside.x, aside.y, aside.z) > 1e-3 ? {from: {...aside}, now: {...aside}, began: now} : null;
+    this.shift = this.aside?.now ?? NOWHERE;
+    this.across = 0;
   }
   // How far the camera's frame stands above the aircraft: only while it is still the frame the last step set.
   liftAt(origin) {return this.lift && near(origin, this.origin) ? this.lift : 0;}
-  // How far beside the aircraft and that height it stands while a move that a hand has stopped glides to its end (take).
-  asideAt(origin) {return this.aside && near(origin, this.origin) ? this.aside.now : NOWHERE;}
+  // An open panel and a move a hand stopped can each shift the view beside the aircraft.
+  asideAt(origin) {return this.shift !== NOWHERE && near(origin, this.origin) ? this.shift : NOWHERE;}
 
   /**
    * One frame of following. `offset` is the camera's offset from the frame it rides in now (east, north, up metres:
@@ -225,7 +242,7 @@ export class ChaseFollow {
    * point to look at, written to `aim` and returned with the move made (degrees turned, the lift before and after) and
    * whether an easing set the pose, and whether the point is `off` the aircraft.
    */
-  step({offset, origin, anchor, up, heading, now, key, fovy, height, aim = {x: 0, y: 0, z: 0}, hold = false}) {
+  step({offset, origin, anchor, up, heading, now, key, fovy, height, below = this.settings.below, across = 0, aim = {x: 0, y: 0, z: 0}, hold = false}) {
     const s = this.settings, from = this.liftAt(origin), held = this.asideAt(origin);
     const c = {x: offset.x + held.x, y: offset.y + held.y, z: offset.z + from + held.z};
     if (key !== this.key) {
@@ -255,13 +272,24 @@ export class ChaseFollow {
       }
     }
     this.heading = smooth;
-    const want = chase ? lookLift(c, fovy, uncoveredBelow(height, this.cover.top, this.cover.bottom, s.below)) : 0;
+    const framing = !hold && (chase || below === 0);
+    const down = framing ? uncoveredBelow(height, this.cover.top, this.cover.bottom, below) : 0;
+    const goal = framing && Number.isFinite(across) ? across : 0;
+    this.across += (goal-this.across)*-Math.expm1(-dt/.16);
+    if(hold || Math.abs(goal-this.across)<1e-5)this.across=goal;
+    const side = this.across ? besideAircraft(c, fovy, this.across, down) : NOWHERE;
+    const want = down ? lookLift(side===NOWHERE?c:{x:c.x-side.x,y:c.y-side.y,z:c.z}, fovy, down) : 0;
     let lift = hold ? 0 : dt > 0 ? from + (want - from) * -Math.expm1(-dt / s.lift_s) : from;
     if (!want && Math.abs(lift) < 1e-3) lift = 0;
     this.lift = lift;
-    const gone = held === NOWHERE || hold ? 1 : Math.min(1, Math.max(0, (now - this.aside.began) / (s.aside_s * 1000)));
-    const share = 1 - gone * gone * (3 - 2 * gone), left = share > 0 ? this.aside.now = scaled(this.aside.from, share) : NOWHERE;
-    if (left === NOWHERE) this.aside = null;
+    const gone = !this.aside || held === NOWHERE || hold ? 1 : Math.min(1, Math.max(0, (now - this.aside.began) / (s.aside_s * 1000)));
+    const share = 1 - gone * gone * (3 - 2 * gone);
+    let left = side;
+    if (share > 0) {
+      const moving = this.aside.now = scaled(this.aside.from, share);
+      left = {x:moving.x+side.x, y:moving.y+side.y, z:moving.z};
+    } else this.aside = null;
+    this.shift = left;
     offset.x = c.x - left.x; offset.y = c.y - left.y; offset.z = c.z - lift - left.z;
     const rise = lift + left.z;
     aim.x = anchor.x + up.x * rise; aim.y = anchor.y + up.y * rise; aim.z = anchor.z + up.z * rise;

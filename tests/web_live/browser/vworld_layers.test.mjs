@@ -14,6 +14,33 @@ test('footprint attribution remains visible without relying on the selected imag
 
 // ---------------------------------------------------------------- imagery
 
+test('one ahead-of-pan photograph shares the slot, yields to the centre and leaves with the gesture',()=>{
+  const {C,viewer,layers}=imageryHarness(),seen=[],rad=Math.PI/180;
+  layers.add({aerodtRole:'world_imagery'});
+  Object.assign(C,{Cartesian2:class{},ImageryState:{FAILED:5,INVALID:6},Ellipsoid:{WGS84:{}},Cartographic:{fromCartesian:p=>p}});
+  C.Rectangle.contains=()=>true;
+  viewer.scene.frameState={context:{}};
+  viewer.canvas={clientWidth:960,clientHeight:600};
+  const map=new VWorldImagery(C,viewer);map.apply('vworld_satellite');
+  const layer=map.layers[0];
+  layer.imageryProvider={rectangle:{},tilingScheme:{positionToTileXY:(p,level)=>({x:Math.round(p.longitude/rad*1000),y:level})}};
+  layer.getImageryFromCache=(x,y,level)=>{
+    const image={x,level,referenceCount:1,processStateMachine(){seen.push(x);this.texture={width:256};},releaseReference(){this.referenceCount--;}};
+    return image;
+  };
+  let lon=127;
+  const camera={positionCartographic:{height:800},pickEllipsoid:()=>({longitude:lon*rad,latitude:37.5*rad})};
+  for(let i=0;i<3;i++){lon=127+i*.002;map.prepareForeground(camera,220*i,true);}
+  const ahead=[...map.foreground.values()].filter(image=>image.x>127004);
+  assert.equal(ahead.length,1);
+  assert.equal(ahead[0].level,15);
+  assert.deepEqual(seen,[127000,127002,127004]);
+  map.prepareForeground(camera,470,true);map.prepareForeground(camera,500,true);
+  assert.equal(seen.at(-1),ahead[0].x);
+  map.prepareForeground(camera,710,false);
+  assert.equal(ahead[0].referenceCount,0);
+});
+
 test('foreground photo preparation shares imagery with the terrain and releases its own references on a source change',()=>{
   const {C,viewer,layers}=imageryHarness();
   C.Cartesian2=class{constructor(x,y){Object.assign(this,{x,y});}};

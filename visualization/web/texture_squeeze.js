@@ -1,6 +1,8 @@
 // A picture from a file lies on the graphics card at four bytes a pixel. Here the card itself packs one into blocks of
 // four by four pixels (BC3, which the card of every computer reads directly): a quarter of the memory, and less to
 // fetch for each pixel that is drawn. A few milliseconds of its time once, read back without waiting for it.
+import {prelinkViewport} from './parallel_shader_compile.js';
+
 const PACK=`
 precision highp int;
 uniform highp sampler2D u_from;
@@ -57,6 +59,24 @@ void main(){
 }
 `;
 const pause=ms=>new Promise(done=>setTimeout(done,ms));
+
+// This is a compute draw: it cannot be skipped when the GPU is still linking
+// its program. Start the real viewport program alongside the first downloads.
+// Once a frame has room, use the finished program. Falling through to a
+// synchronous draw on a timer can start the same expensive link twice.
+export async function preparePacking(C,scene,closed){
+  const link=prelinkViewport(C,scene,PACK);
+  if(!link)return;
+  try{
+    while(!closed()&&!scene.context._gl.isContextLost?.()&&!link.warm(1)){
+      scene.requestRender?.();
+      await pause(24);
+    }
+  }finally{
+    link.release();
+  }
+}
+
 // The levels of a picture one below the other in one target, four pixels to a block: [width, height, line it starts at].
 export function packedLevels(width,height){
   const levels=[];

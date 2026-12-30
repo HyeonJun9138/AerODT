@@ -160,7 +160,8 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
       if(!rolling(entity)&&at.distance<rotorNearM)rotorNearM=at.distance;
     }
   }
-  return {...selected,cockpit,pan,nearby,...(carriers.length?{carriers}:{}),
+  const viewGain=globe.viewSoundGain?.(now)??1;
+  return {...selected,cockpit,pan,nearby,...(viewGain<1?{viewGain}:{}),...(carriers.length?{carriers}:{}),
     environment:local&&e?.kind!=='satellite'?{speed:Math.min(1,Math.max(0,speed/80))}:null,place};
 }
 

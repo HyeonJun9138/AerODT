@@ -6,6 +6,20 @@ import {selectedSoundSample,sceneSoundSample,EntitySoundControls} from '../../..
 import {DisplaySamples} from '../../../visualization/web/display_samples.js';
 
 const uam={entity_id:'u1',kind:'uam',flight_phase:'climb',rotor_radps:300,tilt_deg:0,velocity_ecef_mps:[40,0,0]};
+test('the view envelope covers both aircraft engines and nearby traffic, without changing a sound preference',async()=>{
+  const audio=new SelectedEntityAudio({createContext:()=>new Context()});
+  await audio.enable();const level=audio.volume,full=audio.master.gain.value;
+  for(const share of [0,.1,.5,.95,1,0,1]){
+    audio.update({entity:uam,distance:6,viewGain:share});
+    assert.equal(audio.master.gain.value,full*share);
+    assert.equal(audio.roomOut.gain.value,share);
+    assert.equal(audio.volume,level);assert.equal(audio.duckGain.gain.value,1);
+  }
+  audio.update({entity:uam,distance:6,viewGain:0});audio.setVolume(0);
+  audio.update({entity:uam,distance:6});
+  assert.equal(audio.master.gain.value,0);assert.equal(audio.roomOut.gain.value,0);
+  await audio.destroy();
+});
 test('RPM drives pitch, zero is silent, tilt changes mix and distance attenuates',()=>{
   // Speeds such rotors turn at: the flight model hovers near 130 rad/s.
   const a=entitySoundProfile({...uam,rotor_radps:110},100),b=entitySoundProfile({...uam,rotor_radps:140},100);

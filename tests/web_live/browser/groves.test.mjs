@@ -8,7 +8,7 @@ import {KINDS, LIGHT_GLSL, MESH_FRAGMENT, MESH_VERTEX, PATCH_FRAGMENT, PATCH_VER
 import {AFLOAT, MIRRORED, PLAIN} from '../../../visualization/web/river_bus_shader.js';
 import {STANDS, pineShare, standsAt} from '../../../visualization/web/wood_stands.js';
 import {SEASONS} from '../../../visualization/web/season_palette.js';
-import {packedLevels, squeeze} from '../../../visualization/web/texture_squeeze.js';
+import {packedLevels, preparePacking, squeeze} from '../../../visualization/web/texture_squeeze.js';
 
 const kinds = [
   {index: 0, kind: 'tree', where: ['street', 'park', 'estate'], weight: 1, crown_m: 8, height_m: 12, evergreen: false},
@@ -203,6 +203,53 @@ test('packed pictures keep every level down to one pixel, block by block', async
   for (let k = 1; k < levels.length; k++) assert.equal(levels[k].top, levels[k - 1].top + levels[k - 1].lines, 'one below the other');
   assert.ok(16 * blocks.reduce((a, b) => a + b) < .26 * 4 * 2048 * 4096 * 4 / 3, 'a quarter of the memory');
   assert.equal(await squeeze({PixelFormat: {RGBA_DXT5: 1}}, {s3tc: false, webgl2: true}, {width: 8, height: 8}), null, 'a card that cannot keeps the plain picture');
+});
+
+test('a first tree sheet can prepare its packer during transfer and release the extra reference on exit',async()=>{
+  const shader={destroy(){released++;}},gl={getExtension:()=>({})};
+  let warmed=0,released=0,closed=false;
+  class DrawCommand{}
+  DrawCommand.prototype.aerodtParallelCompile={warm(context,program,frame,budget){
+    assert.equal(context,gl);assert.equal(program,shader);
+    assert.equal(frame,1);assert.equal(budget,1);
+    return ++warmed===2;
+  }};
+  const scene={frameState:{frameNumber:1},context:{_gl:gl,createViewportQuadCommand(source){
+    assert.match(source,/uniform highp sampler2D u_from/);return {shaderProgram:shader};
+  }}};
+  const start=()=>preparePacking({DrawCommand},scene,()=>closed);
+  const first=start();
+  assert.equal(warmed,1,'the first link does not block the transfer');
+  await first;
+  assert.deepEqual([warmed,released],[2,1]);
+  const close=start();closed=true;await close;
+  assert.deepEqual([warmed,released],[3,2]);
+  gl.isContextLost=()=>true;closed=false;await start();
+  assert.deepEqual([warmed,released],[3,3],'no new link on a lost context');
+  scene.context._gl={getExtension:()=>null};await start();
+  assert.deepEqual([warmed,released],[3,3],'no parallel compilation on this card');
+});
+
+test('a broken download or a lost context leaves no tree sheet or program waiting behind the new view',async t=>{
+  let lost=false,finished=false,images=0,links=0,freed=0;
+  class DrawCommand{}
+  DrawCommand.prototype.aerodtParallelCompile={warm(){links++;return finished;}};
+  const context={webgl2:true,s3tc:true,_gl:{getExtension:()=>({}),isContextLost:()=>lost},
+    createViewportQuadCommand(){return {shaderProgram:{destroy(){freed++;}}};}};
+  const grove=Object.assign(Object.create(Groves.prototype),{kitRoot:'',measure:async()=>{},
+    C:{DrawCommand,TextureWrap:{}},scene:{frameState:{frameNumber:1},context}});
+  const read=()=>grove.sheets({color:'c',normal:'n',size:[4,4]},'color','normal','size');
+  const old=globalThis.createImageBitmap;
+  t.after(()=>{finished=true;if(old)globalThis.createImageBitmap=old;else delete globalThis.createImageBitmap;});
+  globalThis.createImageBitmap=async()=>{images++;return {close(){images--;}};};
+  t.mock.method(globalThis,'fetch',async url=>({ok:lost||url==='c',blob:async()=>({})}));
+  await assert.rejects(read(),/No n/);
+  await new Promise(done=>setTimeout(done,40));
+  assert.deepEqual([images,links,freed],[0,1,1]);
+  lost=true;
+  assert.equal(await read(),null);
+  assert.equal(images,0);
+  assert.equal(links,1,'no link after loss');
 });
 
 test('bare crowns are told from blossom and from leaves: only they are drawn as a haze', () => {
