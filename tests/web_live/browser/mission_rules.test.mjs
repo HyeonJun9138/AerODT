@@ -7,8 +7,26 @@ import {forecastOf, flownTimes, routeShape, wayOf} from '../../../solutions/aam/
 import {areaOf, held, nameSides, onPicture, viewOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_map.js';
 import {FLIGHT_LOG_MAX, flightLog, rememberFlight} from '../../../solutions/aam/flight_simulation/ui/mission/flight_log.js';
 import {findItems} from '../../../solutions/aam/flight_simulation/ui/mission/mission_composer.js';
-import {fieldOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_page.js';
+import {fieldOf, MissionPage} from '../../../solutions/aam/flight_simulation/ui/mission/mission_page.js';
+import {fakeDocument} from './fake_dom.mjs';
+import {ViewSettings} from '../../../platform/web/view_settings.js';
+import {buildElement} from '../../../platform/web/dom_builder.js';
+import {DEFAULT_SCENE_LOOK, SCENE_TIMES, SCENE_WEATHER, sceneLook} from '../../../visualization/web/scene_look.js';
 import {AREAS} from '../../../solutions/aam/flight_simulation/ui/mission/maps/areas.js';
+
+test('mission wind buttons, direction, exact speed and the departure summary share one setting', () => {
+  const view = new ViewSettings(), scene = {choices: {time: SCENE_TIMES, weather: SCENE_WEATHER}, normalize: sceneLook, defaults: DEFAULT_SCENE_LOOK};
+  const weather = MissionPage.prototype.makeWeather.call({document: fakeDocument, view, service: {scene},
+    el: (...args) => buildElement(fakeDocument, ...args)});
+  const root = weather.node();
+  root.querySelectorAll('button').find(b => b.getAttribute('data-wind-speed') === 'moderate').click();
+  assert.equal(view.value.wind.speed, 6);
+  const from = root.querySelector('select'), speed = root.querySelectorAll('input').find(i => i.getAttribute('data-wind-number') === 'speed');
+  from.value = '90'; from.onchange();
+  speed.value = '4.5'; speed.onchange();
+  assert.equal(weather.words({calm: false})[1], '동풍 4.5 m/s');
+  assert.equal(weather.words({calm: true})[1], '무풍');
+});
 
 const item = (modelId, name, extra = {}) => ({modelId, name, preview: `/p/${modelId}.webp`, task: {}, ...extra});
 const crafts = craftList([

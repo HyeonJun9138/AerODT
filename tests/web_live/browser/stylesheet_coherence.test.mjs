@@ -51,9 +51,15 @@ test('a study holds the flight styles at their intended position until a live ma
       href,dataset:{studio:attrs.match(/data-studio="([^"]+)"/)?.[1]},removeAttribute(key){if(key==='rel')this.asleep=true;},
     }));
     const content={querySelectorAll:selector=>selector.includes(':not')?links.filter(l=>l.dataset.studio!=='all'):links};
-    const used=[],document={documentElement:{dataset:{startStudio}},head:{append:e=>used.push(e)},getElementById:()=>({content})};
+    const panels=html.match(/<template id="map-panel-styles">([\s\S]*?)<\/template>/)[1];
+    const used=[],panelTemplate={content:{querySelector(selector){
+      assert.equal(selector,'link[data-studio="mission"]');
+      return panels.match(/<link [^>]*href="([^"]+)"[^>]*data-studio="mission"/)?.[1];
+    }},after:link=>used.push(link)};
+    const document={documentElement:{dataset:{startStudio}},head:{append:e=>used.push(e)},
+      getElementById:id=>id==='map-panel-styles'?panelTemplate:{content}};
     new Function('document',boot)(document);
-    assert.deepEqual(used,[content]);
+    assert.deepEqual(used,startStudio==='mission'?['/static/display_settings.css',content]:[content]);
     const active=links.filter(l=>!l.asleep).map(l=>l.href).join(' ');
     for(const sheet of ['vertiport_studio.css','design_page.css','route_studio.css','traffic_editor.css','psu_lab.css','map_cards.css'])
       assert.equal(active.includes(sheet),startStudio==='studies',sheet);

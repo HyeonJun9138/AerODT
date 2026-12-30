@@ -1054,5 +1054,13 @@
       "Tuned climb and descent response by aircraft and improved recovery from excessive acceleration or nose-down motion when ending a descent after slowing down.",
       "In manual KP-2A flight, the rear lift rotors stop at full forward conversion and restart in sequence on the return to vertical flight."
     ]
+  },
+  {
+    "ko": [
+      "임무 생성의 날씨 선택 버튼과 슬라이더, 수치를 정렬했습니다. 풍속과 풍향을 바꾸면 비행 조건에 반영되고, 숫자 입력을 펼쳐도 비행 시작 버튼을 가리지 않습니다."
+    ],
+    "en": [
+      "Aligned weather controls and values in mission setup. Wind changes now apply to the flight, and expanding exact values keeps Start flight clear."
+    ]
   }
 ]

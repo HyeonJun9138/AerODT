@@ -245,7 +245,7 @@ export class MissionPage {
   // The rows of the one weather setting and the one wind setting, lent to the list of this page.
   makeWeather() {
     const {document, view, language} = this, {choices, normalize, defaults} = this.service.scene, chosen = (max = 15) => windOf(view.value.wind, {max, aam: !['vertical', 'runway'].includes(this.state?.craft?.group)});
-    const wind = windRow({document, language, id: id => 'mission-wind-' + id, max: 15, change: value => view.set('wind', value)});
+    const wind = windRow({document, language, id: id => 'mission-wind-' + id, max: 15, change: wind => view.set({wind})});
     let box = null;
     return {
       words: ({calm}) => {

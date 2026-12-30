@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/static/psu_panel.css?v=20261217-psu-region">
 <link rel="stylesheet" href="/static/decision_panel.css">
 <link rel="stylesheet" href="/static/scenario_control.css">
-<link rel="stylesheet" href="/static/display_settings.css">
+<link rel="stylesheet" href="/static/display_settings.css" data-studio="mission">
 <link rel="stylesheet" href="/static/selection_panel.css?v=20260911-stable-readouts">
 <link rel="stylesheet" href="/static/stakeholder_workspace.css?v=20260929-uam-gui-repair-1">
 <link rel="stylesheet" href="/static/simulation.css?v=20261119-tools">
@@ -106,6 +106,10 @@ const currentStudio=document.documentElement.dataset.startStudio;
 if(!currentStudio){
   const panels=document.getElementById('map-panel-styles');
   panels.after(panels.content);
+}else if(currentStudio==='mission'){
+  // The planner uses the weather controls before the flight map opens.
+  const panels=document.getElementById('map-panel-styles');
+  panels.after(panels.content.querySelector('link[data-studio="mission"]'));
 }
 if(['mission','studies','orbit'].includes(currentStudio)){
   // Keep the other sheets in place for the first flight, in their original order.

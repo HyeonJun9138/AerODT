@@ -11,9 +11,11 @@ const body = name => { const at = parts.indexOf('export function ' + name + '(')
 test('a question that would lose work starts with the hand on 취소, any other on what it offers', () => {
   assert.match(body('ask'), /\(danger \? stay : go\)\.focus\(\)/);
 });
-test('a menu ends at its button: its room is set before its height is measured', () => {
+test('a menu stays beside its button when rows unfold or disappear', () => {
   const menu = body('openMenu');
-  assert.ok(menu.indexOf("root.style.maxHeight = (below") < menu.indexOf('const high = root.offsetHeight'));
+  assert.match(menu,/root.style.maxHeight = \(below .* : at.top - 14\)/);
+  assert.match(menu,/root.style.bottom = below \? 'auto' : innerHeight - at.top \+ 6/);
+  assert.match(menu,/root.style.top = below \? at.bottom \+ 6 \+ 'px' : 'auto'/);
 });
 test('a strip that is kept stays above the sheet of a phone', () => {
   assert.match(body('bottomStrip'), /keep\(on\).*data-strip/);

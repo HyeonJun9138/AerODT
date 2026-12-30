@@ -111,12 +111,14 @@ export function openMenu(anchor, rows, {label = '', align = 'start', side = 'bel
     delete root.dataset.sheet;
     root.style.maxHeight = '';
     const at = anchor.getBoundingClientRect(), wide = root.offsetWidth, natural = root.offsetHeight, {innerWidth, innerHeight} = view;
-    const below = side === 'below' ? at.bottom + 6 + natural <= innerHeight - 8 || at.top < innerHeight - at.bottom : at.top - 6 - natural < 8;
-    // The room first, then the height it really takes there: a long list above its button must end at the button.
+    const moreBelow = at.top < innerHeight - at.bottom;
+    const below = side === 'below' ? at.bottom + 6 + natural <= innerHeight - 8 || moreBelow : at.top - 6 - natural < 8 && moreBelow;
+    // Pin the near edge. Weather rows can unfold or disappear after the menu opens.
     root.style.maxHeight = (below ? innerHeight - at.bottom - 14 : at.top - 14) + 'px';
-    const high = root.offsetHeight;
     const left = Math.max(8, Math.min(align === 'end' ? at.right - wide : at.left, innerWidth - wide - 8));
-    root.style.left = left + 'px'; root.style.top = Math.max(8, below ? at.bottom + 6 : at.top - 6 - high) + 'px';
+    root.style.left = left + 'px';
+    root.style.top = below ? at.bottom + 6 + 'px' : 'auto';
+    root.style.bottom = below ? 'auto' : innerHeight - at.top + 6 + 'px';
     root.style.transformOrigin = `${Math.round(at.left + at.width / 2 - left)}px ${below ? '0' : '100%'}`;
   };
   // Inside an open modal dialog the menu lives there, or the dialog would hold its presses back.
