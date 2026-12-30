@@ -135,7 +135,8 @@ test('the stick flies the aircraft: axes become a command, buttons change mode, 
   const flying = input.update(0.05);
   assert.equal(flying.input_source, 'joystick');
   assert.ok(flying.roll > 0.4 && flying.pitch < -0.2, 'the stick is in the command');
-  assert.equal(flying.throttle, 1, 'the lever pushed forward is full power');
+  assert.equal(input.lever, 1);
+  assert.ok(flying.throttle > .13, 'the lever pushed forward asks for the full climb');
   assert.equal(flying.flight_mode, 'multirotor');
   assert.deepEqual(looks, [], 'a centred head switch moves nothing');
 
@@ -176,7 +177,7 @@ test('a stick unplugged mid-flight stops commanding a turn but does not drop the
   input.start();
   const held = input.update(0.05);
   assert.equal(held.roll, 1);
-  assert.equal(held.throttle, 1);
+  assert.equal(input.lever, 1);
 
   pads = [];
   const orphaned = input.update(0.05);
@@ -184,7 +185,8 @@ test('a stick unplugged mid-flight stops commanding a turn but does not drop the
   assert.equal(orphaned.roll, 0, 'attitude goes neutral');
   assert.equal(orphaned.pitch, 0);
   assert.equal(orphaned.yaw, 0);
-  assert.equal(orphaned.throttle, 1, 'power is retained, the way releasing the keys retains it');
+  assert.equal(input.lever, 1, 'the lever is retained, the way releasing the keys retains it');
+  assert.ok(orphaned.throttle > .13);
   assert.ok(actions.includes('device_lost'));
   assert.equal(actions.filter(a => a === 'device_lost').length, 1, 'said once, not every frame');
   input.update(0.05);

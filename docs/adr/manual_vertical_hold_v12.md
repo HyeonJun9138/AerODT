@@ -2,6 +2,9 @@
 
 Date: 2026-09-21
 
+Since 2026-12-31 the lever of a stick and of the cabin is graded evenly before it reaches this law:
+`20261231_even_throttle.md`.
+
 ## User-approved contract
 
 Supersedes v11 throttle grading. The user explicitly requested 10% automatic
