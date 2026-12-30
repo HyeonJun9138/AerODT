@@ -70,18 +70,22 @@ function open(meshes) {
 
 test('the side of a tube is level on top and a quarter of a circle down to its edge', () => {
   const side = tubeSide(150, 38, 150);
-  assert.deepEqual(side[0], [112, 38, 0, 1]); close(side.at(-1)[0], 150); close(side.at(-1)[1], 0);
+  assert.deepEqual(side[0].slice(0, 4), [112, 38, 0, 1]); close(side.at(-1)[0], 150); close(side.at(-1)[1], 0);
   for (const [out, up, beyond, high] of side) {close(Math.hypot(out - 112, up), 38); close(Math.hypot(beyond, high), 1);}
   // What a neighbour takes over ends there, at the height the whole one has.
   const taken = tubeSide(150, 38, 130);
   assert.ok(taken.every(([out]) => out <= 130)); close(Math.hypot(taken.at(-1)[0] - 112, taken.at(-1)[1]), 38);
   assert.ok(tubeSide(150, 38, 60).every(([out, up]) => out === 60 && up === 38));
+  // The light goes down over the whole width, and what it does at a spot depends on nothing but how far out that is.
+  const leans = [...[0, 30, 60, 90, 112].map(far => tubeSide(150, 38, far)[0][4]), ...side.slice(1).map(corner => corner[4])];
+  assert.ok(leans[0] === 0 && leans.every((lean, k) => !k || lean > leans[k - 1])); close(leans.at(-1), 1); close(leans[2], 60 / 112 * leans[4]);
 });
 
 test('a lone corridor is a closed tube as wide as asked, climbs level at both ends and is round where nothing goes on', () => {
   const [mesh] = corridorTubes(network({a: [0, 0, 300], b: [3000, 0, 600]}, [['a', 'b', 300]]));
   close(mesh.length, 3000, .01); close(mesh.middle[2], 450);
-  assert.equal(mesh.positions.length, mesh.normals.length); assert.equal(mesh.strength, undefined, 'all of it is there');
+  assert.equal(mesh.positions.length, mesh.normals.length); assert.equal(mesh.positions.length, mesh.leans.length);
+  assert.ok(Math.min(...mesh.leans) === -1 && Math.max(...mesh.leans) === 1, 'to the right of the middle less than nothing'); assert.equal(mesh.strength, undefined, 'all of it is there');
   assert.ok(mesh.indices.every(index => index >= 0 && index < mesh.positions.length));
   assert.equal(open([mesh]), 2 * ROUND_END, 'no gap anywhere in it');
   const corners = local(mesh.positions);

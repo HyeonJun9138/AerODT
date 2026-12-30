@@ -2,16 +2,16 @@
 // Draws the route network on the globe: waypoints as points at their
 // altitude (sized like the satellites, a little larger), and what is flown as
 // see-through bodies that go into each other: an upright tube over every FATO,
-// a round tube for the climb or the approach of each of its links, and flat
-// ones for everything flown level, which bend the way an aircraft turns.
+// one for each way between a vertiport and the corridors, and wider ones
+// for everything flown level, which bend the way an aircraft turns.
 // Geometry comes from route_geometry.js, terminal_tubes.js and
 // corridor_tubes.js; this layer resolves ground and deck heights, converts
 // to world positions and draws. It holds no definitions of its own:
 // the network it is shown is the truth. Hover and selection change colours in
 // place rather than redrawing, so pointing at things costs nothing.
-import {cruiseEnd, distanceMetres, localVector, profilePositions} from './route_geometry.js';
+import {cruiseEnd, distanceMetres, profilePositions} from './route_geometry.js';
 import {corridorTubes} from './corridor_tubes.js';
-import {CLIMB_TUBE_M, terminalTubes} from './terminal_tubes.js';
+import {padTube, TOP_HALF_M, TOP_RISE_M, wayTube} from './terminal_tubes.js';
 import {terminalPartM} from './route_curves.js';
 import {groundMarkerPixels} from './render_policy.js';
 import {corridorAppearance, corridorFadeBegin, setCorridorReach, tubesReady} from './corridor_appearance.js';
@@ -571,12 +571,14 @@ export class RouteLayer {
     this.world(mesh.positions).forEach((p, i) => {values[3 * i] = p.x; values[3 * i + 1] = p.y; values[3 * i + 2] = p.z;});
     const indices = values.length / 3 > 65535 ? new Uint32Array(mesh.indices) : new Uint16Array(mesh.indices);
     const attributes = {position: new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values})};
-    // Which way each corner faces, and how much of the body is there. Every instance of the
-    // primitive has to carry both or none can.
+    // Which way each corner faces, how far it leans outwards for the light and how much of the body is there.
+    // Every instance of the primitive has to carry all of it or none can.
     if (this.solid) {
       const normals = new Float32Array(mesh.normals.length * 3);
       mesh.normals.forEach((n, i) => {normals.set(outward(mesh.positions[i], n), 3 * i);});
       attributes.normal = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 3, values: normals});
+      attributes.lean = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 1,
+        values: Float32Array.from(mesh.leans ?? mesh.normals.map(n => Math.hypot(n[0], n[1])))});
       attributes.strength = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 1,
         values: mesh.strength ? Float32Array.from(mesh.strength) : new Float32Array(mesh.positions.length).fill(1)});
     }
@@ -626,33 +628,38 @@ export class RouteLayer {
         widest.set(id, Math.max(widest.get(id) ?? 0, width));
       }
     }
+    // What is flown between the pads of a vertiport and one waypoint is one way, whatever number of links it is.
+    const ways = new Map();
     for (const {link, leg} of legs) {
-      if (!(leg?.level > 0)) continue;
+      if (!leg) continue;
       const {id} = leg.place.node, key = `${id} ${leg.pad.node.vertiport}`;
+      if (!ways.has(key)) ways.set(key, {id: `way:${link.id}`, links: [], pads: [], end: leg.place, melt: MELT_M});
+      const way = ways.get(key);
+      way.links.push(link.id); way.pads.push(leg.pad); way.melt = Math.min(way.melt, Math.max(0, leg.level));
+      if (!(leg.level > 0)) continue;
       if (!corridors.has(key)) corridors.set(key, {id: `trunk:${link.id}`, links: [], from: leg.place, tops: [], places: [id, null], width: widest.get(id) ?? CORRIDOR_WIDTH_M, pads: []});
       const trunk = corridors.get(key);
       trunk.links.push(link.id); trunk.tops.push(leg.top); trunk.pads.push(leg.pad); trunk.ways |= leg.outward ? 1 : 2;
     }
     // The pads of a deck lie side by side: their common corridor leads to the middle of them, as far as the farthest.
-    for (const trunk of corridors.values()) if (trunk.tops) {
+    for (const [key, trunk] of corridors) if (trunk.tops) {
       const {from: place, tops} = trunk, mean = field => tops.reduce((sum, top) => sum + top[field], 0) / tops.length;
       const middle = {longitude: mean('longitude'), latitude: mean('latitude')};
       const share = Math.max(...tops.map(top => distanceMetres(place, top))) / (distanceMetres(place, middle) || 1);
       const at = field => place[field] + (middle[field] - place[field]) * share;
-      trunk.to = {longitude: at('longitude'), latitude: at('latitude'), height: place.height};
+      ways.get(key).end = trunk.to = {longitude: at('longitude'), latitude: at('latitude'), height: place.height};
       const over = field => trunk.pads.reduce((sum, pad) => sum + pad[field], 0) / trunk.pads.length;
       trunk.deck = {longitude: over('longitude'), latitude: over('latitude'), height: over('base')};
     }
     const instances = [], roads = [...corridors.values()], cruise = this.segmentColor(CORRIDOR_SEGMENT);
     this.solid = tubesReady(C);
-    // Its end is just wide enough for the climbs that lead into it.
+    // At its end it is as narrow and low as the way that leads into it.
     const drawn = new Set(roads);
     if (this.solid) for (const road of roads) if (road.tops) {
-      const {east, north} = localVector(road.from, road.to), length = Math.hypot(east, north) || 1;
-      // One that hardly comes out of the cruise corridor it leaves is none: the climbs lead into that.
+      const length = distanceMetres(road.from, road.to);
+      // One that hardly comes out of the cruise corridor it leaves is none: the way to the deck begins in that.
       if (length < road.width / 2 + MELT_M && arms.get(road.from.node.id)) {drawn.delete(road); continue;}
-      const aside = road.tops.map(top => {const v = localVector(road.from, top); return Math.abs(v.east * north - v.north * east) / length;});
-      road.nose = {half: Math.min(road.width / 2, Math.max(...aside) + 1.5 * CLIMB_TUBE_M), rise: 1.2 * CLIMB_TUBE_M, melt: Math.min(MELT_M, length / 2)};
+      road.nose = {half: Math.min(road.width / 2, TOP_HALF_M), rise: TOP_RISE_M, melt: Math.min(MELT_M, length / 2)};
     }
     const fill = (id, mesh, css, look) => {instances.push(this.meshInstance(mesh, css, look.alpha ?? FILL_ALPHA, id)); this.fills.set(id, {css, links: [], ...look});};
     this.lightRoads = roads;
@@ -664,16 +671,19 @@ export class RouteLayer {
       fill(wide[index].id, mesh, cruise, {links: wide[index].links});
       wide[index].middle = mesh.middle;
     });
-    // What stands over a pad: the upright tube, and the climbs and approaches of the links that fit it.
-    const bodies = new Map(), slender = {alpha: CLIMB_ALPHA, hoverAlpha: CLIMB_ALPHA_HOVER};
+    // The ways down to the decks go on in the colour of the corridors. Over each pad stands an upright tube in its own.
+    const bodies = new Set();
+    if (this.solid) for (const way of ways.values()) {
+      const mesh = wayTube(way);
+      if (!mesh) continue;
+      fill(way.id, mesh, cruise, {links: way.links});
+      for (const id of way.links) bodies.add(id);
+    }
     if (this.solid) for (const {node, longitude, latitude, base, height} of this.placed.values()) {
       if (node.kind !== 'fato') continue;
       const hover = Math.max(height, this.linkEndpoints({from: node.id, to: node.id}).to.height, base + 1);
-      const ways = legs.filter(({leg}) => leg?.pad.node.id === node.id).map(({link, leg}) => ({id: link.id, height: leg.pad.height, top: leg.top, melt: leg.level < CORRIDOR_WIDTH_M / 2 + MELT_M ? leg.level : MELT_M}));
-      const {upright, ways: climbs} = terminalTubes({longitude, latitude, base, height: hover}, ways);
       const css = node.role === 'takeoff' ? this.segmentColor('C') : node.role === 'landing' ? this.segmentColor('G') : ROLE_COLORS.both;
-      fill(`hub:${node.id}`, upright, css, {node: node.id, ...slender});
-      for (const [id, mesh] of climbs) bodies.set(id, mesh);
+      fill(`hub:${node.id}`, padTube({longitude, latitude, base, height: hover}), css, {node: node.id, alpha: CLIMB_ALPHA, hoverAlpha: CLIMB_ALPHA_HOVER});
     }
     const name = (link, mid, css) => this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`,
       {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}), aerodtRoute: {kind: 'link', id: link.id}});
@@ -684,20 +694,17 @@ export class RouteLayer {
     }
     for (const {link, from, to, leg} of legs) {
       const css = this.segmentColor(link.segment);
-      const body = bodies.get(link.id);
-      if (body) {
-        fill(`link:${link.id}`, body, css, {links: [link.id], ...slender});
-        const positions = leg.outward ? body.path : body.path.toReversed();
-        this.lines.set(link.id, {entity: null, css, positions, world: this.world(positions)});
-        name(link, body.path[body.path.length >> 1], css);
-        continue;
-      }
       // A link that does not fit its FATO any more is a line from end to end. Where no body can be drawn, one that does is a
       // line over its climb or approach.
       const own = this.terminalLeg(from, to);
       const positions = leg ? leg.outward ? profilePositions(leg.pad, leg.top) : profilePositions(leg.top, leg.pad)
         : own ? this.legPositions(own) : profilePositions(from, to);
       const world = this.world(positions);
+      if (bodies.has(link.id)) {
+        this.lines.set(link.id, {entity: null, css, positions, world});
+        name(link, ['longitude', 'latitude', 'height'].map(field => (leg.pad[field] + leg.top[field]) / 2), css);
+        continue;
+      }
       const line = this.add({polyline: {positions: world, width: LINE_WIDTH, material: this.color(css, LINE_ALPHA), arcType: C.ArcType?.NONE,
         distanceDisplayCondition: this.within()}, aerodtRoute: {kind: 'link', id: link.id}});
       this.lines.set(link.id, {entity: line, css, positions, world}); this.far.set(line, 0);
@@ -1020,9 +1027,20 @@ export class RouteLayer {
     if (typeof id === 'string') {
       const [kind, rest] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
       if (kind === 'hub' && rest) return {kind: 'node', id: rest};
+      if (kind === 'way' && rest) return {kind: 'link', id: this.lineNear(this.fills.get(id)?.links ?? [], pointer) ?? rest};
       if ((kind === 'link' || kind === 'trunk') && rest) return this.markerNear(rest, pointer) ?? {kind: 'link', id: rest};
     }
     return null;
+  }
+  // Which of the links that share a body is flown nearest to the pointer.
+  lineNear(links, pointer) {
+    const project = this.C.SceneTransforms?.worldToWindowCoordinates;
+    let least = Infinity, found = null;
+    for (const id of pointer && project ? links : []) for (const place of this.lines.get(id)?.world ?? []) {
+      const at = project(this.scene, place), away = at ? Math.hypot(at.x - pointer.x, at.y - pointer.y) : Infinity;
+      if (away < least) {least = away; found = id;}
+    }
+    return found;
   }
   // The waypoint of a link that lies under the pointer, or right beside it.
   markerNear(linkId, pointer) {

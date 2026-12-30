@@ -317,8 +317,14 @@ test('the name of a link to a pad stands half way up its climb, whichever way it
   const pad = {...fatos[0], role: 'both'}, out = {...nodes[0], id: 'far', latitude: pad.latitude + 3000 / 111320, longitude: pad.longitude, altitude_m: 92};
   await layer.show({nodes: [out], fatos: [pad], links: [{id: 'up', name: '출발', from: pad.id, to: 'far', segment: 'C', width_m: null},
     {id: 'down', name: '도착', from: 'far', to: pad.id, segment: 'G', width_m: null}]});
-  assert.deepEqual([...layer.fills.keys()], ['trunk:up', `hub:${pad.id}`, 'link:up', 'link:down'], 'both are drawn as tubes, and share the corridor from where they end');
-  assert.deepEqual(layer.fills.get('trunk:up').links, ['up', 'down']);
+  assert.deepEqual([...layer.fills.keys()], ['trunk:up', 'way:up', `hub:${pad.id}`], 'both share one tube to the deck, and the corridor from where it ends');
+  for (const id of ['trunk:up', 'way:up']) assert.deepEqual(layer.fills.get(id).links, ['up', 'down']);
+  // Pointed at, the tube is the link that is flown nearest to the pointer.
+  assert.deepEqual(layer.pick({id: 'way:up'}), {kind: 'link', id: 'up'});
+  layer.C.SceneTransforms = {worldToWindowCoordinates: (_, place) => ({x: place.x, y: place.y})};
+  const [x, y] = layer.lines.get('down').positions[3];
+  layer.lines.get('up').world = layer.lines.get('up').world.map(place => ({...place, x: place.x + 40}));
+  assert.deepEqual(layer.pick({id: 'way:up'}, {x, y}), {kind: 'link', id: 'down'});
   const along = entities.values.filter(e => e.label && e.aerodtRoute?.kind === 'link').map(e => Math.round((e.position.y - pad.latitude) * 111320));
   assert.equal(along.length, 2);
   assert.ok(along.every(metres => Math.abs(metres - 400) < 25), `${along} m from the pad`);

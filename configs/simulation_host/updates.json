@@ -932,5 +932,15 @@
     "en": [
       "Routes, climbs and approaches shown as see-through tubes without outlines, joined smoothly where they meet and where they lead to a vertiport"
     ]
+  },
+  {
+    "ko": [
+      "이착륙 경로를 방향별 통 하나로 묶어 항로에서 버티포트까지 자연스럽게 이어지도록 표시",
+      "항로 통에 가운데에서 가장자리로 짙어지는 그라데이션 적용"
+    ],
+    "en": [
+      "Climbs and approaches joined into one tube per direction, running from the route down to the vertiport",
+      "Route tubes shaded softly from the middle to the edges"
+    ]
   }
 ]

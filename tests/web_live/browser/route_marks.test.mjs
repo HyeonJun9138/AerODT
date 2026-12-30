@@ -3,9 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TUBE_CLEAR, TUBE_SHADE, TUBE_THIN, corridorAppearance, tubesReady} from '../../../visualization/web/corridor_appearance.js';
-import {CLIMB_ALPHA, CLIMB_ALPHA_HOVER, EDGE_COLOR, FATO_NODE_RADIUS_M, FILL_ALPHA, LINE_WIDTH, NODE_CORE, NODE_CORE_ALPHA,
+import {CLIMB_ALPHA, CLIMB_ALPHA_HOVER, EDGE_COLOR, FATO_NODE_RADIUS_M, FILL_ALPHA, FILL_ALPHA_HOVER, LINE_WIDTH, NODE_CORE, NODE_CORE_ALPHA,
   NODE_GROUND_METRES, NODE_HOLLOW_FROM, NODE_PIXELS, QUIET_ALPHA, RouteLayer} from '../../../visualization/web/route_layer.js';
-import {PAD_TUBE_M} from '../../../visualization/web/terminal_tubes.js';
 import {RouteGeometryFade} from '../../../visualization/web/route_geometry_fade.js';
 
 class Cartesian3 {constructor(x = 0, y = 0, z = 0) {Object.assign(this, {x, y, z});} static fromDegrees(lon, lat, h = 0) {return new Cartesian3(lon, lat, h);}}
@@ -69,11 +68,12 @@ test('a body is drawn without a line, by its shades alone, and only the side tha
   const C = {...whole(), CullFace: {BACK: 'back'}};
   assert.equal(tubesReady(C), true);
   const appearance = corridorAppearance(C, {reach: 20000, begin: .6}), {vertexShaderSource: vertex, fragmentShaderSource: fragment} = appearance;
-  for (const name of ['vec3 normal', 'float strength', 'float batchId']) assert.ok(vertex.includes(`in ${name};`), name);
+  for (const name of ['vec3 normal', 'float lean', 'float strength', 'float batchId']) assert.ok(vertex.includes(`in ${name};`), name);
   assert.deepEqual(appearance.renderState.cull, {enabled: true, face: 'back'}, 'one layer over the picture, and nothing of it from inside');
   assert.doesNotMatch(fragment, /edge|line|fwidth|dFdx/, 'no edge is drawn anywhere');
   assert.ok(fragment.includes(`tone*${TUBE_SHADE.toFixed(2)}`) && TUBE_SHADE < 1, 'deeper below than on top');
-  assert.ok(fragment.includes(`mix(${TUBE_THIN.toFixed(2)},1.0,smoothstep(0.0,0.35,facing))`) && fragment.includes('smoothstep(0.0,0.10,facing)'), 'thinnest where it turns away');
+  assert.ok(fragment.includes('1.0-v_lean*v_lean'), 'in shades that go over the whole width');
+  assert.ok(fragment.includes(`mix(${TUBE_THIN.toFixed(2)},1.0,smoothstep(0.0,0.22,facing))`) && fragment.includes('smoothstep(0.0,0.08,facing)'), 'thinnest where it turns away');
   // An aircraft and its chase camera fly in the corridor itself: its tint must not lie over the whole ground there.
   assert.ok(TUBE_CLEAR[0] >= 45 && TUBE_CLEAR[1] <= 600, 'clear for a chase camera, whole again well below map height');
   const clear = `smoothstep(${TUBE_CLEAR[0].toFixed(1)},${TUBE_CLEAR[1].toFixed(1)},metres)`;
@@ -88,12 +88,12 @@ test('with an engine that can draw them, corridors, climbs and what stands over 
   await layer.show({nodes, fatos, links});
   assert.equal(entities.values.filter(entity => entity.cylinder || entity.polyline).length, 0, 'no line and no cylinder');
   assert.equal(scene.primitives.values.length, 1);
-  assert.deepEqual([...layer.fills.keys()], ['link:rl-2', 'link:rl-3', 'trunk:rl-1', 'hub:fato:vp-1:F1', 'link:rl-1'], 'the climb leads into the corridor to the first waypoint');
+  assert.deepEqual([...layer.fills.keys()], ['link:rl-2', 'link:rl-3', 'trunk:rl-1', 'way:rl-1', 'hub:fato:vp-1:F1'], 'the climb leads into the corridor to the first waypoint');
   const instance = id => layer.primitive.geometryInstances.find(item => item.id === id);
   for (const {id, geometry: {attributes, indices}} of layer.primitive.geometryInstances) {
     const corners = attributes.position.values.length / 3;
     assert.ok(corners > 0 && indices.every(index => index < corners), id);
-    assert.equal(attributes.normal.values.length, 3 * corners); assert.equal(attributes.strength.values.length, corners);
+    assert.equal(attributes.normal.values.length, 3 * corners); assert.equal(attributes.strength.values.length, corners); assert.equal(attributes.lean.values.length, corners);
     for (const n of rows(attributes.normal.values, 3)) assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-5);
     assert.ok(Array.from(attributes.strength.values).every(value => value >= 0 && value <= 1));
   }
@@ -103,28 +103,29 @@ test('with an engine that can draw them, corridors, climbs and what stands over 
   const heights = rows(cruise.position.values, 3).map(point => point[2]), facing = rows(cruise.normal.values, 3).map(n => n.reduce((sum, v, k) => sum + v * up[k], 0));
   assert.ok(facing[heights.indexOf(Math.max(...heights))] > .999 && facing[heights.indexOf(Math.min(...heights))] < -.999);
   assert.ok(Array.from(cruise.strength.values).every(value => value === 1));
-  // Over the FATO an upright tube from the deck to the hover point, with the climb coming out of its top.
+  // Over the FATO an upright tube from the deck to the hover point.
   const hub = rows(instance('hub:fato:vp-1:F1').geometry.attributes.position.values, 3).map(point => point[2]);
-  assert.equal(Math.min(...hub), 61.5); assert.ok(Math.abs(Math.max(...hub) - 91.5 - PAD_TUBE_M) < 1e-9);
+  assert.equal(Math.min(...hub), 61.5); assert.ok(Math.abs(Math.max(...hub) - 91.5) < 1e-9);
   assert.equal(instance('hub:fato:vp-1:F1').attributes.color.color.css, '#ffb457', 'in the colour of the climbs that leave it');
   assert.deepEqual(layer.pick({id: 'hub:fato:vp-1:F1'}), {kind: 'node', id: 'fato:vp-1:F1'}, 'pointing at it is pointing at its FATO');
-  assert.deepEqual(layer.pick({id: 'link:rl-1'}), {kind: 'link', id: 'rl-1'});
-  const melted = Array.from(instance('link:rl-1').geometry.attributes.strength.values);
-  assert.equal(melted[0], 1); assert.equal(melted.at(-1), 0, 'its end is not seen: it thins out inside the corridor');
+  assert.deepEqual(layer.pick({id: 'way:rl-1'}), {kind: 'link', id: 'rl-1'});
+  assert.equal(instance('way:rl-1').attributes.color.color.css, instance('link:rl-2').attributes.color.color.css, 'the way down goes on in the colour of the corridors');
+  const melted = Array.from(instance('way:rl-1').geometry.attributes.strength.values);
+  assert.ok(Math.max(...melted) === 1 && melted[0] === 0 && melted.at(-1) === 0, 'neither end is seen: it comes out of nothing over the deck and thins out inside the corridor');
   // Pointed at, warned of and put in the background, the bodies are recoloured where they are.
   const mesh = layer.primitive, colour = id => mesh.getGeometryInstanceAttributes(id).color.value;
-  layer.hover({kind: 'link', id: 'rl-1'}); assert.equal(colour('link:rl-1').alpha, CLIMB_ALPHA_HOVER);
-  layer.hover({kind: 'node', id: 'fato:vp-1:F1'}); assert.equal(colour('hub:fato:vp-1:F1').alpha, CLIMB_ALPHA_HOVER); assert.equal(colour('link:rl-1').alpha, CLIMB_ALPHA);
+  layer.hover({kind: 'link', id: 'rl-1'}); assert.equal(colour('way:rl-1').alpha, FILL_ALPHA_HOVER);
+  layer.hover({kind: 'node', id: 'fato:vp-1:F1'}); assert.equal(colour('hub:fato:vp-1:F1').alpha, CLIMB_ALPHA_HOVER); assert.equal(colour('way:rl-1').alpha, FILL_ALPHA);
   layer.hover(null); assert.equal(colour('hub:fato:vp-1:F1').alpha, CLIMB_ALPHA);
-  layer.setConflicts({'rl-1': {collisions: 1}}); assert.equal(colour('link:rl-1').css, '#ff4d4d');
+  layer.setConflicts({'rl-1': {collisions: 1}}); assert.equal(colour('way:rl-1').css, '#ff4d4d');
   layer.setConflicts({});
-  layer.setQuiet(true); assert.ok(Math.abs(colour('link:rl-1').alpha - CLIMB_ALPHA * QUIET_ALPHA) < 1e-9);
+  layer.setQuiet(true); assert.ok(Math.abs(colour('way:rl-1').alpha - FILL_ALPHA * QUIET_ALPHA) < 1e-9);
   layer.setQuiet(false);
   assert.equal(layer.primitive, mesh);
   layer.setVisible(false); assert.equal(mesh.show, false); layer.setVisible(true);
-  // A link that no longer fits its FATO is a dashed line, and what stands over the FATO closes where it left.
+  // A link that no longer fits its FATO is a dashed line.
   await layer.show({nodes, fatos, links: links.map(link => (link.id === 'rl-1' ? {...link, problem: 'fato'} : link))});
-  assert.equal(layer.fills.has('link:rl-1'), false); assert.ok(layer.fills.has('hub:fato:vp-1:F1'));
+  assert.equal(layer.fills.has('way:rl-1'), false); assert.ok(layer.fills.has('hub:fato:vp-1:F1'));
   const line = layer.lines.get('rl-1').entity;
   assert.ok(line.polyline.material.dashed); assert.equal(line.polyline.width, LINE_WIDTH);
   layer.destroy();
@@ -138,7 +139,7 @@ test('the fade that brings the network in brings the climbs and what stands over
   C.Color = {...C.Color, clone: color => ({...color})};
   const {layer} = setup(C, {fadeIn: true});
   await layer.show({nodes, fatos, links});
-  const bodies = ['hub:fato:vp-1:F1', 'link:rl-1', 'link:rl-2'];
+  const bodies = ['hub:fato:vp-1:F1', 'way:rl-1', 'link:rl-2'];
   for (const id of bodies) {
     assert.ok(layer.fadeMeshes.some(mesh => mesh.id === id), id);
     assert.equal(layer.primitive.geometryInstances.find(instance => instance.id === id).attributes.color.value[3], 0, 'nothing has arrived yet');
@@ -229,14 +230,15 @@ test('a name is written on a small dark plate, a link\'s fainter than a waypoint
   assert.equal(old.entities.values.find(entity => entity.label).label.style, 'fo');
 });
 
-test('a FATO for both has its climbs and its approaches at their own heights in the same batch', async () => {
+test('the climbs and approaches of a FATO for both are one body, and each keeps its own height', async () => {
   const C = whole(), {layer, scene, entities} = setup(C);
   const inbound = {id: 'arrive', segment: 'G', from: 'rn-a', to: fatos[0].id, name: '착륙'};
   const port = {...fatos[0], role: 'both', landing_height_m: 20};
   await layer.show({nodes, fatos: [port], links: [...links, inbound]});
   assert.equal(scene.primitives.values.length, 1);
   const heights = id => rows(layer.primitive.geometryInstances.find(instance => instance.id === id).geometry.attributes.position.values, 3).map(point => point[2]);
-  assert.ok(Math.abs(Math.min(...heights('link:rl-1')) - 91.5 + PAD_TUBE_M) < .5); assert.ok(Math.abs(Math.min(...heights('link:arrive')) - 81.5 + PAD_TUBE_M) < .5);
+  assert.ok(!layer.fills.has('way:arrive')); assert.deepEqual(layer.fills.get('way:rl-1').links, ['rl-1', 'arrive']);
+  const low = Math.min(...heights('way:rl-1')); assert.ok(low > 79 && low < 82, `${low}: from half way between the two`);
   assert.ok(Math.max(...heights(`hub:${port.id}`)) >= 91.5, 'one upright tube as far as the higher of the two');
   assert.equal(layer.lines.get('rl-1').positions[0][2], 91.5); assert.equal(layer.lines.get('arrive').positions.at(-1)[2], 81.5, 'the way an approach is flown ends over the pad');
   assert.equal(entities.values.filter(entity => entity.polyline).length, 0);
@@ -245,5 +247,4 @@ test('a FATO for both has its climbs and its approaches at their own heights in 
   assert.deepEqual([mark.entity.label.text, mark.arrival.label.text], ['F1  이륙', 'F1  착륙']);
   layer.setPhaseCodes(true);
   assert.deepEqual([mark.entity.label.text, mark.arrival.label.text], ['F1 이륙 B', 'F1 착륙 J']);
-  assert.equal(layer.pick({id: 'link:arrive'}).id, 'arrive');
 });

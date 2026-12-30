@@ -10,7 +10,7 @@ const idOf = picked => typeof picked?.id==='string'?picked.id:picked?.id?.id;
 const deckBackground = picked => /^vertiport:[^:]+:(deck|platform|base)$/.test(idOf(picked)??'');
 // The band of a route and the marks of a pad (route_layer.js) are seen through, and nothing to press themselves while no
 // editor is open. An aircraft in its corridor or on its stand keeps the reach it has anywhere else.
-const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|trunk|hub):/.test(idOf(picked)??'');
+const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|trunk|way|hub):/.test(idOf(picked)??'');
 
 // CSS/window coordinates match Cesium mouse events, regardless of render scale.
 // Only visible UAMs gain slack. Do not create invisible pick geometry or drill

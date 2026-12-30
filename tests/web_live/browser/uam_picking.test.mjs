@@ -105,7 +105,7 @@ test('model edge can pass a deck backdrop, never an opaque building or hidden ce
 });
 test('the band of a route and the marks of a pad take no press from the aircraft beside or under them',()=>{
   // 2026-12-29: a press between the skids of a parked KP-2A met a route's band, and opened the vertiport.
-  for(const id of ['link:rl-1','hub:fato:vp:F3']){
+  for(const id of ['link:rl-1','way:rl-1','hub:fato:vp:F3']){
     const {g,scene,items}=harness([{billboard:{show:false},lod:'model',model:{show:true,ready:true,boundingSphere:{center:{x:100,y:100},radius:20}}}]);
     const modelHit={id:'u0',primitive:items[0].model},band={id},deck={id:{id:'vertiport:vp:deck'}};
     let before=[band];

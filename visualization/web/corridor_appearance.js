@@ -16,14 +16,16 @@ const VERTEX_SOURCE=`in vec3 position3DHigh;
 in vec3 position3DLow;
 in vec3 normal;
 in vec4 color;
+in float lean;
 in float strength;
 in float batchId;
 out vec4 v_color;
 out vec3 v_ray;
 out vec3 v_normal;
+out float v_lean;
 void main(){
   vec4 p=czm_computePosition();
-  v_ray=p.xyz;v_normal=normal;
+  v_ray=p.xyz;v_normal=normal;v_lean=lean;
   v_color=vec4(color.rgb,color.a*strength);
   gl_Position=czm_modelViewProjectionRelativeToEye*p;
 }`;
@@ -31,7 +33,7 @@ void main(){
 // it, its tint would lie over everything on the ground.
 export const TUBE_CLEAR=[60,420];
 // What is left of the colour on the side that faces down, and of the strength where a side is about to turn away.
-export const TUBE_SHADE=.52,TUBE_THIN=.40;
+export const TUBE_SHADE=.62,TUBE_THIN=.55;
 // The material exists to carry three numbers to the shader below; it has no look of its own.
 const MATERIAL_SOURCE=`czm_material czm_getMaterial(czm_materialInput materialInput){
   czm_material material=czm_getDefaultMaterial(materialInput);
@@ -43,6 +45,7 @@ const MATERIAL_SOURCE=`czm_material czm_getMaterial(czm_materialInput materialIn
 const FRAGMENT_SOURCE=`in vec4 v_color;
 in vec3 v_ray;
 in vec3 v_normal;
+in float v_lean;
 void main(){
   czm_materialInput none;
   none.s=0.0;none.st=vec2(0.0);none.str=vec3(0.0);none.normalEC=vec3(0.0,0.0,1.0);
@@ -54,9 +57,12 @@ void main(){
   vec3 tone=v_color.rgb;
   if(czm_sceneMode==czm_sceneMode3D){
     vec3 n=normalize(v_normal);
-    float metres=length(v_ray),facing=clamp(dot(n,-v_ray)/max(1.0,metres),0.0,1.0),up=dot(n,normalize(czm_viewerPositionWC));
-    tone=mix(tone*${TUBE_SHADE.toFixed(2)},mix(tone,vec3(1.0),0.26),smoothstep(-0.25,0.95,up));
-    alpha*=mix(${TUBE_THIN.toFixed(2)},1.0,smoothstep(0.0,0.35,facing))*mix(1.45,0.9,smoothstep(0.0,0.95,up))*smoothstep(0.0,0.10,facing);
+    float metres=length(v_ray),facing=clamp(dot(n,-v_ray)/max(1.0,metres),0.0,1.0);
+    float up=(dot(n,normalize(czm_viewerPositionWC))<0.0?-1.0:1.0)*sqrt(max(0.0,1.0-v_lean*v_lean));
+    // Light on top, its own colour on the way down, deeper below, and most to be seen of it at the sides: where a tube
+    // bends over and shows its underside, that is no other than the rest.
+    tone=up>0.62?mix(tone,mix(tone,vec3(1.0),0.40),smoothstep(0.62,1.0,up)):mix(tone*${TUBE_SHADE.toFixed(2)},tone,smoothstep(-0.25,0.62,up));
+    alpha*=mix(1.5,up<0.0?0.95:0.80,smoothstep(0.0,1.0,abs(up)))*mix(${TUBE_THIN.toFixed(2)},1.0,smoothstep(0.0,0.22,facing))*smoothstep(0.0,0.08,facing);
     alpha*=smoothstep(${TUBE_CLEAR[0].toFixed(1)},${TUBE_CLEAR[1].toFixed(1)},metres);
   }
   if(alpha<0.004)discard;
