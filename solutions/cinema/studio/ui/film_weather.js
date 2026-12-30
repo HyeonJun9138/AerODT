@@ -2,6 +2,7 @@
 // a weather, and how much falls. The stage paints its own sky, so what each choice means to that sky, to the photographed
 // ground, to the light on the aircraft and to what falls is worked out here once, and everything on the set asks for it.
 import {SCENE_TIMES,SCENE_WEATHER,sceneLook,skyConditions,lookParameters} from '/visualization/scene_look.js';
+import {mixLooks} from '/visualization/weather_change.js';
 import {lookSettings} from './stage_looks.js';
 
 // The painted sky has no layer at a height, and the photographs have the one season they were taken in: no rows for those.
@@ -11,9 +12,9 @@ export const FILM_CHOICES=Object.freeze({time:SCENE_TIMES,
 // Until 2026-12-30 a time of day was one of the weathers of this page: what a browser remembers from then stays what it was.
 const BEFORE={sunset:{time:'sunset',weather:'clear'},night:{time:'night',weather:'clear'},neon:{time:'night',weather:'clear',neon:true}};
 export function filmSettings(saved={}){
-  const {weather,amount,time,neon,...rest}={...saved,...BEFORE[saved.weather]};
-  const look=sceneLook({time,weather,amount});
-  return {...rest,time:look.time,weather:SCENE_WEATHER[weather]?look.weather:'clear',amount:look.amount??null,neon:neon===true};
+  const {weather,amount,coverage,time,neon,...rest}={...saved,...BEFORE[saved.weather]};
+  const look=sceneLook({time,weather,amount,coverage});
+  return {...rest,time:look.time,weather:SCENE_WEATHER[weather]?look.weather:'clear',amount:look.amount??null,coverage:look.coverage??null,neon:neon===true};
 }
 
 // Zenith, horizon and lit cloud. An open sky has the colours of its hour; a closed or murky one its own by day, and by
@@ -35,9 +36,6 @@ const CLOSED={
 };
 // By night a closed sky over a city has no blue in it: the streets light it from below.
 const HOUR={morning:'#f6eee6',noon:'#ffffff',afternoon:'#fbf6ee',sunset:'#a98a8c',night:'#79665a'};
-// How much of the painted cloud field shows: the lower, the more. An exposure's own cloud cover beside it.
-const FIELD={clear:.72,fair:.6,broken:.49,cloudy:.37,haze:.7,fog:.3,rain:.37,snow:.37};
-const COVER={clear:.16,fair:.34,broken:.62,cloudy:.88,haze:.3,fog:1,rain:1,snow:.96};
 // The air between the camera and the city at a weather's own amount; it closes in as sight does.
 const AIR={clear:.000058,fair:.000062,broken:.000074,cloudy:.000105,haze:.00026,fog:.00092,rain:.00031,snow:.00038};
 const LIFT={sunset:.000077,night:.000093};
@@ -52,8 +50,8 @@ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3
 const shareOf=(strength,own)=>strength<=own?strength/own:1+(strength-own)/(1-own);
 
 export function filmWeather(settings={}){
-  const {time,weather,amount,neon}=filmSettings(settings);
-  const look=sceneLook({time,weather,...(amount===null?{}:{amount})}),plain=sceneLook({time,weather});
+  const {time,weather,amount,coverage,neon}=filmSettings(settings);
+  const look=sceneLook({time,weather,amount,coverage}),plain=sceneLook({time,weather});
   const {precipitation:{rain,snow}}=lookParameters(look),own=lookParameters(plain).precipitation;
   const night=time==='night',closed=Object.hasOwn(CLOSED,weather),evening=time==='sunset'&&!closed;
   const fall=rain?shareOf(rain,own.rain):snow?shareOf(snow,own.snow):0,heavy=Math.max(0,fall-1);
@@ -68,10 +66,11 @@ export function filmWeather(settings={}){
   if(dark!==1)palette=palette.map(colour=>times(colour,hexOf([255*dark,255*dark,255*dark])));
   const ground=neon?'#242350':night?closed?'#3a352f':'#203552':evening?'#ffca9f':closed&&time==='sunset'?'#c9aea3':'#ffffff';
   const sight=skyConditions(plain).visibility/skyConditions(look).visibility;
-  return {time,weather,amount:look.amount??null,neon:Boolean(neon),night,evening,closed,
-    // A low sun wants clouds to light: there are some in every open evening sky.
-    palette,field:neon?.72:evening?Math.min(.6,FIELD[weather]-.06):FIELD[weather],
-    cover:neon?.32:evening?Math.max(.26,COVER[weather]):night&&weather==='clear'?.15:COVER[weather],
+  // Preset and slider share one curve, including a truly open sky at zero.
+  const cover=neon?.32:skyConditions(look).coverage;
+  const field=.72-.12*smooth(0,.15,cover)-.11*smooth(.15,.65,cover)-.14*smooth(.65,1,cover);
+  return {time,weather,amount:look.amount??null,coverage,neon:Boolean(neon),night,evening,closed,
+    palette,field:neon?.72:field,cover,
     haze:neon?.00017:Math.max(LIFT[time]??0,AIR[weather]*sight),
     ground:dark<1?times(ground,hexOf([255*dark,255*dark,255*dark])):ground,
     rain,snow,fall,
@@ -81,8 +80,16 @@ export function filmWeather(settings={}){
     lamps:night||Boolean(neon)||time==='sunset'||rain>0||snow>0||weather==='fog'};
 }
 
-// What is all round an aircraft out in the open, for its light and its reflections: the coloured lamps of the night look
-// belong to the studio, and under a closed sky there is no blue one.
+export function blendWeather(from,to,part){
+  if(part<=0)return from;
+  if(part>=1)return to;
+  const mood=mixLooks(from,to,part);
+  mood.palette=from.palette.map((colour,i)=>between(colour,to.palette[i],part));
+  mood.ground=between(from.ground,to.ground,part);
+  return mood;
+}
+
+// The coloured lamps of the night look belong to the studio. Under a closed sky there is no blue light.
 export function openAir({landscape,look,time,weather,neon}){
   if(landscape==='studio'||neon||!['daylight','sunset','night'].includes(look))return null;
   const under=Object.hasOwn(CLOSED,weather)&&weather!=='haze';
@@ -100,6 +107,6 @@ export function weatherLook(settings){
     else if(weather==='haze'&&!night)Object.assign(light,{key:light.key*.7,shadow:light.shadow*.7});
     else if(weather==='broken'&&closed===false&&!night)Object.assign(light,{key:light.key*.72,shadow:light.shadow*.8});
   }
-  const {amount}=filmSettings(settings);
-  return {...light,time,weather,amount,neon,background:'look',reflection:false,grid:false};
+  const {amount,coverage}=filmSettings(settings);
+  return {...light,time,weather,amount,coverage,neon,background:'look',reflection:false,grid:false};
 }

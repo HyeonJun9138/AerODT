@@ -186,7 +186,8 @@ export function updateAirframeLights(globe,exterior,now){
   if(!sky)return;
   const active=sky.active&&!globe.spaceScene?.active&&!globe.is2D();
   const focus=active?rig:null;
-  const day=active ? sky.parameters?.tones?.daylight??1 : 1;
+  const shown=sky.shown??sky.parameters,wx=shown?.precipitation;
+  const day=active ? shown?.tones?.daylight??1 : 1;
   const pilot=cockpit?.active?cockpit.model:null;
   exteriorFill(globe.C,globe.flightLayer?.model,pilot,day);
   for(const item of globe.entityScene?.residentModels??[]){
@@ -194,9 +195,8 @@ export function updateAirframeLights(globe,exterior,now){
   }
   sky.lampFocus=focus;
   sky.apronLighting?.update(globe.vertiportLayer?.lights,viewer.camera?.positionWC,day);
-  sky.airframeLamps?.update(focus,viewer.camera,day,now,sky.parameters?.precipitation);
+  sky.airframeLamps?.update(focus,viewer.camera,day,now,wx);
   if(sky.airframeLamps?.fading)viewer.scene.requestRender?.();
-  const wx=sky.parameters?.precipitation;
   sky.precipitation?.follow?.(wx?.rain||wx?.snow?focus:null,globe.vertiportLayer?.pilotDetail?.ready,sky.airframeLamps);
 }
 
@@ -209,11 +209,11 @@ export function bindAirframeView(globe,now){
   const {viewer,sceneAtmosphere:sky}=globe;
   if(!sky)return;
   const active=sky.active&&!globe.spaceScene?.active&&!globe.is2D();
-  const day=active ? sky.parameters?.tones?.daylight??1 : 1;
+  const shown=sky.shown??sky.parameters,wx=shown?.precipitation;
+  const day=active ? shown?.tones?.daylight??1 : 1;
   const focus=active ? sky.lampFocus??null : null;
   sky.apronLighting?.bind(viewer.camera?.positionWC,day);
-  sky.airframeLamps?.update(focus,viewer.camera,day,now,sky.parameters?.precipitation);
-  const wx=sky.parameters?.precipitation;
+  sky.airframeLamps?.update(focus,viewer.camera,day,now,wx);
   sky.precipitation?.follow?.(wx?.rain||wx?.snow?focus:null,globe.vertiportLayer?.pilotDetail?.ready,sky.airframeLamps);
 }
 

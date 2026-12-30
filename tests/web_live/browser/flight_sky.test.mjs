@@ -87,7 +87,7 @@ test('no stale request can replace another viewer or resurrect a texture after t
 test('every viewer has the same sky. The high ice, then the clouds cover the discs and the stars, then glass',()=>{
   for(const streets of [false,true]){
     const text=atmosphereShader({streets}),main=text.slice(text.lastIndexOf('void main('));
-    const draw=main.indexOf('sky=flightSky('),ice=main.indexOf('sky=mix(sky,iceColor(),seen.b)'),cloud=main.indexOf('sky=mix(sky,cloud,seen.a)');
+    const draw=main.indexOf('sky=flightSky('),ice=main.indexOf('sky=mix(sky,iceColor(),seen.b)'),cloud=main.indexOf('sky=mix(sky,cloud,seen.a*(1.-.66*distanceVeil))');
     assert.ok(draw>0&&draw<ice&&ice<cloud);
     assert.ok(cloud<main.indexOf('color=foreground.rgb'));
     assert.match(text,/textureLod\(u_lunarMap,uv,0\.\)/);

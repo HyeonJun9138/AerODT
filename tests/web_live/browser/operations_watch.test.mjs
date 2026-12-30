@@ -317,6 +317,10 @@ test('an observation is drawn with its own cloud and its own amount, never with 
   const point=code=>({wind_direction_deg:90,wind_speed_ms:3,temperature_c:2,pressure_hpa:1000,weather_code:code});
   const sky=(kind,code,look={weather:'rain',amount:80,ceiling:300})=>watchSky(look,point(code),kind,43200,SCENE_WEATHER);
   assert.equal(sky('broken',2).weather,'broken');
+  const manual={weather:'fair',coverage:17};
+  const seen=watchSky(manual,{...point(2),cloud_cover_percent:72},'broken',43200,SCENE_WEATHER);
+  assert.equal(lookParameters(seen).cloud.coverage,.72);
+  assert.equal(sky('sun',0,manual).coverage,undefined);
   for(const kind of ['sun','broken','rain'])assert.deepEqual([sky(kind).amount,sky(kind).ceiling],[undefined,undefined],kind);
   // Drizzle, steady rain, a downpour: the words of the observation, as steps of the weather's own slider.
   const rain=[51,61,63,65,82].map(code=>sky('rain',code)),snow=[71,73,75].map(code=>sky('snow',code));
@@ -371,15 +375,16 @@ test('the map is made ready in the light of the hour in Seoul, before the day is
 });
 
 test('the way back to the observed weather puts back what stood before the choice, with or without a report',()=>{
-  const drawn=[],seen={time:'noon',weather:'fair',style:'realistic',station:{version:1},observedWind:[3,1],season:'auto'};
+  const drawn=[],seen={time:'noon',weather:'fair',coverage:37,style:'realistic',station:{version:1},observedWind:[3,1],season:'auto'};
   let shown={...seen};
   const watch=new OperationsWatch({look:seen,applySceneLook:look=>drawn.push(look),
     sceneControl:{get value(){return shown;},reflect(look){shown=look;}}});
-  watch.choose();watch.look=shown={...seen,weather:'snow',amount:.3,ceiling:600,station:undefined,season:'winter'};
+  watch.choose();watch.look=shown={...seen,weather:'snow',amount:.3,coverage:93,ceiling:600,station:undefined,season:'winter'};
   watch.choose();                                      // a second choice does not become the observed weather
   assert.equal(watch.override,true);
   watch.observe();
   assert.equal(watch.override,false);assert.equal(watch.skyKey,'','the next tick reads the newest report');
+  assert.equal(shown.coverage,37);
   assert.equal(shown.weather,'fair');assert.equal(shown.amount,undefined);assert.equal(shown.ceiling,undefined);
   assert.deepEqual(shown.station,{version:1});assert.deepEqual(shown.observedWind,[3,1]);
   assert.equal(shown.season,'winter','the season and the graphics are no part of the observation');

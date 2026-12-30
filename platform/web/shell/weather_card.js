@@ -70,8 +70,9 @@ export function weatherReadout(document, open) {
 }
 
 export function skyReadout(look, title, language) {
-  const {visibility}=skyConditions(look),sample=lookStation(look);
+  const {visibility,coverage}=skyConditions(look),sample=lookStation(look);
   const rate=sample?.rain_mm_h||sample?.snow_water_mm_h;
-  return {name:title+(rate?' '+rate+' mm/h':''),
+  const clouds=['fair','broken'].includes(look.weather)?' '+Math.round(coverage*100)+'%':'';
+  return {name:title+clouds+(rate?' '+rate+' mm/h':''),
     visibility:(language==='en'?'Vis ':'시정 ')+sightWords(visibility)};
 }

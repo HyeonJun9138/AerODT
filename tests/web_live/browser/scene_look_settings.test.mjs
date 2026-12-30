@@ -22,13 +22,13 @@ const slide=(ui,key,place)=>{const input=slider(ui,key);input.value=String(place
 test('the rows of choices, one chosen in each, from the renderer\'s own tables, in the one order of every window',()=>{
   const ui=sceneLookSetting({...args(),storage:store()});
   // What the flight is in (time of day, weather) comes first, how it is drawn (the look) after: two parts of one control.
-  assert.deepEqual(ui.row.querySelectorAll('span.scene-row-label').map(label=>label.textContent),['시간대','날씨','강수량','구름 높이','표현']);
-  assert.deepEqual(ui.parts.environment.querySelectorAll('span.scene-row-label').map(label=>label.textContent),['시간대','날씨','강수량','구름 높이']);
+  assert.deepEqual(ui.row.querySelectorAll('span.scene-row-label').map(label=>label.textContent),['시간대','날씨','강수량','구름량','구름 높이','표현']);
+  assert.deepEqual(ui.parts.environment.querySelectorAll('span.scene-row-label').map(label=>label.textContent),['시간대','날씨','강수량','구름량','구름 높이']);
   assert.deepEqual(ui.parts.graphics.querySelectorAll('span.scene-row-label').map(label=>label.textContent),['표현']);
   assert.deepEqual(buttons(ui,'style').map(button=>button.textContent),['사실적','기본']);
   assert.deepEqual(buttons(ui,'time').map(button=>button.textContent),Object.values(SCENE_TIMES).map(time=>time.label));
-  assert.deepEqual(buttons(ui,'weather').map(button=>button.textContent),Object.values(SCENE_WEATHER).map(weather=>weather.label));
-  assert.deepEqual([chosen(ui,'style'),chosen(ui,'time'),chosen(ui,'weather')],[['사실적'],['한낮'],['구름 조금']]);
+  assert.deepEqual(buttons(ui,'weather').map(button=>button.textContent),Object.entries(SCENE_WEATHER).filter(([id])=>id!=='broken').map(([,weather])=>weather.label));
+  assert.deepEqual([chosen(ui,'style'),chosen(ui,'time'),chosen(ui,'weather')],[['사실적'],['한낮'],['구름']]);
   for(const key of ['style','time','weather']){
     assert.equal(group(ui,key).querySelector('div.scene-choices').getAttribute('role'),'radiogroup');
     for(const button of buttons(ui,key)){assert.equal(button.getAttribute('role'),'radio');assert.equal(button.getAttribute('type'),'button');}
@@ -80,7 +80,7 @@ test('under the plain look there is no time of day or weather to choose',()=>{
 test('arrow keys walk a group the way a radio group is walked',()=>{
   const ui=sceneLookSetting({...args(),storage:store()});
   const key=name=>({key:name,preventDefault(){}});
-  const words=['맑음','구름 조금','구름 많음','흐림','연무','저시정','비','눈'];
+  const words=['맑음','구름','흐림','연무','저시정','비','눈'];
   assert.deepEqual(buttons(ui,'weather').map(button=>button.textContent),words);
   // Forward from 구름 조금 to the end of the list, and round it.
   for(let i=1;i<words.length;i++){
@@ -88,7 +88,7 @@ test('arrow keys walk a group the way a radio group is walked',()=>{
     assert.deepEqual(chosen(ui,'weather'),[words[(i+1)%words.length]]);
   }
   buttons(ui,'weather')[0].onkeydown(key('ArrowLeft'));assert.deepEqual(chosen(ui,'weather'),['눈'],'and round the end');
-  buttons(ui,'weather')[7].onkeydown(key('Enter'));assert.deepEqual(chosen(ui,'weather'),['눈']);
+  buttons(ui,'weather').at(-1).onkeydown(key('Enter'));assert.deepEqual(chosen(ui,'weather'),['눈']);
 });
 
 test('an unreadable, foreign or missing store never leaves the map without a look',()=>{
@@ -111,7 +111,7 @@ test('stored low visibility has a visible readout, while hidden classic mode doe
  const again=sceneLookSetting({...args(),storage});
  assert.equal(again.value.weather,'fog');
  const note=again.row.querySelector('.scene-conditions');
- assert.match(note.textContent,/2 km/);assert.match(note.textContent,/92%/);
+ assert.match(note.textContent,/2 km/);assert.equal(number(again,'coverage'),'92%');
  again.set('style','classic');assert.equal(note.hidden,true);
  again.set('style','realistic');assert.equal(note.hidden,false);
 });
@@ -173,12 +173,12 @@ test('nobody chose anything: the same picture on every page; what a room kept be
 test('a film has a sky of its own: it takes no choice from the pages and gives them none',()=>{
   const storage=store(),map=sceneLookSetting({...args(),storage}),film=sceneLookSetting({...args(),settings:false});
   press(film,'time','밤');assert.deepEqual(chosen(map,'time'),['한낮']);
-  press(map,'weather','눈');assert.deepEqual(chosen(film,'weather'),['구름 조금']);
+  press(map,'weather','눈');assert.deepEqual(chosen(film,'weather'),['구름']);
   assert.equal(storage.saved.has('aerodt.view.v1'),false);
 });
 
 test('the monitoring has the observed air to itself and shares how the picture is drawn',()=>{
-  const page=new ViewSettings({storage:store()}),own=page.own(['time','weather','amount','ceiling']);
+  const page=new ViewSettings({storage:store()}),own=page.own(['time','weather','amount','coverage','ceiling']);
   const config={...args(),choices:{...args().choices,quality:QUALITY_CHOICES}};
   const map=sceneLookSetting({...config,settings:page}),watch=sceneLookSetting({...config,settings:own});
   watch.reflect({...DEFAULT_SCENE_LOOK,time:'night',weather:'rain'});
@@ -231,6 +231,34 @@ test('the amount of what falls and the height of the cloud belong to the weather
   assert.equal(ui.set('ceiling',100),false);assert.equal(ui.set('amount',NaN),false);
 });
 
+test('cloud cover works on a clear sky, follows the keyboard and survives a reload separately from precipitation',()=>{
+  const storage=store(),ui=sceneLookSetting({...args(),storage,conditions:skyConditions});
+  ui.set('weather','clear');
+  assert.equal(number(ui,'coverage'),'0%');
+  slide(ui,'coverage',47);
+  assert.equal(number(ui,'coverage'),'47%');
+  assert.equal(ui.value.weather,'fair');
+  assert.equal(lookParameters(ui.value).cloud.coverage,.47);
+  assert.equal(lookParameters(ui.value).cloud.base,SCENE_WEATHER.fair.cloud.base,'the cover slider leaves the height shown alone');
+  slider(ui,'coverage').onkeydown({key:'ArrowRight',preventDefault(){}});
+  assert.equal(sceneLookSetting({...args(),storage}).value.coverage,48);
+  ui.set('weather','rain');
+  assert.equal(number(ui,'coverage'),'100%');
+  assert.equal(slider(ui,'amount').getAttribute('aria-label'),'강우량');
+  ui.set('amount',30);ui.set('coverage',67);
+  assert.equal(ui.value.amount,30);
+  assert.equal(lookParameters(ui.value).cloud.coverage,.67);
+  assert.equal(ui.set('coverage',101),false);
+  const en=sceneLookSetting({...args(),storage,language:'en'});
+  assert.equal(slider(en,'coverage').getAttribute('aria-label'),'Cloud cover');
+  en.set('weather','snow');
+  assert.equal(slider(en,'amount').getAttribute('aria-label'),'Snow (water equivalent)');
+  assert.equal(en.value.coverage,undefined);
+  slide(en,'coverage',0);
+  assert.equal(lookParameters(en.value).cloud.low.share,0);
+  assert.ok(lookParameters(en.value).precipitation.snow>0);
+});
+
 test('the slider is fine where little falls, and its keys go through the steps',()=>{
   const ui=sceneLookSetting({...args(),storage:store(),conditions:skyConditions});
   ui.set('weather','rain');
@@ -241,6 +269,7 @@ test('the slider is fine where little falls, and its keys go through the steps',
   const key=name=>slider(ui,'amount').onkeydown({key:name,preventDefault(){}});
   key('Home');assert.equal(number(ui,'amount'),'0.5 mm/h');
   key('ArrowRight');assert.equal(number(ui,'amount'),'0.6 mm/h');key('ArrowLeft');key('ArrowLeft');assert.equal(number(ui,'amount'),'0.5 mm/h');
+  key('ArrowRight');key('ArrowRight');assert.equal(number(ui,'amount'),'0.7 mm/h');
   key('End');assert.equal(number(ui,'amount'),'100 mm/h');assert.equal(slider(ui,'amount').getAttribute('aria-valuetext'),'100 mm/h');
   // The knob is not taken from the hand while it stands for the same step.
   slide(ui,'amount',998);assert.equal(slider(ui,'amount').value,'998');
@@ -249,9 +278,9 @@ test('the slider is fine where little falls, and its keys go through the steps',
 test('whatever opens the window names the look in the same words, and is told when it changes',()=>{
   const ui=sceneLookSetting({...args(),storage:store()}),words=()=>lookWords(ui.value,{time:SCENE_TIMES,weather:SCENE_WEATHER});
   const said=[],stop=ui.watch(()=>said.push(words()));
-  assert.equal(words(),'한낮, 구름 조금');
+  assert.equal(words(),'한낮, 구름 15%');
   press(ui,'weather','비');press(ui,'time','밤');ui.set('amount',60);ui.set('weather','broken');
-  assert.deepEqual(said,['한낮, 비 12 mm/h','밤, 비 12 mm/h','밤, 비 60 mm/h','밤, 구름 많음']);
+  assert.deepEqual(said,['한낮, 비 12 mm/h','밤, 비 12 mm/h','밤, 비 60 mm/h','밤, 구름 65%']);
   stop();ui.set('weather','clear');
   assert.equal(said.length,4);
   // An observation or a departure has numbers of its own.

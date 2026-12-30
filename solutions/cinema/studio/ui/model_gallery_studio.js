@@ -239,17 +239,17 @@ export class ModelGalleryStudio{
     const now=h('button',{type:'button',class:'adt-select adt-select--s mg-weather','aria-haspopup':'dialog',onclick:open});
     this.weatherPick={now,node:h('div',{class:'mg-pick'},h('span',{text:'날씨'}),now)};
   }
-  chooseWeather({time,weather,amount=null}){
+  chooseWeather({time,weather,amount=null,coverage=null}){
     const {settings}=this;
     // How much falls leaves the light as it was set; another hour or another weather brings its own.
-    if(time===settings.time&&weather===settings.weather&&!settings.neon){this.apply({amount});this.paintWeather();return;}
-    this.apply({...weatherLook({time,weather,amount}),landscape:settings.landscape==='studio'?'apron':settings.landscape});
+    if(time===settings.time&&weather===settings.weather&&!settings.neon){this.apply({amount,coverage});this.paintWeather();return;}
+    this.apply({...weatherLook({time,weather,amount,coverage}),landscape:settings.landscape==='studio'?'apron':settings.landscape});
     this.paintLook();this.paintShoot();this.previewPort();
   }
   paintWeather(){
-    const {time,weather,amount,neon}=this.settings;
-    this.sky.reflect({time,weather,...(amount===null?{}:{amount})});
-    this.weatherPick.now.textContent=neon?LOOKS.neon.label:lookWords({time,weather,amount},FILM_CHOICES);
+    const {time,weather,amount,coverage,neon}=this.settings;
+    this.sky.reflect({time,weather,coverage,...(amount===null?{}:{amount})});
+    this.weatherPick.now.textContent=neon?LOOKS.neon.label:lookWords({time,weather,amount,coverage},FILM_CHOICES);
   }
   paintWipers(){
     const {weather,landscape,background,wiper}=this.settings;
@@ -1052,7 +1052,7 @@ export class ModelGalleryStudio{
     const port=control=>this.ports.find(p=>p.id===control.select.value);
     const from=port(this.from),to=port(this.to);
     const size=FILM_SIZES.find(item=>item.id===this.save.journey)??FILM_SIZES[0];
-    const {time,weather,amount,neon}=this.settings,sky={time,weather,amount,neon},asset=this.asset;
+    const {time,weather,amount,coverage,neon}=this.settings,sky={time,weather,amount,coverage,neon},asset=this.asset;
     this.mapRequest?.abort();
     const blob=await this.runJob('비행 영상 생성 중',async options=>{
       const route=await this.routeFor(from,to,asset);

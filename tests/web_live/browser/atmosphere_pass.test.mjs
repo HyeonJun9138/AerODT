@@ -480,9 +480,9 @@ test('wind advects a shared sky and ground shadow, pause freezes it, no precipit
   assert.equal(stage,air.stage);
   // The next weather comes in while this one goes, within two seconds, and never in one step.
   assert.ok(weather().z===wet&&!weather().w);
-  advance(900);ticks[0]();
+  advance(500*DISSOLVE_S);ticks[0]();
   assert.ok(weather().w>.05&&weather().z>.05&&weather().z<wet,'half way there is some of both');
-  advance(900);ticks[0]();
+  advance(500*DISSOLVE_S);ticks[0]();
   assert.ok(weather().w>0&&!weather().z);
   air.apply({weather:'clear'});settle();
   assert.equal(weather().w+weather().z,0);
@@ -857,8 +857,16 @@ test('operations grades photo tiles without touching labels, satellite clouds or
   const labels=sample(layers[1]),cloud=sample(layers[2]);
   let program;
   for(const [time,weather] of [['noon','clear'],['sunset','fair'],['night','rain'],['morning','snow']]){
+    const previous=air.shown?.photo;
     const p=air.apply({style:'realistic',time,weather,quality:'medium'});
     program??=air.stage;assert.equal(program,air.stage);
+    if(previous){
+      assert.deepEqual(sample(photo),previous,'a new look starts where the photo was');
+      advance(500*DISSOLVE_S);ticks[0]();
+      assert.deepEqual(sample(photo),air.shown.photo);
+      assert.notDeepEqual(sample(photo),p.photo);
+      advance(500*DISSOLVE_S);ticks[0]();
+    }
     assert.deepEqual(sample(layers[0]),p.photo);
     assert.deepEqual(sample(photo),p.photo);
     assert.deepEqual(sample(layers[1]),labels);assert.deepEqual(sample(layers[2]),cloud);

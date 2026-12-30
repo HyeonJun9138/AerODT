@@ -82,7 +82,7 @@ test('the weather holds the time and the weather, graphics hold how it is drawn,
   assert.match(studio,/offerViewSettings\(document, \{\s*environment: parts\.environment, graphics: \[parts\.graphics, \.\.\.city\.rows\], details: this\.nameSize\.row/,'in the map\'s groups');
   assert.doesNotMatch(studio,/buildGraphics|graphicsDialog|soundDialog/,'and no graphics window of their own');
   const watch=read('solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js');
-  assert.match(watch,/own\(\['time','weather','amount','ceiling'\]\)/,'the monitoring has only the observed air to itself');
+  assert.match(watch,/own\(\['time','weather','amount','coverage','ceiling'\]\)/,'the monitoring has only the observed air to itself');
   assert.doesNotMatch(watch,/parts\.graphics|data-scene-part/,'the graphics rows there are the map\'s');
   // No screen offers a frame rate (frame_pace.js).
   for(const file of ['platform/web/performance_settings.js','platform/web/display_settings.js','platform/web/index.html'])

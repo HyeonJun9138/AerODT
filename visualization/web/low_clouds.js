@@ -10,7 +10,7 @@
 // Where they are is a choice of the look (scene_look.js cloud.low), no weather that a flight is flown in. From the height of a
 // map they thin out: the map is never hidden. The followed aircraft is never lost in them either. In weather without them,
 // and high above them, nothing here is drawn, loaded or linked.
-import {HEAP_VOLUME,dropField,heapWeather,holdField} from './cloud_field.js';
+import {HEAP_VOLUME,dropField,heapWeather,holdField,skinShift} from './cloud_field.js';
 import {handheld} from './memory_class.js';
 import {prelinkViewport} from './parallel_shader_compile.js';
 import {LOW_HEAPS_SHADER,LOW_LAY_SHADER,LOW_MARCH_SHADER,LOW_PLATES,LOW_SMOOTH_SHADER} from './low_clouds_shader.js';
@@ -131,6 +131,11 @@ export class LowClouds{
   takeHeaps(){
     const next=this.frame.dome.heaps;
     if(this.heaps&&this.heaps.key===next?.key)return true;
+    if(this.heaps&&next&&this.heaps.name===next.name&&this.heaps.shift===next.shift){
+      // A slider moved the base or the rim within this same field. Keep its texture and arrival.
+      Object.assign(this.heaps,next);
+      return true;
+    }
     if(this.arrived>0)return false;
     this.letHeapsGo();
     if(!next)return false;
@@ -177,7 +182,7 @@ export class LowClouds{
     if(!look||this.ground===null)return;
     const v=this.values,height=place.height-this.ground;
     const amount=this.amount>0?this.share*this.frame.fade()*lowCloudFade(height,topOf(look,this.kind))*smooth(0,1,this.arrived):0;
-    if(this.kind==='heaps')this.bindHeaps(place,eye,amount);else this.bindScraps(height,eye,look,amount);
+    if(this.kind==='heaps')this.bindHeaps(place,eye,amount,look.cloud);else this.bindScraps(height,eye,look,amount);
     this.bindOpen(height,look);
     v.night.z=this.scene.logarithmicDepthBuffer?420:4000;v.night.w=this.frame.fade();
     this.bindPlates();
@@ -232,14 +237,15 @@ export class LowClouds{
     // Past 3.3 the haze has taken all but a thirtieth of it.
     set(v.reach,Math.min(this.small?8000:11000,3.3/look.haze.extinction),.55,wrap(eye.x,far)-x,wrap(eye.y,far)-y);
   }
-  bindHeaps(place,eye,amount){
+  bindHeaps(place,eye,amount,cloud){
     const v=this.values,{heaps,scene}=this;
     set(v.reach,heaps?.deck.numbers[3]??0,heaps?amount:0,0,0);
     if(!heaps)return;
     const at=this.frame.dome.heapPlace(eye,this.frame.values.view.z,heaps.shift),{numbers:[shift,base,tops,near],grain,light}=heaps.deck;
     const high=scene.drawingBufferHeight*this.scale('heaps');
     set(v.place,at.x,at.y,place.height,2*Math.tan((scene.camera.frustum?.fovy??.8)/2)/Math.max(1,high));
-    set(v.deck,shift,base+this.ground,tops,near);
+    const moving=cloud?.form==='heaps'&&cloud.near>0&&heaps.held.rims;
+    set(v.deck,moving?skinShift(heaps.held.rims,cloud.share):shift,(moving?cloud.base:base)+this.ground,tops,near);
     set(v.grain,...grain);set(v.sun,...light,0);
     [v.creep.x,v.creep.y]=at.creep;
   }

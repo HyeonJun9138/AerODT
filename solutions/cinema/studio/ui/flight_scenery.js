@@ -1,7 +1,8 @@
 import {standFor,padFor} from './flight_path.js';
 import {terrainField,groundSurface} from './film_terrain.js';
 import {cityLighting,nightDistrict} from './city_lighting.js';
-import {filmWeather} from './film_weather.js';
+import {blendWeather,filmWeather} from './film_weather.js';
+import {DISSOLVE_S,weatherProgress} from '/visualization/weather_change.js';
 
 // The aircraft stays near the origin for the turntable and the cabin camera.
 // Geography is east (+X), up (+Y), south (+Z), in metres. A moving shot tracks it.
@@ -24,7 +25,7 @@ float noise(vec2 p){
 const skyShader=`
 varying vec3 dir;
 uniform vec3 zenith,horizon,cloud;
-uniform float cover,clock;
+uniform float cover,clock,cloudFraction;
 ${noiseGLSL}
 #ifdef STILL_SKY
 uniform vec3 sunDirection,sunColour;
@@ -54,6 +55,7 @@ vec3 cloudLight(vec2 uv,vec3 view,vec3 background,float shine){
     layer=smoothstep(0.,.15,-view.y);
     thickness=.72+.28*thickness;
   }
+  layer*=smoothstep(0.,.14,cloudFraction);
   float streak=smoothstep(.6,.86,cloudField(vec2(uv.x*.38,uv.y)*1.25+vec2(14.,32.)));
   float facing=max(dot(view,sunDirection),0.);
   float sunsetBand=smoothstep(0.,.24,view.y);
@@ -81,9 +83,15 @@ void main(){
 #else
   float n=0.,a=.55;
   for(int i=0;i<6;i++){n+=noise(uv)*a;uv=mat2(1.67,1.21,-1.21,1.67)*uv+1.23;a*=.5;}
+  // A soft shelf drifts behind the brighter, taller cells. Both use the shot's coordinates.
+  float shear=noise(uv*.52+2.8);
+  vec2 stretched=vec2(uv.x*.56,uv.y*2.6+shear*1.3);
+  float wisps=smoothstep(.42,.83,.66*noise(stretched)+.34*noise(stretched*2.3));
   float density=smoothstep(cover-.12,cover+.18,n);
   if(d.y<0.)density=.62+.38*density;
-  vec3 colour=mix(background,cloud*(.68+.57*n),density*smoothstep(.0,.18,abs(d.y)));
+  float layer=smoothstep(.0,.22,abs(d.y))*smoothstep(0.,.14,cloudFraction);
+  vec3 upper=mix(background,cloud,layer*.28*wisps);
+  vec3 colour=mix(upper,cloud*(.54+.63*n+.17*shear),density*layer);
 #endif
   gl_FragColor=vec4(colour+shine*horizon*.55,1.);
 }`;
@@ -192,7 +200,7 @@ export class FlightScenery{
     this.cityFrame=new T.Matrix4();
     this.sky=new T.Mesh(new T.SphereGeometry(50000,40,24),new T.ShaderMaterial({
       side:T.BackSide,depthWrite:false,
-      uniforms:{zenith:{value:new T.Color()},horizon:{value:new T.Color()},cloud:{value:new T.Color()},cover:{value:.6},clock:{value:0}},
+      uniforms:{zenith:{value:new T.Color()},horizon:{value:new T.Color()},cloud:{value:new T.Color()},cover:{value:.6},cloudFraction:{value:0},clock:{value:0}},
       vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:skyShader,
     }));
@@ -233,31 +241,48 @@ export class FlightScenery{
     this.root.add(this.fall);
   }
   // `weather`: the settings of the stage (time, weather, amount, neon), or what was already worked out of them.
-  show(landscape,weather){
+  show(landscape,weather,animate=false){
+    const prior=this.visible&&this.landscape===landscape?this.mood:null;
+    this.transition=null;
     this.visible=Boolean(landscape&&landscape!=='studio');
     if(this.visible&&!this.root)this.build();
     if(!this.root)return;
     this.root.visible=this.visible;
     this.scene.fog=this.visible?this.fog:null;
     if(!this.visible)return;
-    const mood=this.mood=filmWeather(weather);
+    const mood=filmWeather(weather);
     this.landscape=landscape;
+    if(animate&&prior){
+      this.transition={from:prior,to:mood,elapsed:0,follows:prior.time===mood.time&&prior.weather===mood.weather};
+    }else this.paintWeather(mood);
+  }
+  advanceWeather(dt){
+    const change=this.transition;
+    if(!change)return false;
+    change.elapsed+=dt;
+    const part=weatherProgress(change.elapsed/DISSOLVE_S,change.follows);
+    this.paintWeather(blendWeather(change.from,change.to,part));
+    if(part===1)this.transition=null;
+    return true;
+  }
+  paintWeather(mood){
+    this.mood=mood;
     const [top,mid,cloud]=mood.palette;
     const u=this.sky.material.uniforms;
     u.zenith.value.set(top);u.horizon.value.set(mid);u.cloud.value.set(cloud);
-    u.cover.value=mood.field;
+    u.cover.value=mood.field;u.cloudFraction.value=mood.cover;
     this.fog.color.set(mid);
     this.haze=mood.haze;
     this.fog.density=Math.max(.00019,this.haze);
     // More falls as more, longer and denser streaks, or larger flakes.
     this.fall.visible=mood.fall>0;
     this.fall.geometry.setDrawRange(0,Math.round(FALLING*Math.min(4,mood.fall<1?Math.max(.08,mood.fall):3*mood.fall-2)));
-    this.snow.value=mood.snow>0?1:0;
-    this.fall.material.size=(mood.snow>0?.095:.25)*(.78+.22*mood.fall);
-    this.fall.material.opacity=Math.min(.95,(mood.snow>0?.73:.34)*(.7+.3*mood.fall));
+    const snow=this.snow.value=mood.snow/Math.max(.00001,mood.snow+mood.rain);
+    this.fall.material.size=(.25-.155*snow)*(.78+.22*mood.fall);
+    this.fall.material.opacity=Math.min(.95,(.34+.39*snow)*(.7+.3*mood.fall))*Math.min(1,mood.fall/.08);
     // By night only what the lamps reach is seen of it.
     this.fall.material.color.set(mood.night?mood.snow>0?'#b9b2a8':'#9d968c':'#e5f6ff');
-    this.world.visible=landscape!=='clouds';
+    this.world.visible=this.landscape!=='clouds';
     this.tint.set(mood.ground);
     this.terrain?.setLight(this.tint,this.fog.color,this.haze,mood.lie);
     this.tintBuildings();

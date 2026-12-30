@@ -125,6 +125,7 @@ export function openingAt({longitude,latitude}){
 // Needs what the sky brings (sky_dome_shader.js: u_skyDome, u_domeSize, u_domeLight, cloudColor) and u_east, u_north, EARTH.
 export const CLOUDS_ABOVE_GLSL=`
 uniform vec4 u_over;       // where the eye stands on the square (m, several squares long), side of the square, how much of it shows
+uniform vec4 u_overSpan;   // metres across the two independent cloud fields
 uniform vec4 u_overDeck;   // floor of the deck (m), how high it is, weights of the two pictures
 uniform vec4 u_overOpen;   // middle of the gap over the routes east and north of the eye (m), one over how far it goes each way (1/m)
 uniform vec4 u_overSun;    // how wide open the gap is, share of the land under cloud, how much of the sun a cloud takes from the land, how dark it hangs
@@ -136,16 +137,16 @@ vec4 overSlot(vec2 f,float slot,float level){
 // The cloud at a place east and north of the eye (m), as far as it stays. Where it has to go, it shrinks to its summits first,
 // and they sink: what is left of a tower is a small cloud and no pillar, which a look would find on some steps only.
 vec4 overAt(vec2 way,float level){
-  vec2 at=u_over.xy+way,f=fract(at/u_over.z);
+  vec2 at=u_over.xy+way;
   vec4 c=vec4(0.);
-  if(u_overDeck.z>0.)c+=u_overDeck.z*overSlot(f,0.,level);
-  if(u_overDeck.w>0.)c+=u_overDeck.w*overSlot(f,1.,level);
+  if(u_overDeck.z>0.)c+=u_overDeck.z*overSlot(fract(at/u_overSpan.x),0.,level);
+  if(u_overDeck.w>0.)c+=u_overDeck.w*overSlot(fract(at/u_overSpan.y),1.,level);
   if(c.a<.004)return vec4(0.);
   // A small one is not as high as it is wide, and the shoulders of a large one are round.
   c.b*=mix(.42,1.,smoothstep(.25,1.,c.a));
   vec2 off=(way-u_overOpen.xy)*u_overOpen.zw;
   // Two squares side by side are not the same either: clouds gather here and leave the land clear there.
-  vec2 turn=at*(6.2831853/u_over.z);
+  vec2 turn=at*(6.2831853/${CLOUD_FIELD_M}.);
   float broad=.5+.25*(sin(turn.x*.25+turn.y*.5+.7)+sin(turn.y*.25-turn.x*.75+2.1));
   // The rim of the gap has bays and capes as a real one has.
   float bays=.13*sin(turn.x*2.+turn.y+.4)+.10*sin(turn.y*3.-turn.x*2.+1.9)+.07*sin(turn.x*5.+turn.y*3.);

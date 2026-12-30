@@ -344,7 +344,7 @@ export class DroneScene {
       this.lightingLinks.push(air.scene.preUpdate.addEventListener(() => {
         this.sky.worlds[index].update(performance.now(), this.worldView(index));
         air.apronLighting?.update(this.vertiports?.layers[index]?.lights, air.scene.camera.positionWC,
-          air.active ? air.parameters?.tones.daylight ?? 1 : 1);
+          air.active ? (air.shown ?? air.parameters)?.tones.daylight ?? 1 : 1);
         this.effects.light(air, index, performance.now());
         (index ? this.peers?.onboard : this.peers)?.light(air, performance.now());
       }));
@@ -2007,7 +2007,7 @@ export class DroneScene {
     const cockpit = this.view === 'pilot';
     if (this.preparing || this.transition || this.fullResolutionFeed || recording ||
         (!cockpit && this.view !== 'chase')) return this.airflow.reset();
-    this.airflow.present(state, this.sky.parameters, time, {
+    this.airflow.present(state, this.sky.atmospheres?.[0]?.shown ?? this.sky.parameters, time, {
       source: this.model, seconds: state.time_s, cockpit, wind, lean: underPressure || this.detailRow.lean,
       range: cockpit ? 0 : this.C.Cartesian3.distance(this.map.camera.positionWC, this.dronePosition),
       rig: this.sky.atmospheres[0].lampFocus, decks: this.vertiports?.layers[0]?.pilotDetail?.ready,

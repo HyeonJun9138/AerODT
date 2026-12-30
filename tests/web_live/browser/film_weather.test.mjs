@@ -7,7 +7,7 @@ import {registerHooks} from 'node:module';
 import {miniDocument} from './shell_dom.mjs';
 
 registerHooks({resolve:(id,ctx,next)=>next(id.startsWith('/visualization/')?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx)});
-const {FILM_CHOICES,filmSettings,filmWeather,weatherLook,openAir,between,times}=await import('../../../solutions/cinema/studio/ui/film_weather.js');
+const {FILM_CHOICES,filmSettings,filmWeather,blendWeather,weatherLook,openAir,between,times}=await import('../../../solutions/cinema/studio/ui/film_weather.js');
 const {ModelGalleryStudio}=await import('../../../solutions/cinema/studio/ui/model_gallery_studio.js');
 const {DEFAULT_SETTINGS}=await import('../../../solutions/cinema/studio/ui/stage_looks.js');
 const {SCENE_TIMES,SCENE_WEATHER}=await import('../../../visualization/web/scene_look.js');
@@ -42,7 +42,8 @@ test('every hour with every weather is a picture of its own: whole colours, dark
   for(const time of Object.keys(SCENE_TIMES))for(const weather of Object.keys(SCENE_WEATHER)){
     const mood=film(weather,undefined,time);
     for(const colour of [...mood.palette,mood.ground])assert.match(colour,/^#[0-9a-f]{6}$/,time+' '+weather);
-    for(const key of ['field','cover','haze'])assert.ok(mood[key]>0&&mood[key]<=1,key);
+    assert.equal(mood.cover,SCENE_WEATHER[weather].coverage);
+    for(const key of ['field','haze'])assert.ok(mood[key]>0&&mood[key]<=1,key);
     assert.equal(mood.night,time==='night');
     seen.add(mood.palette.join()+mood.field+mood.haze);
     if(time==='night')assert.ok(light(mood.palette[1])<light(film(weather).palette[1])*.45,weather+' by night');
@@ -51,6 +52,16 @@ test('every hour with every weather is a picture of its own: whole colours, dark
   const air=['clear','broken','cloudy','rain','fog'].map(weather=>film(weather).haze);
   assert.deepEqual(air,[...air].sort((a,b)=>a-b));
   assert.equal(filmWeather({neon:true,time:'night',weather:'clear'}).neon,true);
+});
+
+test('the same cover has the same sky on a slider, and a change blends its light and rain together',()=>{
+  const fair=film('fair'),rain=film('rain'),mid=blendWeather(fair,rain,.5);
+  assert.equal(fair.field,filmWeather({weather:'fair',coverage:15}).field);
+  assert.equal(mid.cover,(fair.cover+rain.cover)/2);
+  assert.equal(mid.rain,rain.rain/2);
+  assert.equal(mid.palette[0],between(fair.palette[0],rain.palette[0],.5));
+  assert.equal(blendWeather(mid,fair,0),mid);
+  assert.equal(blendWeather(mid,fair,1),fair);
 });
 
 test('drizzle, steady rain and a downpour differ in how much falls, how dark it is and how far one sees; so does snow',()=>{
@@ -109,7 +120,7 @@ function page(){
 }
 test('Cinema opens the same window from its bar and from its shot, and the choice is kept with the stage',()=>{
   const {studio,kept}=page(),rows=()=>studio.weather.dialog.querySelectorAll('div').map(row=>row.getAttribute('data-scene-row')).filter(Boolean);
-  assert.deepEqual(rows(),['time','weather','amount'],'the common rows, in the common order');
+  assert.deepEqual(rows(),['time','weather','amount','coverage'],'the common rows, in the common order');
   assert.equal(studio.weatherButton.getAttribute('aria-label'),'날씨와 시간');
   // Indoors there is no weather to choose.
   studio.paintShoot();
@@ -125,7 +136,11 @@ test('Cinema opens the same window from its bar and from its shot, and the choic
   studio.apply({key:.9});studio.sky.set('amount',60);
   assert.deepEqual([studio.settings.amount,studio.settings.key],[60,.9]);
   assert.equal(studio.weatherPick.now.textContent,'밤, 비 60 mm/h');
+  studio.sky.set('coverage',54);
   const saved=JSON.parse(kept.get('aerodt.library.models.v1')).settings;
+  assert.equal(saved.coverage,54);
+  assert.equal(filmWeather(saved).cover,.54);
+  assert.ok(filmWeather({...saved,coverage:75}).field<filmWeather(saved).field);
   assert.deepEqual([saved.time,saved.weather,saved.amount],['night','rain',60]);
   studio.sky.set('weather','clear');assert.equal(studio.settings.amount,null);
 });

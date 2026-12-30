@@ -187,11 +187,13 @@ export function hourLight(time,date=Date.now()){
   return hour<10?'morning':hour<14?'noon':'afternoon';
 }
 // Until the first report the sky is the usual one: a rain chosen on the map would stand there as the observed weather.
-export function watchStart({time,weather,amount,ceiling,station,observedWind,...drawn}){return drawn;}
+export function watchStart({time,weather,amount,coverage,ceiling,station,observedWind,...drawn}){return drawn;}
 export function watchSky(look,point,kind,time,presets,date){
   const weather={sun:'clear',partly:'fair',broken:'broken',cloud:'cloudy',rain:'rain',storm:'rain',fog:'fog',snow:'snow'}[kind];
   const result={...look,style:look.style??'realistic',time:hourLight(time,date),weather:weather??look.weather};
-  delete result.station;delete result.observedWind;delete result.amount;delete result.ceiling;
+  delete result.station;delete result.observedWind;delete result.amount;delete result.ceiling;delete result.coverage;
+  const cover=point?.cloud_cover_percent;
+  if(Number.isFinite(cover)&&cover>=0&&cover<=100)result.coverage=Math.round(cover);
   const falls=presets?.[weather]?.falls,amount=falls&&FALLING[point?.weather_code];
   if(amount)result.amount=amount;
   if(point&&Number.isFinite(point.wind_speed_ms)&&point.wind_speed_ms>=0&&

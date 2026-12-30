@@ -130,8 +130,8 @@ test('head look and wheel never move eye; FOV clamps, modes and reset are bounde
  const d=f.camera.last.orientation.direction,u=f.camera.last.orientation.up;
  near(Math.hypot(d.x,d.y,d.z),1);near(d.x*u.x+d.y*u.y+d.z*u.z,0);
  f.cockpit.zoom(-1e6,0);near(f.camera.frustum.fov,SEAT.min*Math.PI/180);
- f.cockpit.zoom(1e6,2);near(f.camera.frustum.fov,Math.PI/2);
- f.cockpit.resetLook();tick(f);near(f.camera.frustum.fov,78*Math.PI/180);
+ f.cockpit.zoom(1e6,2);near(f.camera.frustum.fov,130*Math.PI/180);
+ f.cockpit.resetLook();tick(f);near(f.camera.frustum.fov,100*Math.PI/180);
  near(f.camera.last.orientation.direction.x,Math.cos(22*Math.PI/180));near(f.camera.last.orientation.direction.z,-Math.sin(22*Math.PI/180));
  f.cockpit.zoom(1,1);const line=f.camera.frustum.fov;f.cockpit.resetLook();f.cockpit.zoom(16,0);near(f.camera.frustum.fov,line);
 });
@@ -152,7 +152,7 @@ test('no spatial lag; discontinuity, epoch, missing target and 2D cancel',()=>{
 test('unprepared profile, nonfinite input and destroyed lifecycle are safe',()=>{
  const f=fixture();assert.equal(f.cockpit.enter({entityId:'a',profile:null}),false);
  assert.equal(f.cockpit.enter({entityId:'a',profile:{...profile,eye:[NaN,0,0]}}),false);
- enter(f);f.cockpit.look(NaN,Infinity);f.cockpit.zoom(NaN,0);tick(f);near(f.camera.frustum.fov,78*Math.PI/180);
+ enter(f);f.cockpit.look(NaN,Infinity);f.cockpit.zoom(NaN,0);tick(f);near(f.camera.frustum.fov,100*Math.PI/180);
  f.viewer.isDestroyed=()=>true;assert.doesNotThrow(()=>f.cockpit.destroy());assert.equal(f.cockpit.active,false);assert.equal(enter(f),false);
 });
 test('terrain collision correction cannot displace the fixed cockpit eye',()=>{
@@ -178,7 +178,7 @@ test('KP-2 overhead preloading and handoff share the pilot eye, pitch and zoom w
  assert.equal(f.cockpit.preset,'overhead');
  f.cockpit.look(10,-2); assert.ok(f.cockpit.pitch>67*Math.PI/180);
  f.cockpit.resetLook();tick(f);
- assert.equal(f.cockpit.preset,'pilot');near(f.camera.frustum.fov,78*Math.PI/180);
+ assert.equal(f.cockpit.preset,'pilot');near(f.camera.frustum.fov,100*Math.PI/180);
 });
 
 // Three screens 0.6 m ahead of the eye, `drop` metres under it, 0.18 m high.
@@ -212,8 +212,10 @@ test('a seat beside the middle of its panel turns the head until the screens are
  near(firstLook({...beside,eye:[0,1,.3]},1.6,-20*RAD,78).yaw,-look.yaw);
  assert.equal(firstLook(beside,.46,-20*RAD,78).yaw,0,'on a phone they do not fit, the head stays');
  const head=new PilotHead(10,-20);head.showScreens(beside,1.6,78);assert.equal(head.yaw,look.yaw);
- const f=fixture();f.cockpit.enter({entityId:'uam1',profile:beside});assert.ok(f.cockpit.yaw>0);
- f.cockpit.look(100,0);f.cockpit.resetLook();assert.ok(f.cockpit.yaw>0&&f.cockpit.yaw<20*RAD);
+ const f=fixture();f.cockpit.enter({entityId:'uam1',profile:beside});
+ assert.equal(f.cockpit.yaw,0,'the wider default already fits this offset panel');
+ assert.ok(f.cockpit.reach*1.06<Math.tan(50*RAD));
+ f.cockpit.look(100,0);f.cockpit.resetLook();assert.equal(f.cockpit.yaw,0);
 });
 
 test('on the map the screens stand beside the open window as well',()=>{

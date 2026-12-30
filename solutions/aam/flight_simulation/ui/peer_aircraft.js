@@ -370,7 +370,8 @@ export class PeerAircraft {
       drawn.gearSpec = peer.gearSpec; // may arrive after the model
       Object.assign(drawn.model, {show: model.show, scale: model.scale, customShader: model.customShader});
     }
-    air.peerLamps?.update(lit ? peer.lamps : null, air.scene.camera, air.parameters?.tones?.daylight ?? 1, now, air.parameters?.precipitation);
+    const weather = air.shown ?? air.parameters;
+    air.peerLamps?.update(lit ? peer.lamps : null, air.scene.camera, weather?.tones?.daylight ?? 1, now, weather?.precipitation);
   }
 
   // The air under the rotors (rotor_wash.js), for the nearest of them that is close over the deck, and as this pilot's own

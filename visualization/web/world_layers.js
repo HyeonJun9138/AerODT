@@ -206,15 +206,21 @@ export class WorldLayers {
     const parameters = this.air.apply(look, tier, {efficient, cut});
     if (water) this.water?.setEnabled(this.air.active);
     this.water?.setLight(parameters);
-    this.streets?.setLight(this.air.active && (!this.water || this.water.enabled) ? parameters : null);
-    // The look at the whole earth has a colour of its own under it (space_scene.js).
-    if (this.streets && !this.page.space()) this.bare(this.air.active ? parameters?.tones?.daylight ?? 0 : 0);
+    this.sceneLight(this.air.shown ?? parameters);
     return parameters;
+  }
+  // One displayed exposure for the sky and its surroundings. Keep the pilot's wind on the water.
+  sceneLight(shown) {
+    this.displayedLight = shown;
+    if (this.air.active) this.water?.surface?.setLight?.(shown);
+    this.streets?.setLight(this.air.active && (!this.water || this.water.enabled) ? shown : null);
+    // The look at the whole earth has a colour of its own under it (space_scene.js).
+    if (this.streets && !this.page.space()) this.bare(this.air.active ? shown?.tones?.daylight ?? 0 : 0);
   }
   // The switch for the water's surface. The lamps' pools and the cars lie on the same drawn ground and go with it.
   setWater(enabled) {
     this.water?.setEnabled(enabled);
-    this.streets?.setLight(enabled && this.air?.active ? this.air.parameters : null);
+    this.streets?.setLight(enabled && this.air?.active ? this.air.shown ?? this.air.parameters : null);
   }
   bare(daylight) {
     const {C} = this, {globe} = this.viewer.scene, css = colour => C.Color.fromCssColorString(colour);
@@ -271,6 +277,7 @@ export class WorldLayers {
     if (this.lazy) this.wait(now, state);
     if ('rings' in state) this.setDecks(state);
     this.fly(now, state);
+    if (air?.shown && air.shown !== this.displayedLight) this.sceneLight(air.shown);
     const flat = Boolean(streets?.realistic && page.flat()), solid = Boolean(air?.active && air.stage?.ready && air.stage.enabled);
     const seconds = this.still ? STILL_S : state.seconds ?? now / 1000, night = streets?.level ?? 0, height = this.height;
     this.groves?.tick(now);
@@ -296,7 +303,7 @@ export class WorldLayers {
     // Where the map of open water is laid the air pass draws all of it, near and far alike; the ground's own sheet lies
     // under it, and beyond it as far as the streets' picture reaches.
     const covered = solid && streets.uniforms?.streetField.z > 0;
-    const post = covered && (air.parameters?.tones?.daylight > .93 || streets.uniforms.streetEye.z > .985);
+    const post = covered && ((air.shown ?? air.parameters)?.tones?.daylight > .93 || streets.uniforms.streetEye.z > .985);
     const mapped = solid ? air.water?.reach ?? 0 : 0;
     this.water?.surface?.setWaterPass?.(Math.max(mapped, post ? streets.level > 0 ? 1940 : 4160 : 0), mapped > 0);
     this.light(now, flat);
@@ -304,9 +311,9 @@ export class WorldLayers {
   // The photo city by this light, the far blocks behind it and the houses it lacks.
   light(now = this.at, flat = Boolean(this.streets?.realistic && this.page.flat())) {
     const {air, streets, detail} = this, city = this.page.city(), on = Boolean(city && !flat && air?.active);
-    city?.setCityLight?.(air?.parameters, flat ? 0 : streets.level, !flat && streets.realistic);
+    city?.setCityLight?.(air?.shown ?? air?.parameters, flat ? 0 : streets.level, !flat && streets.realistic);
     const focus = city?.cityFocus, shown = on && this.shown && Boolean(city.shown);
-    if (focus || this.skyline?.region) this.skyline?.update(now, shown, focus, air?.parameters, this.page.ports());
+    if (focus || this.skyline?.region) this.skyline?.update(now, shown, focus, air?.shown ?? air?.parameters, this.page.ports());
     this.infill?.sync(now, Boolean(shown && focus?.solid), {focus, cleared: this.buses?.cleared(this.rings) ?? this.rings,
       districts: this.skyline?.districts, size: detail.city.infill});
   }
@@ -355,7 +362,7 @@ export class WorldLayers {
     this.air?.bindView?.();
     this.water?.bind();
     this.streets?.bind(this.water);
-    this.page.city()?.setCityLight?.(this.air?.parameters, this.streets?.level ?? 0, this.streets?.realistic);
+    this.page.city()?.setCityLight?.(this.air?.shown ?? this.air?.parameters, this.streets?.level ?? 0, this.streets?.realistic);
   }
 
   // Which layers stand and with what numbers: what two pages are compared by.

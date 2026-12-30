@@ -339,6 +339,10 @@ test('heaps on screen are kept until they have faded, then the new ones come',()
   let now=run(e,'fair',{ms:2400,more:{ceiling:400}});
   const first=e.low.heaps;
   assert.equal(first.key,'a');assert.equal(e.low.arrived,1);
+  e.dome.heaps={...heaps('a'),key:'a-450'};
+  now=run(e,'fair',{from:now,ms:400,more:{ceiling:450}});
+  assert.equal(e.low.heaps,first);assert.equal(e.low.heaps.key,'a-450');
+  assert.equal(e.low.arrived,1,'an edit within the same volume keeps it visible');
   e.dome.heaps=heaps('b');
   now=run(e,'fair',{from:now,ms:400,more:{ceiling:400}});
   assert.equal(e.low.heaps,first,'still fading');

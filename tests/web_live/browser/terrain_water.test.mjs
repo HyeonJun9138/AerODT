@@ -555,7 +555,7 @@ test('the UAM map has the layer, lights it with its sky, updates it each frame a
   assert.match(world, /this\.water = new parts\.water\(C, viewer, \{still, busy: \(\) => this\.page\.busy\(\)\}\)/);
   assert.match(world, /const parameters = this\.air\.apply\([^\n]+\n[^\n]+\n\s+this\.water\?\.setLight\(parameters\);/);
   assert.match(globe, /setTerrainWater\(enabled\) \{\s*this\.world\.setWater\(enabled\);\s*this\.viewer\.scene\.requestRender\(\);\s*\}/);
-  assert.match(world, /setWater\(enabled\) \{\s*this\.water\?\.setEnabled\(enabled\);\s*this\.streets\?\.setLight\(enabled && this\.air\?\.active \? this\.air\.parameters : null\);\s*\}/);
+  assert.match(world, /setWater\(enabled\) \{\s*this\.water\?\.setEnabled\(enabled\);\s*this\.streets\?\.setLight\(enabled && this\.air\?\.active \? this\.air\.shown \?\? this\.air\.parameters : null\);\s*\}/);
   // After the arrival's early return: nothing is sampled while the camera is flown in.
   const frame = globe.slice(globe.indexOf('\n  frame() {'));
   assert.ok(frame.indexOf('if(this.entryActive){') < frame.indexOf('this.world?.update(now,'));

@@ -40,7 +40,7 @@ const AGE_S=24,CREEP=[.9,.6],CREEP_WRAP=[122880,43776];
 const LAYER_COST=.8;
 // Rays through a field of heaps are longer on their way than through a sheet, the more so the more cloud there is.
 const heapCost=share=>1.5+1.6*Math.min(.5,share);
-const FADE_MS=2400,URGENT_FADE_MS=1100,TABLE_FADE_MS=1000*DISSOLVE_S;
+const FADE_MS=2400,TABLE_FADE_MS=1000*DISSOLVE_S;
 
 // Where everything lies in the texture, in texels.
 export function domeLayout(disc,hand=false){
@@ -152,12 +152,12 @@ export class SkyDome{
     Object.assign(this,{C,scene,small,readNoise:noise,readTable:table,readField:field,aerodtName:'SkyDome'});
     const c3=()=>new C.Cartesian3(),c4=()=>new C.Cartesian4();
     this.values={wayA:c4(),wayB:c4(),shell:c4(),light:c4(),size:new C.Cartesian4(1,1,1,1),lit:c3(),shade:c3(),tint:new C.Cartesian4(1,1,1,1),
-      over:new C.Cartesian4(0,0,1,0),overDeck:c4(),overOpen:c4(),overSun:c4()};
+      over:new C.Cartesian4(0,0,1,0),overSpan:c4(),overDeck:c4(),overOpen:c4(),overSun:c4()};
     const v=this.values;
     this.uniforms={u_skyDome:()=>this.texture??scene.context?.defaultTexture,u_domeWayA:()=>v.wayA,u_domeWayB:()=>v.wayB,
       u_domeShell:()=>v.shell,u_domeLight:()=>v.light,u_domeSize:()=>v.size,u_skyLit:()=>v.lit,u_skyShade:()=>v.shade,u_airTint:()=>v.tint};
     // Read by a program that draws the map from far above (overview_air.js) and by no other.
-    this.overUniforms={u_over:()=>v.over,u_overDeck:()=>v.overDeck,u_overOpen:()=>v.overOpen,u_overSun:()=>v.overSun};
+    this.overUniforms={u_over:()=>v.over,u_overSpan:()=>v.overSpan,u_overDeck:()=>v.overDeck,u_overOpen:()=>v.overOpen,u_overSun:()=>v.overSun};
     this.slots=[{eye:null},{eye:null}];
     this.show=-1;this.fade=null;this.job=null;this.tableFade=null;this.wanted=null;this.commands={};
   }
@@ -171,7 +171,7 @@ export class SkyDome{
     }
     const c=p.cloud,light=p.tones.daylight>.01?p.sun:p.light;
     this.parameters=p;
-    const turn=this.turn(light);
+    const turn=this.turn();
     this.fieldName=c.form==='heaps'&&c.share>0?fieldName(c.share,turn):null;this.shift=turn%16*7680;
     this.deckKey=[c.form,this.fieldName,c.share,c.near??0,c.base,c.thickness,c.droplets,c.knobs,c.rags,c.ice,light.azimuth,light.elevation].join('|');
     this.lightVector=light.vector;
@@ -179,15 +179,26 @@ export class SkyDome{
     if(this.wanted===key)return;
     this.wanted=key;
     this.tableFade??={from:null,to:plainTable(p.tones),start:null};
+    // A drag can produce many more lighting tables than the worker can paint. Keep only the latest request.
+    if(this.reading){this.nextTable={asked,key};return;}
+    this.paintTable(asked,key);
+  }
+  paintTable(asked,key){
+    this.reading=true;
     this.readTable(asked).then(made=>{
       if(this.wanted!==key||this.gone)return;
       const from=this.tableNow();
       this.tableFade={from,to:made,start:null};
       this.scene.requestRender?.();
-    }).catch(()=>{});
+    }).catch(()=>{}).finally(()=>{
+      this.reading=false;
+      const next=this.nextTable;
+      this.nextTable=null;
+      if(next&&next.key===this.wanted&&next.key!==key&&!this.gone)this.paintTable(next.asked,next.key);
+    });
   }
-  // Another part of the sky another day, and another in the morning than in the evening.
-  turn(light){return Math.floor(Date.now()/86400000)+Math.floor((light.azimuth??0)/90);}
+  // The same cloud field through the day. An hour changes only the light.
+  turn(){return Math.floor(Date.now()/86400000)+1;}
   // The table as it stands at this moment of a change, or null before the first.
   tableNow(){
     const {tableFade:f}=this;
@@ -303,6 +314,13 @@ export class SkyDome{
   schedule(eye,under,age,over=0){
     over=over>0&&this.parameters.cloud.share>0&&this.parameters.cloud.droplets>OVER_VEIL[0];
     const key=over?this.deckKey+OVER_KEY:this.deckKey;
+    // Undoing a choice needs no painting: reverse the blend between the same complete pictures.
+    const fade=this.fade;
+    if(fade&&this.slots[fade.from]?.key===key&&this.slots[this.show].key!==key){
+      this.show=fade.from;
+      [fade.from,fade.to]=[fade.to,fade.from];
+      fade.elapsed=fade.length-fade.elapsed;
+    }
     if(this.job){
       // A new look, or an eye that was put somewhere else: what is half painted is of no use.
       if(this.job.key===key&&(over||Math.hypot(eye.x-this.job.eye.x,eye.y-this.job.eye.y)<4000))return;
@@ -417,12 +435,14 @@ export class SkyDome{
     const {job}=this;
     if(job&&!job.left.length&&!job.extras.length&&!job.layers.length){
       this.slots[job.slot]={eye:job.eye,key:job.key,age:job.age,shell:job.deck.shell,light:job.deck.light,over:job.over,lie:job.over?this.overLie(this.parameters.cloud):null};
-      this.fade={to:job.slot,from:this.show,start:now,length:job.urgent?URGENT_FADE_MS:FADE_MS,share:0};
+      this.fade={to:job.slot,from:this.show,at:now,elapsed:0,length:job.urgent?TABLE_FADE_MS:FADE_MS,share:0};
       this.show=job.slot;this.job=null;
     }
     if(this.fade){
-      this.fade.share=smooth((now-this.fade.start)/this.fade.length);
-      if(this.fade.share>=1)this.finishFade();
+      const f=this.fade;
+      f.elapsed+=Math.min(90,Math.max(0,now-f.at));f.at=now;
+      f.share=smooth(f.elapsed/f.length);
+      if(f.share>=1)this.finishFade();
     }
   }
   finishFade(){this.fade=null;}
@@ -436,15 +456,18 @@ export class SkyDome{
       way.x=eye.x-from.eye.x;way.y=eye.y-from.eye.y;way.z=eye.h-from.eye.h;
       if(slot)v.shell.y=from.shell;else v.shell.x=from.shell;
     }
-    v.shell.z=-Math.sqrt(2*Math.max(eye.h,0)/EARTH_RADIUS_M);v.shell.w=under;v.tint.w=look.cloud.air??1;
-    const s=slots[show]?.light??this.lightVector;
+    // Let the last wisps and their shadows vanish together even while a new volume is being painted.
+    const visible=smooth((look.cloud.coverage??1)/.12);
+    v.shell.z=-Math.sqrt(2*Math.max(eye.h,0)/EARTH_RADIUS_M);v.shell.w=under*visible;v.tint.w=look.cloud.air??1;
+    const target=slots[show]?.light??this.lightVector,old=slots[fade?.from]?.light;
+    const s=old?old.map((value,i)=>value+(target[i]-value)*fade.share):target;
     if(s){
       const up=Math.max(s[2],.1),p=look,c=p.cloud;
       v.light.x=s[0]/up;v.light.y=s[1]/up;
-      v.light.z=c.share>0&&p.tones.daylight>.01?c.shadow*under*Math.min(1,s[2]/.12):0;
+      v.light.z=c.share>0&&p.tones.daylight>.01?c.shadow*under*visible*Math.min(1,s[2]/.12):0;
       v.light.w=c.form==='sheet'?Math.max(.12,1-c.share):1-c.share*.9;
     }
-    this.bindOver(eye,look,over,opening,weight,s);
+    this.bindOver(eye,look,over*visible,opening,weight,s);
   }
   // How a deck seen from above lies: side of its square, floor and height.
   overLie(c){
@@ -457,16 +480,18 @@ export class SkyDome{
     // A veil that hides nothing from below is not a deck from above.
     o.w=opening?share*smooth((c.droplets-OVER_VEIL[0])/(OVER_VEIL[1]-OVER_VEIL[0])):0;
     if(!(o.w>0))return;
-    let part=slot=>this.slots[slot].over?weight(slot):0;
+    const part=slot=>this.slots[slot].over?weight(slot):0;
     const {slots,show,fade}=this,now=slots[show]?.lie??this.overLie(c),old=fade?slots[fade.from]?.lie:null,done=fade?.share??1;
     let {side,floor,high}=now;
-    if(old&&old.side===side){floor=old.floor+(floor-old.floor)*done;high=old.high+(high-old.high)*done;}
-    else if(old){
-      // Heaps and sheets have squares of their own size: the one goes before the other comes.
-      if(done<.5)({side,floor,high}=old);
-      part=slot=>slots[slot].over?Math.max(0,2*weight(slot)-1):0;
+    if(old){
+      floor=old.floor+(floor-old.floor)*done;high=old.high+(high-old.high)*done;
+      side=old.side+(side-old.side)*done;
     }
-    const lap=8*side;
+    // The volumes have different periods. Sample each in its own coordinates while
+    // blending their vertical extents. Both fit in four sheet widths.
+    this.values.overSpan.x=slots[0].lie?.side??side;
+    this.values.overSpan.y=slots[1].lie?.side??side;
+    const lap=8*4*CLOUD_FIELD_M;
     o.x=((eye.x+this.shift)%lap+lap)%lap;o.y=(eye.y%lap+lap)%lap;o.z=side;
     d.x=floor;d.y=high;d.z=part(0);d.w=part(1);
     gap.x=opening.x;gap.y=opening.y;gap.z=(1+.4*fog)/opening.east;gap.w=(1+.4*fog)/opening.north;
@@ -482,7 +507,7 @@ export class SkyDome{
   clear(){
     this.clearPicture();this.near=null;
     dropGrain(this.scene.context,this.grain);dropField(this.scene.context,this.field);this.grain=this.field=null;
-    this.layout=null;this.tableFade=null;this.wanted=null;this.parameters=null;this.horizon=null;
+    this.layout=null;this.tableFade=null;this.wanted=null;this.nextTable=null;this.parameters=null;this.horizon=null;
   }
 }
 const C3D=C=>Boolean(C.Texture3D&&C.ShaderSource&&C.RenderState&&C.BoundingRectangle);

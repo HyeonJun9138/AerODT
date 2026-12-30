@@ -82,13 +82,13 @@ export class OperationsWatch{
       const language=this.english?'en':'ko';
       this.look=this.normalize(hourLook(this.readLook()));
       this.sceneControl=sceneLookSetting({document:this.document,choices:this.choices,normalize:this.normalize,
-        defaults:this.look,settings:viewSettingsOf(this.document).own(['time','weather','amount','ceiling']),language,
+        defaults:this.look,settings:viewSettingsOf(this.document).own(['time','weather','amount','coverage','ceiling']),language,
         extension:observedWeather({document:this.document,language,conditions:this.skyConditions,live:()=>!this.override,
           follow:real=>{if(real)this.observe();else{this.choose();this.sceneControl.reflect(this.look);}}}),
         apply:value=>{
           // Graphics choices do not disconnect the live weather feed.
           const previous=this.look;
-          if(['time','weather','amount','ceiling'].some(key=>previous[key]!==value[key]))this.choose();
+          if(['time','weather','amount','coverage','ceiling'].some(key=>previous[key]!==value[key]))this.choose();
           this.look={...value,observedWind:previous.observedWind};
           if(this.override)delete this.look.station;
           else this.look.station=previous.station;
@@ -310,8 +310,8 @@ export class OperationsWatch{
     const seen=this.override&&this.sceneControl&&this.observed;
     this.override=false;this.skyKey='';
     if(!seen)return;
-    const {time,weather,amount,ceiling,station,observedWind}=seen;
-    this.look={...this.sceneControl.value,time,weather,amount,ceiling,station,observedWind};
+    const {time,weather,amount,coverage,ceiling,station,observedWind}=seen;
+    this.look={...this.sceneControl.value,time,weather,amount,coverage,ceiling,station,observedWind};
     this.sceneControl.reflect(this.look);this.applySceneLook(this.look);
   }
   move(delta,speed){

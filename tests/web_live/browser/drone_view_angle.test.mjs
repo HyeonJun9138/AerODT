@@ -62,6 +62,7 @@ test('the pilot may choose the angle of their own view, inside limits, and only 
 
 test('VDT ground and pilot zoom have independent limits and leave exterior cameras at their own angle', () => {
   assert.deepEqual([VDT_FOV_MIN, VDT_FOV_MAX], [20, 150]);
+  assert.deepEqual([fovForView('pilot'),fovForView('pilot',90,145),fovForView('pilot',90,85)], [100,130,85]);
   assert.equal(fovForView('pilot'), SEAT.fov, 'the lens of the seat is the map\'s (cockpit_camera.js SEAT)');
   assert.equal(easedFov(60, 'pilot', 0, false, 135, 10, true), VDT_FOV_MIN);
   assert.equal(easedFov(60, 'ground', 0, false, 200, 10, true), VDT_FOV_MAX);

@@ -339,7 +339,9 @@ void main(){
       cloud=mix(cloud,cloud*.62+vec3(.090,.083,.076)*(1.+1.2*deck)*(1.22-.55*seen.g/seen.a)+cityDome(mu,deck)*(.92-.4*deck),urbanGlow);
 #endif
       cloud=throughAir(cloud,haze,opticalDepth(h0,shell,domeReach(h0,max(mu,u_domeShell.z),shell))*u_haze.z*u_airTint.w);
-      sky=mix(sky,cloud,seen.a);
+      // Successive banks seen along the horizon lose contrast through the intervening air.
+      float distanceVeil=(1.-smoothstep(.01,.24,way.z))*(1.-.76*smoothstep(.48,.98,u_cloud.x));
+      sky=mix(sky,cloud,seen.a*(1.-.66*distanceVeil));
     }
     // Stable sub-LSB dither on the sky only to break 8-bit bands.
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -554,7 +556,8 @@ export class SceneAtmosphere {
   write(p){
     const v=this.values,set3=(target,[x,y,z])=>{target.x=x;target.y=y;target.z=z;};
     v.weather.z=p.precipitation.rain;v.weather.w=p.precipitation.snow;
-    const fall=p.precipitation.snow>p.precipitation.rain?1.8:6.5;
+    const {rain,snow}=p.precipitation;
+    const fall=6.5-4.7*snow/Math.max(.001,rain+snow);
     v.lean.x=p.precipitation.wind[0]/fall;v.lean.y=p.precipitation.wind[1]/fall;v.lean.z=fogOf(p);
     v.haze.x=p.haze.extinction*(1-FOG_IN_BANKS*v.lean.z);v.haze.y=p.haze.scaleHeight;v.haze.z=p.haze.strength;
     v.cloud.x=p.cloud.coverage;v.cloud.y=p.cloud.base;v.cloud.z=p.cloud.thickness;v.cloud.w=p.cloud.opacity;
@@ -692,8 +695,13 @@ export class SceneAtmosphere {
     const C=this.C,scene=this.scene,v=this.values,s=this.scratch;
     // What is on screen: the look itself, or on the way to it from the last one (weather_change.js).
     const between=this.change?.(this.now()),p=this.shown=between??this.parameters;
-    if(this.change){this.write(p);if(!between)this.change=null;scene.requestRender?.();}
+    if(this.change){
+      this.write(p);
+      if(!between){this.change=null;this.styledAt=-Infinity;}
+      scene.requestRender?.();
+    }
     this.turnLight(this.now());
+    if(between)between.light.vector=this.lightVector;
     const place=scene.camera?.positionCartographic;
     if(!place||!Number.isFinite(place.longitude)||!Number.isFinite(place.latitude))return;
     const threeD=scene.mode===undefined||scene.mode===C.SceneMode?.SCENE3D;
@@ -750,7 +758,7 @@ export class SceneAtmosphere {
       const intensity=(this.saved?.skyIntensity??50)*(.03+.97*p.tones.daylight);
       if(sky.atmosphereLightIntensity!==intensity)sky.atmosphereLightIntensity=intensity;
     }
-    if(globe?.imageryLayers&&(now-this.styledAt>=400||this.styled3D!==threeD)){
+    if(globe?.imageryLayers&&(now-this.styledAt>=(this.change?65:400)||this.styled3D!==threeD)){
       this.styled3D=threeD;
       this.styledAt=now;
       const layers=globe.imageryLayers;
@@ -786,8 +794,9 @@ export class SceneAtmosphere {
   // The deck is something looked up at: it thins away as the camera climbs to it. Heaps an aircraft flies among do so where
   // those about the eye do (low_clouds.js).
   underDeck(height){
-    const {base,near}=(this.shown??this.parameters).cloud;
-    return near>0?lowCloudFade(height,heapsTop(base)):1-smooth(base*.55,base*.92,height);
+    const {base,low}=(this.shown??this.parameters).cloud;
+    const painted=1-smooth(base*.55,base*.92,height);
+    return painted+(lowCloudFade(height,heapsTop(base))-painted)*smooth(0,1,low?.heaps??0);
   }
   // How much of the view from far above an eye at this height has.
   seeFrom(height){
@@ -839,9 +848,10 @@ export class SceneAtmosphere {
   }
   styleLayer(layer,threeD=this.styled3D){
     if(!this.active||!this.parameters||OWN_LOOK.has(layer.aerodtRole))return;
-    let tone=this.parameters.imagery;
+    const p=this.shown??this.parameters;
+    let tone=p.imagery;
     if(threeD&&this.streets){
-      if(layer.aerodtRole==='world_imagery'||layer.aerodtPhoto===true)tone=this.parameters.photo;
+      if(layer.aerodtRole==='world_imagery'||layer.aerodtPhoto===true)tone=p.photo;
       else if(layer.aerodtPhoto===false)tone=MAP_INK;
     }
     for(const key of LAYER_KEYS)if(layer[key]!==tone[key])layer[key]=tone[key];

@@ -942,5 +942,17 @@
       "Climbs and approaches joined into one tube per direction, running from the route down to the vertiport",
       "Route tubes shaded softly from the middle to the edges"
     ]
+  },
+  {
+    "ko": [
+      "비행 중 뭉게구름과 옆으로 퍼지는 구름이 어우러지고 날씨와 빛이 부드럽게 바뀝니다.",
+      "날씨 창에서 구름량을 0~100%로 조절하고 비와 눈의 시간당 강수량을 더 세밀하게 설정할 수 있습니다.",
+      "조종석 기본 화각을 100°로 넓히고 최대 130°까지 조절할 수 있도록 했습니다. 저장해 둔 화각은 유지됩니다."
+    ],
+    "en": [
+      "Cumulus clouds blend with broader layers in flight, with gradual changes in weather and lighting.",
+      "Set cloud cover from 0 to 100% and adjust hourly rainfall and snowfall rates in finer steps in the weather window.",
+      "The pilot view now opens at 100° and widens to 130°. Saved viewing angles are preserved."
+    ]
   }
 ]

@@ -33,21 +33,24 @@ export const SCENE_TIMES={
 // (how much of the haze lies in front of it: rain and mist are thickest near the ground).
 //
 // What a person may set beside the weather itself belongs to that weather, and both are kept in the look
-// (`amount`, `ceiling`) only once they are set: `falls` is what comes down, in mm/h of water, by the steps a
+// (`amount`, `coverage`, `ceiling`) only once they are set: `falls` is what comes down, in mm/h of water, by the steps a
 // slider goes through, and `ceiling` the steps of the height of the cloud over the ground, in metres. A weather
 // without the one or the other has nothing of the kind to set.
+// Work in tenths so the value saved from the slider is also its exact step on the next visit.
+const rates=(start,end,step=1)=>Array.from({length:(end-start)/step+1},(_,i)=>(start+i*step)/10);
 const FALLS={
-  rain:{field:'rain_mm_h',steps:Object.freeze([.5,.6,.8,1,1.2,1.5,2,2.5,3,4,5,6,8,10,12,15,20,25,30,40,50,60,80,100])},
-  snow:{field:'snow_water_mm_h',steps:Object.freeze([.1,.2,.3,.4,.5,.6,.8,1,1.2,1.5,1.8,2,2.5,3,4,5,6,8,10,12,15])},
+  rain:{field:'rain_mm_h',steps:Object.freeze([...rates(5,50),...rates(55,100,5),...rates(110,300,10),
+    ...rates(320,500,20),...rates(550,1000,50)])},
+  snow:{field:'snow_water_mm_h',steps:Object.freeze(rates(1,150))},
 };
 const CEILINGS=Object.freeze(Array.from({length:46},(_,i)=>250+50*i));
 export const SCENE_WEATHER={
   clear:{label:'맑음',label_en:'Clear',visibility:160000,coverage:0,overcast:0,
-    cloud:{form:'heaps',share:0,base:1500,thickness:950,ice:.16}},
-  fair:{label:'구름 조금',label_en:'Few clouds',visibility:150000,coverage:.15,overcast:0,ceiling:CEILINGS,
+    cloud:{form:'heaps',share:0,base:1500,thickness:950,ice:0}},
+  fair:{label:'구름',label_en:'Clouds',visibility:150000,coverage:.15,overcast:0,ceiling:CEILINGS,
     cloud:{form:'heaps',share:.115,base:1350,thickness:800,droplets:.055,ice:.28}},
   // Towers of cumulus over most of the sky, the sun between them.
-  broken:{label:'구름 많음',label_en:'Broken clouds',visibility:120000,coverage:.65,overcast:0,ceiling:CEILINGS,
+  broken:{label:'구름',label_en:'Clouds',visibility:120000,coverage:.65,overcast:0,ceiling:CEILINGS,
     cloud:{form:'heaps',share:.42,base:1250,thickness:1500,droplets:.055,ice:.3}},
   cloudy:{label:'흐림',label_en:'Overcast',visibility:32000,coverage:.95,overcast:1,ceiling:CEILINGS,
     cloud:{form:'sheet',share:1.02,base:1250,thickness:650,droplets:.045,air:.6},low:'cloudy'},
@@ -162,7 +165,34 @@ function strength(rate,knee,scale,most){
 // the live watch are given with the look (`station`, `observedWind`).
 export const CHOSEN_WIND=Object.freeze([3,0]);
 
+// A percentage describes the sky seen from below. The horizontal footprint of deep clouds
+// is smaller: an oblique ray also meets their sides. Keep the old fair and broken anchors.
+function skyCover(weather,percent){
+  if(!Number.isFinite(percent)||percent<0||percent>100)return weather;
+  const coverage=percent/100,original=weather.coverage;
+  if(coverage===original)return weather;
+  const {precipitation}=weather;
+  const dry=weather.cloud.form==='heaps'||weather.low==='cloudy';
+  if(dry){
+    const rise=smooth(.15,.65,coverage),closed=smooth(.65,.97,coverage);
+    const source=coverage>=.9?SCENE_WEATHER.cloudy:SCENE_WEATHER.fair;
+    const share=coverage<=.15?coverage*.115/.15:coverage<=.65?.115+.61*(coverage-.15):.42+.86*(coverage-.65);
+    const cloud={...source.cloud,share:coverage>=.9?mix(.85,1.06,(coverage-.9)*10):share,
+      base:weather.cloud.base,thickness:mix(mix(800,1500,rise),650,closed),
+      ice:mix(.28,.30,rise)*(1-closed)*smooth(0,.15,coverage)};
+    return {...source,cloud,precipitation,coverage,overcast:closed,
+      visibility:Math.round(mix(mix(160000,150000,smooth(0,.15,coverage)),120000,rise)*(1-closed)+32000*closed)};
+  }
+  // Rain, snow and ground fog are independent of the selected gaps in the overhead layer.
+  const ratio=Math.min(1,coverage/original);
+  return {...weather,coverage,overcast:weather.overcast*(.42+.58*ratio),
+    cloud:{...weather.cloud,share:coverage===0?0:mix(.15,weather.cloud.share,ratio),ice:(weather.cloud.ice??0)*ratio}};
+}
+
 export function skyConditions(look){
+  return skyCover(conditionsOf(look),look.coverage);
+}
+function conditionsOf(look){
   const preset=SCENE_WEATHER[look.weather]??SCENE_WEATHER.fair;
   const station=lookStation(look);
   const rainRate=station?.rain_mm_h??0,snowRate=station?.snow_water_mm_h??0;
@@ -189,8 +219,9 @@ export function sceneLook(input={}){
     time:own(SCENE_TIMES,given.time)?given.time:DEFAULT_SCENE_LOOK.time,
     weather,
     quality:given.quality==='auto'||own(SCENE_QUALITY,given.quality)?given.quality:DEFAULT_SCENE_LOOK.quality,
-    // mm/h of water and metres above the ground; absent, the weather keeps its own.
+    // Water in mm/h, cover in percent and height above ground in metres. A preset supplies omitted values.
     ...(amount===null?{}:{amount}),
+    ...(Number.isFinite(given.coverage)&&given.coverage>=0&&given.coverage<=100?{coverage:Math.round(given.coverage)}:{}),
     ...(ceiling===null?{}:{ceiling}),
     ...(station?{station}:{}),
     ...(given.season!=='auto'&&own(SCENE_SEASONS,given.season)?{season:given.season}:{}),
@@ -302,6 +333,10 @@ export function lookParameters(input,tier='medium'){
   const {rain,snow}=weather.precipitation,heavy=smooth(.62,1,rain),gloom=1-tones.daylight*(.30*heavy+.08*smooth(.70,1,snow));
   for(const key of ['horizon','sun','cloudLit','cloudShade'])tones[key]=tones[key].map(value=>value*gloom);
   const {form,share,thickness,droplets=.05,knobs=1,rags=0,ice=0,depth=0,air=1}=weather.cloud;
+  const height=cloudHeight(weather,look.ceiling);
+  if(look.coverage!==undefined&&height.low.share>0){
+    height.low.share*=smooth(0,.92,weather.coverage);
+  }
   return {
     look,precipitation:weather.precipitation,overcast:weather.overcast,
     photo:photoGrade(time,weather,tones.daylight),
@@ -312,7 +347,7 @@ export function lookParameters(input,tier='medium'){
       strength:1},
     cloud:{coverage:weather.coverage,thickness,opacity:.92,shadow:.34*direct,
       form,share,droplets,knobs,rags,ice,air,depth:depth*(depth>0?mix(.55,1,rain)+1.15*heavy:1),
-      ...cloudHeight(weather,look.ceiling)},
+      ...height},
     sunDisc,sunGlow:mix(.25,1,direct),
     shade,
     tones,

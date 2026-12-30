@@ -51,7 +51,7 @@ export function lookSettings(id){
     shadow:look.shadow,bloom:look.bloom,reflection:look.reflection};
 }
 export const DEFAULT_SETTINGS=Object.freeze({...lookSettings(DEFAULT_LOOK),softness:.5,occlusion:true,grid:false,
-  landscape:'studio',time:'noon',weather:'clear',amount:null,neon:false,altitude:400,spaceRegion:'auto',horizon:0,skyRoll:0,starLight:90,cloudCover:78,
+  landscape:'studio',time:'noon',weather:'clear',amount:null,coverage:null,neon:false,altitude:400,spaceRegion:'auto',horizon:0,skyRoll:0,starLight:90,cloudCover:78,
   background:'look',tone:'neutral',fov:32,depth:0,turntable:false,tilt:0,rpm:0,door:false,boarded:false,
   // the landing gear and the control surfaces (airframe_motion.js): on the ground, taxi speed (m/s), turn (deg/s),
   // the taxi light, and the three surface commands (deg)

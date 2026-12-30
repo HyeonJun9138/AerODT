@@ -210,7 +210,9 @@ export class ModelStage{
     if(changed('fault')||changed('motor')){
       this.motorEffect.select(this.spin,this.settings,this.spinAngle);this.turnRotors(this.spinAngle);
     }
-    if(['look','background','landscape','time','weather','amount','neon'].some(changed))this.applyLook();
+    const weather=['time','weather','amount','coverage','neon'].some(changed);
+    if(['look','background','landscape','time','weather','neon'].some(changed))this.applyLook(weather&&!this.busy);
+    else if(weather&&this.scenery.visible)this.scenery.show(this.settings.landscape,this.settings,!this.busy);
     else{
       if(['environment','key','azimuth','exposure','shadow','bloom','reflection','grid','tone','occlusion'].some(changed))this.applyLight();
       if(changed('fov')){this.camera.fov=this.settings.fov;this.camera.updateProjectionMatrix();}
@@ -245,7 +247,7 @@ export class ModelStage{
     }
     return target.texture;
   }
-  applyLook(){
+  applyLook(animate=false){
     const {THREE}=this.parts,{look,settings,scene}=this,scenic=settings.background==='look';
     scene.environment=this.environment(settings.look);
     const tones=look.backdrop&&(Array.isArray(look.backdrop)?look.backdrop:look.backdrop[this.theme]??look.backdrop.dark);
@@ -279,7 +281,7 @@ export class ModelStage{
     const clear={white:[40,40,40,1],clear:[0,0,0,0]}[settings.background]??[0,0,0,1];
     this.renderer.setClearColor(new THREE.Color(clear[0],clear[1],clear[2]),clear[3]);
     this.host.dataset.ground=settings.background;
-    this.scenery.show(scenic?settings.landscape:null,settings);
+    this.scenery.show(scenic?settings.landscape:null,settings,animate);
     if(this.scenery.visible){
       this.backdrop.visible=this.stars.visible=this.floor.visible=false;
       if(this.sky)this.sky.visible=false;
@@ -731,6 +733,7 @@ export class ModelStage{
     // Smoke and flame throw no shadow, and a live recording draws every frame: neither gathers the floor again.
     if(this.motorEffect.animated){this.motorEffect.time+=elapsed;this.viewMoved();}
     if(this.scenery.visible){
+      if(this.scenery.advanceWeather(elapsed))this.dirty=true;
       const city=this.scenery.landscape==='city';
       this.scenery.fly(elapsed,city?this.facing:this.facing+this.turntable.rotation.y/DEG,settings);
       if(!city&&this.scenery.move?.action==='taxi')this.onTaxi?.(this.scenery.move);
@@ -755,6 +758,8 @@ export class ModelStage{
   async takeover(draw){
     if(this.busy)throw new Error('이미 저장 중');
     this.endPan();
+    // A still or exported frame always uses the selected sky, even during a preview dissolve.
+    if(this.scenery.transition)this.scenery.advanceWeather(Infinity);
     this.busy=true;
     const before={width:this.width,height:this.height,aspect:this.camera.aspect,turn:this.turntable.rotation.y,spin:this.spinAngle,
       speed:this.spinSpeed,effectTime:this.motorEffect.time,enabled:this.controls.enabled,eye:this.camera.position.clone(),target:this.controls.target.clone(),

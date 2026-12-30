@@ -27,7 +27,7 @@ function parts(log = {made: [], gone: [], told: []}) {
     destroy() {log.gone.push(name);}
   };
   return {log, streets: make('streets', {realistic: true, level: 0, uniforms: {streetField: {z: 1}, streetEye: {z: 1}}}), traffic: make('traffic'), skyline: make('skyline', {districts: 'far', region: null}),
-    infill: make('infill'), air: make('air', {active: true, stage: {ready: true, enabled: true}, water: {reach: 500}, lowClouds: {told: [], follow(...at) {this.told.push(at);}},
+    infill: make('infill'), air: make('air', {active: true, shown: null, stage: {ready: true, enabled: true}, water: {reach: 500}, lowClouds: {told: [], follow(...at) {this.told.push(at);}},
       apply(look) {this.parameters = {look, tones: {daylight: 1}}; return this.parameters;}, fog: () => null}),
     exposure: make('exposure'), survey: make('survey'), groves: make('groves', {serves: () => true}), places: make('places'),
     buses: make('buses', {cleared: rings => rings}), photos: make('photos', {source: 'vworld_satellite'}), water: make('water', {enabled: true, surface: {setWaterPass(...at) {this.last = at;}}}),
@@ -163,6 +163,21 @@ test('the haze decides what is worth loading and is never drawn twice', () => {
   assert.deepEqual(viewer.scene.fog, first, 'five times a second is enough');
   one.update(300, {haze: {range: 0, following: false}});
   assert.deepEqual({...viewer.scene.fog}, {density: .01, visualDensityScalar: 0, screenSpaceErrorFactor: 9});
+});
+
+test('water and streets follow the visible weather through a change and stop when it settles', () => {
+  const {world: one, told} = world();
+  const target = one.setLook({style: 'realistic'});
+  const reflected = [];
+  one.water.surface.setLight = p => reflected.push(p);
+  const current = one.air.shown = {...target, tones: {daylight: .5}};
+  one.update(0);
+  one.air.shown = target;
+  one.update(100);
+  one.update(200);
+  assert.deepEqual(reflected, [current, target]);
+  assert.deepEqual(told.filter(([name, key]) => name === 'streets' && key === 'setLight').slice(-2).map(row => row[2]), reflected);
+  one.destroy();
 });
 
 test('ground that has not come yet is ground by day, and dark by night and in the plain look', () => {

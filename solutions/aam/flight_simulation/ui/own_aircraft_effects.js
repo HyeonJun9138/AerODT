@@ -36,12 +36,12 @@ export class OwnAircraftEffects {
 
   // Before a picture is drawn, for the eye that draws it: the lamps' glow and pool, the beam in the rain, the spray off the deck.
   light(air, index, now) {
-    const {view} = this, wx = air.parameters?.precipitation, model = view.droneModel();
+    const {view} = this, shown = air.shown ?? air.parameters, wx = shown?.precipitation, model = view.droneModel();
     // The aircraft's own camera does not see the aircraft: nothing of it glows there.
     const rig = model && view.pilotMatrix && !(index === 0 && view.view === 'fpv') ? this.rig : null;
     if (index === 0 && view.gear?.model === model) view.gear?.lamps?.animate?.(now);
     const wet = air.active && (wx?.rain || wx?.snow);
-    air.airframeLamps?.update(air.active ? rig : null, air.scene.camera, air.active ? air.parameters?.tones?.daylight ?? 1 : 1, now, wx);
+    air.airframeLamps?.update(air.active ? rig : null, air.scene.camera, air.active ? shown?.tones?.daylight ?? 1 : 1, now, wx);
     // What the rotors blow off a dry deck reads the same rig (rotor_dust.js).
     air.lampFocus = air.active && this.rotors ? rig : null;
     air.precipitation?.follow?.(wet && rig && this.rotors ? rig : null, view.vertiports?.layers[index]?.pilotDetail?.ready, air.airframeLamps);

@@ -207,7 +207,7 @@ export function updateFleetShadows(globe, now) {
   const id = flight?.plan?.aircraft?.asset_id, asset = flight?.model && id ? flight.assets?.(id) : null;
   if (asset) Object.assign(globe.plannedShade ??= {}, {model: flight.model, assetId: id, spec: flight.rotorSpec, span: asset.flight_visual?.size_m ?? asset.size_m});
   globe.fleetShadows?.update({items: entityScene.frameItems, planned: asset && globe.plannedShade, detail: globe.vertiportLayer?.pilotDetail,
-    air: sky?.active ? sky.parameters : null, rays: Boolean(sky?.stage?.enabled && sky.stage.ready && globe.cityLights?.uniforms?.streetField.z > 0), followed: selected?.entity.kind === 'uam' && selected.modelAttached !== false ? selected.model : flight?.model,
+    air: sky?.active ? sky.shown ?? sky.parameters : null, rays: Boolean(sky?.stage?.enabled && sky.stage.ready && globe.cityLights?.uniforms?.streetField.z > 0), followed: selected?.entity.kind === 'uam' && selected.modelAttached !== false ? selected.model : flight?.model,
     assets: key => entityScene.assets.get(key) ?? flight?.assets?.(key), sizeOf: key => entityScene.sizeOf(key, true), now,
     shown: !globe.is2D() && !globe.spaceScene?.active});
 }

@@ -1022,10 +1022,10 @@ test('VDT pilot button and shortcut use a separate zoom from the observer, gimba
     s.wheel({deltaY, ctrlKey, target, preventDefault(){consumed = true;}});
     return consumed;
   };
-  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 76);
+  assert.ok(wheel(-100)); assert.equal(s.scene.pilotFov, 98);
   const [narrower, wider, usual] = row('lens').querySelectorAll('button'), lens = () => row('lens').querySelector('output').textContent;
-  narrower.click(); assert.equal(lens(), '71°');
-  for (let i = 0; i < 6; i++) wider.click();
+  narrower.click(); assert.equal(lens(), '93°');
+  for (let i = 0; i < 8; i++) wider.click();
   assert.ok(wider.disabled); assert.equal(lens(), SEAT.max + '°');
   usual.click(); assert.equal(lens(), SEAT.fov + '°');
   p.views.get('ground').click();
@@ -1940,7 +1940,7 @@ test('only one flight tool group opens at a time and it never passes a key to th
     assert.equal(p.skyButton.getAttribute('aria-label'),'날씨와 시간');
     // What a flight has to set stands in the application's one settings window: the weather's rows and the graphics.
     const {environment,graphics,sound,details}=s.settings.groups;
-    assert.deepEqual(environment.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','amount','ceiling','season']);
+    assert.deepEqual(environment.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['time','weather','amount','coverage','ceiling','season']);
     assert.deepEqual(graphics.querySelectorAll('div.scene-row').map(row=>row.getAttribute('data-scene-row')),['quality','style'],'the same rows as on the map');
     assert.ok(graphics.contains(p.buildings)&&graphics.contains(s.city.opacity.input),'3D 건물 and 건물 진하기 sit with the other graphics choices, as on the map');
     assert.ok(details.contains(s.nameSize.row),'글자 크기 among the details, as on the map');

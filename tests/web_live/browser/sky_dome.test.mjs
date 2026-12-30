@@ -148,10 +148,37 @@ test('a new weather is painted at once and more quickly, and dissolves in',async
   assert.equal([...f.held].filter(o=>o.kind==='cube').length,2,'whose volume went back');
   assert.ok(f.draws.length>calm);
   // The colours went over in between, and the light with them.
-  await flush();for(let n=0;n<60;n++)f.frame();
+  await flush();for(let n=0;n<80;n++)f.frame();
   assert.equal(f.asked.length,2);assert.equal(f.dome.values.lit.x,20);
   // Back and forth asks for nothing that is under way already.
   f.look('rain');assert.equal(f.asked.length,2);
+  f.dome.clear();
+});
+test('dragging the cover slider keeps at most the current worker request and the last one',async()=>{
+  const calls=[],done=[];
+  const f=fixture({table:look=>new Promise(resolve=>{calls.push(look);done.push(resolve);})});
+  f.look('fair');
+  for(let coverage=16;coverage<=65;coverage++)f.dome.look(lookParameters({weather:'fair',coverage}),512);
+  assert.equal(calls.length,1);
+  done[0](colours(10));await flush();
+  assert.equal(calls.length,2);assert.equal(calls[1].visibility,lookParameters({weather:'fair',coverage:65}).haze.visibility);
+  done[1](colours(20));await flush();
+  assert.equal(f.dome.tableFade.to.lit[0],20);
+  f.dome.clear();
+});
+
+test('changing the hour relights the same volume and a reversed fade starts from the displayed blend',async()=>{
+  const f=fixture();await start(f,'fair');
+  for(let i=0;i<300;i++)f.frame();
+  const name=f.dome.fieldName,shift=f.dome.shift;
+  f.look('fair','sunset');
+  assert.equal(f.dome.fieldName,name);assert.equal(f.dome.shift,shift);
+  for(let i=0;i<200&&weights(f.dome)[1]<.3;i++)f.frame();
+  const old=weights(f.dome)[1];assert.ok(old>.2&&old<.5);
+  f.look('fair');f.frame();
+  assert.ok(Math.abs(weights(f.dome)[1]-old)<.05);
+  for(let i=0;i<10;i++)f.frame();
+  assert.ok(weights(f.dome)[1]<old,'the unwanted bank does not keep growing');
   f.dome.clear();
 });
 test('under the deck there are clouds, above it none are drawn and none are painted',async()=>{
@@ -230,7 +257,7 @@ test('a table is asked for by what it depends on, and read between heights witho
   for(let h=0;h<400000;h+=250){const s=tableSlice(h);assert.ok(s>=last&&s-last<.11&&s<=SKY_HEIGHTS.length-1);last=s;}
   assert.equal(last,SKY_HEIGHTS.length-1);assert.equal(tableSlice(NaN),0);
 });
-test('from far above heaps go before a sheet comes: neither is drawn in the square of the other',async()=>{
+test('from far above heaps blend into a sheet without an empty sky or a change of texture scale',async()=>{
   const f=fixture(),high={under:0,over:1,opening:{x:0,y:0,east:38000,north:19000}};await start(f,'broken');
   f.eye.h=14000;
   const until=async done=>{for(let i=0;i<600&&!done();i++){f.frame({...high,budget:4});await flush();}};
@@ -240,10 +267,14 @@ test('from far above heaps go before a sheet comes: neither is drawn in the squa
   let least=1;
   await until(()=>{
     const shown=d.z+d.w;sides.add(over.z);least=Math.min(least,shown);
-    if(over.z===heaps&&shown>0)assert.equal(d.x,floor);
+    if(d.z>0&&d.w>0){
+      assert.equal(f.dome.values.overSpan.x,heaps);
+      assert.notEqual(f.dome.values.overSpan.y,heaps);
+      assert.ok(d.x>=Math.min(floor,1250)&&d.x<=Math.max(floor,1250));
+    }
     return sides.size>1&&!f.dome.fade&&!f.dome.painting;
   });
-  assert.equal(sides.size,2);assert.ok(least<.3,`${least}`);assert.equal(d.z+d.w,1);
+  assert.ok(sides.size>2);assert.ok(least>.999,`${least}`);assert.equal(d.z+d.w,1);
   f.dome.clear();
 });
 test('from far above the same slots hold the field looked down on, and the sky from below comes back afterwards',async()=>{

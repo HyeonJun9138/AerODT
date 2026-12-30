@@ -58,7 +58,28 @@ float iceAt(vec3 dir,float mu,float r0){
   vec4 b=textureLod(u_cloudMap,(along+vec2(0.,a.a-.5)*3800.)/vec2(30720.,40960.)+vec2(.57,.22),0.);
   vec4 c=textureLod(u_cloudMap,(along+vec2(0.,b.a-.5)*1900.)/vec2(12288.,20480.),0.);
   float veil=smoothstep(.40,.95,a.a*.55+a.b*.45);
-  return veil*(.30+.70*smoothstep(.25,.9,b.b*.62+c.b*.38))*u_grain.w*smoothstep(.0,.10,mu);
+  float fibres=veil*(.24+.76*smoothstep(.25,.9,b.b*.62+c.b*.38));
+  // A thin, wind-stretched layer below the ice. These three samples run only while
+  // painting the dome, never in the full-resolution per-frame atmosphere pass.
+  float drift=0.;
+  if(u_paintEye.z<4200.){
+    float mid=toShell(r0,max(mu,.03),4550.-u_paintEye.z);
+    vec2 p=u_paintEye.xy+dir.xy*mid;
+    vec2 axis=vec2(.93,.37),crosswind=vec2(-.37,.93);
+    vec2 uv=vec2(dot(p,axis),dot(p,crosswind));
+    vec4 patchAir=textureLod(u_cloudMap,uv/vec2(49152.,24576.)+vec2(.23,.71),0.);
+    float extent=smoothstep(.33,.77,patchAir.a*.55+patchAir.b*.45);
+    vec3 shear=textureLod(u_cloudDetail,vec3(uv/vec2(20300.,12700.),.42),1.).rgb;
+    uv.y+=1260.*(patchAir.a-.5)+730.*(shear.r-.5)+240.*(shear.g-.5);
+    vec2 ray=vec2(dot(dir.xy,axis),dot(dir.xy,crosswind));
+    for(int i=0;i<3;i++){
+      float dz=(float(i)-1.)*90.;
+      vec2 at=uv+ray*dz/max(mu,.13)+vec2(u_age.x+dz*.9,0.);
+      vec3 n=textureLod(u_cloudDetail,vec3(at/vec2(6400.,2340.),.34+dz/640.),.65).rgb;
+      drift+=smoothstep(.41,.7,n.r*.6+n.g*.3+n.b*.1+extent*.09)*extent;
+    }
+  }
+  return min(.65,(fibres*.74+drift*.26)*u_grain.w)*smoothstep(.0,.16,mu);
 }
 `;
 // ---- a sheet: pillows beside each other, or one lying deck ----------------------------------------------
@@ -222,7 +243,7 @@ uniform sampler2D u_heapSun;   // the table of light, painted before with u_pain
 const float TABLE_SIDE=${HEAP_TABLE.side}.;
 const float TABLE_TILE=${HEAP_TABLE.tile}.;
 const float TABLE_LAYER=HEAP_HIGH/${HEAP_TABLE.layers}.;
-const float GLOW=2.25;         // what the camera opens for them
+const float GLOW=1.90;         // what the camera opens for them
 vec3 towardSun(){return normalize(vec3(u_paintSun.xy,max(u_paintSun.z,.05)));}
 // x: droplets on the way to the sun as an optical depth, y: share of the sky's light.
 vec2 heapTable(vec3 at){
@@ -310,8 +331,9 @@ vec4 paintClouds(vec3 dir,float mu,float r0,float facing,float ice){
     // The light changes slowly from stride to stride: every other one looks it up.
     if((inside&1)==0){shade=heapShade(at,grain);open=heapTable(at).y;}
     inside++;
-    sun+=through*a*(ahead*exp(-.5*shade)+(spread*exp(-.25*shade)+.117/(1.+.04*shade)+around*open)*(.60+.72*crease)+front*exp(-.22*shade)*(.18+1.05*crease));
-    sky+=through*a*open*(.62+.62*crease);
+    float relief=mix(.64,1.04,smoothstep(-25.,370.,z))*mix(.84,1.,open);
+    sun+=through*a*relief*(ahead*exp(-.5*shade)+(spread*exp(-.25*shade)+.117/(1.+.04*shade)+around*open)*(.60+.72*crease)+front*exp(-.22*shade)*(.18+1.05*crease));
+    sky+=through*a*open*(.57+.61*crease)*mix(.76,1.,relief);
     through*=1.-a;
     t+=step;
   }

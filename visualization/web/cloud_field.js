@@ -93,14 +93,25 @@ float heapWeather(vec2 at){return 26.*(sin(at.x*1.53398e-4+.7)+sin(at.y*1.02265e
 // at: east, north, height (m), z: height above the floor of the clouds, shift: how far the skins move out (m).
 // How far inside the skin (m), how fresh it is.
 vec2 heapBody(vec3 at,float z,float shift,float level){
-  vec2 f=textureLod(u_heapField,vec3(at.xy/HEAP_SIDE,(z+HEAP_LOW)/HEAP_HIGH),level).rg;
-  return vec2((f.x*2.-1.)*HEAP_REACH+shift,f.y);
+  // Broad patches of rising air leave towers. Between them the older tops spread
+  // downwind. The warp repeats on the volume boundary, including the sunlight table.
+  vec2 p=at.xy*(6.2831853/HEAP_SIDE);
+  float lift=sin(3.*p.x+2.*p.y+.7)*.53+sin(5.*p.y-p.x)*.32+sin(7.*p.x-4.*p.y)*.15;
+  float spread=1.-smoothstep(-.68,.70,lift);
+  float height=mix(1.,.36,spread);
+  float up=(z-24.*lift)/height;
+  vec2 shear=vec2(.87,.32)*max(0.,up)*(.08+.57*spread);
+  vec2 f=textureLod(u_heapField,vec3((at.xy-shear)/HEAP_SIDE,(up+HEAP_LOW)/HEAP_HIGH),level).rg;
+  float body=(f.x*2.-1.)*HEAP_REACH+shift;
+  return vec2(body*mix(.86,1.,height),f.y*(1.-.7*spread));
 }
 // The skin with its knobs. crease: what the noise was, for the light in the folds.
 float heapSkin(vec3 at,float z,vec2 body,float grain,bool close,out float crease){
   float fresh=smoothstep(.15,.75,body.y);
   vec3 a=textureLod(u_cloudDetail,(at+vec3(0.,0.,u_age.y))/768.,max(0.,log2(grain/24.))).rgb;
-  float knobs=(a.r-.52)*88.+(a.g-.52)*44.,shreds=(a.r-.63)*120.+(a.g-.52)*52.;
+  float knobs=(a.r-.52)*98.+(a.g-.52)*53.,shreds=(a.r-.6)*158.+(a.g-.52)*64.;
+  // Erode the rim into wisps, retaining the dense, recessed interior.
+  shreds+=32.*(a.b-.5)-12.*smoothstep(40.,230.,z);
   crease=a.r*.6+a.g*.4;
   if(close){
     vec3 b=textureLod(u_cloudDetail,(at.yzx+vec3(u_age.y,0.,0.))/171.+a*.13,max(0.,log2(grain/5.4))).rgb;
@@ -112,6 +123,7 @@ float heapSkin(vec3 at,float z,vec2 body,float grain,bool close,out float crease
 }
 // Droplets (1/m) so far inside the skin: a fresh one is firm at once, an old one begins as a veil.
 float heapDroplets(float s,float fresh,float z){
-  return u_grain.x*1.35*smoothstep(0.,mix(150.,18.,smoothstep(.15,.7,fresh)),s)*mix(.60,1.12,smoothstep(0.,700.,z));
+  float core=smoothstep(.10,.76,fresh);
+  return u_grain.x*mix(.34,1.16,core)*smoothstep(0.,mix(180.,38.,core),s)*mix(.52,1.12,smoothstep(0.,700.,z));
 }
 `;

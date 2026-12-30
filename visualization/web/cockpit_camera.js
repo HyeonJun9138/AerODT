@@ -6,7 +6,7 @@ const RAD=Math.PI/180;
 // The seat of every flight, the flight room's (PilotHead) and the map's (CockpitCamera), 2026-12-30: the lens in degrees
 // across the longer side, how far a hand's drag turns the head (degrees a pixel at the first lens, less through a closer
 // one), how much a wheel turns the lens (degrees a pixel), a step of its buttons, and how far down and up the head goes.
-export const SEAT=Object.freeze({fov:78,min:20,max:90,step:5,turn:.003/RAD,wheel:.025,down:-55,up:75,overhead:Object.freeze({pitch:67,fov:90})});
+export const SEAT=Object.freeze({fov:100,min:20,max:130,step:5,turn:.003/RAD,wheel:.025,down:-55,up:75,overhead:Object.freeze({pitch:67,fov:90})});
 // Desktop render review: a small downward head angle includes the full panel
 // while keeping the horizon in view. This never changes the authored eye.
 const DEFAULT_PITCH=-22*RAD;

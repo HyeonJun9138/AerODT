@@ -17,11 +17,13 @@ import {iconNode} from './shell/icons.js';
 import {ViewSettings,viewSettingsOf} from './view_settings.js';
 
 const ROWS=[['style','표현','Style'],['time','시간대','Time of day'],['weather','날씨','Weather'],['season','계절','Season'],['quality','화질','Quality']];
-// The two numbers of a weather, each a list of steps in the weather's own table (scene_look.js): what falls, as mm/h of
-// water (so rain and snow are one word, 강수량), and the height of the cloud over the ground.
+// Cloud cover is linear. Height and the rate of precipitation use the weather's own logarithmic steps.
+const PERCENT=Object.freeze(Array.from({length:101},(_,i)=>i));
 const NUMBERS={
   amount:{ko:'강수량',en:'Precipitation',steps:weather=>weather?.falls?.steps,own:weather=>weather.station[weather.falls.field],
     word:value=>value+' mm/h'},
+  coverage:{ko:'구름량',en:'Cloud cover',steps:weather=>Number.isFinite(weather?.coverage)?PERCENT:null,
+    own:weather=>Math.round(weather.coverage*100),word:value=>value+'%'},
   ceiling:{ko:'구름 높이',en:'Cloud height',steps:weather=>weather?.ceiling,own:weather=>weather.cloud.base,
     word:value=>value.toLocaleString('ko-KR')+' m'},
 };
@@ -31,8 +33,9 @@ const NOTES={
 };
 // A slider goes through its steps by their proportion: the way from 1 to 2 mm/h is as long as that from 50 to 100.
 const REACH=1000;
-const placeOf=(steps,value)=>Math.round(REACH*Math.log(value/steps[0])/Math.log(steps.at(-1)/steps[0]));
+const placeOf=(steps,value)=>steps===PERCENT?value:Math.round(REACH*Math.log(value/steps[0])/Math.log(steps.at(-1)/steps[0]));
 function stepAt(steps,place){
+  if(steps===PERCENT)return Math.round(place);
   const value=steps[0]*(steps.at(-1)/steps[0])**(place/REACH);
   return steps.reduce((best,step)=>Math.abs(Math.log(step/value))<Math.abs(Math.log(best/value))?step:best);
 }
@@ -46,7 +49,8 @@ export const choiceWord=(item,language='ko')=>language==='en'?item.label_en??ite
 // A look in a few words, as whatever opens the window names it: 한낮, 비 12 mm/h.
 export function lookWords(look,{time,weather},language='ko'){
   const item=weather[look.weather],falls=item.falls&&(look.station?.[item.falls.field]||(look.amount??item.station[item.falls.field]));
-  return choiceWord(time[look.time],language)+', '+choiceWord(item,language)+(falls?' '+falls+' mm/h':'');
+  const cover=['fair','broken'].includes(look.weather)?' '+(look.coverage??Math.round(item.coverage*100))+'%':'';
+  return choiceWord(time[look.time],language)+', '+choiceWord(item,language)+cover+(falls?' '+falls+' mm/h':'');
 }
 
 // `choices` is {style, time, weather}, each a table of id -> {label}; `normalize` makes
@@ -62,7 +66,9 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
   if(extension)delete value.station;
   const groups=new Map(),sliders=new Map();
   const visual=()=>extension?.visual?.(value)??value;
-  const selected=(look,key)=>key==='season'?(look.season??'auto'):look[key];
+  // Old saved 'broken' skies and live observations use the same control as 'fair', with their own amount.
+  const grouped=choices.weather?.fair&&choices.weather?.broken;
+  const selected=(look,key)=>key==='season'?(look.season??'auto'):key==='weather'&&grouped&&look.weather==='broken'?'fair':look[key];
   const weatherOf=look=>choices.weather?.[look.weather];
   // The number a look is drawn with: a station's (a departure that flies, an observation), the chosen one, the weather's own.
   const numberOf=(look,key)=>{
@@ -95,10 +101,13 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
       if(!steps||!Number.isFinite(id)||id<steps[0]||id>steps.at(-1)||id===numberOf(shown,key))return false;
       // The weather on show may be one an edited departure brought: the number is that weather's.
       chosen={weather:shown.weather,[key]:id};
+      if(key==='coverage'&&grouped&&['clear','fair','broken','cloudy'].includes(shown.weather)){
+        chosen.weather=id===0?'clear':id===100?'cloudy':'fair';
+      }
     }else{
       if(selected(shown,key)===id||!Object.hasOwn(choices[key]??{},id))return false;
       // Another weather comes with its own amount and its own height.
-      chosen=key==='weather'?{weather:id,amount:null,ceiling:null}:{[key]:id};
+      chosen=key==='weather'?{weather:id,amount:null,coverage:null,ceiling:null}:{[key]:id};
     }
     const {station,...rest}=value;
     value=normalize({...rest,...chosen});
@@ -112,7 +121,7 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
   const step=(key,event)=>{
     const move={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[event.key];
     if(!move)return;
-    const ids=Object.keys(choices[key]),next=ids[(ids.indexOf(selected(visual(),key))+move+ids.length)%ids.length];
+    const ids=groups.get(key).buttons.map(button=>button.getAttribute('data-choice')),next=ids[(ids.indexOf(selected(visual(),key))+move+ids.length)%ids.length];
     event.preventDefault?.();
     if(set(key,next))groups.get(key).buttons.find(button=>button.getAttribute('data-choice')===next)?.focus?.();
   };
@@ -120,7 +129,7 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
   for(const [key,ko,english] of ROWS){
     if(!choices[key])continue;
     const label=en?english:ko;
-    const buttons=Object.entries(choices[key]).map(([id,item])=>el('button',
+    const buttons=Object.entries(choices[key]).filter(([id])=>!(grouped&&key==='weather'&&id==='broken')).map(([id,item])=>el('button',
       {type:'button',role:'radio','data-choice':id,text:choiceWord(item,language),title:key==='style'?NOTES[id]?.[en?1:0]:undefined,onclick:()=>set(key,id),onkeydown:event=>step(key,event)}));
     const row=el('div',{class:'scene-row','data-scene-row':key},el('span',{class:'scene-row-label',text:label}),
       el('div',{class:'scene-choices',role:'radiogroup','aria-label':label},...buttons));
@@ -132,7 +141,7 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
     if(!Object.values(choices.weather??{}).some(number.steps))continue;
     const label=en?number.en:number.ko;
     const output=el('output',{class:'scene-number'});
-    const input=el('input',{type:'range',min:0,max:REACH,step:1,'aria-label':label,'data-scene-number':key,
+    const input=el('input',{type:'range',min:0,max:key==='coverage'?100:REACH,step:1,'aria-label':label,'data-scene-number':key,
       oninput:()=>{const steps=number.steps(weatherOf(visual()));if(steps)set(key,stepAt(steps,Number(input.value)));},
       onkeydown:event=>{
         const steps=number.steps(weatherOf(visual())),now=numberOf(visual(),key);
@@ -142,17 +151,18 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
         const at=move>0?steps.findLastIndex(value=>value<=now):steps.findIndex(value=>value>=now);
         set(key,steps[Math.max(0,Math.min(steps.length-1,at+move))]);
       }});
-    const row=el('div',{class:'scene-row scene-row--number','data-scene-row':key},el('span',{class:'scene-row-label',text:label}),input,output);
-    sliders.set(key,{...number,row,input,output,fold:el('div',{class:'scene-fold'},el('div',{},row))});
+    const caption=el('span',{class:'scene-row-label',text:label});
+    const row=el('div',{class:'scene-row scene-row--number','data-scene-row':key},caption,input,output);
+    sliders.set(key,{...number,caption,row,input,output,fold:el('div',{class:'scene-fold'},el('div',{},row))});
   }
-  const distance=el('strong'),coverage=el('strong'),purpose=el('span');
+  const distance=el('strong'),purpose=el('span');
   const note=el('div',{class:'scene-conditions','aria-live':'polite'},
-    el('span',{text:en?'Visibility':'시정'}),distance,el('span',{text:en?'Cloud cover':'구름량'}),coverage,purpose);
+    el('span',{text:en?'Visibility':'시정'}),distance,purpose);
   const edges=el('button',{class:'scene-edges adt-switch',type:'button',role:'switch',onclick:()=>set('softEdges',value.softEdges===false)},
     el('span',{text:en?'Smooth distant edges':'원거리 윤곽 보정'}),el('i'));
   const rowOf=key=>groups.get(key)?.row;
   const environment=el('section',{class:'scene-look scene-look-part','data-scene-part':'environment','aria-label':en?'Weather and time':'날씨와 시간'},
-    rowOf('time'),rowOf('weather'),sliders.get('amount')?.fold,sliders.get('ceiling')?.fold,rowOf('season'),note,extension?.row);
+    rowOf('time'),rowOf('weather'),sliders.get('amount')?.fold,sliders.get('coverage')?.fold,sliders.get('ceiling')?.fold,rowOf('season'),note,extension?.row);
   const graphics=el('section',{class:'scene-look scene-look-part','data-scene-part':'graphics','aria-label':en?'Graphics':'그래픽'},
     rowOf('quality'),rowOf('style'),edges);
   const row=el('section',{class:'scene-look','aria-label':en?'Scene appearance':'장면 표현'},environment,graphics);
@@ -177,7 +187,6 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
     edges.hidden=plain;
     edges.setAttribute('aria-checked',String(value.softEdges!==false));
     distance.textContent=sightWords(weather.visibility);
-    coverage.textContent=Math.round(weather.coverage*100)+'%';
     const flying=extension?.locked?(en?'Weather of the flight':'비행에 적용된 기상'):'',choose=plain?(en?'For the realistic style':'사실적 표현에서 선택'):'';
     for(const [key,{row,buttons}] of groups){
       // A time of day and a weather are only something to choose while the air is drawn.
@@ -191,13 +200,23 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
         enable(button,!why);
       }
     }
-    for(const [key,{fold,row,input,output,steps,word}] of sliders){
+    for(const [key,{fold,caption,row,input,output,steps,word}] of sliders){
       const list=steps(weatherOf(drawn)),why=key==='amount'&&flying||choose;
       fold.setAttribute('data-off',String(!list));
       idle(row,why);
       enable(input,Boolean(list)&&!why);
       // A row on its way out keeps the number it had.
       if(!list)continue;
+      if(key==='amount'){
+        const snow=drawn.weather==='snow';
+        caption.textContent=snow?(en?'Snow':'강수량(눈)'):(en?'Rainfall':'강우량');
+        row.setAttribute('title',snow?(en?'Snow (water equivalent)':'강수량(눈을 물로 환산)'):caption.textContent);
+      }
+      // The map translates visible text in place, but leaves the controls' accessible names alone.
+      const english=en||document.documentElement?.lang==='en';
+      const spoken=key==='amount'&&drawn.weather==='snow'?(english?'Snow (water equivalent)':'강수량(눈을 물로 환산)'):
+        key==='amount'?(english?'Rainfall':'강우량'):NUMBERS[key][english?'en':'ko'];
+      input.setAttribute('aria-label',spoken);
       const now=numberOf(drawn,key);
       // The knob stays where the hand holds it as long as it stands for the same step.
       if(input.getAttribute('data-steps')!==list.length+'/'+list.at(-1)||stepAt(list,Number(input.value))!==now){

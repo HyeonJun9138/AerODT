@@ -32,6 +32,7 @@
 .scene-row--number input[type=range]:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:2px;border-radius:var(--adt-radius-tag)}
 .scene-number{flex:0 0 68px;min-width:0;text-align:right;font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 /* The row of a number the chosen weather does not have folds away, and what stands under it glides up. */
+.scene-row[data-scene-row="weather"] .scene-choices [data-choice="fair"]{grid-column:span 2}
 .scene-fold{display:grid;grid-template-rows:1fr}
 .scene-fold>div{min-height:0;overflow:hidden;margin-inline:-4px;padding-inline:4px}
 .scene-fold[data-off=true]{grid-template-rows:0fr;visibility:hidden}
