@@ -130,13 +130,17 @@ export async function aerial(document,site,signal,zoom,{side=4,shiftX=0,shiftY=0
 
 // The same B3DM path, photographic materials and anchor transform as the street camera.
 // Select one disjoint district level for a moving view. A missing tile stays absent.
-export async function neighbourhood(T,site,signal,onProgress,port,handheld,field,shot=null){
+// `field` may be on its way still: which tiles there are and their bytes do not depend on the ground, only where they
+// stand does. `ready(tile)` is told of every tile of a live view, so that its pictures reach the card one by one.
+export async function neighbourhood(T,site,signal,onProgress,port,handheld,field,shot=null,ready=null){
   const {SiteFrame,buildingIndex,distance,load,decodeBuilding,disposeMeshes}=await import('/visualization/photo_buildings.js');
-  const source={id:'cinema/'+site.latitude+'/'+site.longitude,range_m:shot?shot.radius-1750:360,
-    origin:{...site,orthometric_height_m:field.base}};
-  const frame=new SiteFrame(source,[0,0]);
-  const [rows,mask]=await Promise.all([buildingIndex(source,frame,signal,{refineWithin:shot?.near??(handheld?180:330),middleWithin:shot?.middle??0}),
-    port?.deckMask(site.layout,signal)]);
+  const sourceAt=height=>({id:'cinema/'+site.latitude+'/'+site.longitude,range_m:shot?shot.radius-1750:360,
+    origin:{...site,orthometric_height_m:height}});
+  const flat=sourceAt(0),placed=Promise.resolve(field).then(field=>field&&{field,frame:new SiteFrame(sourceAt(field.base),[0,0])});
+  // The deck's outline concerns the tiles next to it alone, and its answer comes from the map's provider.
+  const masked=Promise.resolve(port?.deckMask(site.layout,signal));
+  for(const promise of [placed,masked])promise.catch(()=>{});
+  const rows=await buildingIndex(flat,new SiteFrame(flat,[0,0]),signal,{refineWithin:shot?.near??(handheld?180:330),middleWithin:shot?.middle??0});
   const queue=rows
     .map(row=>({...row,distance:distance(row.b,0,0)}))
     .filter(row=>row.distance<=(shot?.radius??1700)&&(!shot||shot.visible(row.b)))
@@ -160,13 +164,15 @@ export async function neighbourhood(T,site,signal,onProgress,port,handheld,field
           if(!shot||signal.aborted||row.background)throw error;
           response=await load(row.url.replace('texture=full','texture=overview'),signal);
         }
-        const near=mask&&row.distance<=mask.radius;
-        const tile=await decodeBuilding(await response.arrayBuffer(),frame,field.elevation,near?{keepIds:true}:null);
+        const buffer=await response.arrayBuffer(),[ground,mask]=await Promise.all([placed,masked]);
+        if(!ground)return;
+        const {field,frame}=ground,near=mask&&row.distance<=mask.radius;
+        const tile=await decodeBuilding(buffer,frame,field.elevation,near?{keepIds:true}:null);
         if(near)port.clearDeck(T,tile,frame,mask);
         const materials=new Set();
         tile.traverse(mesh=>{if(mesh.material?.map)materials.add(mesh.material);});
         if(!materials.size){disposeMeshes(tile);continue;}
-        group.add(tile);loaded++;
+        group.add(tile);loaded++;ready?.(tile);
       }catch{
         // A coverage gap must not replace the neighbouring photographs.
       }finally{onProgress(++finished/total);}
@@ -181,14 +187,19 @@ export async function neighbourhood(T,site,signal,onProgress,port,handheld,field
     flush();
     return {loaded,total};
   }
+  const mask=await masked;
   if(!group.children.length)return null;
   return {group,mask,dispose:()=>disposeMeshes(group)};
 }
 
 export class FlightScenery{
-  constructor(THREE,document,scene,onChange,handheld=false){
-    Object.assign(this,{THREE,document,scene,onChange,handheld});
-    this.elapsed=0;this.precipitationTime=0;this.visible=false;this.photos=new Map();this.site=null;
+  // warm(object): what will be drawn is given to the card before it is shown (model_stage.js).
+  constructor(THREE,document,scene,onChange,handheld=false,warm=null){
+    Object.assign(this,{THREE,document,scene,onChange,handheld,warm});
+    this.elapsed=0;this.precipitationTime=0;this.visible=false;this.photos=new Map();this.jobs=new Map();this.site=null;
+    // The air stands in the scene in every place, with nothing in it but over the land: a scene with and a scene
+    // without fog are two programs for each surface of the model, and a change of the place built them all anew.
+    this.fog=scene.fog=new THREE.FogExp2(0xffffff,0);
   }
   build(){
     const {THREE:T,scene}=this;
@@ -202,7 +213,6 @@ export class FlightScenery{
       fragmentShader:skyShader,
     }));
     this.sky.renderOrder=-12;this.root.add(this.sky);
-    this.fog=new T.FogExp2(0xffffff,.00033);
     this.tint=new T.Color();
     this.city=null;
     const geometry=new T.BufferGeometry();
@@ -242,11 +252,10 @@ export class FlightScenery{
     const prior=this.visible&&this.landscape===landscape?this.mood:null;
     this.transition=null;
     this.visible=Boolean(landscape&&landscape!=='studio');
-    if(this.visible&&!this.root)this.build();
+    if(this.visible&&!this.root){this.build();this.warm?.(this.root,true);}
     if(!this.root)return;
     this.root.visible=this.visible;
-    this.scene.fog=this.visible?this.fog:null;
-    if(!this.visible)return;
+    if(!this.visible){this.fog.density=0;return;}
     const mood=filmWeather(weather);
     this.landscape=landscape;
     if(animate&&prior){
@@ -297,43 +306,71 @@ export class FlightScenery{
     const dark=filmWeather(weather).night;
     for(const [index,site] of sites.entries()){
       signal.throwIfAborted();
+      if(!this.photos.has(site))await this.join(site,{signal,progress:fraction=>onProgress((index+fraction)/sites.length)},{dark,sites});
       const ready=this.photos.get(site);
-      if(ready&&(!dark||ready.night!==undefined))continue;
-      const abort=new AbortController();
-      const stop=()=>abort.abort();
+      if(!dark||!ready||ready.night!==undefined)continue;
+      const abort=new AbortController(),stop=()=>abort.abort(),timer=setTimeout(stop,45000);
       signal.addEventListener('abort',stop,{once:true});
-      const timer=setTimeout(stop,45000);
-      try{
-        if(ready){
-          const lights=await nightDistrict(this.THREE,site,ready.terrain.field,abort.signal).catch(()=>null);
-          signal.throwIfAborted();
-          ready.night=lights;
-          if(this.site===site&&this.root)this.location(site);
-          continue;
-        }
-        const progress=fraction=>onProgress((index+fraction)/sites.length);
-        const port=site.layout?await import('./film_vertiport.js'):null;
-        const relief=terrainField(site,abort.signal,this.handheld).catch(()=>null);
-        const aerials=Promise.all([10,12,14,16].map(zoom=>aerial(this.document,site,abort.signal,zoom).catch(()=>null)));
-        const [field,images,buildings,model,night]=await Promise.all([
-          relief,aerials,
-          relief.then(field=>field&&neighbourhood(this.THREE,site,abort.signal,progress,port,this.handheld,field)).catch(()=>null),
-          port?.filmVertiport(this.THREE,this.document,this.loader,site,signal,this.handheld).catch(error=>({error})),
-          dark?relief.then(field=>field&&nightDistrict(this.THREE,site,field,abort.signal)).catch(()=>null):undefined,
-        ]);
-        if(signal.aborted||model?.error||!field){
-          buildings?.dispose();model?.dispose?.();signal.throwIfAborted();
-          throw model?.error??new Error('지형 고도 자료 수신 실패');
-        }
-        const terrain=groundSurface(this.THREE,field,images,this.handheld);
-        if(this.photos.size>=(this.handheld?Math.max(1,sites.length):4)){
-          const first=[...this.photos.keys()].find(key=>!sites.includes(key)&&key!==this.site);
-          if(first){this.release(this.photos.get(first));this.photos.delete(first);}
-        }
-        this.photos.set(site,{terrain,buildings,model,night});
-        if(this.site===site&&this.root)this.location(site);
-      }finally{stop();clearTimeout(timer);signal.removeEventListener('abort',stop);}
+      const lights=await nightDistrict(this.THREE,site,ready.terrain.field,abort.signal).catch(()=>null)
+        .finally(()=>{clearTimeout(timer);signal.removeEventListener('abort',stop);});
+      signal.throwIfAborted();
+      ready.night=lights;
+      await this.warm?.(lights);
+      if(this.site===site&&this.root)this.location(site);
     }
+  }
+  // One place on its way serves whoever waits for it: the quiet one before the place is asked for (model_gallery_studio.js
+  // readyPlace) and the one that shows it. It is given up when nobody waits any more.
+  join(site,user,options){
+    let job=this.jobs.get(site);
+    if(!job){
+      const abort=new AbortController();
+      job={abort,users:new Set(),share:0};
+      const timer=setTimeout(()=>abort.abort(),45000);
+      job.done=this.fetchPlace(site,abort.signal,share=>{job.share=share;for(const user of job.users)user.progress(share);},options)
+        .finally(()=>{clearTimeout(timer);abort.abort();if(this.jobs.get(site)===job)this.jobs.delete(site);});
+      job.done.catch(()=>{});
+      this.jobs.set(site,job);
+    }
+    job.users.add(user);
+    if(job.share)user.progress(job.share);
+    return new Promise((resolve,reject)=>{
+      const leave=()=>{
+        job.users.delete(user);reject(user.signal.reason);
+        if(!job.users.size){job.abort.abort();if(this.jobs.get(site)===job)this.jobs.delete(site);}
+      };
+      user.signal.addEventListener('abort',leave,{once:true});
+      job.done.then(resolve,reject).finally(()=>{user.signal.removeEventListener('abort',leave);job.users.delete(user);});
+    });
+  }
+  async fetchPlace(site,signal,progress,{dark=false,sites=[site]}={}){
+    const port=site.layout?await import('./film_vertiport.js'):null;
+    const relief=terrainField(site,signal,this.handheld).catch(()=>null);
+    const aerials=Promise.all([10,12,14,16].map(zoom=>aerial(this.document,site,signal,zoom).catch(()=>null)));
+    const [field,images,buildings,model,night]=await Promise.all([
+      relief,aerials,
+      neighbourhood(this.THREE,site,signal,progress,port,this.handheld,relief,null,tile=>{
+        // A wall lit by night is another program than a wall by day: it is made what it will be before it is built.
+        if(this.mood)cityLighting(tile,this.tint,this.mood,this.cityFrame);
+        void this.warm?.(tile);
+      }).catch(()=>null),
+      port?.filmVertiport(this.THREE,this.document,this.loader,site,signal,this.handheld).catch(error=>({error})),
+      dark?relief.then(field=>field&&nightDistrict(this.THREE,site,field,signal)).catch(()=>null):undefined,
+    ]);
+    const drop=()=>{buildings?.dispose();model?.dispose?.();};
+    if(signal.aborted||model?.error||!field){
+      drop();signal.throwIfAborted();
+      throw model?.error??new Error('지형 고도 자료 수신 실패');
+    }
+    const terrain=groundSurface(this.THREE,field,images,this.handheld);
+    for(const part of [terrain.mesh,model?.group,night])if(part)await this.warm?.(part);
+    if(signal.aborted){drop();terrain.dispose();signal.throwIfAborted();}
+    if(this.photos.size>=(this.handheld?Math.max(1,sites.length):4)){
+      const first=[...this.photos.keys()].find(key=>!sites.includes(key)&&key!==this.site);
+      if(first){this.release(this.photos.get(first));this.photos.delete(first);}
+    }
+    this.photos.set(site,{terrain,buildings,model,night});
+    if(this.site===site&&this.root)this.location(site);
   }
   location(site){
     this.site=site;
@@ -397,6 +434,8 @@ export class FlightScenery{
     photo.terrain.dispose();photo.buildings?.dispose();
   }
   dispose(){
+    for(const job of this.jobs.values())job.abort.abort();
+    this.jobs.clear();
     this.night?.removeFromParent();
     this.city?.removeFromParent();
     this.port?.group.removeFromParent();

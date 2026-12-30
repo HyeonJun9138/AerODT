@@ -328,8 +328,47 @@ test('apron staging uses the selected departure or arrival pad and the actual ta
   scene.move.metres=79;fly();assert.equal(scene.drawn.east,60);
 });
 
+// All a place needs before anything of it is built: the scene's air.
+const AIR={FogExp2:class{constructor(color,density){Object.assign(this,{color,density});}}};
+
+test('the air stays in the scene when a place is left, so that no surface program is built anew',()=>{
+  const scene={},scenery=new FlightScenery(AIR,null,scene,()=>{});
+  assert.equal(scene.fog.density,0);
+  scenery.root={visible:true};
+  const {fog}=scene;
+  scenery.show('studio');
+  assert.equal(scene.fog,fog);assert.equal(fog.density,0);assert.equal(scenery.root.visible,false);
+});
+
+test('one place on its way serves everyone who waits, and is given up when nobody does',async()=>{
+  const scenery=new FlightScenery(AIR,null,{},()=>{}),site={id:'VP001'},asked=[];
+  scenery.fetchPlace=(place,signal,progress)=>new Promise((resolve,reject)=>{
+    asked.push({signal,progress,resolve:()=>{scenery.photos.set(place,{night:null});resolve();}});
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });
+  const quiet=new AbortController(),seen=new AbortController(),told=[];
+  const first=scenery.prepare([site],quiet.signal),second=scenery.prepare([site],seen.signal,share=>told.push(share));
+  assert.equal(asked.length,1);
+  asked[0].progress(.5);assert.deepEqual(told,[.5]);
+  quiet.abort();await assert.rejects(first);
+  assert.equal(asked[0].signal.aborted,false);
+  asked[0].resolve();await second;
+  assert.equal(scenery.jobs.size,0);
+  const other={id:'VP002'},alone=new AbortController(),third=scenery.prepare([other],alone.signal);
+  alone.abort();await assert.rejects(third);
+  assert.equal(asked[1].signal.aborted,true);assert.equal(scenery.jobs.size,0);
+});
+
+test('a look without rim lights leaves them dark but in the scene, and the model before waits for the next one',()=>{
+  const source=readFileSync(new URL('../../../solutions/cinema/studio/ui/model_stage.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/light\.visible=Boolean\(rim\)/);
+  assert.match(source,/if\(!rim\)\{light\.intensity=0;return;\}/);
+  assert.match(source,/this\.clear\(\{keep:true\}\)/);
+  assert.match(source,/if\(this\.busy\|\|this\.holding\)return;/);
+});
+
 test('apron windsocks use the film clock for playback, repeated stills and seeks',()=>{
-  const scenery=new FlightScenery(null,null,null,()=>{}),times=[];
+  const scenery=new FlightScenery(AIR,null,{},()=>{}),times=[];
   scenery.landscape='apron';
   scenery.world={rotation:{},position:{set:()=>({applyAxisAngle(){}})}};
   scenery.sky={rotation:{},material:{uniforms:{clock:{value:0}}}};
@@ -343,7 +382,7 @@ test('apron windsocks use the film clock for playback, repeated stills and seeks
 });
 
 test('the city background stays still at the chosen altitude with no drift in sky or ground',()=>{
-  const scenery=new FlightScenery(null,null,null,()=>{});
+  const scenery=new FlightScenery(AIR,null,{},()=>{});
   const samples=[];
   scenery.landscape='city';scenery.frame=sample=>samples.push(sample);
   for(const dt of [0,1,10,20,70])scenery.fly(dt,90,{altitude:400});

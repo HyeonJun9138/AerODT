@@ -78,6 +78,9 @@ export const STAGE_BUDGET=Object.freeze({
   handheld:Object.freeze({ratio:1.5,samples:0,shadow:1024,mirror:1024,mirrorSamples:0,environments:1,texture:1024}),
 });
 
+// A program that does not come (a driver that never says so) keeps the picture waiting no longer than this.
+const HOLD_MS=6000;
+
 export class ModelStage{
   constructor({parts,host,window=globalThis,document=host.ownerDocument,onSamples=()=>{},handheld=false}){
     Object.assign(this,{parts,host,window,document,onSamples});
@@ -106,7 +109,7 @@ export class ModelStage{
     const camera=this.camera=new THREE.PerspectiveCamera(this.settings.fov,1,.05,500);
     camera.position.set(4,2,6);
     this.turntable=new THREE.Group();scene.add(this.turntable);
-    this.scenery=new FlightScenery(THREE,document,scene,()=>{this.dirty=true;},handheld);
+    this.scenery=new FlightScenery(THREE,document,scene,()=>{this.dirty=true;},handheld,(object,shown=false)=>shown?this.hold():this.warm(object));
     this.keyLight=new THREE.DirectionalLight('#ffffff',2);this.keyLight.castShadow=true;
     this.keyLight.shadow.mapSize.set(budget.shadow,budget.shadow);this.keyLight.shadow.bias=-.0002;
     this.lightHome=new THREE.Vector3(1,1,1);
@@ -262,7 +265,7 @@ export class ModelStage{
     if(this.sky)this.sky.visible=scenic;
     this.stars.visible=scenic&&Boolean(look.space);
     if(look.skySet&&settings.landscape==='studio'){
-      this.space??=new SpaceSet(this);
+      if(!this.space){this.space=new SpaceSet(this);this.hold();}
       if(scenic)this.space.select(look.skySet.mode);
       this.space.show();
     }else if(this.space){
@@ -274,6 +277,7 @@ export class ModelStage{
       if(set){
         this.setPiece=studioSet(THREE,this.document,set,this.budget===STAGE_BUDGET.handheld);
         scene.add(this.setPiece.root);
+        this.hold();
       }
     }
     this.floor.visible=scenic&&Boolean(look.floor)&&!this.setPiece;
@@ -295,9 +299,10 @@ export class ModelStage{
     const turn=(this.facing+settings.azimuth)*DEG;
     const rim=look.rim??{hangar:['#e5f4ff','#ffdeb3',.65],hangar_night:['#3c92ff','#ffa359',1.55],
       neon:['#00efff','#ff2293',1.95],tunnel:['#60faff','#bb6eff',2.5]}[settings.look];
+    // A look without them leaves them dark, not away: every surface's program is written for a number of lights, and
+    // another number at each change of the place had them all built anew (two to three seconds without a picture).
     this.rims.forEach((light,i)=>{
-      light.visible=Boolean(rim);
-      if(!rim)return;
+      if(!rim){light.intensity=0;return;}
       light.color.set(rim[i]);light.intensity=rim[2]*settings.key;
       light.position.set(...direction(this.facing+settings.azimuth+(i?139:-64),i?15:27));
     });
@@ -358,20 +363,68 @@ export class ModelStage{
     const ticket=++this.ticket;
     const gltf=await this.loader.loadAsync(variant.uri,event=>{if(ticket===this.ticket&&event.total)onProgress(event.loaded/event.total);});
     if(ticket!==this.ticket){disposeModel(gltf.scene);return null;}
-    return this.place(gltf,entry);
+    // The model before stays on the picture, and its programs with the card, until the new one can be drawn.
+    const before=this.model,facts=this.place(gltf,entry);
+    if(before)this.leaving=[...this.leaving??[],before];
+    await this.hold();
+    return ticket===this.ticket?facts:null;
   }
-  clear(){
+  // The programs of `object` (all that stands in the scene, without one) are built beside the page, not in the middle
+  // of a picture: until they are there the picture before stays. The programs are those of the stage's own buffer.
+  async build(object=this.scene){
+    const {renderer,scene,camera}=this;
+    if(!renderer.compileAsync||this.disposed)return;
+    const target=renderer.getRenderTarget();
+    let ready;
+    renderer.setRenderTarget(this.composer.renderTarget1);
+    try{ready=Promise.all([renderer.compileAsync(object,camera,scene),this.buildGlow()]);}finally{renderer.setRenderTarget(target);}
+    let timer;
+    try{await Promise.race([ready,new Promise(resolve=>{timer=this.window.setTimeout(resolve,HOLD_MS);})]);}
+    finally{this.window.clearTimeout(timer);}
+  }
+  // The glow has seven programs of its own, drawn without the scene's lights and air. Most places have it, the first
+  // one opened (the studio) may not.
+  buildGlow(){
+    if(this.glowBuilt)return null;
+    this.glowBuilt=true;
+    const {THREE}=this.parts,{bloom}=this,shape=new THREE.PlaneGeometry(),set=new THREE.Group();
+    for(const material of [bloom.materialHighPassFilter,...bloom.separableBlurMaterials??[],bloom.compositeMaterial,bloom.blendMaterial])
+      if(material)set.add(new THREE.Mesh(shape,material));
+    return this.renderer.compileAsync(set,this.camera).finally(()=>shape.dispose());
+  }
+  hold(){
+    const ticket=this.holding={};
+    return this.build().catch(()=>{}).then(()=>{
+      if(this.holding!==ticket)return;
+      this.release();this.dirty=true;
+    });
+  }
+  // Nothing is waited for any more, and the model before goes.
+  release(){
+    this.holding=null;
+    for(const model of this.leaving??[])disposeModel(model);
+    this.leaving=null;
+  }
+  // What a place is made of reaches the card part by part while the place is on its way, not all in its first picture.
+  async warm(object){
+    if(!object||this.disposed||!this.renderer.initTexture)return;
+    const maps=new Set();
+    object.traverse(node=>{for(const material of [].concat(node.material??[]))for(const value of [...Object.values(material),...Object.values(material.uniforms??{}).map(item=>item?.value)])if(value?.isTexture&&value.image)maps.add(value);});
+    for(const map of maps)this.renderer.initTexture(map);
+    await this.build(object).catch(()=>{});
+  }
+  clear({keep=false}={}){
     this.motorEffect.dispose();
     if(!this.model)return;
     for(const rotor of this.spin)rotor.exposure?.dispose();
     this.mixer?.stopAllAction();this.mixer=null;this.action=null;this.playing=false;this.spin=[];this.rig=null;
     this.walk?.dispose();this.walk=null;this.extra=null;
     if(this.seatView){this.seatView=null;this.controls.enableZoom=true;this.controls.rotateSpeed=.85;this.camera.fov=this.settings.fov;}
-    this.turntable.remove(this.model);disposeModel(this.model);this.model=null;
+    this.turntable.remove(this.model);if(!keep)disposeModel(this.model);this.model=null;
   }
   place(gltf,entry){
     const {THREE}=this.parts;
-    this.clear();
+    this.clear({keep:true});
     const holder=this.model=new THREE.Group(),root=gltf.scene;holder.add(root);
     this.ground.reset();
     this.turntable.rotation.y=0;this.turntable.add(holder);holder.updateMatrixWorld(true);
@@ -696,7 +749,7 @@ export class ModelStage{
     if(time-(this.paced??-Infinity)<880/30)return;
     this.paced=time;
     const elapsed=Math.min((time-(this.clock||time))/1000,.1);this.clock=time;
-    if(this.busy)return;
+    if(this.busy||this.holding)return;
     if(this.move){
       const move=this.move;move.started??=time;
       const t=Math.min((time-move.started)/move.duration,1),k=ease(t);
@@ -761,6 +814,7 @@ export class ModelStage{
   // Runs `draw` with the stage given over to it, then gives the view back as it was.
   async takeover(draw){
     if(this.busy)throw new Error('이미 저장 중');
+    this.release();
     this.endPan();
     // A still or exported frame always uses the selected sky, even during a preview dissolve.
     if(this.scenery.transition)this.scenery.advanceWeather(Infinity);
@@ -944,7 +998,7 @@ export class ModelStage{
     this.setPiece?.dispose();
     this.ground.dispose();
     this.disposed=true;this.scenery.dispose();
-    this.stop();this.ticket+=1;this.clear();
+    this.stop();this.ticket+=1;this.clear();this.release();
     this.canvas.removeEventListener('pointerdown',this.onPointerDown,true);
     this.canvas.removeEventListener('dblclick',this.onDouble);this.controls.dispose();
     for(const target of this.environments.values())target.dispose();

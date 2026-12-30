@@ -326,12 +326,29 @@ export class ModelGalleryStudio{
     this.portsAsked=false;this.network=network.value;
     this.ports=(sites.value?.vertiports??[]).filter(p=>p.id&&p.layout?.frame&&p.layout.platform?.corners_m?.length>=3
       &&p.layout.gates?.length&&p.layout.fatos?.length&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude));
-    this.fillPorts();this.paint();this.previewPort();
+    this.fillPorts();this.paint();this.previewPort();this.readyPlace();
+  }
+  // The chosen vertiport's ground, buildings and deck are fetched while the operator looks at the model: a press on the
+  // place then shows it at once. A phone keeps to what it is asked for; it gets the program parts alone.
+  readyPlace(){
+    this.window.clearTimeout(this.quietTimer);
+    if(!this.stage?.scenery?.prepare||!this.facts||!this.active)return;
+    this.quietTimer=this.window.setTimeout(()=>{
+      const {scenery}=this.stage??{},site=this.ports.find(p=>p.id===this.panel?.from.value);
+      if(!scenery||!this.active||this.job||this.recording)return;
+      void import('./film_vertiport.js').catch(()=>{});void import('/visualization/photo_buildings.js').catch(()=>{});
+      if(this.handheld||!site||scenery.visible||scenery.photos.has(site)||this.window.navigator?.connection?.saveData)return;
+      this.quiet?.abort();this.quiet=new AbortController();
+      void scenery.prepare([site],this.quiet.signal).catch(()=>{});
+    },1200);
   }
   previewPort(){
     this.mapRequest?.abort();this.mapState='';this.mapFailed=false;this.sayPlace();
     const scenery=this.stage?.scenery,{from,departGate,placement}=this.panel,site=this.ports.find(p=>p.id===from.value);
-    if(!scenery?.visible||!site||this.settings.landscape==='clouds'||!this.active||this.job){this.panel.paintPlace();return;}
+    if(!scenery?.visible||!site||this.settings.landscape==='clouds'||!this.active||this.job){
+      if(this.stage?.space?.pending)this.sayPlace(-1);
+      this.panel.paintPlace();return;
+    }
     const request=this.mapRequest=new AbortController();
     if(scenery.site!==site||scenery.gate!==departGate.value){
       this.motionRequest=null;scenery.move=null;
@@ -410,7 +427,7 @@ export class ModelGalleryStudio{
       if(this.clip)this.stage.setClip(this.clip,false);
       this.panel.setModel(facts,this.states());
       this.setStatus();this.paint();
-      this.previewPort();
+      this.previewPort();this.readyPlace();
     }catch(error){
       if(this.asset!==asset||this.variant!==variant)return;
       this.setStatus(`${name} 수신 실패`,{tone:'danger',action:['다시 시도',()=>void this.select(asset.id,variant.id)]});
@@ -711,6 +728,7 @@ export class ModelGalleryStudio{
     if(!this.active)return;
     this.showGuide(null,true);
     this.active=null;this.job?.abort();this.stopRecording();this.mapRequest?.abort();
+    this.window.clearTimeout(this.quietTimer);this.quiet?.abort();
     this.stage?.stop();this.sound.close();hideCredits(this.document,PAGE);
     this.help?.close();this.sidebar?.fill(null);
   }

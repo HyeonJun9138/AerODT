@@ -298,13 +298,15 @@ export class SpaceSet{
       try{
         this.manifest??=await fetch(root+'manifest.json',{signal}).then(r=>r.json());
         signal.throwIfAborted();
-        // Decode the large single-channel maps in sequence on phones.
-        for(const key of keys){
+        // Phones unpack the large single-channel maps one after another; a desktop has room for all of them at once.
+        const bring=async key=>{
           if(!this.u[key].value){
             try{await this.load(key,signal);}catch(error){if(key!=='moonMap')throw error;}
           }
           signal.throwIfAborted();
-        }
+        };
+        if(this.stage.scenery.handheld)for(const key of keys)await bring(key);
+        else await Promise.all(keys.map(bring));
         this.u.moonReady.value=this.u.moonMap.value?1:0;
       }catch{
         if(this.request?.signal===signal)this.error=true;

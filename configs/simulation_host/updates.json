@@ -1132,5 +1132,17 @@
       "The small low clouds of overcast, rain and snow no longer break up into squares: their torn edges are drawn finely",
       "Small far clouds and cloud rims seen from the height of the map no longer show steps"
     ]
+  },
+  {
+    "ko": [
+      "Cinema에서 장소를 바꿀 때 화면이 2~3초씩 멈추던 것을 없애 바로 전환",
+      "버티포트와 도시 배경을 미리, 한꺼번에 받아 처음 열 때의 기다림 단축",
+      "모델을 바꾸는 동안 화면이 비거나 멈추지 않고, 새 모델이 준비되면 바로 교체"
+    ],
+    "en": [
+      "Changing the place in Cinema no longer freezes the picture for two to three seconds",
+      "The vertiport and the city are fetched ahead and all at once, so their first opening is shorter",
+      "While another model loads the picture neither empties nor freezes; the new one takes over when it is ready"
+    ]
   }
 ]
