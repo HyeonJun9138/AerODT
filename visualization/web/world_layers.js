@@ -28,7 +28,9 @@ import {NightRoads} from './night_roads.js';
 import {PlaceLabels} from './place_labels.js';
 import {Places} from './places.js';
 import {RiverBuses} from './river_bus.js';
+import {SteadyPicture} from './steady_picture.js';
 import {StreetTraffic} from './street_traffic.js';
+import {ROAD_SIZES} from './street_traffic_mesh_shapes.js';
 import {TerrainWater} from './terrain_water.js';
 import {coarseWorldImagery, loadImageryProvider} from './visual_asset_loader.js';
 import {VWorldImagery} from './vworld_imagery.js';
@@ -53,17 +55,17 @@ const HAZE_MS = 200;
 // `monitor`: a small map beside another picture, where a tree is a few pixels. `window`: the same on ground that is copied
 // from another picture (airframe_camera.js). `capture`: the ground and the plain air of a camera whose pictures are
 // measured, not looked at.
-const WHOLE = ['streets', 'traffic', 'skyline', 'infill', 'air', 'exposure', 'survey', 'groves', 'places', 'buses', 'photos', 'water', 'names'];
+const WHOLE = ['streets', 'traffic', 'skyline', 'infill', 'air', 'steady', 'exposure', 'survey', 'groves', 'places', 'buses', 'photos', 'water', 'names'];
 export const ROLES = Object.freeze({
   main: Object.freeze(WHOLE),
-  lens: Object.freeze(WHOLE.filter(name => name !== 'names')),
+  lens: Object.freeze(WHOLE.filter(name => name !== 'names' && name !== 'steady')),
   monitor: Object.freeze(['survey', 'photos']),
   window: Object.freeze(['survey']),
   capture: Object.freeze(['air', 'survey']),
 });
 // The class of each layer; a test hands in others.
 export const PARTS = Object.freeze({streets: NightRoads, traffic: StreetTraffic, skyline: CitySkyline, infill: CityInfill, air: SceneAtmosphere,
-  exposure: FlightExposure, survey: GroundPlaces, groves: Groves, places: Places, buses: RiverBuses, photos: VWorldImagery, water: TerrainWater,
+  steady: SteadyPicture, exposure: FlightExposure, survey: GroundPlaces, groves: Groves, places: Places, buses: RiverBuses, photos: VWorldImagery, water: TerrainWater,
   names: PlaceLabels});
 // What only the page knows, with the answers of a page that never leaves the globe.
 const PAGE = Object.freeze({
@@ -102,6 +104,7 @@ export class WorldLayers {
     if (this.has.has('air')) this.air = new parts.air(C, scene, {distanceEdges: edges, streets: this.streets ?? null, restoreImagery: plain,
       // The rain on a lens that is looked through is the rain of the map, whatever becomes of its edges.
       ...(role === 'lens' ? {drops: 15360} : {})});
+    if (this.has.has('steady')) this.steady = new parts.steady(C, scene, {off: handheld});
     if (this.has.has('exposure')) this.exposure = new parts.exposure(C, scene, {off: handheld});
     if (!lazy) this.begin();
     if (this.has.has('photos')) this.photos = new parts.photos(C, viewer, {style: layer => this.dress(layer)});
@@ -319,16 +322,33 @@ export class WorldLayers {
       districts: this.skyline?.districts, size: detail.city.infill});
   }
   // The clouds keep clear of the aircraft a view follows from outside, and a camera that flies along draws a trail.
-  fly(now, {shown = true, centre = null, flown = Boolean(centre), flight = null, recording = false, plates} = {}) {
+  // `body` and `span`: the matrix the followed aircraft is drawn with and how large it is (m), known when nothing flies as well.
+  fly(now, {shown = true, centre = null, flown = Boolean(centre), flight = null, body = null, span, recording = false, plates, others = null} = {}) {
     const low = this.air?.lowClouds;
     if (low) {
       low.follow?.(centre, now, flown);
       if (plates !== undefined) low.plates = plates;
     }
+    // A recording is a view like any other here: what trembles in it trembles in every film made of it.
+    const along = alongRadius(flight?.span ?? span);
+    this.others = others;
+    if (this.steady && shown && !this.page.flat() && !this.page.space()) this.steady.step(now, {centre: flight?.centre ?? centre, body,
+      radius: along, lean: !this.detail.steady, movers: this.movers ??= add => this.moving(add)});
+    else this.steady?.rest(now);
     // An aircraft is sharp, and a little of the air round it: as far as it is wide.
-    if (flight && shown && !recording) this.exposure?.step(now, {...flight, radius: alongRadius(flight.span),
+    if (flight && shown && !recording) this.exposure?.step(now, {...flight, radius: along,
       lean: !this.detail.trails, still: this.still || undefined});
     else this.exposure?.rest(now);
+  }
+  // What goes its own way through the picture (steady_picture.js `goes`): the road with all that is on it, the boats, and the
+  // aircraft beside the one that is watched, which only the page knows (`others`).
+  moving(add) {
+    for (const {id, kind, position} of this.traffic?.shown ?? []) {
+      const size = ROAD_SIZES[kind];
+      if (size) add(id, position, Math.hypot(size[0], size[1], 2 * size[2]) / 2, .1);
+    }
+    for (const ship of this.buses?.ships ?? []) if (ship.shown) add(ship, ship.position, ship.sphere.radius, .3);
+    this.others?.(add);
   }
   // What stands on the ground comes with the first picture that is looked at, on ground that has its photograph.
   wait(now, {shown = true, laid = true}) {
@@ -373,13 +393,13 @@ export class WorldLayers {
       ground: this.ground?.version ?? null, look: air?.parameters?.look ? {...air.parameters.look} : null, realistic: Boolean(this.streets?.realistic),
       photo: this.photos ? this.photos.source : null, city: Boolean(page.city()?.cityFocus),
       numbers: {grade: detail.grade, lean: detail.lean, trees: detail.plants.trees, woods: detail.plants.woods, infill: detail.city.infill.reach,
-        cells: detail.city.infill.cells, trails: detail.trails, sky: detail.sky.picture, shade: detail.sky.shade, ripples: detail.water}};
+        cells: detail.city.infill.cells, steady: detail.steady, trails: detail.trails, sky: detail.sky.picture, shade: detail.sky.shade, ripples: detail.water}};
   }
 
   destroy() {
     if (this.closed) return;
     this.closed = true;
-    for (const name of ['names', 'exposure', 'traffic', 'infill', 'groves', 'places', 'buses', 'skyline', 'survey', 'photos']) this.drop(name);
+    for (const name of ['names', 'steady', 'exposure', 'traffic', 'infill', 'groves', 'places', 'buses', 'skyline', 'survey', 'photos']) this.drop(name);
     this.water?.setEnabled(false);
     this.air?.destroy();
     this.streets?.destroy();

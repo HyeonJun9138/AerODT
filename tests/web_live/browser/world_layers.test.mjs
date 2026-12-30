@@ -29,7 +29,7 @@ function parts(log = {made: [], gone: [], told: []}) {
   return {log, streets: make('streets', {realistic: true, level: 0, uniforms: {streetField: {z: 1}, streetEye: {z: 1}}}), traffic: make('traffic'), skyline: make('skyline', {districts: 'far', region: null}),
     infill: make('infill'), air: make('air', {active: true, shown: null, stage: {ready: true, enabled: true}, water: {reach: 500}, lowClouds: {told: [], follow(...at) {this.told.push(at);}},
       apply(look) {this.parameters = {look, tones: {daylight: 1}}; return this.parameters;}, fog: () => null}),
-    exposure: make('exposure'), survey: make('survey'), groves: make('groves', {serves: () => true}), places: make('places'),
+    steady: make('steady'), exposure: make('exposure'), survey: make('survey'), groves: make('groves', {serves: () => true}), places: make('places'),
     buses: make('buses', {cleared: rings => rings}), photos: make('photos', {source: 'vworld_satellite'}), water: make('water', {enabled: true, surface: {setWaterPass(...at) {this.last = at;}}}),
     names: make('names')};
 }
@@ -138,8 +138,19 @@ test('a picture is drawn with the numbers of the row it was given', () => {
   assert.equal(of('traffic', 'update')[6].efficient, row.lean);
   assert.equal(of('infill', 'sync')[4].size, row.city.infill);
   assert.equal(of('exposure', 'step')[3].lean, !row.trails);
+  assert.equal(of('steady', 'step')[3].lean, !row.steady);
   assert.equal(one.report().numbers.trees, row.plants.trees);
   assert.equal(of('buses', 'update')[3], 7, 'the river runs on the clock of the flight');
+  // What is followed is known by its size and its attitude when nothing flies as well: an airliner, a paused day, a film.
+  told.length = 0;
+  one.update(20, {centre: 'there', body: 'matrix', span: 60, others: add => add('other', 'place', 8, -1e3)});
+  const {movers, ...asked} = of('steady', 'step')[3], named = [];
+  assert.deepEqual([asked.centre, asked.body, asked.radius], ['there', 'matrix', 48]);
+  const boat = {shown: true, position: 'river', sphere: {radius: 20}};
+  one.traffic.shown = [{id: 'c', kind: 'bus', position: 'road'}, {id: 'x', kind: 'unknown', position: 'road'}];
+  one.buses.ships = [{shown: false}, boat];
+  movers((...what) => named.push(what));
+  assert.deepEqual(named.map(([key, place]) => [key, place]), [['c', 'road'], [boat, 'river'], ['other', 'place']], 'the road, the river and the air');
 });
 
 test('the national photograph lies on the one of the whole earth, which says when it is not there', () => {
@@ -249,7 +260,7 @@ function inTheRoom({look, display, hand, still}) {
   const {told} = set.log;
   told.length = 0;
   first.update(5000, room.worldView(0));
-  return {world: first, second: room.sky.worlds[1], told};
+  return {world: first, second: room.sky.worlds[1], told, room};
 }
 // What the clouds and the ground's own sheet of water were left with, which are not layers of their own.
 const left = ({air, water}) => [air.lowClouds.told.at(-1), water.surface.last];
@@ -275,13 +286,23 @@ test('the operations map and a flight room have the same world, in every quality
     }
 });
 
-test('the camera on the aircraft has the world of the map but for the lettering, and nobody else makes a layer', () => {
+test('a flight room tells its world of the other pilots, each as far as its aircraft reaches', () => {
+  const {room} = inTheRoom({look: sceneLook({style: 'realistic'}), display: DISPLAYS[0], hand: false, still: false}), named = [];
+  const pilot = (name, grounded, show = true) => ({name, position: 'there', model: {span_m: 10}, pose: {grounded}, body_m: 1.5, entity: {show}});
+  room.peers = {peers: new Map([pilot('up', false), pilot('down', true), pilot('gone', false, false)].map(one => [one.name, one]))};
+  room.worldInput.others((one, ...rest) => named.push([one.name, ...rest]));
+  assert.deepEqual(named, [['up', 'there', 8, -1e3], ['down', 'there', 8, -1.4]], 'one that stands begins above the deck');
+  room.peers = null;
+  room.worldInput.others(() => assert.fail('nobody else is here'));
+});
+
+test('the camera on the aircraft has the world of the map but for the lettering, with its raw edges, and nobody else makes a layer', () => {
   const {second} = inTheRoom({look: sceneLook({style: 'realistic'}), display: DISPLAYS[0], hand: false, still: false});
   second.begin();
   const {layers, numbers} = second.report(), map = onTheMap({look: sceneLook({style: 'realistic'}), display: DISPLAYS[0], hand: false, still: false}).world.report();
-  assert.deepEqual(map.layers.filter(name => !layers.includes(name)), ['names']);
+  assert.deepEqual(map.layers.filter(name => !layers.includes(name)), ['steady', 'names']);
   assert.deepEqual(numbers, map.numbers);
-  const made = /new (NightRoads|StreetTraffic|CitySkyline|CityInfill|SceneAtmosphere|FlightExposure|GroundPlaces|Groves|Places|RiverBuses|VWorldImagery|TerrainWater|PlaceLabels)\(/;
+  const made = /new (NightRoads|StreetTraffic|CitySkyline|CityInfill|SceneAtmosphere|SteadyPicture|FlightExposure|GroundPlaces|Groves|Places|RiverBuses|VWorldImagery|TerrainWater|PlaceLabels)\(/;
   for (const file of ['visualization/web/globe.js', 'visualization/web/drone_sky.js', 'visualization/web/airframe_camera.js', 'visualization/web/twinning_monitor_map.js',
     'solutions/aam/flight_simulation/ui/drone_scene.js', 'solutions/aam/flight_simulation/ui/drone_buildings.js']) assert.doesNotMatch(read(file), made, file);
   // Both pages take their numbers from the one table, by the same question.

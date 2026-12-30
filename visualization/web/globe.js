@@ -44,6 +44,8 @@ import {facadeTextureCodec} from './vworld_compressed_textures.js';
 import {shapeTileDetail} from './height_aware_detail.js';
 import {BuildingStreamingDiagnostics} from './building_streaming_diagnostics.js';
 import {WorldLayers} from './world_layers.js';
+import {alongRadius} from './flight_exposure.js';
+import {GROUND_PHASES} from './gear_pose.js';
 import {warmUpShaders, warmUpImage} from './shader_warmup.js';
 import {FACILITY_VERSION} from './vertiport_facilities.js';
 import {pilotAppearance,pilotSignAppearance} from './vertiport_pilot_detail.js';
@@ -2667,7 +2669,7 @@ export class LiveGlobe {
   // what the clouds keep clear of, and the way a short exposure follows.
   flightAir(now, lean) {
     const world=this.worldState??={};
-    world.centre=world.flight=null;world.flown=false;
+    world.centre=world.flight=world.body=null;world.span=undefined;world.flown=false;
     if(!this.airflow)return world;
     const cockpit=this.cockpit?.active;
     const single=cockpit?this.cockpit.single:this.flightAnchor;
@@ -2684,6 +2686,9 @@ export class LiveGlobe {
     // On its way from one place to another by itself, not under a hand.
     const gliding=Boolean(this.approach||this.exteriorPullback||this.cameraGlide?.gliding||this.viewer?.camera?._currentFlight);
     const span=()=>single?this.flightLayer?.asset?.()?.size_m:item?this.entityScene.sizeOf?.(item.assetId,true):undefined;
+    // The matrix it is drawn with, where it is drawn as itself (steady_picture.js).
+    const drawn=single?this.flightLayer?.model:item?.model;
+    if(world.centre){world.body=drawn?.show!==false&&drawn?.modelMatrix||null;world.span=span();}
     if(!state||(!single&&(state.kind!=='uam'||samples.clockRate===0))||blocked||this.approach||this.exteriorPullback){
       this.airflow.rest?.();
       // The aircraft the view is on its way to stays as sharp as one that is followed.
@@ -2703,11 +2708,28 @@ export class LiveGlobe {
       span:span(),centre:world.centre,hand,navigating,gliding};
     return world;
   }
+  // The aircraft beside the one the view goes with, each with its place, how far it reaches round that, and where it begins
+  // above it: one in the air has nothing under it that stands still (world_layers.js moving). The small pictures of those too
+  // far off for their model stand nearer than the aircraft and are drawn larger (`ahead`, far_aircraft.js).
+  otherAircraft(add) {
+    const own=this.tracking||this.cockpit?.active?this.items.get(this.selected):null;
+    for(const item of this.items.values()){
+      const {entity,model,billboard,position}=item,kind=entity?.kind,near=model&&model.show!==false;
+      if((kind!=='uam'&&kind!=='aircraft')||(near?item===own:!billboard?.show))continue;
+      add(entity.entity_id,position,near?alongRadius(this.entityScene.sizeOf?.(item.assetId,true)):billboard.ahead||20,
+        GROUND_PHASES.has(entity.flight_phase)?.1:-1e3);
+    }
+    // The aircraft of a single flight, which is no part of the traffic.
+    const layer=this.flightLayer,{model,farMark}=layer??{},small=farMark?.show&&farMark.shown>.5;
+    if(!model||model.show===false||((this.cockpit?.active?this.cockpit.single:this.flightAnchor)&&!small))return;
+    add(layer,this.C.Matrix4.getTranslation(model.modelMatrix,this.singlePlace??=new this.C.Cartesian3()),
+      small?farMark.ahead||20:alongRadius(layer.asset?.()?.size_m),-1e3);
+  }
   // What the world has to know of the picture that is about to be drawn, with what `flightAir` said of the flight in it
   // (world_layers.js update). The photographs and the haze are asked for further down: they need more of the map's view.
   worldView(now,shown,paceMs) {
     return Object.assign(this.worldState??={},{seconds:trafficClock(this.entityScene?.samples,shown),rings:this.clippedGround,
-      frameMs:this.timing?.recentMs,paceMs,streaming:now<(this.slowTileFramesUntil??0),recording:Boolean(this.recorder),
+      others:this.others??=add=>this.otherAircraft(add),frameMs:this.timing?.recentMs,paceMs,streaming:now<(this.slowTileFramesUntil??0),recording:Boolean(this.recorder),
       flying:Boolean(this.tracking||this.cockpit?.active||this.flightAnchor||this.followedFlightSample)});
   }
   frame() {

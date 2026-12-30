@@ -1012,5 +1012,17 @@
       "Where High quality falls short of 30, far buildings, trees and ground photos give up detail step by step, never the resolution or the watched aircraft",
       "Less work for choosing buildings and drawing the ground, rotors and ground equipment makes following smoother on slower PCs"
     ]
+  },
+  {
+    "ko": [
+      "시야를 움직일 때 멀고 가까운 건물의 창문과 모서리가 자글거리던 현상을 3분의 1 남짓으로 줄임",
+      "달리는 차, 한강버스, 다른 기체도 움직이는 동안 글씨와 창틀까지 또렷하게 표시",
+      "멈춘 화면의 선명도와 초당 30장은 그대로, 운용 화면과 비행 시뮬레이션에 똑같이 적용"
+    ],
+    "en": [
+      "Windows and edges of near and far buildings shimmer about a third as much while the view moves",
+      "Moving cars, river buses and other aircraft stay clear down to their lettering and window frames",
+      "A view at rest is as sharp as before at the same 30 pictures a second, on the operations screen and in the flight simulation alike"
+    ]
   }
 ]

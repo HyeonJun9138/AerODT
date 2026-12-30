@@ -56,6 +56,7 @@ import {GearPose, alongNose} from '/visualization/gear_pose.js';
 import {HandFlownSurfaces} from '/visualization/hand_flown_surfaces.js';
 import {DECK_CONTACT_CLEARANCE_M} from '/visualization/vertiport_layer.js';
 import {SiteVertiports, deckDisc} from './site_vertiports.js';
+import {alongRadius} from '/visualization/flight_exposure.js';
 import {PATH_WIDTH, STAGE_COLORS, flightStages} from '/visualization/flight_stages.js';
 import {GateScene, gateCamera} from './vdt_gate_scene.js';
 import {OwnAircraftEffects} from './own_aircraft_effects.js';
@@ -1980,6 +1981,9 @@ export class DroneScene {
     // Seen from outside, what is near it is not smeared. Followed, or looked down on, it is never lost in a cloud either.
     const outside = index === 0 && (this.view === 'chase' || this.view === 'top');
     flight.centre = index === 0 && !seat ? this.dronePosition : null;
+    // As it is drawn: what is fixed to it is looked for there in the picture before (steady_picture.js).
+    const body = flight.centre && this.droneOrientation ? this.C.Matrix4.fromTranslationQuaternionRotationScale(flight.centre, this.droneOrientation,
+      this.C.Cartesian3.ONE, this.bodyMatrix ??= new this.C.Matrix4()) : null;
     flight.span = this.model?.span_m;
     // A hand turns only the view behind the aircraft. The pilot and sensor feeds keep their own optics.
     const orbit = this.view === 'chase' && !index ? this.chaseOrbit : null, off = (aim, at) => Math.abs((aim ?? 0) - (at ?? 0));
@@ -2000,6 +2004,14 @@ export class DroneScene {
     haze.range = input.centre ? this.C.Cartesian3.distance(camera.positionWC, input.centre) : 0;
     input.laid = this.sky.worlds[index]?.started || groundIn(this.sky.atmospheres[index].scene.globe);
     input.flight = flown || flight.navigating ? flight : null;
+    input.body = body;
+    input.span = flight.span;
+    // The other pilots' aircraft go their own way through the picture. One on the ground begins above what it stands on.
+    input.others ??= add => {
+      for (const peer of this.peers?.peers.values() ?? []) if (peer.pose && peer.entity.show) {
+        add(peer, peer.position, alongRadius(peer.model.span_m), peer.pose.grounded ? .1 - peer.body_m : -1e3);
+      }
+    };
     input.recording = Boolean(this.recordingNow);
     input.streaming = Boolean(this.terrainPressure);
     return input;

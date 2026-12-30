@@ -17,6 +17,8 @@ import {prelinkViewport} from './parallel_shader_compile.js';
 import {LOW_CLOUDS_STAGE} from './low_clouds.js';
 
 export const EXPOSURE_STAGE='aerodt_flight_exposure';
+// The pictures before, carried on (steady_picture.js): it asks this file for the way of a camera, and stands before its pass.
+export const STEADY_STAGE='aerodt_steady_picture';
 export const EXPOSURE_TAPS=14;
 // The longest trail, as a share of the picture's width: past it the ground would be a smear and not a ground.
 export const LONGEST_TRAIL=.028;
@@ -260,12 +262,13 @@ export class FlightExposure{
     if(this.pending&&!this.pending.warm())return false;
     this.ready=true;return true;
   }
-  // After the pass that draws the air: the light a camera catches has come through it.
+  // After the pass that draws the air: the light a camera catches has come through it. And after the one that carries the
+  // pictures before on, which would take its trails for walls that are not there any more.
   place(){
     const {C,scene}=this,stages=scene.postProcessStages;
     if(this.stage){
       let air=-1,mine=-1;
-      for(let i=0;i<stages.length;i++){const stage=stages.get(i);if(stage===this.stage)mine=i;else if(stage.name===ATMOSPHERE_STAGE||stage.name===LOW_CLOUDS_STAGE)air=i;}
+      for(let i=0;i<stages.length;i++){const stage=stages.get(i);if(stage===this.stage)mine=i;else if(stage.name===ATMOSPHERE_STAGE||stage.name===LOW_CLOUDS_STAGE||stage.name===STEADY_STAGE)air=i;}
       if(mine>air)return;
       stages.remove(this.stage);this.stage=null;
     }
