@@ -1,5 +1,5 @@
 // User input only. Authoritative motion remains in the runtime, never in this module.
-import {loadProfile, mapPad} from '../../../../../platform/web/joystick_profile.js';
+import {loadProfile, mapPad, selectedPad} from '../../../../../platform/web/joystick_profile.js';
 
 const SOURCES = ['keyboard', 'screen', 'joystick'];
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -145,11 +145,24 @@ export class ManualFlightInput {
   // disconnected entry, so a live `connected` is what counts as present.
   pad(){
     const pads=[...(this.getGamepads()??[])].filter(pad=>pad&&pad.connected!==false);
-    if(this.padIndex!=null){const chosen=pads.find(pad=>pad.index===this.padIndex);if(chosen)return chosen;}
-    return pads[0]??null;
+    return selectedPad(pads,this.padIndex,this.padId);
   }
   setProfile(profile){this.profile=profile;this.padState=null;}
-  selectPad(index){this.padIndex=Number.isInteger(index)?index:null;this.padState=null;}
+  selectPad(index,id=''){this.padIndex=Number.isInteger(index)?index:null;this.padId=id;this.padState=null;this.padPresent=null;}
+  // A lever may have been pushed to the stop during setup. Keep the previous
+  // output until the hand meets or crosses it. Ignore button edges left over from setup.
+  finishTuning(){
+    this.padState=null;this.ignoreHeld=true;this.pickup={last:null};
+  }
+  readThrottle(value){
+    if(this.pickup){
+      const last=this.pickup.last;
+      this.pickup.last=value;
+      if(Math.abs(value-this.throttle)>.01&&(last===null||(value-this.throttle)*(last-this.throttle)>0))return;
+      this.pickup=null;
+    }
+    this.setThrottle(value);
+  }
   start(){this.keys.clear();this.throttleRate=0;this.active=true;}
   suspend(reason='user'){this.keys.clear();this.stick={x:0,y:0};this.padState=this.padState?{down:this.padState.down}:null;this.yaw=0;this.throttleRate=0;this.lift=0;this.sendLook(0,0);this.active=false;this.groundIdleSeconds=0;this.groundIdleActive=false;this.onSuspend(reason);}
   // One reading of the stick, turned into the same four numbers the keyboard
@@ -166,6 +179,7 @@ export class ManualFlightInput {
       // turn; throttle is retained, as releasing the keys does. The view is let
       // go for the same reason: a switch unplugged mid-push would otherwise
       // leave the camera turning with nothing left to stop it.
+      if(this.padId)this.finishTuning();
       this.padState=null;this.sendLook(0,0);return {roll:0,pitch:0,yaw:0,precision:1};
     }
     // A stick that turns up carries its own tuning. Without this the input kept
@@ -182,14 +196,19 @@ export class ManualFlightInput {
     // 50 ms but a busy frame stretches it, and a fixed step would then steady the
     // stick by a different amount each time.
     const reading=mapPad(pad,this.profile,this.padState,dt||1/20);this.padState=reading;
-    for(const action of reading.pressed){
+    const pressed=this.ignoreHeld?[]:reading.pressed;
+    this.ignoreHeld=false;
+    for(const action of pressed){
       if(!flight&&action.startsWith('mode_'))continue;
       if(action==='mode_multirotor')this.setMode('multirotor');
       else if(action==='mode_fixed_wing')this.setMode('fixed_wing');
       else if(action==='mode_toggle')this.setMode(this.mode==='multirotor'?'fixed_wing':'multirotor');
       else this.onAction(action);
     }
-    if(flight)this.setThrottle(reading.axes.throttle);
+    if(flight&&this.active){
+      if(Number.isFinite(pad.axes?.[this.profile.axes?.throttle?.axis]))this.readThrottle(reading.axes.throttle);
+      else this.pickup={last:null};
+    }
     const vx=Math.max(-1,Math.min(1,reading.view.x+Number(reading.held.has('view_right'))-Number(reading.held.has('view_left'))));
     const vy=Math.max(-1,Math.min(1,reading.view.y+Number(reading.held.has('view_down'))-Number(reading.held.has('view_up'))));
     const zoom=(reading.held.has('view_zoom_in')?-1:0)+(reading.held.has('view_zoom_out')?1:0);

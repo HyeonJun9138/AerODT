@@ -4,15 +4,15 @@
 // plugged in next week comes back tuned. It reads the device only while it is open.
 import {buildElement} from './dom_builder.js';
 import {AXIS_FUNCTIONS, BUTTON_ACTIONS, defaultProfile, loadProfile, saveProfile,
-  mapPad, movedAxis, pressedButton, normaliseProfile} from './joystick_profile.js';
+  mapPad, movedAxis, pressedButton, normaliseProfile, selectedPad, loadSelection, saveSelection} from './joystick_profile.js';
 
 const VIEW_KINDS = [['buttons', '버튼 (4방향)'], ['axes', '축 (아날로그)'], ['hat', 'POV (단일 축)'], ['none', '사용 안 함']];
 const percent = value => `${Math.round(value * 100)}%`;
 
 export class JoystickSetupPanel {
   constructor({document=globalThis.document,window=globalThis.window,storage,getGamepads,
-    onApply=()=>{},onSelectPad=()=>{},onClose=()=>{}}={}) {
-    Object.assign(this,{document,window,storage,onApply,onSelectPad,onClose});
+    onApply=()=>{},onClose=()=>{}}={}) {
+    Object.assign(this,{document,window,storage,onApply,onClose});
     this.getGamepads=getGamepads??(()=>{try{return globalThis.navigator?.getGamepads?.()??[];}catch{return [];}});
     this.isOpen=false;this.padIndex=null;this.capture=null;this.frame=null;this.reading=null;
     this.profile=loadProfile('',storage);
@@ -48,7 +48,8 @@ export class JoystickSetupPanel {
 
     this.buttonList=e('div',{class:'joy-buttons'});
     this.hint=e('p',{class:'joy-hint',hidden:'',text:''});
-    this.status=e('p',{class:'joy-status',text:''});
+    this.status=e('p',{class:'joy-status',role:'status',text:''});
+    this.confirm=button('확인 및 적용',()=>this.save(),{class:'adt-btn--primary'});
 
     const section=(title,...nodes)=>e('section',{class:'joy-section'},e('h4',{text:title}),...nodes);
     this.root=e('div',{class:'joy-setup'},
@@ -60,8 +61,8 @@ export class JoystickSetupPanel {
           e('label',{class:'joy-field'},e('span',{text:'속도'}),this.viewSpeed,this.viewSpeedOut),
           e('label',{class:'joy-field joy-check'},this.viewInvert,e('span',{text:'상하 반전'})))),
       section('버튼',this.buttonList),this.raw,
-      e('footer',{class:'joy-foot'},this.status,button('기본값',()=>this.reset()),button('저장',()=>this.save(),{class:'adt-btn--primary'})));
-    this.onConnect=()=>this.refreshDevices();
+      e('footer',{class:'joy-foot'},this.status,button('기본값',()=>this.reset()),button('취소',()=>this.close()),this.confirm));
+    this.onConnect=()=>{if(this.isOpen)this.refreshDevices();};
     window?.addEventListener?.('gamepadconnected',this.onConnect);
     window?.addEventListener?.('gamepaddisconnected',this.onConnect);
   }
@@ -155,25 +156,22 @@ export class JoystickSetupPanel {
     if(view?.isSecureContext===false)return `${press}, http 주소(${view.location?.origin??'이 주소'})에서는 막힐 수 있음, https 주소로 접속`;
     return press;
   }
-  pad(){const pads=this.pads();
-    if(this.padIndex!=null){const chosen=pads.find(pad=>pad.index===this.padIndex);if(chosen)return chosen;}
-    return pads[0]??null;}
+  pad(){return selectedPad(this.pads(),this.padIndex,this.padId);}
 
   refreshDevices(){
     const e=this.e,pads=this.pads();
     this.device.replaceChildren(...(pads.length
       ?pads.map(pad=>e('option',{value:String(pad.index),text:String(pad.id??`장치 ${pad.index}`).slice(0,54)}))
       :[e('option',{value:'',text:'연결된 장치 없음'})]));
-    const current=this.pad();
-    if(current){this.device.value=String(current.index);this.padIndex=current.index;}
+    const current=selectedPad(pads,this.padIndex,this.padId)??pads[0];
+    if(current){this.device.value=String(current.index);this.padIndex=current.index;this.padId=current.id;}
     this.deviceNote.textContent=pads.length
       ?''
       :this.emptyReason();
-    // A device that has its own saved tuning takes it; otherwise the one on
-    // screen carries over, so switching sticks does not silently wipe work.
+    // This is a draft. No change of device or profile reaches the pilot until confirmation.
     if(current&&current.id&&current.id!==this.profile.deviceId){
-      const stored=loadProfile(current.id,this.storage);
-      this.profile=stored;this.profile.deviceId=current.id;
+      this.profile=loadProfile(current.id,this.storage);
+      this.reading=null;this.capture=null;this.showHint('');
     }
     this.buildButtons(current);this.paint();
   }
@@ -181,7 +179,7 @@ export class JoystickSetupPanel {
   chooseDevice(value){
     const index=value===''?null:Number(value);
     this.padIndex=Number.isFinite(index)?index:null;
-    this.onSelectPad(this.padIndex);
+    this.padId='';
     this.refreshDevices();
   }
 
@@ -258,6 +256,7 @@ export class JoystickSetupPanel {
   // on every frame, so a value changed by 자동 감지 shows without a reload.
   paint(){
     const pad=this.pad();
+    this.confirm.disabled=!pad||Boolean(this.capture);
     this.reading=pad?mapPad(pad,this.profile,this.reading):null;
     this.paintRaw(pad);
     for(const [name,row] of this.axisRows){
@@ -296,13 +295,22 @@ export class JoystickSetupPanel {
     if(pad&&this.capture)this.applyCapture(pad);
   }
 
-  tick(){this.paint();this.frame=this.window?.requestAnimationFrame?.(()=>this.tick())??null;}
+  tick(){
+    // Changing the settings tab detaches this group without closing the dialog.
+    if(this.attached&&!this.root.isConnected){this.close();return;}
+    this.paint();this.frame=this.window?.requestAnimationFrame?.(()=>this.tick())??null;
+  }
 
   open(){
+    if(this.isOpen)return;
+    this.attached=this.root.isConnected;
+    const selected=loadSelection(this.storage);
+    this.padIndex=selected.index;this.padId=selected.id;
+    this.reading=null;
     this.profile=loadProfile(this.pad()?.id??'',this.storage);
     this.isOpen=true;
     this.refreshDevices();
-    this.say('');
+    this.say('확인 후 조종에 적용됩니다');
     if(!this.frame)this.tick();
   }
   close(){
@@ -314,11 +322,16 @@ export class JoystickSetupPanel {
   }
   save(){
     const pad=this.pad();
-    if(pad?.id)this.profile.deviceId=pad.id;
+    if(!this.isOpen||this.capture)return;
+    if(!pad||pad.id!==this.profile.deviceId){this.refreshDevices();return;}
+    if(!Number.isFinite(pad.axes?.[this.profile.axes.throttle.axis])){
+      this.say('스로틀 축을 확인하세요');return;
+    }
     const saved=saveProfile(this.profile,this.storage);
-    this.profile=saved;this.onApply(saved);
-    this.say('저장 완료');
-    this.paint();
+    const kept=saveSelection(pad,this.storage);
+    this.say(kept?'저장 완료':'이 브라우저에 저장할 수 없습니다');
+    this.onApply(saved,pad);
+    this.close();
   }
   reset(){
     this.profile=normaliseProfile(defaultProfile(this.pad()?.id??this.profile.deviceId??''));

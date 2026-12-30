@@ -39,6 +39,10 @@
 .joy-raw-axis{display:grid;grid-template-columns:28px 1fr 44px;align-items:center;gap:8px}
 .joy-raw-buttons{display:flex;flex-wrap:wrap;gap:6px 14px;padding-top:8px}
 .joy-raw-button{display:inline-flex;align-items:center;gap:5px}
-.joy-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.set-pane:has(.joy-fold[open]){padding-bottom:0;scroll-padding-bottom:72px}
+.joy-foot{position:sticky;bottom:0;z-index:1;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--adt-space-2);padding-block:var(--adt-space-3);background:var(--adt-color-surface-float)}
+.joy-foot button{flex:none}
+.joy-foot .joy-status{flex:1 1 124px;word-break:keep-all}
 .joy-status{margin-right:auto;color:var(--adt-color-text-2)}
+@media(max-width:420px){.joy-foot .joy-status{flex-basis:100%}.joy-foot button{min-height:var(--adt-pill-height)}.set-pane:has(.joy-fold[open]){scroll-padding-bottom:104px}}
 @media(max-width:640px){.joy-source{flex-wrap:wrap}.joy-row>summary{grid-template-columns:52px minmax(40px,1fr) 40px 44px;gap:8px;min-height:44px}}

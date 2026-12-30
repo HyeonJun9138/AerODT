@@ -168,19 +168,23 @@ struct Manual {
    const auto& cfg=vehicle->Config();
    const auto& manual=cfg.simple_flight.manual_control;
    const auto& vertical=cfg.simple_flight.manual_vertical;
+   constexpr double deck_limit=.102;  // Neutral plus the lever's noise band.
+   const bool deck_power=(vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=deck_limit;
+   const bool spool=deck_power&&input[0]>0&&manual.physical_attitude&&!guided&&vertical.velocity_p>0;
    if(manual.physical_attitude&&!guided){
     // Keep the lever's fine vertical-speed band. Coarse power scales around
     // this aircraft's hover collective, not the former 10 kg thrust budget.
     thrust=input[0]<=.1 ? hover_collective*input[0]/.1 :
       hover_collective+(1-hover_collective)*(input[0]-.1)/.9;
-    if((vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=.102)thrust=input[0];
+    // Run up the actual shafts as the lever moves. At the upper edge keep
+    // a little weight on the gear before the vertical controller takes over.
+    if(deck_power)thrust=spool ? .98*std::min(hover_collective,1.)*(input[0]/deck_limit) : input[0];
    }
    auto smooth=[](double t){t=std::clamp(t,0.,1.);return t*t*(3-2*t);};
    // Lever policy: 10% neutral (+/-0.2% noise band); 7..13% fine speed.
    // Outside that band fade back to direct collective, preserving cutoff and
    // high power. On the ground neutral/below stays idle, never auto-launches.
-   const double authority=guided||vertical.velocity_p<=0||
-       ((vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=.102) ? 0. :
+   const double authority=guided||vertical.velocity_p<=0||deck_power ? 0. :
        smooth((input[0]-.04)/.03)*(1-smooth((input[0]-.13)/.07))*
        (1-smooth(actual_tilt/30.));
    if(authority>0){
@@ -215,7 +219,8 @@ struct Manual {
        feet<=deck.down+std::max(.2,std::max(0.,v.z)*dt+.02))plane=std::min(plane,deck.down);
    }
    simulation::environment::FlatGroundContactModel ground({.ground_plane_down_m=plane,.body_ground_clearance_m=vehicle->Config().body_ground_clearance_m});
-   const bool taxi=authority==0&&std::abs(feet-plane)<.15&&v.z>=-.2&&collective<=.10;
+   const bool taxi=authority==0&&std::abs(feet-plane)<.15&&v.z>=-.2&&
+       (collective<=.10||(spool&&collective<hover_collective));
    if(taxi){tilt=0;stick_roll=0;stick_pitch=0;}
    // Ground movement is an explicit slow training assist, never a free-flight teleport.
    auto tick=[&]()->runtime::UamTickResult {

@@ -226,8 +226,9 @@ test('the aircraft is held while the bindings are set, and flies again when the 
   assert.equal(panel.input.active, true);
 
   panel.setSource('joystick');
-  assert.equal(panel.input.source, 'joystick');
-  assert.equal(panel.input.active, true, 'choosing the stick alone holds nothing');
+  assert.equal(panel.input.source, 'keyboard', 'no handover before confirmation');
+  assert.equal(panel.fold.open, true);
+  assert.equal(panel.input.active, false);
   panel.beginTuning();
   assert.equal(panel.joystick.isOpen, true);
   assert.equal(panel.input.active, false, '설정 중에는 기체가 움직이지 않는다');
@@ -237,6 +238,7 @@ test('the aircraft is held while the bindings are set, and flies again when the 
   const before = resumed.length;
   panel.endTuning();
   assert.equal(panel.joystick.isOpen, false);
+  assert.equal(panel.input.source, 'keyboard', 'closing the preview cancels the choice');
   assert.equal(resumed.length, before + 1, '닫으면 다시 조작으로 돌아온다');
   // Closing again is not a second handover.
   panel.joystick.close();
@@ -249,6 +251,58 @@ test('the aircraft is held while the bindings are set, and flies again when the 
   panel.beginTuning();
   panel.joystick.close();
   assert.equal(resumed.length, quiet, '멈춰 있던 세션을 임의로 재개하지 않는다');
+  panel.destroy();
+});
+
+test('confirming a device is the only handover, and a high lever must meet the previous output', () => {
+  const storage = fakeStorage(), other = pad({id:'Other'}), stick = pad({id:'Saved',index:2,buttons:[0,1],axes:[0,0,0,-1]});
+  let pads = [other, stick];
+  const make = () => new ManualFlightPanel({document:pageDocument(), target:null, getGamepads:()=>pads, storage});
+  const panel = make();
+  panel.open();
+  panel.setSource('joystick');
+  panel.joystick.chooseDevice('2');
+  panel.joystick.profile.axes.roll.invert = true;
+  assert.equal(panel.input.padIndex, null);
+  assert.equal(panel.tick(.05), null);
+  panel.joystick.save();
+  assert.equal(panel.input.source, 'joystick');
+  assert.equal(panel.input.padIndex, 2);
+  assert.equal(panel.fold.open, false);
+  panel.input.start();
+  assert.equal(panel.tick(.05).throttle, 0);
+  assert.equal(panel.input.mode,'multirotor','held button is not replayed');
+  stick.axes[3] = 1;
+  for (let i=0;i<30;i++) panel.tick(.05);
+  stick.axes[3] = .6;
+  assert.ok(panel.tick(.05).throttle > 0);
+  panel.beginTuning();
+  panel.joystick.profile.axes.roll.invert = false;
+  panel.joystick.chooseDevice('0');
+  panel.settingsClosed();
+  assert.equal(panel.input.padIndex, 2);
+  assert.equal(panel.input.profile.axes.roll.invert, true);
+  pads=[other];
+  assert.equal(panel.input.pad(),null,'another device never takes over a missing stick');
+  panel.destroy();
+  pads=[other, {...stick,index:3}];
+  const next=make();
+  next.setSource('joystick');
+  assert.equal(next.input.source,'keyboard');
+  assert.equal(next.joystick.pad().index,3);
+  assert.equal(next.joystick.profile.axes.roll.invert,true);
+  next.settingsClosed();next.destroy();
+});
+
+test('a missing throttle axis or disconnected joystick cannot confirm a flight input', () => {
+  let pads=[pad({axes:[0,0,0]})];
+  const panel=new ManualFlightPanel({document:pageDocument(),target:null,storage:fakeStorage(),getGamepads:()=>pads});
+  panel.setSource('joystick');
+  panel.joystick.save();
+  assert.equal(panel.input.source,'keyboard');
+  pads=[];
+  panel.joystick.save();
+  assert.equal(panel.input.source,'keyboard');
   panel.destroy();
 });
 

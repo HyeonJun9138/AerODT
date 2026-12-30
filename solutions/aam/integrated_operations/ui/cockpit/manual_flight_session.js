@@ -77,7 +77,7 @@ export class ManualFlightSession {
    if(action==='resume'){this.resume();return;}
    // Reachable whether or not input is live -- the window is opened precisely
    // when the stick is not yet doing the right thing.
-   if(action==='tune'){this.onAction?.('control_settings');return;}
+   if(action==='tune'){this.panel.setSource('joystick');return;}
    if(!this.readControls()?.enabled&&!(action==='stick'&&value?.x===0&&value?.y===0)&&!(action==='yaw'&&value===0))return;
    const p=this.panel,i=p.input;
    if(action==='source')p.setSource(value);
@@ -377,7 +377,7 @@ export class ManualFlightSession {
   this.inFlight++;this.lastSend=now;this.keyWaits=false;
   this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));
  }
- resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
+ resume(){if(this.preparing||this.panel.joystick?.isOpen)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
  // Intentional pause and temporary back-pressure must not share a recovery policy.
  handlePaused(message){
   if(this.resumePending)return; // Older queued pause replies cannot cancel a newer resume.

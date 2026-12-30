@@ -1062,5 +1062,15 @@
     "en": [
       "Aligned weather controls and values in mission setup. Wind changes now apply to the flight, and expanding exact values keeps Start flight clear."
     ]
+  },
+  {
+    "ko": [
+      "임무 직접 조종에서 이륙 전 스로틀을 올리면 기종에 맞춰 추력과 로터 소리가 점진적으로 커집니다.",
+      "조이스틱을 선택하면 이 브라우저에 저장한 장치와 축 설정이 열립니다. 확인을 누른 후 레버를 현재 출력에 맞추면 스로틀이 연결됩니다."
+    ],
+    "en": [
+      "In manual mission flights, thrust and rotor sound build progressively as you raise the throttle before liftoff.",
+      "Selecting Joystick previews the device and tuning saved in this browser. Confirm, then match the lever to the current power to take over the throttle."
+    ]
   }
 ]

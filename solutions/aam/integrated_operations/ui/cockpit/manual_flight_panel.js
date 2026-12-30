@@ -47,6 +47,18 @@ export class ManualFlightPanel {
   // Another way of flying: the keys, the circles on the screen (in the seat the stick and the lever of the cabin) or a stick.
   setSource(value){
     if(!SOURCES.some(({id})=>id===value))return;
+    if(value==='joystick'){
+      this.settingsRows();
+      if(!this.settingsVisible)this.onAction('control_settings');
+      this.fold.open=true;
+      this.beginTuning();
+      this.sourceChoice.set(value);
+      return;
+    }
+    if(this.joystick?.isOpen)this.endTuning();
+    this.applySource(value);
+  }
+  applySource(value){
     this.releaseStick();this.input.setSource(value);this.sourceChoice?.set(value);
     if(value==='screen'&&this.opened)this.setupTouch(true);
     this.paint();
@@ -61,22 +73,30 @@ export class ManualFlightPanel {
     this.fold.ontoggle=()=>{if(this.fold.open)this.beginTuning();else this.endTuning();};
     return this.rows=[e('div',{class:'joy-source adt-line'},e('span',{text:'조종 입력'}),this.sourceChoice.root),this.fold];
   }
-  settingsOpened(){this.sourceChoice?.set(this.input.source);if(this.fold?.open)this.beginTuning();}
-  settingsClosed(){this.endTuning();}
+  settingsOpened(){this.settingsVisible=true;this.sourceChoice?.set(this.input.source);if(this.fold?.open)this.beginTuning();}
+  settingsClosed(){this.settingsVisible=false;this.endTuning();}
   stickPanel(){
     return this.joystick??=new JoystickSetupPanel({document:this.document,window:this.window,
       storage:this.storage,getGamepads:this.getGamepads,
-      onApply:profile=>{this.input.setProfile(profile);this.paint();},
-      onClose:()=>this.releaseTuning(),
-      onSelectPad:index=>this.input.selectPad(index)});
+      onApply:(profile,pad)=>{
+        this.input.selectPad(pad.index,pad.id);
+        this.input.setProfile(profile);
+        this.applySource('joystick');
+      },
+      onClose:()=>{
+        if(this.fold)this.fold.open=false;
+        this.sourceChoice?.set(this.input.source);
+        if(this.input.source==='joystick')this.input.finishTuning();
+        this.releaseTuning();
+      }});
   }
   // The aircraft is held while the bindings are changed. Finding an axis means pushing the stick to its stop, and doing
   // that to a flying aircraft is exactly what the pilot is not asking for.
   beginTuning(){
     const joystick=this.stickPanel();
     if(this.opened&&this.input.active){this.tuningHeld=true;this.input.suspend('tuning');}
-    // After opening, not before: `open` loads the profile of the device that is really attached.
-    try{joystick.open();this.input.setProfile(joystick.profile);}catch(error){this.releaseTuning();throw error;}
+    if(joystick.isOpen)return joystick;
+    try{joystick.open();}catch(error){this.releaseTuning();throw error;}
     return joystick;
   }
   endTuning(){if(this.joystick?.isOpen)this.joystick.close();else this.releaseTuning();}
@@ -183,7 +203,7 @@ export class ManualFlightPanel {
     strip.play(state==='closed'?null:{paused:held,disabled:!active&&!held,press:()=>{this.toggle();this.focusControls();}});
     strip.end({label:!this.exitAllowed?'착륙 후 종료':this.day?'자동 비행으로':'비행 종료',press:()=>this.onExit()});
     enable(strip.endNode,this.exitAllowed,'이동 허가 전 이륙, 착륙 후 종료');
-    strip.word(!active?this.text:ground?.locked?'승객 탑승 중':turning?[wing?'순항 전환 중':'착륙 전환 중',this.wayWord()].filter(Boolean).join(', '):input.assist==='takeoff'?'이륙 중'
+    strip.word(!active?this.text:ground?.locked?'승객 탑승 중':input.source==='joystick'&&input.pickup?`스로틀을 ${Math.round(input.throttle*100)}%에 맞추세요`:turning?[wing?'순항 전환 중':'착륙 전환 중',this.wayWord()].filter(Boolean).join(', '):input.assist==='takeoff'?'이륙 중'
       :input.assist==='landing'?'착륙 중':standing&&(this.day||input.source==='joystick')&&!(input.throttle>.02)?(input.source==='screen'&&this.touch?'왼쪽 원을 위로 밀어 이륙':input.source==='joystick'?'스로틀을 올려 이륙':'W 키로 이륙')
       :this.wayWord(),
       {tone:held?'caution':'info'});
@@ -275,6 +295,7 @@ export class ManualFlightPanel {
   // the control that is being set.
   focusControls(){if(this.joystick?.isOpen||!this.opened||this.document.hidden||!this.input.active)return;this.root?.focus?.({preventScroll:true});}
   tick(seconds,blocked=false){
+    if(this.joystick?.isOpen)return null;
     // Release before sampling the next command when authority changes.
     this.touchBlocked=blocked;
     if(blocked)this.touch?.enable(false);
@@ -287,6 +308,7 @@ export class ManualFlightPanel {
   }
   close(){
     this.opened=false;this.input.returnOnFocus=false;this.input.suspend();this.releaseStick();this.tuningHeld=false;
+    this.endTuning();
     this.touchBlocked=false;this.syncTouch();
     this.hints?.destroy();this.hints=null;
     this.strip?.destroy();this.strip=null;this.root=null;this.sample=null;

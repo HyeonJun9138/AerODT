@@ -14,6 +14,17 @@ function fixture(){
  return {s,input,sent,device,status};
 }
 
+test('a joystick preview ignores resume requests even when the pilot was already paused',()=>{
+ const {s,sent,input}=fixture();
+ input.active=false;
+ s.panel.joystick={isOpen:true};
+ s.control('resume');
+ assert.equal(sent.length,0);
+ s.panel.joystick.isOpen=false;
+ s.control('resume');
+ assert.deepEqual(sent,[{type:'resume'}]);
+});
+
 test('response stall holds physics then automatically requests resume only after acknowledgement',()=>{
  const {s,input,sent}=fixture();
  s.sendControls();assert.equal(input.active,false);assert.equal(sent[0].type,'pause');

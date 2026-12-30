@@ -3,6 +3,7 @@
 // indices; which one is roll and which is the throttle is the operator's
 // decision, so it is data here rather than a constant anywhere else.
 const KEY = 'aerodt.joystick.v1';
+const SELECTED = 'aerodt.joystick.selected.v1';
 export const VERSION = 1;
 
 // The four the flight command needs. `throttle` is a lever, not a stick: it
@@ -117,6 +118,30 @@ export function normaliseProfile(value, deviceId = '') {
 // A device is remembered by the name the browser gives it, so two sticks on
 // one machine keep their own tuning and plugging the same one back in finds it.
 const slot = deviceId => (deviceId ? String(deviceId).slice(0, 120) : 'default');
+
+// USB reconnection can change the slot. Only follow an unambiguous device.
+export function selectedPad(pads, index, id) {
+  if (index == null) return pads[0] ?? null;
+  const chosen = pads.find(pad => pad.index === index && (!id || pad.id === id));
+  if (chosen || !id) return chosen ?? null;
+  const matches = pads.filter(pad => pad.id === id);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function loadSelection(storage) {
+  try {
+    const selected = JSON.parse((storage ?? globalThis.localStorage)?.getItem(SELECTED) || 'null');
+    if (typeof selected?.id === 'string' && Number.isInteger(selected.index)) return selected;
+  } catch {}
+  return {index: null, id: ''};
+}
+
+export function saveSelection(pad, storage) {
+  try {
+    (storage ?? globalThis.localStorage).setItem(SELECTED, JSON.stringify({index: pad.index, id: pad.id}));
+    return true;
+  } catch {return false;}
+}
 
 export function loadProfile(deviceId = '', storage) {
   try {storage ??= globalThis.localStorage;} catch {}
