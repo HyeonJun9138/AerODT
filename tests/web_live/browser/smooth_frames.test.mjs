@@ -371,7 +371,7 @@ test('a lean desktop draws the aircraft the person is with in full and the rest 
   const slow = layerBudgets(p, hand, true), kept = layerBudgets(p, hand, false);
   for (const part of ['entities', 'vertiports', 'buildings', 'frame', 'lean']) assert.deepEqual(slow[part], kept[part], `a handheld page has its own budget already: ${part}`);
   assert.deepEqual([kept.terrain.error, slow.terrain.error], [3.5, 4], 'only its ground is asked for a little coarser');
-  assert.match(read('visualization/web/globe.js'), /if\(efficient!==\(this\.leanBudget\?\?false\)&&this\.performanceOptions\)this\.setPerformanceOptions\(this\.performanceOptions\);/);
+  assert.match(read('visualization/web/globe.js'), /if\(\(efficient!==\(this\.leanBudget\?\?false\)\|\|\(this\.displayResolution\?\.eased\|\|0\)!==\(this\.easedBudget\?\?0\)\)&&this\.performanceOptions\)\s*this\.setPerformanceOptions\(this\.performanceOptions\);/);
 });
 
 test('a far building tile whose tallest thing is under the limit in pixels is not drawn, and rests until the camera has come near enough', () => {

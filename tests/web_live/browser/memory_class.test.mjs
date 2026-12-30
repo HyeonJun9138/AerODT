@@ -81,7 +81,7 @@ test('the map hands its layers the operator\'s choices on a desktop and capped o
   assert.equal(modest.terrain.error,4);assert.equal(modest.entities.maxModels,Math.min(HANDHELD.models,HANDHELD_FRAME.models));
   const globe=read('visualization/web/globe.js');
   // The third word is a desktop display drawing lean (display_resolution.js): a handheld page's own budget comes first.
-  assert.match(globe,/budgets=layerBudgets\(p,this\.handheld\?HANDHELD:null,lean\)/);
+  assert.match(globe,/budgets=layerBudgets\(p,this\.handheld\?HANDHELD:null,lean,eased\)/);
   assert.match(globe,/v\.scene\.globe\.tileCacheSize=terrain\.cache;/);
   assert.match(globe,/this\.detail\.base=terrain\.error;this\.detail\.error=terrain\.error;/);
 });

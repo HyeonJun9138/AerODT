@@ -111,7 +111,7 @@ export class SkidCarrier {
     try {
       const shader=C.CustomShader&&C.UniformType?new C.CustomShader({uniforms:{u_shown:{type:C.UniformType.FLOAT,value:0}},
         fragmentShaderText:RASTER}):null;
-      // A carrier is 45 draw commands: it is drawn only from where it can be seen (900 m on a desktop page, where
+      // A carrier is 8 draw commands: it is drawn only from where it can be seen (900 m on a desktop page, where
       // it is four pixels long; from close by on a handheld one).
       const model=await C.Model.fromGltfAsync({url:URL_GLTF,show:false,allowPicking:false,
         distanceDisplayCondition:new C.DistanceDisplayCondition(0,this.reach=carrierReach(this.scene)),

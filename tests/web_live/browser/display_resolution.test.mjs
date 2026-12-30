@@ -434,3 +434,19 @@ test('a moving view is told how many pixels it has to give: none where they are 
   r.setCapture(960,4);assert.equal(r.motionPixels,0,'a recording holds its size');r.setCapture();
   for(const mode of ['sharp','efficient']){r.setMode(mode);r.applyMotion(.7);assert.equal(r.motionPixels,0,mode);near(viewer.resolutionScale,r.profile.pixelRatio);}
 });
+
+test('고화질 that falls short of thirty is eased after a while and keeps its pixels; a quick computer gets it back, each step once',()=>{
+  const {r}=resolutionHarness({mode:'sharp'});let told=0;r.onChange=()=>{told++;};
+  const before={ratio:r.profile.pixelRatio,msaa:r.profile.msaa};let now=0;
+  const run=(seconds,reading)=>{for(const end=now+seconds*1000;now<end;now+=250)r.observe({p50Ms:34,p75Ms:34,p95Ms:reading.frameMs*1.4,samples:120,now,...reading});};
+  run(6,{frameMs:40});assert.equal(r.eased,0,'not at once');
+  run(1,{frameMs:33});run(7,{frameMs:40});assert.equal(r.eased,0,'a moment on time starts the wait again');
+  run(2,{frameMs:40});assert.equal(r.eased,1);assert.equal(told,1);assert.equal(r.lean,false);
+  assert.deepEqual({ratio:r.profile.pixelRatio,msaa:r.profile.msaa},before);
+  run(30,{frameMs:33.4,cpuMs:27});assert.equal(r.eased,1,'on time because it was eased');
+  run(16,{frameMs:33.4,cpuMs:14});assert.equal(r.eased,0);assert.equal(told,2);
+  run(9,{frameMs:40,cpuMs:32});assert.equal(r.eased,1);run(9,{frameMs:40,cpuMs:32});assert.equal(r.eased,2,'one step more where one is not enough');
+  run(40,{frameMs:40,cpuMs:32});assert.equal(r.eased,2,'and no further');
+  run(60,{frameMs:33.4,cpuMs:10});assert.equal(r.eased,1,'given back twice in all, not to and fro');
+  r.setMode('sharp');assert.equal(r.eased,0,'chosen again: all of it');
+});

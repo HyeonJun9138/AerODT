@@ -318,12 +318,53 @@ function attachExposure(C, model, scene, wide = false, finish = null, own = null
   };
 }
 
-function showRotorBlur({node, blade, channel}, amount, exposure) {
+// Blades are a see-through part, for they thin out as their rotor gets faster, and such a part is drawn twice
+// (parallel_shader_compile.js). On a rotor that stands they are as solid as the airframe: they are drawn with it, once.
+// Not where the sweep is part of the blades' own mesh (the X-57's small models), for that is clear then and not absent;
+// nor on an aircraft with a shadow of its own, whose programs were made for the way it has, or on one that is fading.
+const solidStates = new WeakMap();
+function solidState(C, state) {
+  let solid = solidStates.get(state);
+  if (!solid) {
+    solid = C.clone(state, true);
+    solid.depthMask = true; solid.blending = {enabled: false};
+    solidStates.set(state, solid = C.RenderState.fromCache(solid));
+  }
+  return solid;
+}
+export class StandingBlades {
+  constructor(C, model, blade, sweep) {
+    this.C = C; this.model = model;
+    this.parts = C?.Pass && C.RenderState?.fromCache && C.clone && sweep?._runtimeNode?.runtimePrimitives?.length
+      ? (blade?._runtimeNode?.runtimePrimitives ?? []).map(primitive => ({primitive, draw: null, swept: null})) : [];
+  }
+  set(standing) {
+    let changed = false;
+    for (const part of this.parts) {
+      const draw = part.primitive.drawCommand, command = draw?._command;
+      // Cesium builds a model's draws anew when its shader or its colour changes.
+      if (draw !== part.draw) {part.draw = draw; part.swept = null;}
+      const solid = Boolean(standing && command && !draw._shadows && !(this.model.color?.alpha < 1));
+      if (solid === Boolean(part.swept) || !command || (solid && command.pass !== this.C.Pass.TRANSLUCENT)) continue;
+      if (solid) {
+        part.swept = command.renderState;
+        command.pass = this.C.Pass.OPAQUE; command.renderState = solidState(this.C, part.swept);
+      } else {
+        command.pass = this.C.Pass.TRANSLUCENT; command.renderState = part.swept; part.swept = null;
+      }
+      changed = true;
+    }
+    return changed;
+  }
+}
+
+function showRotorBlur({node, blade, channel, standing}, amount, exposure) {
   let changed = false;
   if (exposure && channel != null) changed = exposure.set(channel, amount);
   if (node.show !== (amount > 0)) {node.show = amount > 0; changed = true;}
   const showBlade = (exposure && channel != null) || amount < 1;
   if (blade && blade.show !== showBlade) {blade.show = showBlade; changed = true;}
+  if (standing?.set(amount === 0)) changed = true;
   return changed;
 }
 
@@ -460,7 +501,7 @@ export class RotorSpin {
         this.exposure = sharedExposure ?? attachExposure(C, model, scene, wide);
         this.ownsExposure = !sharedExposure;
       }
-      const blur = {node, blade, channel,
+      const blur = {node, blade, channel, standing: blade && new StandingBlades(C, model, blade, node),
         stopTilt: Number.isFinite(spec.stop_at_tilt_deg) ? spec.stop_at_tilt_deg*Math.PI/180 : Infinity,
         startTilt: Number.isFinite(spec.start_at_tilt_deg) ? spec.start_at_tilt_deg*Math.PI/180 : -Infinity};
       showRotorBlur(blur, 0, this.exposure);

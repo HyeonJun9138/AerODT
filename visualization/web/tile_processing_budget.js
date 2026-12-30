@@ -81,8 +81,10 @@ export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_
     // FIFO debt gives later tiles their turn instead of starving forever.
     // A phone turning through several blocks may already be missing frames.
     // Keep the next upload in FIFO order without throttling other scenes.
-    const slice=tileset?.aerodtBusyTurn?Math.min(tileset.aerodtTurnPacing?.ms??1,allowance):allowance;
-    if ((frame.calls === 0 && frame.turn && frame.turn !== this) ||
+    // Where a walk through the city serves two pictures (city_turns.js), the one without a walk finishes the tiles of both.
+    const share=tileset?.aerodtTurns?.room??1;
+    const slice=(tileset?.aerodtBusyTurn?Math.min(tileset.aerodtTurnPacing?.ms??1,allowance):allowance)*share;
+    if (share === 0 || (frame.calls === 0 && frame.turn && frame.turn !== this) ||
         (frame.calls > 0 && frame.spent >= slice)) {
       frame.pending.set(this, frame.serial); stats.deferred++; return undefined;
     }

@@ -1000,5 +1000,17 @@
       "In faster playback the aircraft and the view move by even steps from picture to picture",
       "Longer, smoother motion blur, also in faster playback and while the view is turned or switched"
     ]
+  },
+  {
+    "ko": [
+      "기체를 따라 도시 위를 가는 화면을 초당 30장에 맞춰 최적화, 배속 재생 포함",
+      "고화질에서 30장에 못 미치면 먼 건물, 나무, 땅 사진의 정밀도만 단계적으로 조정, 해상도와 보고 있는 기체는 그대로",
+      "건물 선택과 땅, 로터, 지상 장비를 그리는 계산을 줄여 느린 PC에서도 더 부드러운 추적"
+    ],
+    "en": [
+      "The view that follows an aircraft over the city is tuned for 30 pictures a second, faster playback included",
+      "Where High quality falls short of 30, far buildings, trees and ground photos give up detail step by step, never the resolution or the watched aircraft",
+      "Less work for choosing buildings and drawing the ground, rotors and ground equipment makes following smoother on slower PCs"
+    ]
   }
 ]

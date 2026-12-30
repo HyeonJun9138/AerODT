@@ -247,7 +247,8 @@ export class LiveGlobe {
     // Register first so even a newly arrived entity is faded before that read.
     const clock=new C.Clock({clockStep:C.ClockStep.SYSTEM_CLOCK,shouldAnimate:true});
     this.removeAnnotationTick=clock.onTick.addEventListener(()=>{
-      if(this.viewer && !globalThis.document?.hidden)this.paintInfrastructureFade(performance.now());
+      // Not in a picture that walks through the city for the next one too (city_turns.js).
+      if(this.viewer && !globalThis.document?.hidden && this.vworld3d?.tileset?.aerodtTurns?.room!==0)this.paintInfrastructureFade(performance.now());
     });
     this.annotationClock=new C.ClockViewModel(clock);
     // Preserve Cesium ion and provider credits when streamed buildings are used.
@@ -2537,9 +2538,9 @@ export class LiveGlobe {
   setPerformanceOptions(options) {
     // A display graded down, or set to 성능 우선, is handed the lean frame (performance_profile.js LEAN_FRAME); the
     // frame loop hands the budgets out again when that changes.
-    const lean=this.leanBudget=Boolean(this.displayResolution?.lean);
+    const lean=this.leanBudget=Boolean(this.displayResolution?.lean),eased=this.easedBudget=this.displayResolution?.eased||0;
     leanCarriers(this.viewer?.scene,lean);
-    const p=this.performanceOptions=performanceProfile(options),budgets=layerBudgets(p,this.handheld?HANDHELD:null,lean),v=this.viewer;
+    const p=this.performanceOptions=performanceProfile(options),budgets=layerBudgets(p,this.handheld?HANDHELD:null,lean,eased),v=this.viewer;
     // The look says which of 자동 and 균형 it is (setSceneLook); a profile that comes before it names the row alone.
     const choice=PRESET_CHOICE[p.preset];
     if(choice&&choice!==(this.quality==='medium'?'auto':this.quality))this.quality=choice;
@@ -2758,6 +2759,7 @@ export class LiveGlobe {
       now,this.timing.recentMs,info);
     // City blocks that have arrived get more of a frame while nothing moves (tile_processing_budget.js).
     this.tileBudget?.rest({still:resting&&!this.recorder,recentMs:this.timing.recentMs,cpuMs:info.cpuMs,periodMs:info.periodMs});
+    this.vworld3d?.tileset?.aerodtTurns?.load(info.cpuMs,paceMs);
     // The grade the display was given on the first, empty view, checked against
     // the frames it is actually delivering now that there is a city on it. In a cockpit the view turns with every
     // breath of the aircraft and the budget above leaves its pixels alone: its frames are judged as they come, or
@@ -2768,7 +2770,8 @@ export class LiveGlobe {
       moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder)});
     // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
     const efficient=Boolean(this.displayResolution?.lean);
-    if(efficient!==(this.leanBudget??false)&&this.performanceOptions)this.setPerformanceOptions(this.performanceOptions);
+    if((efficient!==(this.leanBudget??false)||(this.displayResolution?.eased||0)!==(this.easedBudget??0))&&this.performanceOptions)
+      this.setPerformanceOptions(this.performanceOptions);
     if(this.displayResolution)this.displayResolution.applyMotion(scale??1);
     else if(Number.isFinite(scale)&&v.resolutionScale!==scale)v.resolutionScale=scale;
     if(this.graphicsTime)this.graphicsTime.mark={budget:this.renderBudget?.mark,display:this.displayResolution?.mark};

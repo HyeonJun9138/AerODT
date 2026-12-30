@@ -73,12 +73,13 @@ function firstExposure(tile,now,drawn,coarser,over,standing,stands){
 }
 // tileVisible runs synchronously for every tile of a traversal. Use one
 // timestamp for the whole pass so neighbouring tiles start fading together.
-// Without Cesium's traversal counter every callback reads the clock as usual.
+// Without Cesium's traversal counter every callback reads the clock as usual. A picture that
+// draws the blocks of the walk before (city_turns.js) has a time of its own.
 export function tileVisibilityClock(tileset,clock=()=>performance.now()){
-  let pass,at;
+  let pass,at,kept;
   return ()=>{
     const frame=tileset._updatedVisibilityFrame;
-    if(frame!==pass||!Number.isFinite(frame)){pass=frame;at=clock();}
+    if(frame!==pass||kept!==tileset.aerodtKept||!Number.isFinite(frame)){pass=frame;kept=tileset.aerodtKept;at=clock();}
     return at;
   };
 }

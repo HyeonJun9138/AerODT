@@ -2,11 +2,15 @@
 
 A simulation concept with a front bridge, two side drives and four moving saddles.
 Run this file with Python to rebuild the stock glTF, no external models or textures.
+
+The colours lie side by side in three small pictures and every corner points at its own: a part is then drawn at
+once, however many colours it has. With one material per colour a carrier took 45 draw commands, it takes 8.
 """
 import json
 import math
 from pathlib import Path
 import struct
+import zlib
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'visualization/web/kada_skid_carrier.glb'
 COLORS = {
@@ -21,16 +25,40 @@ COLORS = {
 }
 
 
+GROUND = {'shade': .19, 'contact': .33}   # drawn through, under the carrier
+GLOWS = ('lamp', 'running')
+PALETTE = 16
+
+
+def png(pixels, channels):
+    # One row of texels.
+    def chunk(kind, data):
+        return struct.pack('>I', len(data))+kind+data+struct.pack('>I', zlib.crc32(kind+data))
+    row = b'\0'+b''.join(bytes(p) for p in pixels)
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('>2I5B', len(pixels), 1, 8, {3: 2, 4: 6}[channels], 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(row, 9))+chunk(b'IEND', b''))
+
+
+def palette():
+    colours, surfaces, glows = [], [], []
+    for name, (color, metal, rough) in COLORS.items():
+        rgb = [int(color[k:k+2], 16) for k in (0, 2, 4)]
+        colours.append(rgb+[round(255*GROUND.get(name, 1.))])
+        surfaces.append([0, round(255*rough), round(255*metal)])
+        glows.append(rgb if name in GLOWS else [0, 0, 0])
+    for row in (colours, surfaces, glows):
+        row.extend([row[-1]]*(PALETTE-len(row)))
+    return png(colours, 4), png(surfaces, 3), png(glows, 3)
+
+
 def material(name):
-    color, metal, rough = COLORS[name]
-    rgb = [(int(color[k:k+2], 16)/255)**2.2 for k in (0, 2, 4)]
-    result = dict(name=name, pbrMetallicRoughness=dict(baseColorFactor=rgb+[1.],
-                  metallicFactor=metal, roughnessFactor=rough))
-    if name in ('shade','contact'):
+    result = dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0),
+                  metallicRoughnessTexture=dict(index=1)))
+    if name == 'ground':
         result['alphaMode'] = 'BLEND'
-        result['pbrMetallicRoughness']['baseColorFactor'][3] = .19 if name == 'shade' else .33
-    if name in ('lamp', 'running'):
-        result.update(emissiveFactor=rgb)
+    else:
+        result.update(emissiveTexture=dict(index=2), emissiveFactor=[1., 1., 1.])
     return result
 
 
@@ -192,29 +220,44 @@ def wheel():
 def build():
     doc = dict(asset=dict(version='2.0',generator='AeroDT KADA ground handling'),scene=0,
                scenes=[dict(nodes=[])],nodes=[],meshes=[],bufferViews=[],accessors=[],
-               materials=[material(c) for c in COLORS])
+               materials=[material(c) for c in ('carrier', 'ground')], images=[], textures=[],
+               samplers=[dict(magFilter=9728, minFilter=9728, wrapS=33071, wrapT=33071)])
     blob = bytearray()
-    def accessor(data, index=False):
+    def accessor(data, index=False, texel=False):
         blob.extend(bytes(-len(blob)%4))
         start = len(blob)
         if index:
+            assert max(data) < 65535
             blob.extend(struct.pack('<'+'H'*len(data),*data))
+        elif texel:
+            for i in data:
+                blob.extend(struct.pack('<2H',round(65535*(i+.5)/PALETTE),32767))
         else:
             for xyz in data:
                 blob.extend(struct.pack('<3f',*xyz))
         doc['bufferViews'].append(dict(buffer=0,byteOffset=start,byteLength=len(blob)-start,
                                        target=34963 if index else 34962))
-        a = dict(bufferView=len(doc['bufferViews'])-1,componentType=5123 if index else 5126,
-                 count=len(data),type='SCALAR' if index else 'VEC3')
-        if not index:
+        a = dict(bufferView=len(doc['bufferViews'])-1,componentType=5123 if index or texel else 5126,
+                 count=len(data),type='SCALAR' if index else 'VEC2' if texel else 'VEC3')
+        if texel:
+            a['normalized'] = True
+        elif not index:
             a.update(min=list(map(min,zip(*data))),max=list(map(max,zip(*data))))
         doc['accessors'].append(a)
         return len(doc['accessors'])-1
     def mesh(m):
-        primitives=[]
+        joined = {}
         for c,(v,n,f) in m.parts.items():
-            primitives.append(dict(attributes=dict(POSITION=accessor(v),NORMAL=accessor(n)),
-                                   indices=accessor(f,True),material=list(COLORS).index(c)))
+            vertices, normals, texels, indices = joined.setdefault(int(c in GROUND), ([],[],[],[]))
+            start = len(vertices)
+            vertices.extend(v)
+            normals.extend(n)
+            texels.extend([list(COLORS).index(c)]*len(v))
+            indices.extend(start+i for i in f)
+        primitives=[]
+        for kind,(v,n,t,f) in sorted(joined.items()):
+            primitives.append(dict(attributes=dict(POSITION=accessor(v),NORMAL=accessor(n),TEXCOORD_0=accessor(t,texel=True)),
+                                   indices=accessor(f,True),material=kind))
         doc['meshes'].append(dict(primitives=primitives))
         return len(doc['meshes'])-1
     def node(name, idx, xyz):
@@ -226,6 +269,12 @@ def build():
         node('Shoes_'+name,mesh(saddle(side)),[0,0,0])
         for x,tag in ((-1.84,'aft'),(1.84,'fore')):
             node('Wheel_'+name+'_'+tag,axle,[x,.157,side*1.58])
+    for picture in palette():
+        blob.extend(bytes(-len(blob)%4))
+        doc['bufferViews'].append(dict(buffer=0,byteOffset=len(blob),byteLength=len(picture)))
+        blob.extend(picture)
+        doc['images'].append(dict(bufferView=len(doc['bufferViews'])-1,mimeType='image/png'))
+        doc['textures'].append(dict(sampler=0,source=len(doc['images'])-1))
     blob.extend(bytes(-len(blob)%4))
     doc['buffers']=[dict(byteLength=len(blob))]
     header=json.dumps(doc,separators=(',',':')).encode()

@@ -204,3 +204,14 @@ test('a photograph of any size is taken as it is where WebGL 2 draws, and nothin
   assert.deepEqual(seen, [true, true, false]);
   assert.equal(C.Math.isPowerOfTwo, honest);
 });
+
+test('where a walk through the city serves two pictures, the one without a walk finishes the tiles of both', () => {
+  const {C, clock} = cesium(), budget = budgetTileProcessing(C, {budgetMs: 3, clock: () => clock.now}), tile = () => new C.Cesium3DTile(2);
+  const turns = {room: 0}, city = {aerodtTurns: turns}, first = Array.from({length: 6}, tile);
+  const pass = frameNumber => {for (const t of first) if (!t.runs.length) t.process(city, {frameNumber});};
+  const done = () => first.filter(t => t.runs.length).length;
+  pass(1); assert.equal(done(), 0, 'beside the walk none');
+  turns.room = 2; pass(2); assert.equal(done(), 3, 'then up to twice the time');
+  turns.room = 1; pass(3); assert.equal(done(), 5, 'the usual time');
+  assert.equal(budget.budgetMs, 3);
+});

@@ -120,6 +120,12 @@ export function applyAssistance(C,slot,gesture) {
   slot.assisting=true;
 }
 
+function samePose(before,now) {
+  for(const key in now)if(before[key]!==now[key])return false;
+  for(const key in before)if(!(key in now))return false;
+  return true;
+}
+
 export function applyBoardingPose(C,slot,person) {
   const p=person?.pose;
   if (!(p?.weight>0)) {releasePose(slot);return;}
@@ -130,13 +136,17 @@ export function applyBoardingPose(C,slot,person) {
   const {Matrix3:M,Matrix4:A,Quaternion:Q}=C;
   if (!rig.active) {
     slot.model.activeAnimations?.removeAll?.();
-    rig.active=true;
+    rig.active=true;rig.held=null;
   }
   const weight=p.weight, scale=size*(slot.model.scale||1);
+  // Who sits or waits has the pose of the picture before: seventeen joints that need not be worked out again.
+  const walked=person.stride_m??p.distance;
+  if(rig.held&&rig.held.scale===scale&&rig.held.walked===walked&&samePose(rig.held.pose,p))return;
+  rig.held={scale,walked,pose:{...p}};
   const {l,r,hip}=stepLegs(p,scale);
   const sit=p.sit, crouch=p.duck*(1-sit), sway=Math.cos(p.step*Math.PI)*(1-sit);
   const shift=Math.sin(p.step*Math.PI)*(1-sit);
-  const pelvisX=rad*(6+12*crouch-24*sit), stride=(person.stride_m??p.distance)/(1.1333333*scale);
+  const pelvisX=rad*(6+12*crouch-24*sit), stride=walked/(1.1333333*scale);
   const c=Math.cos(stride*2*Math.PI),s=Math.sin(stride*2*Math.PI);
   // Crossfade at the foot of the steps against a phase-matched stride, even
   // on reverse seek. Original node transforms always retain their bind offset.

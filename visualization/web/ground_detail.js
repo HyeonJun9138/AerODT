@@ -49,6 +49,7 @@
 // level is not given the field's lumps.
 
 import {GroundSurface} from './ground_surface.js';
+import {shareGroundValues} from './ground_tile_values.js';
 
 export const GROUND_DETAIL = Object.freeze({
   nearM: 30,      // full strength out to here
@@ -331,6 +332,7 @@ export class GroundDetail {
     this.surface = new GroundSurface(C, viewer);
     const pictures = this.surface.attach(this.material);
     viewer.scene.globe.material = this.material;
+    shareGroundValues(C, viewer.scene);
     this.releaseSampler=reserveSamplers(C,viewer.scene.globe,this.material,1+pictures);
   }
 

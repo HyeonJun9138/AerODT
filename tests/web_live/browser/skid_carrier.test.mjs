@@ -87,6 +87,8 @@ test('KADA saddle centres track the two real cross tubes at either flight scale'
   assert.equal(model.readUInt32LE(8),model.length);
   const data=JSON.parse(model.subarray(20,20+model.readUInt32LE(12)));
   assert.deepEqual(data.nodes.map(n=>n.name),['KADA','Shoes_L','Wheel_L_aft','Wheel_L_fore','Shoes_R','Wheel_R_aft','Wheel_R_fore']);
+  // Three carriers by a stand were a fifth of all draw commands of the picture while every colour was one of its own.
+  assert.equal(data.nodes.reduce((sum,n)=>sum+data.meshes[n.mesh].primitives.length,0),8);
 });
 
 test('the scheduled variant matches dispatch, and a manual carrier hold blocks takeoff including release',()=>{

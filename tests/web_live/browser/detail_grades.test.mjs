@@ -87,3 +87,23 @@ test('no number of detail is written in either page: they come from the one tabl
   for(const path of ['visualization/web/globe.js','solutions/aam/flight_simulation/ui/drone_scene.js'])
     assert.match(read(path),/get detailRow\(\) ?\{ ?return detailFor\(/,path);
 });
+
+test('고화질 that falls short of its pace draws the far things as 자동 and keeps everything else it was chosen for',()=>{
+  const chosen=detailFor('high',{mode:'sharp'}),eased=detailFor('high',{mode:'sharp',eased:1}),auto=detailFor('auto');
+  assert.equal(eased,DETAIL.eased1);assert.equal(eased.eased,1);assert.equal(chosen.eased,0);
+  assert.equal(eased.grade,'high');assert.equal(eased.lean,false);
+  assert.equal(eased.ground.error,auto.ground.error);assert.equal(eased.city.error,auto.city.error);
+  assert.equal(eased.plants.trees,auto.plants.trees);assert.equal(eased.aircraft.models,auto.aircraft.models);
+  for(const part of ['picture','sky','decks','trails','water'])assert.deepEqual(eased[part],chosen[part],part);
+  assert.equal(eased.ground.tiles,chosen.ground.tiles);assert.equal(eased.city.memoryMB,chosen.city.memoryMB);
+  assert.equal(eased.plants.woods,chosen.plants.woods);
+  const more=detailFor('high',{mode:'sharp',eased:2}),slow=DETAIL.slow;
+  assert.equal(more,DETAIL.eased2);assert.equal(more.grade,'high');assert.equal(more.lean,false);
+  assert.ok(more.ground.error>eased.ground.error&&more.ground.error<slow.ground.error,'the ground between 자동 and slow');
+  assert.ok(detailFor('high',{mode:'sharp',eased:2},{hand:true}).ground.error>=detailFor('high',{mode:'sharp'},{hand:true}).ground.error,'never finer than before');
+  for(const name of ['error','circleShare'])assert.equal(more.city[name],slow.city[name],name);
+  assert.deepEqual(more.city.infill,slow.city.infill);assert.equal(more.city.shape,auto.city.shape);
+  assert.equal(more.aircraft.models,slow.aircraft.models);assert.equal(more.aircraft.watchedPixels,chosen.aircraft.watchedPixels,'the one that is watched stays whole');
+  for(const part of ['picture','sky','decks','trails','water'])assert.deepEqual(more[part],chosen[part],part);
+  assert.equal(detailFor('auto',{mode:'auto',eased:2}),detailFor('auto',{mode:'auto'}),'the other choices have grades of their own');
+});

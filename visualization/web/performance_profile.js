@@ -76,12 +76,14 @@ export const LEAN_FRAME=Object.freeze({models:slow.aircraft.models,detailedModel
 // handheld page can keep. The operator's profile itself is not changed, only what the layers are handed.
 // `lean` is a desktop display drawing less than the picture asks for (LEAN_FRAME); it changes what is drawn, never
 // what is kept, and a handheld page's own budget comes first.
-export function layerBudgets(profile,handheld=null,lean=false) {
+// `eased` is 고화질 on a display that falls short of its pace (display_resolution.js).
+export function layerBudgets(profile,handheld=null,lean=false,eased=0) {
   const p=performanceProfile(profile),choice=PRESET_CHOICE[p.preset]??'auto';
-  const row=(handheld?HAND_DETAIL:DETAIL)[lean&&choice==='auto'?'slow':choice],{aircraft,city,decks,ground}=row;
+  const row=(handheld?HAND_DETAIL:DETAIL)[lean&&choice==='auto'?'slow':eased&&choice==='high'?'eased'+eased:choice],{aircraft,city,decks,ground}=row;
+  const capped=handheld||lean||row.eased;
   // A profile put together by hand (renderer_performance_check.mjs) may ask for more than its row on a desk, and
   // for less anywhere.
-  const least=(asked,limit)=>handheld||lean?Math.min(asked,limit):asked,models=least(p.maxModels,aircraft.models);
+  const least=(asked,limit)=>capped?Math.min(asked,limit):asked,models=least(p.maxModels,aircraft.models);
   return {frame:handheld?HANDHELD_FRAME:null,lean:Boolean(lean&&!handheld),row,
   entities:{maxModels:models,maxDetailedModels:least(p.maxDetailedModels,aircraft.whole),
     fullRigPixels:aircraft.wholePixels,watchedRigPixels:aircraft.watchedPixels,
@@ -89,5 +91,5 @@ export function layerBudgets(profile,handheld=null,lean=false) {
     modelCacheSeconds:handheld?6:20,modelLoads:least(p.modelLoads,aircraft.loads),movingModelLoads:1,rotorMinPixels:12},
   buildings:{fetches:least(p.buildingFetches,city.fetches),builds:1,retainedCells:city.cellsKept},
   vertiports:{detailDistance:least(p.detailDistance,decks.detail),lifeDistance:decks.furniture,structureDistance:decks.faces},
-  terrain:{cache:least(p.terrainCache,ground.tiles),error:handheld||lean?Math.max(p.terrainError,ground.error):p.terrainError}};
+  terrain:{cache:least(p.terrainCache,ground.tiles),error:capped?Math.max(p.terrainError,ground.error):p.terrainError}};
 }

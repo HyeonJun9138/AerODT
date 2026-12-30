@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ASSUMED_RADPS, FULL_SCALE_RADPS, MAX_STEP_S, RotorSpin, VISIBLE_MAX_RADPS, rateOf, tiltOf,
-  visibleRate, FLIGHT_MAX_RADPS, flightSpinOf, prepareRotorExposure}
+  visibleRate, FLIGHT_MAX_RADPS, flightSpinOf, prepareRotorExposure, StandingBlades}
   from '../../../visualization/web/rotor_spin.js';
 import {linkEndpoints} from '../../../visualization/web/rotor_linkage.js';
 import {RotorObservationPose} from '../../../visualization/web/rotor_observation_pose.js';
@@ -996,4 +996,27 @@ test('every translated three by three shadow filter sees the same amount of tint
      assert.equal(count,Math.round(9*coverage));
    }
  }
+});
+
+test('blades that stand are drawn once with the airframe, and as before when they turn, cast a shadow, fade or carry their sweep', () => {
+  const Pass = {OPAQUE: 3, TRANSLUCENT: 9}, cache = new Map();
+  const engine = {Pass, clone: state => structuredClone(state), RenderState: {fromCache: state => {
+    const key = JSON.stringify(state); if (!cache.has(key)) cache.set(key, state); return cache.get(key);}}};
+  const swept = {depthMask: false, blending: {enabled: true}, cull: {enabled: false}};
+  const drawn = (shadows = 0) => ({_shadows: shadows, _command: {pass: Pass.TRANSLUCENT, renderState: swept}});
+  const node = draw => ({_runtimeNode: {runtimePrimitives: draw ? [{drawCommand: draw}] : []}});
+  const model = {}, draw = drawn(), blade = node(draw), blades = new StandingBlades(engine, model, blade, node(drawn()));
+  assert.equal(blades.set(true), true); assert.equal(blades.set(true), false, 'once');
+  assert.equal(draw._command.pass, Pass.OPAQUE);
+  assert.deepEqual(draw._command.renderState, {depthMask: true, blending: {enabled: false}, cull: {enabled: false}});
+  assert.equal(swept.depthMask, false, 'the state other parts share stays as it is');
+  assert.equal(blades.set(false), true); assert.equal(draw._command.pass, Pass.TRANSLUCENT); assert.equal(draw._command.renderState, swept);
+  // Built anew by Cesium while it stood.
+  blades.set(true); const anew = blade._runtimeNode.runtimePrimitives[0].drawCommand = drawn();
+  assert.equal(blades.set(true), true); assert.equal(anew._command.pass, Pass.OPAQUE);
+  model.color = {alpha: .4}; blades.set(true); assert.equal(anew._command.pass, Pass.TRANSLUCENT, 'fading');
+  model.color = undefined; anew._shadows = 1; blades.set(true); assert.equal(anew._command.pass, Pass.TRANSLUCENT, 'its own shadow');
+  const own = drawn(); assert.equal(new StandingBlades(engine, {}, node(own), node(null)).set(true), false, 'the sweep is in the same mesh');
+  assert.equal(own._command.pass, Pass.TRANSLUCENT);
+  assert.equal(new StandingBlades({}, {}, node(drawn()), node(drawn())).set(true), false, 'another engine');
 });

@@ -18,6 +18,7 @@ import {TINT_GLSL} from './photo_tints.js';
 import {geoidHeight} from './local_terrain_provider.js';
 import {handheld,HANDHELD} from './memory_class.js';
 import {DETAIL,HAND_DETAIL} from './detail_grades.js';
+import {CityTurns} from './city_turns.js';
 // Settled once for the visit. A handheld page (a phone or tablet browser, which closes a page that keeps a
 // desktop's city) keeps a small budget of building tiles, asks for them coarser and draws them less far.
 const HAND=handheld()?HANDHELD:null;
@@ -851,7 +852,7 @@ export async function loadVWorldBuildings(C,{scene=null,lift=VWORLD_HEIGHT_OFFSE
   })
     // The relay states the codec it served; an older relay ignores the request.
     // And whether it has far stand-ins: an older relay has none, and the city then ends at the circle as before.
-    .then(tiles=>{if(expired)tiles.destroy();else{tiles.aerodtPhotoRequests=true;
+    .then(tiles=>{if(expired)tiles.destroy();else{tiles.aerodtPhotoRequests=true;new CityTurns(C,tiles);
       if(HAND)tiles.aerodtTileWindow=HAND.buildingWindow;
       tiles.aerodtTextureCodec=tiles.extras?.aerodtTextureCodec===codec?codec:'webp';
       const far=tiles.extras?.aerodtFarError;tiles.aerodtFarError=typeof far==='number'&&far>0?far:0;}return tiles;});

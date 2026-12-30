@@ -5,7 +5,7 @@
 // BUILDING_PROFILES, TREE_DETAIL) point into it. tests/web_live/browser/detail_grades.test.mjs looks for strays.
 //
 // Four choices are offered (scene_look.js QUALITY_CHOICES); each is a column. The fifth is a display in 자동 or 균형 that
-// cannot keep its pace (display_resolution.js `lean`). A phone or tablet has its own five: its picture is counted in draw
+// cannot keep its pace (display_resolution.js `lean`); one in 고화질 gives up what EASED names. A phone or tablet has its own five: its picture is counted in draw
 // commands and its browser closes a page that keeps too much (memory_class.js), so no choice lifts those limits.
 // What 자동 leaves open is settled by how the display was measured (settleGrade): the sky, the sun's shadows, the woods.
 //
@@ -89,6 +89,16 @@ const HAND_SKY_PICTURE = 1024;
 // tiles and MiB of photo houses, is about standing on a pad and turning round, not about what is seen (drone_scene.js).
 const ROOM = {tiles: line([1600, 1000], [224, 96]), memoryMB: line([1280, 640], [96, 40])};
 
+// 고화질 on a display that falls short of thirty pictures a second (display_resolution.js `eased`). First these are drawn as
+// in 자동; if that is not enough, what is far off as on a slow display, and the ground's photographs between the two
+// (`least`): over the city from 300 m it is the ground that costs most, 239 pieces at 2 pixels of error and 117 at 3, 8 ms
+// of a picture of 39. Its pixels, sky, shadows, woods, the aircraft that is watched, the decks and all it keeps in memory
+// stay as chosen.
+const EASED = [
+  {from: 'auto', ground: ['error', 'haze'], city: ['error', 'shape', 'cells', 'hybrid'], plants: ['trees'], aircraft: ['models']},
+  {from: 'slow', city: ['error', 'circleShare', 'infill'], plants: ['trees'], aircraft: ['models', 'whole'], least: {ground: {error: 3}}},
+];
+
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {for (const part of Object.values(value)) freeze(part); Object.freeze(value);}
   return value;
@@ -119,10 +129,15 @@ export function detailFor(quality = 'auto', display = null, {hand = false, scene
   const choice = COLUMNS.includes(quality) && quality !== 'slow' ? quality : 'auto', grade = settleGrade(choice, display);
   // The display's own lightest mode is the choice 경량; a graded display is lean only in 자동 and 균형.
   const slow = (choice === 'auto' || choice === 'medium') && display?.lean === true;
-  const name = slow ? 'slow' : choice, key = [name, grade, hand ? 'hand' : '', scenes, turns ? 'turns' : ''].join('/');
+  const eased = choice === 'high' ? Math.min(EASED.length, Number(display?.eased) || 0) : 0;
+  const name = slow ? 'slow' : choice, key = [name, grade, hand ? 'hand' : '', scenes, turns ? 'turns' : '', eased].join('/');
   const known = rows.get(key);
   if (known) return known;
   const row = column(TABLE, name, Boolean(hand)), sky = {...SKY[grade]};
+  for (const {from, least = {}, ...parts} of EASED.slice(0, eased)) {
+    for (const [part, names] of Object.entries(parts)) for (const one of names) row[part][one] = pick(TABLE[part][one], from, Boolean(hand));
+    for (const [part, values] of Object.entries(least)) for (const [one, value] of Object.entries(values)) row[part][one] = Math.max(row[part][one], value);
+  }
   if (hand) {sky.picture = Math.min(sky.picture, HAND_SKY_PICTURE); sky.shade = null;}
   row.sky = sky;
   row.plants = {...row.plants, woods: hand ? 'handheld' : slow || choice === 'low' ? 'low' : grade};
@@ -132,16 +147,17 @@ export function detailFor(quality = 'auto', display = null, {hand = false, scene
     [row.ground.tiles, row.ground.tilesBeside] = pick(ROOM.tiles, name, hand);
     [row.city.memoryMB, row.city.memoryBesideMB] = pick(ROOM.memoryMB, name, hand);
   }
-  row.choice = choice; row.grade = grade; row.lean = slow || choice === 'low'; row.hand = Boolean(hand);
+  row.choice = choice; row.grade = grade; row.lean = slow || choice === 'low'; row.eased = eased; row.hand = Boolean(hand);
   freeze(row);
   rows.set(key, row);
   return row;
 }
 
-// The rows by name, for what is asked without a display: DETAIL.high, DETAIL.slow, HAND_DETAIL.auto.
+// The rows by name, for what is asked without a display: DETAIL.high, DETAIL.slow, DETAIL.eased1, HAND_DETAIL.auto.
 const SLOW_DISPLAY = Object.freeze({mode: 'auto', tier: 'constrained', lean: true});
-const named = hand => freeze(Object.fromEntries(COLUMNS.map(name =>
-  [name, detailFor(name === 'slow' ? 'auto' : name, name === 'slow' ? SLOW_DISPLAY : null, {hand})])));
+const named = hand => freeze({...Object.fromEntries(COLUMNS.map(name =>
+  [name, detailFor(name === 'slow' ? 'auto' : name, name === 'slow' ? SLOW_DISPLAY : null, {hand})])),
+  ...Object.fromEntries(EASED.map((_, k) => ['eased' + (k + 1), detailFor('high', {mode: 'sharp', eased: k + 1}, {hand})]))});
 export const DETAIL = named(false), HAND_DETAIL = named(true);
 export const SKY_GRADES = freeze(SKY);
 export const DETAIL_COLUMNS = COLUMNS;

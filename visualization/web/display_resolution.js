@@ -152,6 +152,13 @@ const GAP_CEILING_MS=400;
 // paying four. FXAA still smooths edges for every tier at a fraction of that,
 // so what a slower grade gives up is sub-pixel geometry coverage, not aliased
 // edges. A display graded fast keeps all four: it can afford them.
+// 고화질 is held to thirty pictures a second as every other choice is (2026-12-30). A view in it that has fallen short for
+// EASE_AFTER_MS keeps its pixels, samples, sky and shadows and is `eased` by a step: the ground, the far houses, the trees
+// and the far aircraft are drawn as finely as in 자동, and after another EASE_AFTER_MS that still falls short what is far
+// off as on a slow display (detail_grades.js EASED). The mean is asked and not the middle, for on a display of 60 Hz a view
+// with one picture in four late has the same middle as one with none. A computer that was only busy loading gets a step
+// back when its pictures take half the time there is, as often as there are steps and no more, so it never swings.
+export const EASE_SHARE=1.07,EASE_AFTER_MS=8000,EASE_BACK_SHARE=.55,EASE_BACK_AFTER_MS=15000,EASE_STEPS=2;
 export const TIER_MSAA={constrained:1,balanced:2,fast:4};
 export const MODE_MSAA={sharp:4,efficient:1};
 
@@ -232,7 +239,7 @@ export class DisplayResolution {
     this.oneSample=this.busy=false;
     // The grade the layers follow, and what is left of a change that comes in parts.
     this.layersTier=this.tier;this.change=null;this.samplesDue=false;
-    this.liftFloor();
+    this.liftFloor();this.startWhole();
     this.result={status:'pending',samples:0};
     this.resize=()=>{
       if(this.disposed)return;
@@ -419,8 +426,19 @@ export class DisplayResolution {
     floor.scale=Math.max(FLOOR_MIN,floor.scale*FLOOR_STEP);
     this.inParts(now);
   }
+  startWhole() {this.eased=0;this.easeTurn=0;this.easeSince=null;this.easeBacks=EASE_STEPS;}
+  ease({frameMs,p95Ms,samples=0,cpuMs,scripted=false,now}) {
+    const pace=this.paceMs,known=samples>=20&&frameMs>0&&!scripted;
+    const less=this.eased<EASE_STEPS&&known&&frameMs>pace*EASE_SHARE&&p95Ms>pace*1.2;
+    const more=this.eased>0&&this.easeBacks>0&&known&&frameMs<pace*1.03&&cpuMs<pace*EASE_BACK_SHARE;
+    const turn=less?1:more?-1:0;
+    if(turn!==this.easeTurn){this.easeTurn=turn;this.easeSince=now;}
+    if(!turn||now-this.easeSince<(turn>0?EASE_AFTER_MS:EASE_BACK_AFTER_MS))return;
+    this.easeTurn=0;this.eased+=turn;if(turn<0)this.easeBacks--;
+    this.onChange(this.profile,this.result);
+  }
   setMode(value,previewLimit) {
-    this.previewLimit=previewLimit;this.liftFloor();this.oneSample=this.busy=false;
+    this.previewLimit=previewLimit;this.liftFloor();this.startWhole();this.oneSample=this.busy=false;
     this.revision++;this.calibration?.abort();this.slowSince=null;this.mode=displayMode(value);
     if(this.result.status==='sampling')this.result={status:'unavailable',samples:0};
     this.refresh();
@@ -468,7 +486,7 @@ export class DisplayResolution {
   // reading of that, if one came since the last frame. `scripted`: the camera is on a flight of its own over ground that
   // is still arriving, or a recording has the picture: moving, and no picture to be graded by. `cpuMs`: what the main
   // thread takes for a frame, `paceMs`: how far apart this display shows them, `wholeMs`: see cardBehind.
-  observe({p50Ms, p75Ms, samples = 0, now = 0, recentMs, lastMs, moving = false, arrived = false, scripted = false, graphics = null, timed = false,
+  observe({p50Ms, p75Ms, p95Ms, frameMs, samples = 0, now = 0, recentMs, lastMs, moving = false, arrived = false, scripted = false, graphics = null, timed = false,
     cpuMs, paceMs, wholeMs} = {}) {
     if(this.disposed||this.result.status==='sampling')return this.tier;
     moving||=scripted;this.paceMs=Math.max(PACE_MS,paceMs>0?paceMs:0);
@@ -481,6 +499,7 @@ export class DisplayResolution {
       const resting=this.restingMs(lastMs,moving,arrived);
       this.holdFloor(resting,now,true,clocked?this.cardStill.count>=CARD_FRAMES?this.cardStill.middle():NaN:undefined,cpuMs);
     }
+    if(this.mode==='sharp')this.ease({frameMs,p95Ms,samples,cpuMs,scripted,now});
     if(this.mode!=='auto')return this.tier;
     if(clocked&&this.tier!=='constrained'&&this.cardBehind(now,recentMs,wholeMs))return this.stepDown(now);
     // A phone can maintain a 30 Hz median while regularly missing a frame

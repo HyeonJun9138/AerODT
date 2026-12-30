@@ -313,6 +313,7 @@ export class WorldLayers {
     const {air, streets, detail} = this, city = this.page.city(), on = Boolean(city && !flat && air?.active);
     city?.setCityLight?.(air?.shown ?? air?.parameters, flat ? 0 : streets.level, !flat && streets.realistic);
     const focus = city?.cityFocus, shown = on && this.shown && Boolean(city.shown);
+    if (focus?.tileset?.aerodtTurns?.room === 0) return;     // the picture after this one has the time (city_turns.js)
     if (focus || this.skyline?.region) this.skyline?.update(now, shown, focus, air?.shown ?? air?.parameters, this.page.ports());
     this.infill?.sync(now, Boolean(shown && focus?.solid), {focus, cleared: this.buses?.cleared(this.rings) ?? this.rings,
       districts: this.skyline?.districts, size: detail.city.infill});

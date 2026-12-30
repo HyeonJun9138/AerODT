@@ -791,6 +791,7 @@ export class DroneScene {
         : view === 'top' ? FOLLOWING : null,
       arrivals: [this.groundDetails[0]?.pending, city?.numberOfPendingRequests, city?.numberOfTilesProcessing, city?.numberOfTilesTotal],
       changingSeat: turning, scripted: recording || turning});
+    for (const {tileset} of this.buildings) tileset?.aerodtTurns?.load(this.cpuMs, this.framePace?.interval);
     this.gradeCamera(pilot, camera);
   }
 
