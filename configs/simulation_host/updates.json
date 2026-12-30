@@ -1174,7 +1174,19 @@
     ],
     "en": [
       "The aircraft camera is gone: from the aircraft card, the small window over the map and the view menu of the flight screens",
-      "Far shorter stops after an update and at places seen for the first time: the programs that draw the ground take half as long to prepare, and the picture keeps moving meanwhile"
+      "Far shorter stops after an update and at new places: the ground takes half as long to prepare, and the picture keeps moving meanwhile"
+    ]
+  },
+  {
+    "ko": [
+      "홈 화면에 추가한 앱을 아이폰 듀오에서 열면 지도와 비행 화면이 시계가 있는 오른쪽 띠까지 이어집니다. 단추와 창은 시계를 피해 놓입니다.",
+      "임무 생성의 아래 막대가 좁은 화면에서 두 줄로 나뉘어 기체, 출발, 도착, 날씨가 잘리지 않습니다. 태블릿과 작은 창에도 적용됩니다.",
+      "비행 중 조종 원이 아래 막대에 가리지 않고, 비행 정보를 열어도 이륙과 비행 종료 단추가 그대로 보입니다."
+    ],
+    "en": [
+      "On an iPhone Duo, the app opened from the home screen draws maps and flights on into the strip beside the clock; buttons and panels stay clear of it",
+      "The bar of a new mission takes two rows on a narrow screen, tablet or small window, so aircraft, places and weather are never cut short",
+      "The thumb circles no longer lie under the bar in flight, and take-off and end stay in sight beside the open flight panel"
     ]
   }
 ]

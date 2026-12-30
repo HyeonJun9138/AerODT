@@ -78,6 +78,8 @@
 /* 시간표 and 결과 take the stage. */
 .day-sheet{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;padding:12px;background:var(--adt-color-bg);color:var(--adt-color-text-1);font-size:var(--adt-text-body);font-variant-numeric:tabular-nums}
 [data-panel="open"]>.day-sheet{padding-right:calc(var(--adt-panel-width) + 24px)}
+/* The strip of a folding phone beside it is the frame's, not the map's under this sheet. */
+:root[data-edge="right"] .day-sheet{box-shadow:var(--adt-edge-right) 0 0 var(--adt-color-frame)}
 .day-sheet:is([data-empty],[data-making])>:is(.day-sheet__tools,.adt-seg--float){visibility:hidden}
 .day-sheet__tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;min-height:var(--adt-control-m)}
 .day-sheet__tools[data-none]{visibility:hidden}

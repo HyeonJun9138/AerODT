@@ -1,5 +1,6 @@
 import {PageBar} from '../../../../../platform/web/shell/page_bar.js';
 import {stageTools,moreRows} from '../../../../../platform/web/shell/stage_tools.js';
+import {edgeRight} from '../../../../../platform/web/design_system/screen_edges.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
@@ -523,7 +524,7 @@ export class CommStudio {
   // How much of the stage's edges the parts over it take.
   insets() {
     const {clientWidth:w=0}=this.stage,phone=w<=640,open=this.panel.isOpen;
-    return {left:phone?8:64,top:12,right:open&&!phone?368:phone?8:64,bottom:open&&phone?(this.stage.clientHeight??0)*.62:this.settings.probe?116:12};
+    return {left:phone?8:64,top:12,right:(open&&!phone?368:phone?8:64)+edgeRight(this.window),bottom:open&&phone?(this.stage.clientHeight??0)*.62:this.settings.probe?116:12};
   }
 
   // ---- the views ---------------------------------------------------------------------------------------------------

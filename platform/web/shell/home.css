@@ -56,6 +56,9 @@
 }
 @keyframes home-orbit{0%,100%{rotate:0deg}30%{rotate:-2.4deg}70%{rotate:2.4deg}}
 
+/* The clock's strip of a folding phone (design_system/base.css) is home's as well: the cards stand under the clock. */
+:root[data-edge="right"] .home{right:0;width:100%}
+@media(max-width:640px),(max-height:560px){:root[data-edge="right"] .home__main{padding-right:calc(var(--adt-edge-right) + var(--adt-space-3))}}
 /* Low and wide (a phone on its side, a short window) */
 @media(max-height:560px) and (min-width:641px){
   .home__top{min-height:52px;padding-block:6px}.home__logo{height:34px}

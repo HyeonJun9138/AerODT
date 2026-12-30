@@ -7,6 +7,7 @@
 import {StudioKit} from '../studio_kit.js';
 import {PageBar} from '../../../../../platform/web/shell/page_bar.js';
 import {moreRows,stageTools} from '../../../../../platform/web/shell/stage_tools.js';
+import {edgeRight} from '../../../../../platform/web/design_system/screen_edges.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {codeName} from '../../../../../platform/web/shell/interior_language.js';
 import {soundCue} from '../../../../../platform/web/shell/sound/cue.js';
@@ -92,7 +93,7 @@ export class DesignPage extends StudioKit{
     if(palette){if(palette.width>palette.height)top=Math.max(top,palette.bottom-box.top+GAP);else left=palette.right-box.left+GAP;}
     if(strip)bottom=box.bottom-strip.top+GAP;
     if(panel){if(panel.width>box.width*.7)bottom=Math.max(bottom,box.bottom-panel.top+GAP);else right=box.right-panel.left+GAP;}
-    return {left,right,top,bottom};
+    return {left,right:right+edgeRight(this.window),top,bottom};
   }
 
   // ---- the bar --------------------------------------------------------------------------------------------------

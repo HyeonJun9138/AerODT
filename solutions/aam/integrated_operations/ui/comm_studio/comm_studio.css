@@ -10,6 +10,12 @@
 .cs-map:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
 .cs-globe-host:empty{display:none}
 .cs-globe-host{position:absolute;inset:0}
+/* A folding phone's map goes on to the edge of the screen (design_system/base.css). */
+:root[data-edge="right"]{
+  & :is(.cs-root,.cs-stage){overflow:visible}
+  & .cs-map{width:calc(100% + var(--adt-edge-right))}
+  & .cs-globe-host{right:calc(-1*var(--adt-edge-right))}
+}
 
 /* What lies on the map: one surface for all of it. */
 .cs-rail,.cs-nav,.cs-card{position:absolute;z-index:4;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);border-radius:var(--adt-radius-card)}
@@ -107,3 +113,5 @@
 }
 @media(hover:none) and (pointer:coarse){.cs-stage>.adt-seg button,.cs-views button,.cs-card .adt-seg button{min-height:40px}.cs-rail .adt-btn,.cs-nav .adt-btn{width:44px;height:44px}.cs-item,.cs-fold>summary{min-height:44px}}
 @media(hover:none) and (pointer:coarse) and (min-height:501px){.cs-rail{top:70px}}
+/* A folding phone held upright: the open panel leaves no width for the figures of the point; they are under 링크 there. */
+@media(min-width:641px) and (max-width:760px){.cs-root [data-panel="open"]>.adt-strip{display:none}}

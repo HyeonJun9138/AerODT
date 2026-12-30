@@ -7,6 +7,7 @@ import {button,closeMenu,dialogWindow,line,openMenu,picker,slider,PHONE} from '.
 import {PageBar} from '../../../../platform/web/shell/page_bar.js';
 import {moreRows,stageTools} from '../../../../platform/web/shell/stage_tools.js';
 import {showCredits,hideCredits} from '../../../../platform/web/shell/scene_credits.js';
+import {edgeRight} from '../../../../platform/web/design_system/screen_edges.js';
 import {iconNode} from '../../../../platform/web/shell/icons.js';
 import {soundCue} from '../../../../platform/web/shell/sound/cue.js';
 import {currentTheme} from '../../../../platform/web/design_system/theme.js';
@@ -524,7 +525,7 @@ export class ModelGalleryStudio{
     const sheet=panel&&panel.width>box.width*.7;
     const foot=Math.max(0,...[sheet?panel:null,strip].filter(Boolean).map(rect=>box.bottom-rect.top+12));
     // A view the operator has not moved is fitted into the new room again.
-    if(this.stage.setInset(0,panel&&!sheet?box.right-panel.left+12:0,0,Math.min(foot,box.height*.7)))this.stage.refit?.();
+    if(this.stage.setInset(0,panel&&!sheet?box.right-panel.left+12:edgeRight(this.window),0,Math.min(foot,box.height*.7)))this.stage.refit?.();
     this.paintStrip();
   }
   buildStatus(){

@@ -2,6 +2,7 @@
 // what a press does belongs to the page. One maker for one thing: a page draws no menu, panel or strip of its own.
 import {buildElement, updateReadout} from '../dom_builder.js';
 import {iconNode} from '../shell/icons.js';
+import {pageWidth} from './screen_edges.js';
 
 export const PHONE = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)';
 const isPhone = document => Boolean(document.defaultView?.matchMedia?.(PHONE)?.matches);
@@ -110,7 +111,7 @@ export function openMenu(anchor, rows, {label = '', align = 'start', side = 'bel
     if (isPhone(document)) { root.dataset.sheet = ''; root.style.cssText = ''; return; }
     delete root.dataset.sheet;
     root.style.maxHeight = '';
-    const at = anchor.getBoundingClientRect(), wide = root.offsetWidth, natural = root.offsetHeight, {innerWidth, innerHeight} = view;
+    const at = anchor.getBoundingClientRect(), wide = root.offsetWidth, natural = root.offsetHeight, innerWidth = pageWidth(view), {innerHeight} = view;
     const moreBelow = at.top < innerHeight - at.bottom;
     const below = side === 'below' ? at.bottom + 6 + natural <= innerHeight - 8 || moreBelow : at.top - 6 - natural < 8 && moreBelow;
     // Pin the near edge. Weather rows can unfold or disappear after the menu opens.

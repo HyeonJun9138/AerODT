@@ -184,10 +184,11 @@ test('the page says what it is to a home screen: a name, square icons that exist
   assert.match(html,/<link rel="apple-touch-icon" href="\/static\/branding\/app-icon-180\.png\?v=\d+">/);
   assert.match(html,/<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">/);
   assert.match(html,/<meta name="apple-mobile-web-app-title" content="AerODT">/);
-  // The phone keeps the page inside the screen's safe area itself; the page does not ask to draw under the notch.
+  // The phone keeps the page inside the screen's safe area itself; the page does not ask to draw under the notch. Only a folding
+  // phone is asked for the strip of its clock (screen_edges.js).
   assert.match(html,/<meta name="apple-mobile-web-app-status-bar-style" content="default">/);
   assert.match(html,/<meta name="viewport" content="width=device-width,initial-scale=1">/);
-  assert.match(read('platform/web/design_system/base.css'),/@media \(display-mode:standalone\),\(display-mode:fullscreen\)\{\s+html\{background:var\(--adt-color-frame\)\}/);
+  assert.match(read('platform/web/design_system/base.css'),/@media \(display-mode:standalone\),\(display-mode:fullscreen\)\{\s+:root\{background:var\(--adt-color-frame\)\}/);
   for(const [file,prefix] of [['platform/web/manifest.json','/static/branding/'],['platform/web/hosting/manifest.json','/account/']]){
     const manifest=JSON.parse(read(file));
     assert.equal(manifest.name,'AerODT');assert.equal(manifest.display,'standalone');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');

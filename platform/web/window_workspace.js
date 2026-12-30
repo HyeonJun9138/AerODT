@@ -1,5 +1,6 @@
 import {boundsFor,clampRect,snapRect,snapTarget,resizeRect,readLayouts,placeRect,LAYOUT_KEY,SNAP_LABELS} from './window_layout.js';
 import {buildElement} from './dom_builder.js';
+import {pageWidth} from './design_system/screen_edges.js';
 import {soundCue} from './shell/sound/cue.js';
 export const WINDOW_TYPES=[
  ['selection','#selection','기체 정보',370,580],
@@ -34,8 +35,8 @@ export class WindowWorkspace {
   const rail=Math.max(this.document.getElementById('rail')?.getBoundingClientRect().width??76,side);
   const main=this.document.getElementById?.('main-workspace');
   const reserved=!this.beforeRaise&&main&&!main.hidden&&main.dataset.mode==='side'?main.getBoundingClientRect().right+8:rail;
-  const area=boundsFor(this.window.innerWidth,this.window.innerHeight,rail);
-  if(reserved>rail&&this.window.innerWidth-reserved>=280){area.x=reserved;area.width=this.window.innerWidth-reserved-12;}
+  const wide=pageWidth(this.window),area=boundsFor(wide,this.window.innerHeight,rail);
+  if(reserved>rail&&wide-reserved>=280){area.x=reserved;area.width=wide-reserved-12;}
   return area;
  }
  start(){

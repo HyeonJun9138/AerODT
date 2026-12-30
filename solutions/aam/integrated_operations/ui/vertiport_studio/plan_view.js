@@ -60,13 +60,13 @@ export class PlanView{
   get dims(){return dimensionsFor(this.design.vehicle_d_m);}
   size(){const r=this.svg.getBoundingClientRect?.();return {width:r?.width||800,height:r?.height||600,left:r?.left||0,top:r?.top||0};}
   // How much of the board the floating tools and panels cover, in pixels from each edge: the deck is fitted into
-  // what is left in sight (DESIGN.md "바깥과 안"). Never more than half the board across, nor three quarters of it
-  // from top to foot (a phone held upright keeps its panels in one sheet along the bottom).
+  // what is left in sight (DESIGN.md "바깥과 안"). Never more than two thirds of the board across, nor three quarters
+  // of it from top to foot (a phone held upright keeps its panels in one sheet along the bottom).
   setInsets(insets){this.insets={left:0,right:0,top:0,bottom:0,...insets};}
   sight(){
     const size=this.size(),inset={left:0,right:0,top:0,bottom:0,...(this.insetsOf?.()??this.insets)};
     const span=(whole,a,b,most)=>{const k=a+b>whole*most?whole*most/(a+b):1;return [a*k,whole-(a+b)*k];};
-    const [left,width]=span(size.width,inset.left,inset.right,.5),[top,height]=span(size.height,inset.top,inset.bottom,.75);
+    const [left,width]=span(size.width,inset.left,inset.right,2/3),[top,height]=span(size.height,inset.top,inset.bottom,.75);
     return {size,width,height,dx:left+width/2-size.width/2,dy:top+height/2-size.height/2};
   }
   // Fitted again when what covers the board changes, unless the operator has moved the view since.

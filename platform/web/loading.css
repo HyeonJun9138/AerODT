@@ -31,6 +31,8 @@
 .domain-arrival,.studio-shell__loading .adt-loader{padding-bottom:calc(var(--adt-space-4) + var(--foot))}
 
 /* ---- The start of the program: the logo is picture and name in one ---- */
+:root[data-edge="right"] #loading{right:calc(-1*var(--adt-edge-right))}
+:root[data-edge="right"]:has(#loading:not([hidden],[data-phase=leaving]))::after{display:none}
 #loading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:var(--adt-space-4);overflow:auto;
   /* The veil hands off to the map for exactly LoadingScreen's HAND_OVER_MS. */
   opacity:1;transition:opacity 240ms var(--adt-ease)}

@@ -6,10 +6,13 @@
 .manual-touch .touch-sticks{--stick-size:clamp(88px,min(26vw,30dvh),162px)}
 body[data-focus] .manual-touch{left:0}
 #manual-strip:focus{outline:none}
+/* Not wide enough for the strip between the thumbs: they stand over it. */
+@media(min-width:641px) and (max-width:1180px) and (min-height:501px){.manual-touch{bottom:84px}}
+@media(max-width:760px) and (min-height:401px) and (max-height:500px){.manual-touch{bottom:74px}}
 /* A phone held upright: the circles stand over the strip, which takes the width. */
 @media(max-width:640px){.manual-touch{bottom:calc(136px + env(safe-area-inset-bottom))}.manual-touch .touch-sticks{--stick-size:clamp(96px,30vw,128px)}}
 /* The source of the map stands clear of the left circle, which it covered. */
-@media(max-width:640px),(max-height:480px){
+@media(max-width:1180px),(max-height:480px){
   body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])):has(>.manual-touch[data-pilot=true]) .stage-credit{top:calc(var(--app-topbar-height,52px) + 76px);bottom:auto}
 }
 /* Beside an open panel the thumbs keep the bottom and the strip goes over them, to the top of the picture. */
@@ -17,6 +20,9 @@ body[data-focus] .manual-touch{left:0}
   body:has(>.manual-touch[data-pilot=true]) #map-stage[data-panel="open"]>#manual-strip{top:8px;bottom:auto}
   body:has(>.manual-touch[data-pilot=true]) #map-stage[data-panel="open"]>#manual-strip .flight-strip__word{top:calc(100% + 6px);bottom:auto}
   body:has(#map-stage[data-panel="open"])>.manual-touch{right:calc(var(--adt-panel-width) + 12px)}
+  body[data-app-sidebar]:has(#map-stage[data-panel="open"]>#manual-strip:not([hidden])):has(>.manual-touch[data-pilot=true]) .stage-credit{top:auto;bottom:8px}
 }
+/* What an open panel leaves here does not hold two circles. */
+@media(min-width:641px) and (max-width:760px){body:has(#map-stage[data-panel="open"])>.manual-touch{display:none}}
 /* The map's own controls and the pilot's right thumb have the same corner. */
 body:has(>.manual-touch[data-pilot=true]) #camera{display:none}

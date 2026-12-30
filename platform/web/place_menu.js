@@ -8,6 +8,7 @@
 // so the form stays the single description of the vertiport being placed.
 import {buildElement} from './dom_builder.js';
 import {iconNode} from './shell/icons.js';
+import {pageWidth} from './design_system/screen_edges.js';
 import {VertiportHeightEditor} from '../../solutions/aam/integrated_operations/ui/planning/vertiport_height_editor.js';
 
 // Field names, shared with the vertiport form; the menu never invents one.
@@ -40,7 +41,7 @@ export class PlaceMenu {
   space() {
     if (typeof this.viewport === 'function') return this.viewport();
     const view = globalThis.window;
-    return {width: view?.innerWidth ?? 1280, height: view?.innerHeight ?? 800};
+    return {width: pageWidth(view) ?? 1280, height: view?.innerHeight ?? 800};
   }
   // A tool: its name, the control that changes it and, where there is one, a
   // readout of where it stands.

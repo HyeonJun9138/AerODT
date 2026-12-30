@@ -3,6 +3,7 @@
 // page needs neither the 3D map nor a flight room; it hands the mission on and stays as it is for the next one.
 import {buildElement, buildSvg, updateReadout} from '../../../../../platform/web/dom_builder.js';
 import {button, closeMenu, segmented} from '../../../../../platform/web/design_system/parts.js';
+import {edgeRight} from '../../../../../platform/web/design_system/screen_edges.js';
 import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
 import {lookWords, sceneLookSetting} from '../../../../../platform/web/scene_look_settings.js';
 import {windOf, windRecord, windRow, windWords} from '../../../../../platform/web/wind_setting.js';
@@ -334,7 +335,7 @@ export class MissionPage {
   inset() {
     const composer = this.composer.root, floats = this.window.getComputedStyle(composer).position === 'absolute', card = this.card.root, on = card.dataset.on === 'true';
     const phone = this.stage.clientWidth < 560;
-    this.map.setInsets({left: on && !phone && floats ? card.offsetWidth + 60 : 48, right: 64, top: phone ? (on ? 132 : 66) : 70, bottom: floats ? composer.offsetHeight + 46 : 34});
+    this.map.setInsets({left: on && !phone && floats ? card.offsetWidth + 60 : 48, right: 64 + edgeRight(this.window), top: phone ? (on ? 132 : 66) : 70, bottom: floats ? composer.offsetHeight + 46 : 34});
   }
 
   // --- 비행 시작 ----------------------------------------------------------------------------------------------------

@@ -200,3 +200,5 @@
 /* A phone or tablet (2026-12-17): a blurred panel over the live map is filtered again on every frame of the map
    under it, at the screen's full density. The surfaces are nearly opaque already (.86 to .95), so the blur goes. */
 @media (pointer:coarse){*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+/* A folding phone held upright: the panel leaves more of the picture beside it. */
+@media (min-width:641px) and (max-width:760px){:root{--adt-panel-width:320px}}

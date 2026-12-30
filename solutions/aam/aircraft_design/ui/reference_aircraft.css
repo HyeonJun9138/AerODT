@@ -61,6 +61,12 @@
 .fd-coefs[data-count="2"]{--fd-small:2;grid-template-rows:minmax(0,1fr)}
 .fd-coefs[data-count="3"]{--fd-small:2}.fd-coefs[data-count="4"]{--fd-small:3}.fd-coefs[data-count="5"]{--fd-small:4}
 .fd-coefs:not([data-count="2"])>[data-main]{grid-column:1/-1}
+/* Not wide enough for five in a row: three and two, each with room for its name. */
+@container fs-desk (max-width:700px){
+  .fd-coefs[data-count="6"]{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:minmax(0,1.7fr) repeat(2,minmax(0,1fr));
+    &>:not([data-main]){grid-column:span 2}&>:not([data-main]):nth-last-child(-n+2){grid-column:span 3}}
+  .fd-coefs .am-graph figcaption{padding-inline:12px}
+}
 .fd-coefs>.am-graph{position:relative}
 .fd-choose{position:absolute;inset:0;border:0;border-radius:var(--adt-radius-panel);background:none;cursor:pointer}
 .fd-choose:hover{box-shadow:inset 0 0 0 2px var(--adt-color-accent)}

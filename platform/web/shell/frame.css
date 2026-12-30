@@ -9,6 +9,11 @@ body[data-app-sidebar][data-app-surface="map"] #rail,body[data-app-sidebar] #dom
 /* The map's centre and drawing buffer belong to the visible part of the window. */
 body[data-app-surface="map"][data-workspace-mode="operations"] #globe{inset:var(--app-topbar-height,0px) 0 0 var(--app-sidebar-width,0px)}
 body[data-app-sidebar] #studio-shell{left:var(--app-sidebar-width)}
+/* The strip of a folding phone's clock (base.css): the map goes on under it. */
+:root[data-edge="right"]{
+  & body[data-app-surface="map"] #globe{right:calc(-1*var(--adt-edge-right))}
+  & #studio-shell .studio-shell__page{overflow:visible clip}
+}
 
 /* Sidebar */
 .adt-nav{position:fixed;inset:0 auto 0 0;z-index:95;width:248px;background:var(--adt-color-frame);color:var(--adt-color-text-2);

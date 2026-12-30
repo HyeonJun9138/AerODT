@@ -198,9 +198,10 @@ test('the stylesheet is built from the design tokens alone, and nothing of the c
   const tokens=readFileSync(new URL('../../../platform/web/design_system/tokens.css',import.meta.url),'utf8');
   assert.doesNotMatch(css,/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/,'no colour of its own: both themes come from the tokens');
   assert.doesNotMatch(css,/@keyframes|animation:/);
-  // The frame's dock widths (design_system/studio.css) are the only --adt- names that are not tokens.
+  // The frame's dock widths (design_system/studio.css) and a folding phone's strip (screen_edges.js) are the only --adt- names
+  // that are not tokens.
   for(const name of new Set([...css.matchAll(/var\((--adt-[a-z0-9-]+)/g)].map(match=>match[1])))
-    if(!/^--adt-dock-(left|right)$/.test(name))assert.ok(tokens.includes(`${name}:`),name);
+    if(!/^--adt-(dock-(left|right)|edge-right)$/.test(name))assert.ok(tokens.includes(`${name}:`),name);
   for(const size of [...css.matchAll(/font(?:-size)?:\s*(?:[0-9]+ )?([0-9.]+)px/g)].map(match=>Number(match[1])))assert.ok(size>=11,`${size}px`);
 });
 

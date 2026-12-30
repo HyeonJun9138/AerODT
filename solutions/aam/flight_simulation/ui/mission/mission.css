@@ -4,7 +4,7 @@
   display:flex;flex-direction:column;gap:12px;box-sizing:border-box;height:100%;padding:12px;color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
 [data-theme="dark"] .ms{--ms-to:#e58a5f;--ms-water:#1d3a4d;--ms-edge:#0e151b}
 .ms [hidden]{display:none!important}
-.ms-stage{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:var(--adt-radius-panel);background:var(--ms-water);box-shadow:var(--adt-shadow-card)}
+.ms-stage{container:mission/inline-size;position:relative;flex:1;min-height:0;overflow:hidden;border-radius:var(--adt-radius-panel);background:var(--ms-water);box-shadow:var(--adt-shadow-card)}
 
 /* the map */
 .ms-map{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;cursor:grab}
@@ -28,6 +28,16 @@
 .ms-pin[data-off]{opacity:.45}
 .ms-pin[data-hot] .ms-pin__mark{transform:scale(1.28)}
 .ms-pin[data-hot]{opacity:1}
+
+/* A folding phone's map goes on to the edge of the screen (design_system/base.css). */
+@media(min-width:641px) and (min-height:501px){:root[data-edge="right"]{
+  & .ms{padding-right:0}
+  & .ms-stage{overflow:visible;border-radius:0;background:none;box-shadow:none}
+  & .ms-map{right:calc(-1*var(--adt-edge-right));border-radius:var(--adt-radius-panel) 0 0 var(--adt-radius-panel);background:var(--ms-water)}
+}}
+@media(max-width:640px),(max-height:500px){:root[data-edge="right"]{& .ms-stage{overflow:visible}& .ms-composer{width:auto;margin-right:calc(-1*var(--adt-edge-right))}}}
+@media(max-width:640px) and (min-height:501px){:root[data-edge="right"] .ms-map{margin-right:calc(-1*var(--adt-edge-right))}}
+@media(max-height:500px){:root[data-edge="right"] .ms-composer{width:calc(330px + var(--adt-edge-right));padding-right:calc(var(--adt-edge-right) + 12px)}}
 
 /* over the map */
 .ms-top{position:absolute;z-index:2;left:12px;top:12px;display:grid;justify-items:start;gap:12px;pointer-events:none}
@@ -129,12 +139,31 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
 @keyframes ms-show{from{opacity:0}}
 @keyframes ms-in{from{opacity:0;transform:translateY(6px)}}
 
-@media(min-width:861px) and (max-width:1440px){.ms-field>.adt-icon{display:none}.ms-composer>.ms-field[data-field="craft"]{flex:0 1 206px}.ms-composer>.ms-field[data-field="conditions"]{flex:0 1 152px;padding:0 8px}.ms-field__photo{width:60px}
+/* What the bar has is the stage's width, not the window's: a sidebar may stand open beside it. */
+@media(max-width:1440px){@container mission (min-width:1000px){.ms-field>.adt-icon{display:none}.ms-composer>.ms-field[data-field="craft"]{flex:0 1 206px}.ms-composer>.ms-field[data-field="conditions"]{flex:0 1 152px;padding:0 8px}.ms-field__photo{width:60px}
   .ms-leg{flex:1 1 300px}.ms-leg .ms-field{padding:0 6px 0 10px;gap:8px}.ms-leg:has(>.ms-clear:not([hidden])) .ms-field[data-field="from"]{padding-right:22px}.ms-leg:has(>.ms-clear:not([hidden])) .ms-field[data-field="to"]{padding:0 34px 0 22px}
-  .ms-field:not(.ms-leg .ms-field) b{white-space:normal;font-size:var(--adt-text-body);line-height:1.2}}
-@media(max-width:1180px){.ms-field{padding:0 10px;gap:8px}.ms-field>.adt-icon{display:none}.ms-field__photo{width:64px}}
+  .ms-field:not(.ms-leg .ms-field) b{white-space:normal;word-break:keep-all;font-size:var(--adt-text-body);line-height:1.2}}}
+/* A middle width (an opened folding phone, a tablet, a small window with the sidebar open): two lines with room for every word,
+   기체 over 조종, and the leg over 날씨 and 비행 시작. */
+@media(min-width:641px) and (min-height:501px),(min-width:981px){@container mission (max-width:999px){
+  .ms-composer{display:grid;grid-template-columns:minmax(216px,auto) minmax(0,1fr) auto;gap:6px 8px}
+  .ms-field{height:56px;padding:0 10px;gap:10px}
+  .ms-field__photo{width:68px;height:44px}
+  .ms-leg{grid-column:2/-1}
+  .ms-leg .ms-field{flex:1 1 auto}
+  .ms-leg:has(>.ms-clear:not([hidden])) .ms-field{padding:0 10px;&[data-field="to"]{padding-right:44px}}
+  .ms-swap{min-width:40px;min-height:40px;margin:0 2px}
+  .ms-control{padding:0 4px 0 6px}
+  .ms-control .adt-seg{width:100%;box-sizing:border-box}
+  .ms-control .adt-seg button{flex:1;min-height:36px;font-size:var(--adt-text-strong)}
+  .ms-field[data-field="conditions"]{height:62px}
+  .ms-field[data-field="conditions"] b{white-space:normal;line-height:1.2}
+  .ms-composer>.adt-btn--primary{height:52px;margin:0}
+  .ms-whole{bottom:168px}
+}
+@container mission (max-width:640px){.ms-field[data-field="conditions"]>.adt-icon{display:none}}}
 /* A narrow page: the map above, the four rows and 비행 시작 under it. */
-@media(max-width:860px){
+@media(max-width:640px),(max-width:860px) and (max-height:500px){
   .ms{padding:0;gap:0}
   .ms-stage{display:flex;flex-direction:column;border-radius:0;box-shadow:none;background:var(--adt-color-bg)}
   .ms-map{position:relative;inset:auto;flex:1;min-height:0;background:var(--ms-water)}
@@ -172,7 +201,7 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
   .ms-card{width:320px;padding:8px 12px}.ms-card :is(.ms-profile,.ms-stages,h2){display:none}
   .ms-whole{bottom:12px;top:auto;right:342px}
 }
-@media(max-width:860px),(max-height:500px) and (max-width:980px){
+@media(max-width:640px),(max-height:500px) and (max-width:980px){
   .ms-control{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 10px 0 74px}
   .ms-control .adt-seg button{min-width:58px;min-height:40px}
   .ms-control>.adt-seg{flex:0 1 auto;min-width:0}
@@ -188,11 +217,13 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
 .ms-pop[data-sheet] .ms-pop__head{top:-10px;margin-top:0}
 .ms-pop[data-sheet] .ms-begins{flex:1 0 100%;padding-left:62px}
 .ms-pop[data-sheet]{max-height:86dvh}
-@media(max-width:860px),(max-height:500px) and (max-width:980px){
+@media(max-width:640px),(max-height:500px) and (max-width:980px){
   .ms-top .adt-seg button{min-height:40px;min-width:52px}
   .ms-field:not(.ms-leg .ms-field) b{white-space:normal;text-align:right;line-height:1.25}
 }
 .ms-pop[data-sheet]:is(.ms-pop--craft,.ms-pop--from,.ms-pop--to){width:auto;height:86dvh;max-width:none}
 .ms-pop[data-sheet]:is(.ms-pop--conditions,.ms-pop--control){width:auto;max-width:none}
 .ms-pop[data-sheet] :is(.scene-choices button,.adt-seg button,.adt-input,.adt-search){min-height:44px}
+/* The rows beside it leave the map little width: the numbers of the flight stand two by two. */
+@media(max-height:500px) and (max-width:980px){@container mission (max-width:680px){.ms-top{right:342px}.ms-card{width:100%}.ms-numbers{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}}}
 @media(max-height:500px) and (max-width:980px){.ms-control{gap:8px;padding-left:10px}.ms-control .adt-seg button{min-width:52px;padding:0 10px}}

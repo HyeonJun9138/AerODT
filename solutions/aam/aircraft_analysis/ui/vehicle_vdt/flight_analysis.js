@@ -1,6 +1,7 @@
 // The graphs of a flight test, laid out the way a flight log is reviewed: ready-made sheets (attitude tracking,
 // control outputs, rotors, battery, conversion...) whose graphs all share one time axis, one cursor and one zoom,
 // and any graph changed by picking its values from a searchable list. Each sheet keeps what was changed in it.
+import {pageWidth} from '../../../../../platform/web/design_system/screen_edges.js';
 import {PALETTE} from './series_plot.js';
 import {PlotLink, curveStats, linkedPlot, lowerBound, nearestIndex} from './analysis_plot.js';
 import {graphCsv, saveResultFile} from './result_exports.js';
@@ -353,7 +354,7 @@ export class FlightAnalysis {
     panel.append(search, list, done);
     document.body.append(panel);
     const rect = anchor.getBoundingClientRect(), width = 300;
-    panel.style.left = Math.max(8, Math.min(this.window.innerWidth - width - 8, rect.left)) + 'px';
+    panel.style.left = Math.max(8, Math.min(pageWidth(this.window) - width - 8, rect.left)) + 'px';
     panel.style.top = Math.min(this.window.innerHeight - 380, rect.bottom + 4) + 'px';
     fill(); search.focus();
     const outside = event => {if (!panel.contains(event.target) && event.target !== anchor) this.closePicker(true);};

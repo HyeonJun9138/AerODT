@@ -124,7 +124,7 @@ test('the boxes it measures by are never seen, touched or scrolled to, and a bro
   const home=page();installViewportUnits({window:home.window});
   const frame=home.document.documentElement.children[0];
   assert.equal(frame.attributes['aria-hidden'],'true');
-  assert.match(frame.style.cssText,/position:fixed;inset:0;/);assert.match(frame.style.cssText,/visibility:hidden;pointer-events:none;contain:strict/);
+  assert.match(frame.style.cssText,/position:fixed;inset:0 var\(--adt-edge-right,0px\) 0 0;/);assert.match(frame.style.cssText,/visibility:hidden;pointer-events:none;contain:strict/);
   assert.deepEqual(frame.children.map(box=>box.style.width),['100vw','100dvw','100svw','100lvw']);
   assert.equal(home.observed().length,5);
   const old=page();delete old.window.ResizeObserver;

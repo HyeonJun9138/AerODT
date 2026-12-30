@@ -1,5 +1,6 @@
 import {buildElement,buildSvg} from '../../../../../platform/web/dom_builder.js';
 import {iconLabel} from '../../../../../platform/web/shell/icons.js';
+import {pageWidth} from '../../../../../platform/web/design_system/screen_edges.js';
 import {located,localEnu,headingUp,uncertaintyEllipse,checkedRiskResponse,radarLayout,reanchorPrediction} from '../../../../../platform/web/risk_radar_geometry.js';
 
 // Called as on the map.
@@ -181,7 +182,7 @@ export class RiskRadar {
     if(this.root?.classList?.contains('ww-managed')){this.root.hidden=!this.opened;this.chip.hidden=this.opened;return;}
     const selection=this.document.getElementById?.('selection');
     const rect=selection?.getAttribute('data-open')==='true'?selection.getBoundingClientRect?.():null;
-    const box=radarLayout({width:this.window.innerWidth??1280,height:this.window.innerHeight??800,expanded:this.expanded,selection:rect});
+    const box=radarLayout({width:pageWidth(this.window)??1280,height:this.window.innerHeight??800,expanded:this.expanded,selection:rect});
     const restoring=this.layoutCollapsed&&!box.collapsed;this.layoutCollapsed=box.collapsed;
     if(box.collapsed){this.stop();this.result=null;}else if(restoring)queueMicrotask(()=>{if(this.opened&&!this.destroyed)this.start();});
     for(const key of ['left','top','width'])this.root.style[key]=`${box[key]}px`;

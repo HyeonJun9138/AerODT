@@ -270,5 +270,13 @@ input[type=range]:not(.adt-range--own)::-moz-range-thumb{width:14px;height:14px;
    safe area and shows what is behind the page in the bands it leaves beside a notch and under the home bar: the
    frame's colour, not the browser's white. */
 @media (display-mode:standalone),(display-mode:fullscreen){
-  html{background:var(--adt-color-frame)}
+  :root{background:var(--adt-color-frame)}
+}
+/* A folding phone that gives the page the strip of its clock as well (screen_edges.js). The page keeps clear of it as a whole:
+   the body is what everything fixed is laid out against, and `vw` follows it (viewport_units.js). Only a picture reaches on
+   to the edge, by --adt-edge-right; the clock stands on the frame's colour over it. */
+:root[data-edge="right"]{background:var(--adt-color-frame);
+  & body{position:relative;width:calc(100% - var(--adt-edge-right));height:100dvh;transform:translate(0)}
+  & dialog:modal{right:var(--adt-edge-right)}
+  &::after{content:"";position:fixed;z-index:1;top:0;right:0;width:var(--adt-edge-right);height:112px;border-bottom-left-radius:var(--adt-radius-panel);background:var(--adt-color-frame);pointer-events:none}
 }

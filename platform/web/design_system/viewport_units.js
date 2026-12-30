@@ -91,7 +91,7 @@ export function installViewportUnits({window=globalThis.window}={}){
 
   const frame=document.createElement('div');
   frame.setAttribute('aria-hidden','true');
-  frame.style.cssText='position:fixed;inset:0;z-index:-1;visibility:hidden;pointer-events:none;contain:strict';
+  frame.style.cssText='position:fixed;inset:0 var(--adt-edge-right,0px) 0 0;z-index:-1;visibility:hidden;pointer-events:none;contain:strict';
   const boxes=FAMILIES.map(family=>{
     const box=document.createElement('div');box.style.width=`100${family}vw`;
     return [family,box];

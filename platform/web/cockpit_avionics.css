@@ -17,6 +17,7 @@
 .cockpit-softkeys{grid-column:1/-1;display:flex;justify-content:center;gap:7px;height:25px}.cockpit-softkeys button{min-width:65px}.cockpit-toolbar{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:calc(100vw - 32px);justify-content:center;pointer-events:auto;z-index:25}.cockpit-toolbar button{background:#101b24e8;color:#cee1e8;border:1px solid #617783;border-radius:4px;padding:7px 12px;font-size:11px;cursor:pointer}.cockpit-toolbar .cockpit-softkeys{margin:0;height:auto}.cockpit-toolbar .cockpit-softkeys button{min-width:40px}
 .cockpit-instruments.cockpit-projected{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none;z-index:2}
 /* In a seat another scene moves (the drone flight room): a clipped layer of that scene's stage, under its own panels. */
+:root[data-edge="right"] .cockpit-instruments.cockpit-projected:not(.cockpit-embedded){width:calc(100% + var(--adt-edge-right));overflow:clip}
 .cockpit-instruments.cockpit-projected.cockpit-embedded{position:absolute;overflow:hidden;z-index:auto}.cockpit-projected .cockpit-screen[hidden]{display:none!important}
 .cockpit-fma[data-valid=false]{color:#e6ba71}
 
@@ -474,4 +475,4 @@
 .cockpit-mfd-tools button::before{content:"";position:absolute;inset:-40px -3px -4px}
 /* In the seat nothing of the map lies over the panel; what the strip has to say stands beside it, not on the glass. */
 body.cockpit-active :is(#camera,#flight-weather-card){display:none!important}
-@media(min-width:901px){body.cockpit-active .flight-strip3 .flight-strip__word{left:auto;right:calc(100% + 8px);bottom:auto;top:50%;translate:0 -50%;max-width:none;white-space:nowrap}}
+@media(min-width:1101px){body.cockpit-active .flight-strip3 .flight-strip__word{left:auto;right:calc(100% + 8px);bottom:auto;top:50%;translate:0 -50%;max-width:none;white-space:nowrap}}

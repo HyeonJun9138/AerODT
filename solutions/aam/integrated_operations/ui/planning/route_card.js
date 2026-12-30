@@ -5,6 +5,7 @@
 // whatever the panel decides.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
+import {pageWidth} from '../../../../../platform/web/design_system/screen_edges.js';
 
 const WIDTH_PX = 248;
 const MARGIN_PX = 10;
@@ -24,7 +25,7 @@ export class RouteCard {
   space() {
     if (typeof this.viewport === 'function') return this.viewport();
     const view = globalThis.window;
-    return {width: view?.innerWidth ?? 1280, height: view?.innerHeight ?? 800};
+    return {width: pageWidth(view) ?? 1280, height: view?.innerHeight ?? 800};
   }
   // `screen` is where the click was; the card opens beside it. `title` heads
   // the card and `content` is the panel's own nodes.

@@ -83,6 +83,45 @@
   /* With 복귀 and the speed of a flight room beside them the figures are those of the panel. */
   [data-panel="open"]>.flight-strip3[data-compact="yes"]:has([data-step="return"]) [data-reading]{display:none}
 }
+/* Between a phone and a tablet: the strip of a flight by hand takes less air, and beside the open panel, which leaves it half
+   the width, its steps have a row of their own. */
+@media (min-width:641px) and (max-width:1180px){
+  .flight-strip3:has(.flight-strip__steps:not([hidden])){padding:10px 10px 10px 16px}
+  .flight-strip3:has(.flight-strip__steps:not([hidden])) .flight-strip__row{gap:12px}
+  .flight-strip3:has(.flight-strip__steps:not([hidden])) .flight-strip__reads{gap:14px}
+  .flight-strip3 .flight-strip__steps,.flight-strip3 .flight-strip__play{padding-left:12px}
+  .flight-strip3 .flight-strip__steps .adt-btn{padding:0 12px}
+  [data-panel="open"]>.flight-strip3 .flight-strip__row{flex-wrap:wrap;justify-content:space-between;row-gap:8px}
+  [data-panel="open"]>.flight-strip3:has(.flight-strip__steps:not([hidden])) :is([data-reading="heading"],[data-reading="battery"],[data-reading="kept"]){display:none}
+  [data-panel="open"]>.flight-strip3 .flight-strip__steps{order:1;flex:1 1 100%;padding-left:0;border-left:0}
+  [data-panel="open"]>.flight-strip3 .flight-strip__steps .adt-btn{flex:1 1 auto;min-width:0;padding:0 10px}
+}
+/* A folding phone held upright: two rows, as on a phone. On its side there is no height for two, so the words go before the marks. */
+@media (min-width:641px) and (max-width:760px) and (min-height:501px){
+  :not([data-panel="open"])>.flight-strip3:has([data-step="return"]:not([hidden])){width:min(520px,calc(100% - 28px))}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__row{flex-wrap:wrap;justify-content:space-between;row-gap:8px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__steps{order:1;flex:1 1 100%;padding-left:0;border-left:0}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__steps .adt-btn{flex:1 1 auto}
+}
+@media (min-width:641px) and (max-width:760px) and (max-height:500px){
+  .flight-strip3:has([data-step="return"]:not([hidden])){padding:8px 6px 8px 12px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__row{gap:8px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__reads{gap:8px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) :is([data-reading="heading"],.flight-strip__steps .adt-icon,.flight-strip__speed .adt-btn__down){display:none}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__steps{gap:4px;padding-left:8px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__steps .adt-btn{min-width:0;padding:0 10px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__play{gap:0;padding-left:4px}
+  .flight-strip3:has([data-step="return"]:not([hidden])) .flight-strip__speed{min-width:44px;padding:0 6px}
+}
+/* The panel shows every figure: here only what is pressed. */
+@media (min-width:641px) and (max-width:760px){
+  [data-panel="open"]>.flight-strip3:has(.flight-strip__steps:not([hidden])) :is(.flight-strip__reads,.flight-strip__steps .adt-icon){display:none}
+  [data-panel="open"]>.flight-strip3:has(.flight-strip__steps:not([hidden])){padding:8px}
+  [data-panel="open"]>.flight-strip3 .flight-strip__row{gap:4px}
+  [data-panel="open"]>.flight-strip3 .flight-strip__play{padding-left:0;border-left:0}
+  [data-panel="open"]>.flight-strip3 .flight-strip__steps{gap:4px}
+  [data-panel="open"]>.flight-strip3 .flight-strip__steps .adt-btn{min-width:0;padding:0 8px}
+}
 /* The keys of a first flight by hand (key_hints.js) */
 .key-hints { position: absolute; left: 14px; bottom: 92px; z-index: 2; display: flex; align-items: flex-end; gap: 16px; padding: 10px 6px 10px 12px;
   border-radius: var(--adt-radius-card); background: var(--adt-color-surface-float); box-shadow: var(--adt-shadow-overlay); }

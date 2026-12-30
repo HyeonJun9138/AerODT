@@ -11,7 +11,7 @@ export class RoomPanel {
   constructor(room, stage) {
     const {document} = room, say = this.say = (ko, en) => room.text(ko, en);
     Object.assign(this, {room, document, values: new Map(), tab: 'flight'});
-    this.panel = sidePanel(document, stage, {id: 'flight-analysis', title: say('비행 정보', 'Flight info'), width: '384px', open: false,
+    this.panel = sidePanel(document, stage, {id: 'flight-analysis', title: say('비행 정보', 'Flight info'), open: false,
       tabs: this.hasData ? [{id: 'flight', label: say('비행', 'Flight')}, {id: 'data', label: say('데이터', 'Data')}] : null, value: 'flight',
       onTab: id => this.show(id), onToggle: on => this.toggled(on)});
     this.flight = buildElement(document, 'div', {class: 'room-panel'});

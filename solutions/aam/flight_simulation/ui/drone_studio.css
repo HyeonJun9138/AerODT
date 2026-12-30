@@ -48,6 +48,11 @@
 
 /* ---- the picture */
 .drs-world, .drs-camera, .drs-picture { position: absolute; inset: 0; }
+/* A folding phone's picture goes on to the edge of the screen (design_system/base.css). */
+:root[data-edge="right"] {
+  & :is(.drs-studio, .drs-stage) { overflow: visible; }
+  & :is(.drs-world, .drs-camera, .drs-picture) { right: calc(-1 * var(--adt-edge-right)); }
+}
 .drs-studio:is([data-view="chase"], [data-view="pilot"]) .drs-world { touch-action: none; cursor: grab; }
 .drs-studio:is([data-view="chase"], [data-view="pilot"]) .drs-world:active { cursor: grabbing; }
 .drs-studio .cesium-viewer, .drs-studio .cesium-viewer-cesiumWidgetContainer,
@@ -142,6 +147,8 @@
 .drs-touch-flight { --drs-disc: clamp(110px, min(31cqw, 35cqh), 172px); --drs-bottom: max(14px, env(safe-area-inset-bottom)); position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .drs-touch-flight .touch-sticks { --stick-size: var(--drs-disc); bottom: var(--drs-bottom); }
 .drs-touch-flight[data-ground="true"] .touch-sticks { display: none; }
+/* Not wide enough for the strip between the thumbs: they stand over it. */
+@container drs (min-width: 681px) and (max-width: 1180px) and (min-height: 466px) { .drs-touch-flight { --drs-bottom: 84px; } }
 @container drs (max-width: 680px) {
   .drs-stage > .weather-card, .drs-stage[data-panel="open"] > .weather-card { top: 8px; right: 8px; }
   .room-window { left: 8px; top: 64px; bottom: auto; width: min(236px, calc(100% - 16px)); }
@@ -150,6 +157,7 @@
   /* The strip stands compact above the thumbs. */
   .drs-studio[data-sticks="true"] .drs-stage > .adt-strip { bottom: calc(clamp(96px, min(36cqw, 22cqh), 154px) + 44px); }
 }
+@media (min-width: 641px) and (max-width: 760px) { .drs-stage { --adt-panel-width: 320px; } .drs-stage[data-panel="open"] > .weather-card { visibility: hidden; } }
 /* A phone lies the panel over the picture as a sheet: nothing moves aside for it. */
 @media (max-width: 740px) { .drs-stage[data-panel="open"] > .weather-card { right: 8px; } }
 @container drs (max-height: 465px) and (min-width: 480px) {
@@ -159,7 +167,7 @@
 }
 /* The mark of the map's source (shell/credits_panel.js) stands on a room's picture as on the map's: its terms keep it in sight.
    On a phone under the bar, clear of the circles and of the small window. */
-@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 1180px) and (pointer: coarse), (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   body[data-app-surface="studio"]:has(#studio-shell .studio-shell__page:not([hidden]) .drs-stage) .stage-credit { top: calc(var(--app-topbar-height, 52px) + 8px); bottom: auto; }
 }
 @media (min-width: 641px) and (max-height: 500px) and (pointer: coarse) {

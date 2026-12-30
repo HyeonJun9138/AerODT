@@ -10,6 +10,8 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* Where the page already ends before the strip of a folding phone (design_system/base.css). */
+:root[data-edge="right"] .touch-sticks { right: 14px; }
 .touch-stick { display: grid; justify-items: center; gap: 7px; }
 .touch-stick__name {
   padding: 4px 10px;

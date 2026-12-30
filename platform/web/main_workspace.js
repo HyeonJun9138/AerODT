@@ -4,6 +4,7 @@
 // (DESIGN.md "작업공간 사이드바"): the sidebar on the left, the map in the middle and
 // the window on the right. 크게 보기 widens it over the map.
 import {iconSvg} from './shell/icons.js';
+import {pageWidth} from './design_system/screen_edges.js';
 const DEFAULT_MIN_WIDTH=620;
 const CONTEXT_WIDTH=218;
 const MAP_MIN_WIDTH=350;
@@ -331,7 +332,7 @@ export class MainWorkspace{
     if(!this.root)return;this.watchHud();
     const body=this.document.body;
     if(this.root.hidden||!this.active||body.dataset.focus==='on'){body.style.removeProperty('--right-offset');return;}
-    const width=this.window.innerWidth,height=this.window.innerHeight;
+    const width=pageWidth(this.window),height=this.window.innerHeight;
     const rail=this.rail?.getBoundingClientRect?.().width??(width<=700?56:76);
     if(this.mapAction){
       const available=width-rail;
