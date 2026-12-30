@@ -1,6 +1,13 @@
 .cockpit-instruments{position:absolute;left:0;top:0;width:1908px;height:554px;display:grid;grid-template-columns:repeat(3,628px);gap:12px;transform-origin:0 0;color:#e1edf4;font:14px/1.2 Consolas,'SFMono-Regular',monospace;font-variant-numeric:tabular-nums;pointer-events:auto;--cockpit-brightness:1}
 .cockpit-instruments[hidden],.cockpit-toolbar[hidden]{display:none!important}
-.cockpit-screen{position:relative;box-sizing:border-box;width:628px;height:520px;min-width:0;overflow:hidden;padding:15px 17px 13px;background:linear-gradient(120deg,#111b22,#060c12 22%,#091018 86%,#131f26);border:5px solid #242d34;border-radius:11px;box-shadow:inset 0 0 0 2px #020507,inset 0 0 18px #000b,0 2px 2px #63737c,0 0 0 2px #0b0e12;filter:brightness(var(--cockpit-brightness,1))}
+.cockpit-screen{position:relative;box-sizing:border-box;width:628px;height:520px;min-width:0;overflow:hidden;padding:15px 17px 13px;background:linear-gradient(120deg,#111b22,#060c12 22%,#091018 86%,#131f26);border:5px solid #242d34;border-radius:11px;box-shadow:inset 0 0 0 2px #020507,inset 0 0 18px #000b,0 2px 2px #63737c,0 0 0 2px #0b0e12;isolation:isolate}
+/* A brightness filter flattens the display to a 628 x 520 bitmap even at
+   100%. Shade the finished glass so the browser can still rasterise the
+   projected text and scales at the pilot's zoom. */
+.cockpit-screen::before,.kp2-clock::before,.kp2-attitude::before,.kp2-window::before,.kp2-master::before{
+ content:'';position:absolute;inset:0;z-index:4;pointer-events:none;border-radius:inherit;
+ background:var(--adt-flight-black);opacity:calc(1 - var(--cockpit-brightness,1))
+}
 .cockpit-screen:after{content:'';position:absolute;inset:3px;border-radius:5px;pointer-events:none;box-shadow:inset 0 1px #ffffff10}
 .cockpit-screen[data-selected=true]{border-color:#45545e}.cockpit-screen-title{display:flex;justify-content:space-between;align-items:center;height:25px;letter-spacing:2px;border-bottom:1px solid #34444d;margin-bottom:8px;color:#adbfca}.cockpit-screen-title span{font-size:14px;font-weight:bold;color:#e3edf4}.cockpit-screen-title small{font-size:10px;letter-spacing:1.5px;max-width:310px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .cockpit-metric{display:flex;align-items:baseline;gap:5px;min-width:0}.cockpit-metric-label{font-size:11px;color:#96aebb;letter-spacing:.8px}.cockpit-metric strong{font-size:22px;font-weight:600;white-space:nowrap;color:#f5faff}.cockpit-metric small{font-size:10px;color:#abc2cf}
@@ -50,7 +57,7 @@
 .cockpit-metric-label,.cockpit-metric small{font-size:13px;color:#d0e0e9;letter-spacing:.2px}
 .cockpit-metric strong{font-size:25px;font-weight:700}
 .cockpit-datums,.cockpit-basis,.cockpit-system-note,.cockpit-nav-status{color:#c8dbe6}
-.cockpit-screen[data-focused=true]{box-shadow:0 0 0 3px #70cce1,0 18px 65px #000b;filter:brightness(var(--cockpit-brightness,1))}
+.cockpit-screen[data-focused=true]{box-shadow:0 0 0 3px #70cce1,0 18px 65px #000b}
 
 
 /* Three kinds of control in one dock, told apart by shape rather than by
@@ -121,7 +128,7 @@
 .cockpit-pfd-stage{position:absolute;left:0;top:0;width:618px;height:484px}
 .cockpit-horizon{display:block;width:618px;height:484px;background:#000;overflow:hidden}
 .cockpit-horizon text{font-family:inherit;fill:var(--ink);font-variant-numeric:tabular-nums}
-.pfd-backdrop{fill:#000}.pfd-lower{fill:#05090d;stroke:var(--rule);stroke-width:1}
+.pfd-backdrop{fill:var(--adt-flight-black)}.pfd-lower{fill:#05090d;stroke:var(--rule);stroke-width:1}
 .pfd-horizon{stroke:#fff;stroke-width:2.4}
 .pfd-rung{fill:none;stroke:#fff;stroke-width:2.2}.pfd-rung-below{stroke-dasharray:9 5}
 /* Turned with the horizon on every frame: at its own size, not fitted to the screen again for each angle. */
@@ -228,19 +235,27 @@
 .cockpit-nav-map .nav-track{fill:none;stroke:#7dff9f;stroke-width:1.4}
 .nav-lubber{fill:#fff}
 .cockpit-nav .cockpit-nav-controls{position:absolute;left:362px;right:6px;top:6px;display:flex;gap:5px;height:auto;margin:0}
-.cockpit-nav .cockpit-nav-controls button{flex:1 1 auto;height:30px;padding:0 5px;font:600 14px Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif;letter-spacing:0;white-space:nowrap;color:#dcebf3;background:#121c24;border:1px solid #55656f;border-radius:3px;box-shadow:none}
+.cockpit-nav .cockpit-nav-controls button{flex:1 1 auto;min-height:0;height:30px;padding:0 2px;font:600 14px Bahnschrift,'Segoe UI',Arial,'Noto Sans KR',sans-serif;font-stretch:semi-condensed;letter-spacing:0;white-space:nowrap;color:#dcebf3;background:#121c24;border:1px solid #55656f;border-radius:3px;box-shadow:none}
 .cockpit-nav .cockpit-nav-controls button[aria-pressed=true]{color:var(--cyan);border-color:#2f8ea5;background:#0d2630}
-.cockpit-nav .cockpit-nav-waypoint{position:absolute;left:362px;right:8px;top:44px;bottom:4px;width:auto;display:flex;flex-direction:column;gap:6px}
-.cockpit-route-endpoints{display:grid;grid-template-columns:1fr 18px 1fr;gap:4px;height:auto;padding:0 0 6px;border:0;border-bottom:1px solid #46545f}
-.cockpit-route-endpoint{display:flex;flex-direction:column;gap:0;min-width:0}
-.cockpit-route-endpoint>span{font-size:14px;font-weight:600;letter-spacing:.2px;color:var(--dim)}
-.cockpit-route-endpoint strong{font-size:21px;line-height:26px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cockpit-route-endpoint small{font-size:14px;color:var(--dim);max-width:none}
+/* 311 px between the map switches and the plan times. Keep the route
+   and assignment at full line height even with AP and four neighbours.
+   The port code belongs next to FROM/TO, leaving a full row for the name. */
+.cockpit-nav .cockpit-nav-waypoint{position:absolute;left:362px;right:6px;top:42px;bottom:3px;display:flex;flex-direction:column;gap:3px}
+.cockpit-nav-waypoint>*{flex:none}
+.cockpit-route-endpoints{display:grid;grid-template-columns:1fr 16px 1fr;gap:3px;padding-bottom:3px;border-bottom:1px solid var(--rule)}
+.cockpit-route-endpoint{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;min-width:0}
+.cockpit-route-endpoint>span,.cockpit-route-endpoint small{font-size:14px;font-weight:600;line-height:17px;color:var(--dim);white-space:nowrap}
+.cockpit-route-endpoint strong{grid-column:1/-1;font-size:21px;line-height:24px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cockpit-route-endpoint small{grid-area:1 / 2;max-width:55px;overflow:hidden;text-overflow:ellipsis}
 .cockpit-route-arrow{align-self:center;font-size:18px;color:var(--plan)}
-.cockpit-nav .cockpit-route-info{display:block;height:auto;line-height:1.3;font-size:15px;color:#fff;white-space:nowrap;max-width:none}
-.cockpit-nav .cockpit-route-guidance{height:auto;line-height:1.3;font-size:18px;font-weight:600;color:var(--plan);border:0;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cockpit-nav .cockpit-nav-surface{border:0;padding:0;font-size:15px;line-height:1.35;color:#b8e8d6;max-height:none}
-.cockpit-nav .cockpit-nav-status{position:static;width:auto;height:auto;margin-top:auto;font-size:14px;line-height:1.3;color:var(--dim);text-align:left}
+.cockpit-nav .cockpit-route-info{display:block;line-height:19px;font-size:15px;color:var(--ink);white-space:nowrap;max-width:none}
+.cockpit-nav-autopilot{display:flex;gap:5px}
+.cockpit-nav-autopilot:not(:has(button:not([hidden]))){display:none}
+.cockpit-nav-autopilot button{flex:1;min-height:0;height:31px;padding:0 4px;font:600 16px/1 Bahnschrift,'Segoe UI',Arial,sans-serif}
+.cockpit-nav-autopilot button:disabled{opacity:1;color:var(--dim);background:var(--adt-flight-ground);border-color:var(--rule)}
+.cockpit-nav .cockpit-route-guidance{height:23px;line-height:23px;font-size:18px;font-stretch:semi-condensed;letter-spacing:-.35px;word-spacing:-.35px;font-weight:600;color:var(--plan);border:0;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cockpit-nav .cockpit-nav-surface{border:0;padding:0;font-size:15px;line-height:18px;color:var(--adt-flight-ok);max-height:36px}
+.cockpit-nav .cockpit-nav-status{margin-top:auto;font-size:14px;line-height:17px;color:var(--dim);text-align:left}
 .cockpit-nav .cockpit-plan-grid{position:absolute;left:0;right:0;top:404px;height:48px;display:grid;grid-template-columns:.8fr repeat(4,1fr);gap:0;border-top:1px solid #46545f;border-bottom:1px solid #46545f}
 .cockpit-nav .cockpit-plan-grid .cockpit-metric{display:flex;flex-direction:column;justify-content:center;gap:0;padding:0 10px;border-left:1px solid #46545f;min-width:0}
 .cockpit-nav .cockpit-plan-grid .cockpit-metric:first-child{border-left:0}
@@ -256,9 +271,9 @@
 .cockpit-nav .cockpit-clock-line .cockpit-metric-label{display:none}
 
 .cockpit-plan-clock{display:flex;align-items:baseline;gap:8px}
-.cockpit-traffic{display:flex;flex-direction:column;gap:1px;margin-top:2px;padding-top:6px;border-top:1px solid #46545f}
-.cockpit-traffic-title{font-size:14px;font-weight:600;letter-spacing:.2px;color:var(--dim)}
-.cockpit-traffic-row{display:grid;grid-template-columns:1fr 1.25fr .8fr 1fr;gap:6px;font-size:17px;line-height:23px;color:#fff;font-variant-numeric:tabular-nums}
+.cockpit-traffic{display:flex;flex-direction:column;padding-top:3px;border-top:1px solid var(--rule)}
+.cockpit-traffic-title{font-size:14px;line-height:17px;font-weight:600;letter-spacing:.2px;color:var(--dim)}
+.cockpit-traffic-row{display:grid;grid-template-columns:minmax(0,1fr) 1.25fr .8fr 1fr;gap:5px;font-size:17px;line-height:21px;color:#fff;font-variant-numeric:tabular-nums}
 .cockpit-traffic-row[hidden]{display:none}
 .cockpit-traffic-row b{font-weight:600;color:#7fe9e3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cockpit-traffic-row span{text-align:right;color:#f0f5f8}
@@ -293,6 +308,8 @@
  border-radius:10px;background:transparent;box-shadow:none;outline-offset:3px;touch-action:manipulation
 }
 .cockpit-instruments .kp2-face .kp2-hit:disabled{pointer-events:none}
+.cockpit-instruments .kp2-face .kp2-key:disabled{opacity:1}
+.kp2-key:disabled .kp2-key-print{color:color-mix(in srgb,var(--kp2-ink) 76%,var(--kp2-key))}
 .cockpit-instruments .kp2-face .kp2-hit::before{
  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
  width:94%;aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:.34;
@@ -311,11 +328,35 @@
  border-radius:3px;box-shadow:0 0 11px 3px #5df0988c
 }
 .cockpit-instruments .kp2-face .kp2-dial{border-radius:50%}
+/* The legends share the already projected face. The rings, pointer
+   targets and lit strips belong to the original controls above them. */
+.kp2-face{
+ --kp2-ink:color-mix(in srgb,var(--adt-flight-text-1) var(--kp2-ink-level,100%),var(--adt-flight-ground));
+ --kp2-key:color-mix(in srgb,var(--adt-flight-surface-strong) 94%,var(--adt-flight-text-3))
+}
+.kp2-print,.kp2-key-print{pointer-events:none;user-select:none}
+.kp2-print[hidden],.kp2-key-print[hidden]{display:none}
+.kp2-key-print,.kp2-legend,.kp2-unlit{
+ position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;
+ color:var(--kp2-ink);font:600 27px/1 Bahnschrift,'Arial Narrow','Segoe UI',sans-serif;
+ font-stretch:condensed;letter-spacing:.45px;border-radius:4px
+}
+.kp2-key-print{inset:17% 8% 28%;background:var(--kp2-key);font-size:30px}
+.kp2-key[data-knob=hover] .kp2-key-print{font-size:27px;letter-spacing:0}
+.kp2-key:is([data-knob=units],[data-knob=cam],[data-knob=epu],[data-knob=batt],[data-knob=tilt]) .kp2-key-print{
+ inset:13% 7%;font-size:25px;letter-spacing:.2px
+}
+.kp2-legend{background:color-mix(in srgb,var(--adt-flight-surface-strong) 85%,var(--adt-flight-text-3));font-size:23px;letter-spacing:.15px}
+.kp2-unlit{flex-direction:column;font-size:26px;line-height:30px;letter-spacing:.5px;border-radius:10px;
+ background:color-mix(in srgb,var(--adt-flight-ground) 80%,var(--lamp-tint));
+ color:color-mix(in srgb,var(--kp2-ink) 66%,var(--lamp-tint))}
+.kp2-unlit[data-lamp=warning]{--lamp-tint:var(--adt-flight-danger)}
+.kp2-unlit[data-lamp=caution]{--lamp-tint:var(--adt-flight-caution)}
 .kp2-window{position:absolute;display:flex;align-items:center;justify-content:center;color:var(--adt-flight-ok);
- font:600 27px/1 Consolas,monospace;letter-spacing:1px;filter:brightness(var(--cockpit-brightness,1))}
+ font:600 27px/1 Consolas,monospace;letter-spacing:1px;isolation:isolate}
 .kp2-window[hidden],.kp2-master[hidden]{display:none}
 .kp2-master{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:9px;
- font:700 27px/31px Bahnschrift,'Segoe UI',Arial,sans-serif;letter-spacing:.5px;filter:brightness(var(--cockpit-brightness,1))}
+ font:700 27px/31px Bahnschrift,'Segoe UI',Arial,sans-serif;letter-spacing:.5px;isolation:isolate}
 .kp2-master[data-lamp=caution]{color:#0a0d10;background:#ffb51e;box-shadow:0 0 22px #ffb51e99}
 .kp2-master[data-lamp=warning]{color:#fff;background:#f02a1c;box-shadow:0 0 22px #f02a1c99}
 .kp2-lamps .kp2-lever{height:190px;top:22px}
@@ -338,7 +379,7 @@
 .kp2-dial i:before{content:'';position:absolute;top:1px;left:calc(50% - 2.5px);width:5px;height:18px;border-radius:1px;background:#d1d3c6}
 .kp2-clock,.kp2-attitude{
  display:flex;flex-direction:column;justify-content:center;align-items:center;background:#03080b;
- border-radius:9px;overflow:hidden;filter:brightness(var(--cockpit-brightness,1));isolation:isolate
+ border-radius:9px;overflow:hidden;isolation:isolate
 }
 .kp2-clock{color:#fff;gap:9px;font:700 31px/1.1 Bahnschrift,'Segoe UI',Arial,sans-serif;letter-spacing:0}
 .kp2-clock small{font-size:22px;color:#a9c0cc;letter-spacing:1px}

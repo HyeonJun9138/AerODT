@@ -79,6 +79,7 @@
      semantic tokens above at it inside its own place, so the shared parts it holds draw dark as well. The panels that
      float over a flight scene (DroneSim, the VDT flight, the real-time monitor) follow the theme instead: they point
      at this set in the dark theme only (2026-12-04). */
+  --adt-flight-black:#000;
   --adt-flight-ground:#0b1118;
   --adt-flight-surface:rgba(19,28,36,.94);
   --adt-flight-surface-strong:#17222b;

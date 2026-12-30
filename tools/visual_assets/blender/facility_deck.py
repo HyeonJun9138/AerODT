@@ -244,9 +244,9 @@ def lounge_far(p, party=False):
     # the core's wall: oak on a dark ground, the sign
     p.b('grey_metal', (.095, .16), (.03, 2.85), (.10, 2.90))
     p.b('graphite', (.10, 3.90), (.03, 2.85), (.085, .17))
-    for k in range(15):
-        a = .15 + k * .25
-        p.b('oak_far', (a, a + .165), (.09, 2.82), (.04, .085))
+    # Past the handover the gaps are subpixel. A single face carries the
+    # mean of the oak and graphite instead of a second, false pitch.
+    p.b('oak_far', (.165, 3.833), (.09, 2.82), (.038, .085))
     p.b('night', (.88, 3.12), (1.80, 2.40), (.012, .042))
     p.b('lamp_white', (1.38, 2.42), (2.04, 2.17), (.010, .012))
 
@@ -270,7 +270,7 @@ def connector(p, part):
 def main(out):
     ak.reset()
     fk.atlas.MATERIALS.update({'far_glass': (None, '#5b7680', 'glass'), 'far_pv': (None, '#1f3044', 'cladding'),
-                               'oak_far': (None, '#c49a6c', 'timber'), 'night': (None, '#17303d', 'cladding')})
+                               'oak_far': (None, '#d6b592', 'timber'), 'night': (None, '#17303d', 'cladding')})
     pieces, makers = [], {
         'barrier_post': (barrier_post, .10), 'barrier_run': (barrier_run, 0), 'net_arm': (net_arm, 0), 'net_edge': (net_edge, 0),
         'lamp': (lamp, .02), 'beacon': (beacon, .08), 'foam_monitor': (foam_monitor, .25), 'fire_cabinet': (fire_cabinet, .20),

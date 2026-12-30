@@ -15,6 +15,18 @@ const CLOCK_DEPTH=.0034;
 const levels=[1,.84,.68,.52,.36];
 const commandKeys={ap:'autopilotButton',hover:'holdPositionButton',alt:'holdAltitudeButton'};
 
+// Printed on the shared 2026-12-29 face in cockpit_module.py. The atlas
+// starts to lose even whole letters at a wide angle. Project the ink with
+// the existing switch surface so it keeps the display's native resolution.
+// Up and across from NAV in metres, then width of the legend in millimetres.
+const PANEL_METRES=1.360197, FACE_DEPTH=.007;
+const PLATE_WORDS=[
+  ['ALT',.1245,-.0928,21],['V/S',.1245,-.0153,21],['SPD',.1245,.0622,21],['HDG',.1245,.1397,21],
+  ['DISPLAY',-.038,-.459,43],['PANEL',-.038,.459,35],['CLOCK',.0656,.459,35],
+  ['STANDBY',-.1432,-.433,46],['EMER BATT',-.1428,-.356,50],['ELT',-.1428,-.296,20],['BRK HOLD',-.1428,-.236,48],
+  ['LAMP TEST',-.2162,-.356,52],['HORN',-.2168,-.296,32],['PITOT',-.2168,-.236,32],
+];
+
 export function annunciation(state={}){
   const e=state.entity??{}, t=state.telemetry??{}, level=batteryLevel(t.battery_soc_pct);
   const stale=Boolean(state.stale||e.quality==='stale');
@@ -118,12 +130,24 @@ export class CockpitFascia {
 
     const place=this.place=(item,{a,b,width,height})=>Object.assign(item.style,{left:((b+.37-width/2)*4000)+'px',
       top:((.113-a-height/2)*4000)+'px',width:width*4000+'px',height:height*4000+'px'});
+    this.print=el('div',{class:'kp2-print','aria-hidden':'true'});
+    this.legends=PLATE_WORDS.map(([text,a,b,mm])=>{
+      const word=el('span',{class:'kp2-legend',text});
+      this.print.append(word);
+      return {word,a:a/PANEL_METRES,b:b/PANEL_METRES,width:mm/(1000*PANEL_METRES),height:.008};
+    });
+    this.root.append(this.print);
+    this.capWords=[];
     const key=(id,label,a,b,width,height,action,kind='key')=>{
       const item=el('button',{type:'button',class:'kp2-hit kp2-'+kind,'aria-label':label,
         title:label,'data-knob':id,onclick:event=>{
           event.preventDefault?.();event.stopPropagation?.();
           if(this.active&&!item.disabled)action();
         }});
+      if(kind==='key'){
+        const word=el('span',{class:'kp2-key-print','aria-hidden':'true',text:id.toUpperCase()});
+        item.append(word);this.capWords.push(word);
+      }
       place(item,{a,b,width,height});
       this.keys[id]=item;
       this.root.append(item);
@@ -172,14 +196,29 @@ export class CockpitFascia {
       place(node,item);this.root.append(node);
       return [item.id,node];
     }));
-    // A master lamp that is lit. Only the KP-2 airframes' own material can light the printed lens, so the lit one is
-    // live glass over it on every aircraft; unlit, the printed lens is what shows.
+    // The two unlit lenses are just print. Only a live indication or
+    // the lamp test can cover them with an illuminated lens.
     this.masters=Object.fromEntries(MASTER_LAMPS.map(item=>{
-      const node=el('span',{class:'kp2-master','data-lamp':item.id,hidden:true},el('b',{text:'MASTER'}),el('b',{text:item.id.toUpperCase()}));
+      const lens=className=>el('span',{class:className,'data-lamp':item.id},
+        el('b',{text:'MASTER'}),el('b',{text:item.id.toUpperCase()}));
+      const unlit=lens('kp2-unlit'),node=lens('kp2-master');
+      node.hidden=true;
+      place(unlit,item);this.print.append(unlit);
       place(node,item);this.root.append(node);
       return [item.id,node];
     }));
     test.onpointerup=test.onpointercancel=test.onlostpointercapture=test.onkeyup=test.onblur=()=>this.lampTest(false);
+  }
+  // Project the recessed plate (3 mm) onto the raised switch plane along
+  // the design eye's ray. This removes the double lettering at the bottom
+  // and sides without a second per-frame projection or moving a hit target.
+  placeLegends(eye,origin,scale){
+    const [x,y,z]=origin.map((v,i)=>(eye[i]-v)/scale[i]);
+    const up=x*UP[0]+y*UP[1],depth=y*UP[0]-x*UP[1];
+    const plate=.003/PANEL_METRES;
+    const k=depth>.1?(FACE_DEPTH-plate)/(depth-plate):0;
+    for(const {word,a,b,width,height} of this.legends)
+      this.place(word,{a:a+k*(up-a),b:b+k*(z-b),width,height});
   }
   mount(profile){
     if(this.active&&this.profile===profile)return;
@@ -191,14 +230,18 @@ export class CockpitFascia {
     const version=profile.cockpit_module.version;
     for(const item of panelKeys(version))this.place(this.keys[item.id],item);
     const windows=selectorWindows(version).length>0;
+    this.print.hidden=!windows;
+    for(const word of this.capWords)word.hidden=!windows;
     for(const node of Object.values(this.windows))update(node,'hidden',!windows);
     this.active=true;this.lamps=annunciation();this.stale=true;
     this.invalid.hidden=false;this.clock.textContent='--:--:--';
     const module=profile.cockpit_module, scale=module.transplant?.scale??[1,1,1];
-    const face=(a,b,d)=>panelPoint(module.panel_origin??[2.3,.897,0],scale,a,b,d);
+    const origin=module.panel_origin??[2.3,.897,0];
+    if(windows)this.placeLegends(profile.eye??origin,origin,scale);
+    const face=(a,b,d)=>panelPoint(origin,scale,a,b,d);
     const [ox,oy]=module.overhead_shift??[0,0,0];
     this.surfaces=[
-      surface('fascia',this.root,{center:face(-.049,0,.007),right:RIGHT,up:UP,width:.74*scale[2],height:.324*scale[1]},2960,1296),
+      surface('fascia',this.root,{center:face(-.049,0,FACE_DEPTH),right:RIGHT,up:UP,width:.74*scale[2],height:.324*scale[1]},2960,1296),
       surface('standby',this.standby,standby,248,232),
       // The transplant builds explicitly remove the overhead mesh.
       ...module.transplant ? [] : [
@@ -277,6 +320,7 @@ export class CockpitFascia {
   drawDial(id){
     const node=this.keys[id],fraction=levels[this.levels[id]];
     set(node,'title',(id==='panel'?'계기 조명 ':'화면 밝기 ')+Math.round(100*fraction)+'%');
+    if(id==='panel')this.root.style.setProperty('--kp2-ink-level',Math.round(100*fraction)+'%');
     node.style.setProperty('--knob-angle',(-132+264*(fraction-.36)/.64)+'deg');
   }
   adjust(id,amount,cycle=false){

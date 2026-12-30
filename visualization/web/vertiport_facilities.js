@@ -46,10 +46,45 @@ void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial m) {
   float id=floor(tag.x+.5);
   bool cabinet=tag.y<.5, lounge=tag.y>1.5;
   vec3 p=fsInput.attributes.positionMC;
+  vec3 sizeM=lounge?vec3(9.6,3.6,5.2):vec3(3.6,2.8,2.6);
+  vec3 q=(p+.5)*sizeM;
+  vec3 pixel=max(fwidth(q),vec3(.0001));
   vec3 view=normalize(-fsInput.attributes.positionEC);
   vec3 up=normalize(czm_normal*vec3(0.,1.,0.));
   vec3 n=normalize(fsInput.attributes.normalEC);
   if(dot(n,view)<0.)n=-n;
+  // The front of both lounges has 30 oak battens on a graphite panel
+  // (facility_lounge.py). Measure the pixel on their common front plane.
+  // Measuring each bevel separately leaves dark diagonal beats as the
+  // pilot turns. Filter the normal and reflection as well as the paint.
+  if(lounge && (id==4. || id==1.)){
+    const float pitch=3.60/29.;
+    vec3 look=(p-czm_inverseModelView[3].xyz)*sizeM;
+    float frontX=q.x-(q.z-.038)*look.x/max(.001,look.z);
+    float span=fwidth(frontX)/pitch;
+    // A sample of a thin bevel may be shaded at the centre of a pixel
+    // outside its triangle. Identify the timber by finish, not its 45 mm depth.
+    bool oak=id==4. && q.z<.25;
+    bool backing=id==1. && q.z>.055 && q.z<.105 && q.x>.12 && q.x<3.88;
+    if((oak || backing) && look.z>0.){
+      // Even an edge-on bevel covers the pixel's width on the fascia.
+      float pixelM=2.*abs(fsInput.attributes.positionEC.z)/(czm_viewport.w*max(.001,abs(czm_projection[1][1])));
+      span=max(span,pixelM/pitch);
+      float blend=smoothstep(.16,.47,span);
+      vec3 panel=normalize(czm_normal*vec3(0.,0.,-1.));
+      vec3 mean=mix(vec3(.067,.089,.101),vec3(.48,.295,.147),.068/pitch);
+      // The backing and recessed sides sit in contact shade. Include
+      // their loss of light in the average, and the falloff under the eave.
+      mean*=.69-.16*smoothstep(2.43,2.86,q.y);
+      m.diffuse=mix(m.diffuse,mean,blend);
+      m.occlusion=mix(m.occlusion,.87,blend);
+      m.emissive*=1.-blend;
+      m.normalEC=normalize(mix(m.normalEC,panel,blend));
+      m.specular=mix(m.specular,vec3(.04),blend);
+      m.roughness=mix(m.roughness,.58,blend);
+      n=normalize(mix(n,panel,blend));
+    }
+  }
   vec3 ray=reflect(-view,n);
   float horizontal=dot(n,up), graze=pow(1.-clamp(dot(n,view),0.,1.),4.);
   float day=u_facilitySky.x, rain=u_facilitySky.y, snow=u_facilitySky.z;
@@ -57,9 +92,6 @@ void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial m) {
   float cloud=min(1.,rain+snow);
   vec3 sky=vpReflection(ray,up,day,cloud);
   vec3 amber=vec3(1.,.71,.43);
-  vec3 sizeM=lounge?vec3(9.6,3.6,5.2):vec3(3.6,2.8,2.6);
-  vec3 q=(p+.5)*sizeM;
-  vec3 pixel=max(fwidth(q),vec3(.0001));
   float nearView=1.-smoothstep(28.,105.,length(fsInput.attributes.positionEC));
   // 9 is cloth and leaves: matt, and shaded with the rest below.
   if(id==8.){

@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {VertiportFacilityDetail} from '../../../visualization/web/vertiport_facility_detail.js';
 
+import {facilityShader} from '../../../visualization/web/vertiport_facilities.js';
+
+test('both lounge materials filter the slats and the dark backing in the same plane',()=>{
+  const engine={CustomShader:class{constructor(options){Object.assign(this,options);}},
+    UniformType:{VEC4:1,FLOAT:2},Cartesian4:class{}};
+  for(const lift of [false,true]){
+    const {fragmentShaderText:source}=facilityShader(engine,{},lift);
+    assert.match(source,/lounge.*id==4\..*id==1\./);
+    assert.match(source,/fwidth\(frontX\)/);
+    assert.match(source,/3\.60\s*\/\s*29\./);
+    assert.match(source,/m\.normalEC.*mix\(/);
+  }
+});
+
 const point = x => ({x,y:0,z:0});
 class Event {
   constructor() {this.listeners=new Set();}

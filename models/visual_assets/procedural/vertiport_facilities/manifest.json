@@ -252,7 +252,7 @@
   "deck_parts": {
     "source": {
       "file": "source/deck_parts.glb",
-      "sha256": "d8ae0555bad54ceb4b69afe746019eb5923e65ebe70110d839bc78a09bb86954"
+      "sha256": "9194d2316f2b74f20408e1667bd7c593a17eb4e481ddb01c09bfd185b9854d1c"
     },
     "module": "visualization/web/vertiport_deck_parts.js",
     "triangles": {
@@ -263,8 +263,8 @@
       "fire_cabinet": 544,
       "foam_monitor": 2014,
       "lamp": 90,
-      "lounge_far": 646,
-      "lounge_party_far": 634,
+      "lounge_far": 478,
+      "lounge_party_far": 466,
       "net_arm": 38,
       "net_edge": 24,
       "plug_body": 736,

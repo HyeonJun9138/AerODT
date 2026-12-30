@@ -92,6 +92,25 @@ class FacilitySurfaceTests(unittest.TestCase):
                 face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
                 self.assertLess(((face * n[t].mean(1)).sum(1) < 0).mean(), .001, 'backwards triangles')
 
+    def test_lounge_facades_keep_the_close_pitch_and_a_single_far_face(self):
+        # The shader filters the 30 battens at the front of both rooms. The
+        # stand-in is already beyond the distance that resolves their gaps.
+        for name in ('gate_lounge', 'gate_lounge_party'):
+            doc, get = opened((FOLDER / f'{name}.glb').read_bytes())
+            attr = doc['meshes'][0]['primitives'][0]['attributes']
+            xyz = (get(attr['POSITION']) + .5) * [9.6, 3.6, 5.2]
+            oak = xyz[(get(attr['TEXCOORD_1'])[:, 0] == atlas.FINISH['timber']) & (xyz[:, 2] < .084)]
+            starts = np.linspace(.165, 3.765, 30)
+            for start in starts:
+                slat = oak[(oak[:, 0] > start - .001) & (oak[:, 0] < start + .069)]
+                np.testing.assert_allclose(slat.min(0), [start, .09, .038], atol=.0001)
+                np.testing.assert_allclose(slat.max(0), [start + .068, 2.82, .083], atol=.0001)
+        panels = {part: p for part, finish, p, *_ in facilities.read_parts(deck_parts.SOURCE) if finish == 'oak_far'}
+        self.assertEqual(set(panels), {'lounge_far', 'lounge_party_far'})
+        for name, panel in panels.items():
+            self.assertEqual(len(np.unique(panel[:, 0].round(4))), 2, name)
+            np.testing.assert_allclose(panel[:, 0].max() - panel[:, 0].min(), 3.668, atol=.001)
+
     def test_no_closed_piece_is_inside_out(self):
         for name in ('charging_station', 'gate_lounge', 'gate_lounge_party', 'deck_parts'):
             for part, finish, p, *_ in facilities.read_parts(FOLDER / 'source' / f'{name}.glb'):

@@ -182,6 +182,36 @@ test('switches stand where the panel of the record has them, and only the shared
  hardware.paint({stale:true});assert.equal(hardware.windows.altitude.textContent,'-----');
 });
 
+test('the current face carries legible key, switch and lamp legends without extra controls or projections',()=>{
+ const {hardware,calls,panel}=rig(),face=hardware.root;
+ const caps=['ap','hover','alt','hdg','units','cam','epu','batt','tilt'];
+ for(const id of caps){
+   const key=hardware.keys[id],word=key.querySelector('.kp2-key-print');
+   assert.equal(word?.textContent,id.toUpperCase());
+   assert.equal(word.getAttribute('aria-hidden'),'true');
+   assert.notEqual(key.getAttribute('aria-label'),word.textContent);
+ }
+ const print=face.querySelector('.kp2-print');
+ assert.equal(print.getAttribute('aria-hidden'),'true');
+ assert.ok(!print.hidden);
+ assert.equal(print.querySelectorAll('button').length,0);
+ assert.equal(hardware.surfaces.filter(s=>s.node===face).length,1);
+ for(const word of ['ALT','V/S','SPD','HDG','PANEL','LAMP TEST','EMER BATT','PITOT','MASTER','WARNING','CAUTION'])
+   assert.ok(print.textContent.includes(word),word);
+ hardware.keys.ap.click();assert.deepEqual(calls,['ap']);
+ hardware.adjust('panel',1);
+ assert.equal(face.style.getPropertyValue('--kp2-ink-level'),'84%');
+ assert.notEqual(panel.root.style.getPropertyValue('--cockpit-brightness'),'.84');
+ const count=face.children.length;
+ hardware.mount({...profile,cockpit_module:{...profile.cockpit_module,version:'kp2a_cockpit_20261121'}});
+ assert.equal(print.hidden,true);
+ assert.ok(caps.every(id=>hardware.keys[id].querySelector('.kp2-key-print').hidden));
+ hardware.mount(profile);
+ assert.equal(print.hidden,false);
+ assert.equal(face.children.length,count);
+ assert.ok(caps.every(id=>!hardware.keys[id].querySelector('.kp2-key-print').hidden));
+});
+
 test('the overhead surface follows the roof, switches lamps independently and releases on exit',()=>{
  const {hardware,panel,calls}=rig();
  const state={nav:true,strobe:true,taxi:false,ldg:false,defog:true,auto:true};

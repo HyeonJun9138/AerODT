@@ -22,7 +22,7 @@ SOURCE = facilities.SOURCE / 'deck_parts.glb'
 OUT = ROOT / 'visualization/web/vertiport_deck_parts.js'
 ALPHA = {'glass': 128, 'signal': 223, 'screen': 223}
 # What only the far pieces use, beside the shared finishes: seen from across a deck.
-FAR = {'far_glass': ('#5b7680', 'glass'), 'far_pv': ('#1f3044', 'cladding'), 'oak_far': ('#c49a6c', 'timber'), 'night': ('#17303d', 'cladding'),
+FAR = {'far_glass': ('#5b7680', 'glass'), 'far_pv': ('#1f3044', 'cladding'), 'oak_far': ('#d6b592', 'timber'), 'night': ('#17303d', 'cladding'),
        'oak': ('#c49a6c', 'timber')}
 
 
