@@ -67,6 +67,10 @@ class ManualHold {
   // 0.08 this started at oscillates instead of settling.
   static constexpr double kClimbGain = 0.010;
   static constexpr double kClimbTrim = 0.008;
+  // Where the lever of the flight holds the height (manual_bridge.cpp), and the least a hold gives that takes over from a lever
+  // that is the thrust: half of what carries the aircraft. With none the motors stop and nothing keeps it upright.
+  static constexpr double kLevelLever = 0.10;
+  static constexpr double kLeastLever = 0.05;
 
   // Keeps the height, or the place, the aircraft has now. `last` is null before the first sample. Throws
   // std::invalid_argument with the reason for the pilot when that is not possible; the hold there was stays then.
@@ -100,6 +104,7 @@ class ManualHold {
   std::optional<Geodetic> target_;  // there while a hold is on
   double trim_{};
   double entry_throttle_{};
+  double least_{};
 };
 
 }  // namespace aerodt::solutions::aam::mission

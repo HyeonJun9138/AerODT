@@ -45,9 +45,7 @@ export function motionOf(sample,plan){
  const away=point=>Math.hypot((point[0]-at.longitude)*111320*Math.cos(at.latitude*Math.PI/180),(point[1]-at.latitude)*111320);
  const near=ends.find(point=>away(point)<120);
  return {airborne:sample.airborne,tilt:sample.tilt_deg,speed:sample.speed_mps,climb:-(sample.velocity_ned_mps?.[2]??0),
-  rise:ends[0]?at.altitude_m-ends[0][2]:NaN,height:near?at.altitude_m-near[2]:NaN,held:sample.actuator_observation?.commanded_speed_mps??null,
-  // What flies the height for the hand: the route autopilot or a hold.
-  kept:Boolean(sample.autopilot?.enabled||sample.hold?.mode&&sample.hold.mode!=='off')};
+  rise:ends[0]?at.altitude_m-ends[0][2]:NaN,height:near?at.altitude_m-near[2]:NaN,held:sample.actuator_observation?.commanded_speed_mps??null,power:sample.throttle??null};
 }
 let heartbeatSource=null;
 function heartbeatWorker(){
@@ -65,7 +63,7 @@ export class ManualFlightSession {
   readControls(){
    if(!this.socket||this.socket.readyState!==WebSocket.OPEN||!this.plan)return null;
    const input=this.panel.input,locked=this.display?.latest?.ground_handling?.locked;
-   return {...this.lastCommand,entity_id:this.twin?`scenario:${this.twin}`:'preview:selected-flight',active:input.active,throttle:this.display?.latest?.autopilot?.enabled?(this.display.latest.throttle??input.lever):input.lever,mode:input.mode,source:input.source,enabled:input.active&&!locked,
+   return {...this.lastCommand,entity_id:this.twin?`scenario:${this.twin}`:'preview:selected-flight',active:input.active,throttle:this.display?.latest?.autopilot?.enabled?(this.display.latest.throttle??input.leverAt):input.leverAt,mode:input.mode,source:input.source,enabled:input.active&&!locked,
     touchSticks:Boolean(this.panel.touch),
     autopilot:this.display?.latest?.autopilot,autopilotPending:Boolean(this.autopilotPending),autopilotSupported:this.capabilities?.includes('autopilot_v1'),
     hold:this.display?.latest?.hold,holdPending:Boolean(this.holdPending),

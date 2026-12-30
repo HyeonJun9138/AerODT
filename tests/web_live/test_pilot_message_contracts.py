@@ -112,6 +112,9 @@ def test_runtime_adapter_translates_the_typed_pilot_command_only_at_its_boundary
         def guidance(self, *values):
             self.guidance_values = values
 
+        def direct_power(self, enabled):
+            self.direct = enabled
+
         def step(self, *values, **named):
             self.step_values = values, named
             return ["state"]
@@ -119,7 +122,7 @@ def test_runtime_adapter_translates_the_typed_pilot_command_only_at_its_boundary
     runtime = Runtime()
     automatic = command("automatic", 1, PilotGuidanceGoal(120, -80, 44))
     assert ManualRuntime.apply_pilot_command(runtime, automatic, 7) == ["state"]
-    assert runtime.guidance_values == (True, 120, -80, 44)
+    assert runtime.guidance_values == (True, 120, -80, 44) and runtime.direct is False
     assert runtime.step_values == ((.4, 0, 0, True, 7), {"yaw": 0})
     with pytest.raises(TypeError):
         ManualRuntime.apply_pilot_command(runtime, {"throttle": .4}, 7)

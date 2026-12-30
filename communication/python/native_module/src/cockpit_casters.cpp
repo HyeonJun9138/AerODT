@@ -44,11 +44,13 @@ foundation::geodesy::Geodetic StartPointOf(py::handle origin) {
 }
 
 PilotInput PilotInputOf(py::handle command) {
-  static const Key kThrottle("throttle"), kRoll("roll"), kPitch("pitch"), kYaw("yaw"), kFlightMode("flight_mode");
+  static const Key kThrottle("throttle"), kRoll("roll"), kPitch("pitch"), kYaw("yaw"), kFlightMode("flight_mode"),
+      kDirect("direct_power");
   PilotInput pilot{NumberOrZero(command, kThrottle), NumberOrZero(command, kRoll), NumberOrZero(command, kPitch),
                    NumberOrZero(command, kYaw)};
   const py::object mode = FieldIf(command, kFlightMode);
   if (mode && PyUnicode_Check(mode.ptr())) pilot.flight_mode = Text(mode);
+  pilot.direct_power = Truthy(FieldIf(command, kDirect));
   return pilot;
 }
 

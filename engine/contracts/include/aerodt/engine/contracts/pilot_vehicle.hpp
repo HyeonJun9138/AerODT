@@ -44,6 +44,7 @@ struct PilotVehicleCommand {
   double pitch{};
   double yaw{};
   std::string flight_mode;  // multirotor, fixed_wing
+  bool direct_power{};      // the throttle is the share of the thrust, 0 is no motor; else it asks for a height and a climb
   std::optional<std::string> flight_id;
   std::optional<PilotGuidanceGoal> guidance;
   std::int64_t schema_version{kSchemaVersion};

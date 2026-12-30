@@ -54,6 +54,9 @@ class PythonAircraft final : public CockpitPhysics {
     if (const py::object guide = Method("guidance")) guide(enabled, heading_deg, down_m, speed_mps);
   }
   [[nodiscard]] bool CanGuide() const override { return Truthy(Method("guidance_writer")); }
+  void SetDirectPower(bool enabled) override {
+    if (const py::object set = Method("direct_power")) set(enabled);
+  }
   void SetOperatingSpeed(double speed_mps) override { aircraft_.attr("operating_speed")(speed_mps); }
   void SetGround(double down_m) override { aircraft_.attr("surface")(down_m); }
   void AddDeck(std::span<const std::array<double, 2>> outline_ne_m, double down_m) override {
@@ -163,14 +166,16 @@ class PythonFlight final : public ManualFlight, public HoldsPython {
 
 // The stick of a pilot. KeyError without an axis, except that an old page sends no `yaw`.
 [[nodiscard]] PilotInput StickOf(const py::handle& command) {
-  static const Key kThrottle("throttle"), kRoll("roll"), kPitch("pitch"), kYaw("yaw"), kFlightMode("flight_mode");
+  static const Key kThrottle("throttle"), kRoll("roll"), kPitch("pitch"), kYaw("yaw"), kFlightMode("flight_mode"),
+      kDirect("direct_power");
   const auto real = [&command](const Key& name) { return Real(Field(command, name)); };
   const py::object yaw = FieldIf(command, kYaw);
   return {.throttle = real(kThrottle),
           .roll = real(kRoll),
           .pitch = real(kPitch),
           .yaw = yaw ? Real(yaw) : 0.0,
-          .flight_mode = std::string(Text(Field(command, kFlightMode)))};
+          .flight_mode = std::string(Text(Field(command, kFlightMode))),
+          .direct_power = Truthy(FieldIf(command, kDirect))};
 }
 
 [[nodiscard]] py::dict FromStick(const std::optional<PilotInput>& pilot) {
@@ -181,6 +186,7 @@ class PythonFlight final : public ManualFlight, public HoldsPython {
   command["pitch"] = pilot->pitch;
   command["yaw"] = pilot->yaw;
   command["flight_mode"] = pilot->flight_mode;
+  if (pilot->direct_power) command["direct_power"] = true;
   return command;
 }
 

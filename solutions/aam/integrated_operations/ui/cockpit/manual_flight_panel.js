@@ -203,7 +203,7 @@ export class ManualFlightPanel {
     strip.play(state==='closed'?null:{paused:held,disabled:!active&&!held,press:()=>{this.toggle();this.focusControls();}});
     strip.end({label:!this.exitAllowed?'착륙 후 종료':this.day?'자동 비행으로':'비행 종료',press:()=>this.onExit()});
     enable(strip.endNode,this.exitAllowed,'이동 허가 전 이륙, 착륙 후 종료');
-    strip.word(!active?this.text:ground?.locked?'승객 탑승 중':input.source==='joystick'&&input.pickup?`스로틀을 ${Math.round(input.lever*100)}%에 맞추세요`:turning?[wing?'순항 전환 중':'착륙 전환 중',this.wayWord()].filter(Boolean).join(', '):input.assist==='takeoff'?'이륙 중'
+    strip.word(!active?this.text:ground?.locked?'승객 탑승 중':input.source==='joystick'&&input.pickup?`스로틀을 ${Math.round(input.leverAt*100)}%에 맞추세요`:turning?[wing?'순항 전환 중':'착륙 전환 중',this.wayWord()].filter(Boolean).join(', '):input.assist==='takeoff'?'이륙 중'
       :input.assist==='landing'?'착륙 중':standing&&(this.day||input.source==='joystick')&&!(input.throttle>.02)?(input.source==='screen'&&this.touch?'왼쪽 원을 위로 밀어 이륙':input.source==='joystick'?'스로틀을 올려 이륙':'W 키로 이륙')
       :this.wayWord(),
       {tone:held?'caution':'info'});

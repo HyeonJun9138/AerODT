@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {climbOfLever,flightState,GRADE,LEVER,leverOfClimb,liftLever,ManualFlightInput} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_input.js';
+import {flightState,LEVER,liftLever,ManualFlightInput} from '../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_input.js';
 const key=(m,code,down=true,extra={})=>m.key({code,preventDefault(){},...extra},down);
 test('loading keys and their repeat events cannot become first flight commands',()=>{
  const m=new ManualFlightInput({target:null});
@@ -109,46 +109,29 @@ test('the touch sticks climb and hold as the keys do, and the lever of the cockp
   m.setMode('fixed_wing');m.setThrottle(.25);m.setLift(1);const more=m.update(.5).throttle;assert.ok(more>.25);
   m.setLift(0);assert.equal(m.update(.5).throttle,more);
   // The lever of the cockpit, dragged.
-  m.setMode('multirotor');m.setThrottle(.3);assert.equal(m.update(.05).throttle,.3);assert.equal(m.update(.05).throttle,.3);
-  m.setLever(.5);assert.equal(m.update(.05).throttle,LEVER.hold,'in the middle it holds the height');assert.equal(m.lever,.5);
-  m.setLever(.6);assert.ok(m.update(.05).throttle>LEVER.hold);assert.equal(m.lever,.6,'and stays where it is left');
-  m.setLift(-1);m.update(.05);assert.ok(m.lever<.5,'a hand on the sticks has it back');
+  m.setMode('multirotor');m.setLever(.3);
+  for(let i=0;i<2;i++){const c=m.update(.05);assert.equal(c.throttle,.3);assert.equal(c.direct_power,true);}
+  m.setLift(-1);assert.equal(m.update(.05).direct_power,undefined,'a hand on the sticks asks for a climb again');
 });
-// The aircraft follows its lever as measured: a steady climb inside the band, and only thrust outside it.
-function stick(lever,motion={}){
+// A stick on the table, in the air.
+function stick(motion={}){
   const device={index:0,id:'s',connected:true,axes:[0,0,0,0],buttons:[]},m=new ManualFlightInput({target:null,getGamepads:()=>[device]});
-  m.setSource('joystick');m.start();m.motion={airborne:true,climb:0,rise:60,height:NaN,tilt:0,speed:0,...motion};
-  m.push=value=>{device.axes[3]=1-2*(value*(1-2*.04)+.04);m.padState=null;return m;};
-  return m.push(lever);
+  m.start();m.motion={airborne:true,climb:0,rise:60,height:NaN,tilt:0,speed:0,power:.66,...motion};
+  m.push=value=>{device.axes[3]=1-2*(value*(1-2*.04)+.04);m.padState=null;return m.update(.05);};
+  return m;
 }
-test('every part of the lever is worth the same climb, the height is held in the middle',()=>{
-  const steps=[];for(let at=.54;at<1.001;at+=.02)steps.push(climbOfLever(at)-climbOfLever(at-.02));
-  assert.ok(Math.max(...steps)-Math.min(...steps)<1e-9);
-  assert.equal(climbOfLever(1),GRADE.climb_mps);assert.equal(climbOfLever(0),-GRADE.climb_mps);assert.equal(climbOfLever(.515),0);
-  for(const climb of [-4,-1.3,0,.4,2.5,4])assert.ok(Math.abs(climbOfLever(leverOfClimb(climb))-climb)<1e-9);
-  assert.equal(stick(.5).update(.05).throttle,LEVER.hold);
-  const slow=stick(.56).update(.05).throttle,down=stick(.44).update(.05).throttle;
-  assert.ok(slow>LEVER.hold&&slow<=.13,'a slow climb is the flight\'s own');assert.ok(down<LEVER.hold&&down>=.07);
+test('the lever of a stick is the thrust itself, whatever the aircraft does',()=>{
+  for(const motion of [{airborne:false},{},{climb:12},{climb:-20},{height:2,climb:-6},{tilt:40}]){
+    const m=stick(motion);m.setSource('joystick');m.pickup=null;
+    for(const at of [0,.1,.37,.5,.66,1]){
+      const c=m.push(at);assert.ok(Math.abs(c.throttle-at)<1e-9,`${at} with ${JSON.stringify(motion)}: ${c.throttle}`);assert.equal(c.direct_power,true);
+    }
+  }
 });
-test('beyond the band the lever gives the thrust that is missing, and takes it back before the climb is reached',()=>{
-  const settle=(m,climb)=>{m.motion={...m.motion,climb};let c;for(let i=0;i<40;i++)c=m.update(.05);return c.throttle;};
-  const up=stick(1),missing=settle(up,0),there=settle(up,3.9);
-  assert.ok(missing>there&&missing<=GRADE.up_most&&there>=GRADE.up_least);
-  assert.ok(settle(up.push(.5),4)<.07,'let go at full climb it brakes');
-  assert.equal(settle(up,0),LEVER.hold,'and then holds');
-  const descent=stick(0);for(const climb of [0,-2,-4,-6]){const lever=settle(descent,climb);assert.ok(lever>0,'never the motor cutoff in the air');}
-  const early=stick(1);early.motion.climb=0;for(let climb=0;climb<3.2;climb+=.1){early.motion={...early.motion,climb};early.update(.05);}
-  assert.ok(early.throttle<settle(stick(1),3.2),'a climb that is still growing gets less');
-});
-test('the lever on the deck, close over it, on the wing and under a hold',()=>{
-  const deck=[0,.1,.25,.4,.48].map(at=>stick(at,{airborne:false,rise:0}).update(.05).throttle);
-  assert.equal(deck[0],0);assert.ok(deck.every((v,i)=>!i||v>deck[i-1])&&deck.at(-1)<=LEVER.idle,'the rotors run up evenly and it stays down');
-  assert.ok(stick(.56,{airborne:false,rise:0}).update(.05).throttle>LEVER.idle,'past the middle it lifts off');
-  assert.equal(stick(0,{height:2}).update(.05).throttle,.07,'over a deck it sinks at walking pace');
-  const wing=[0,.5,1].map(at=>{const m=stick(at);m.setMode('fixed_wing');return Math.sqrt(m.update(.05).throttle);});
-  assert.ok(Math.abs(wing[0]-LEVER.wing_least)<1e-9&&Math.abs(wing[2]-1)<1e-9&&Math.abs(wing[1]-(wing[0]+wing[2])/2)<.001,'the speed is even too');
-  const low=stick(.5,{airborne:false,rise:0});low.setMode('fixed_wing');assert.ok(low.update(.05).throttle<=LEVER.idle,'on the deck the wing is not power');
-  const held=stick(.5);const kept=held.update(.05).throttle;held.motion={...held.motion,kept:true};
-  assert.equal(held.push(.51).update(.05).throttle,kept,'a hold is not let go by a trembling hand');
-  for(const at of [.6,.4])assert.ok(Math.abs(held.push(at).update(.05).throttle-kept)>.06,'and is by a hand that moves it');
+test('a stick taken in the air has the aircraft once its lever meets the thrust that carries it',()=>{
+  const m=stick();m.setSource('screen');m.setThrottle(LEVER.hold);assert.equal(m.leverAt,.66,'the lever shows the thrust, not the number of the hold');
+  m.setSource('joystick');
+  for(const at of [0,.3,.6]){const c=m.push(at);assert.equal(c.throttle,LEVER.hold,'it still holds its height');assert.equal(c.direct_power,undefined);}
+  const taken=m.push(.7);assert.ok(Math.abs(taken.throttle-.7)<1e-9);assert.equal(taken.direct_power,true);
+  assert.equal(m.push(0).throttle,0,'and all the way down stops the motors');
 });

@@ -1159,14 +1159,12 @@
   },
   {
     "ko": [
-      "조이스틱 스로틀의 반응을 0~100% 전 구간에서 고르게 맞췄습니다. 50%에서 고도를 유지하고, 위로 밀수록 상승, 당길수록 하강합니다.",
-      "순항 중에는 스로틀 0~100%가 가장 느린 순항 속도에서 최고 속도까지 고르게 대응합니다.",
-      "착륙장 가까이에서는 스로틀을 끝까지 내려도 천천히 내려앉습니다."
+      "조이스틱 스로틀이 실제 추력에 그대로 대응합니다. 0%는 모터 정지, 100%는 최대 추력이고 그 사이는 추력이 고르게 늘어납니다.",
+      "고도가 유지되는 위치는 추력과 무게가 같아지는 곳이며 기체마다 다릅니다. 상승률과 하강률에는 제한이 없습니다."
     ],
     "en": [
-      "The joystick throttle now responds evenly from 0 to 100%. At 50% the aircraft holds its height; push for a climb, pull for a descent.",
-      "In cruise, 0 to 100% covers the slowest to the fastest cruise speed evenly.",
-      "Close to a landing pad the aircraft settles slowly even with the throttle fully down."
+      "The joystick throttle is now the thrust itself: 0% stops the motors, 100% is all they give, and it grows evenly in between.",
+      "The aircraft holds its height where thrust equals weight, a different position for each aircraft. Climb and descent have no limit."
     ]
   }
 ]

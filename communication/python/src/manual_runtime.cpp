@@ -14,6 +14,7 @@ using engine::contracts::PilotVehicleCommand;
 CockpitOutput CockpitPhysics::Fly(const PilotVehicleCommand& command, int ticks) {
   const PilotGuidanceGoal goal = command.guidance.value_or(PilotGuidanceGoal{});
   Guide(command.guidance.has_value(), goal.heading_deg, goal.down_m, goal.speed_mps);
+  SetDirectPower(command.direct_power);
   return Step({.throttle = command.throttle,
                .roll = command.roll,
                .pitch = command.pitch,
@@ -36,6 +37,7 @@ ManualLibrary::ManualLibrary(const std::filesystem::path& file) {
   library.TakeIf(functions_.create_weather_v1, "create_weather_v1");
   library.TakeIf(functions_.set_wind_v1, "set_wind_v1");
   library.TakeIf(functions_.guidance, "guidance");
+  library.TakeIf(functions_.direct_power, "direct_power");
   library.TakeIf(functions_.operating_speed, "operating_speed");
   library.TakeIf(functions_.collective, "collective");
   library.TakeIf(functions_.control_surfaces, "control_surfaces");
@@ -91,6 +93,14 @@ void ManualRuntime::Guide(bool enabled, double heading_deg, double down_m, doubl
     Accepted(library_->Functions().guidance(flight_, enabled ? 1 : 0, heading_deg, down_m, speed_mps));
   } else if (enabled) {
     throw std::runtime_error("AP native library rebuild required");
+  }
+}
+
+void ManualRuntime::SetDirectPower(bool enabled) {
+  if (const auto set = library_->Functions().direct_power) {
+    Accepted(set(flight_, enabled ? 1 : 0));
+  } else if (enabled) {
+    throw std::runtime_error("스로틀 직접 추력을 위해 수동 비행 엔진을 다시 빌드하세요");
   }
 }
 

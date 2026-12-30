@@ -38,12 +38,11 @@ test('육안: a person stands inside the edge of the deck, clear of its pads, on
 test('what the keys know of the flight: height over the start, climb, and the height over a deck close by',()=>{
   const plan={legs:[{path:[[127,37.5,100],[127.01,37.5,300]]},{path:[[127.1,37.6,320],[127.1,37.6,80]]}]};
   const at=(longitude,latitude,altitude_m)=>({airborne:true,tilt_deg:12,speed_mps:20,velocity_ned_mps:[0,0,-3],position:{longitude,latitude,altitude_m}});
-  assert.deepEqual(motionOf(at(127,37.5,140),plan),{airborne:true,tilt:12,speed:20,climb:3,rise:40,height:40,held:null,kept:false});
+  assert.deepEqual(motionOf(at(127,37.5,140),plan),{airborne:true,tilt:12,speed:20,climb:3,rise:40,height:40,held:null,power:null});
   const far=motionOf(at(127.05,37.55,300),plan);
   assert.equal(far.rise,200);assert.ok(Number.isNaN(far.height),'no deck near');
   assert.equal(motionOf(at(127.1,37.6,90),plan).height,10,'the deck it lands on');
   assert.equal(motionOf({...at(127,37.5,140),actuator_observation:{commanded_speed_mps:60.19}},plan).held,60.19,'the speed the wing keeps, as the flight says it');
-  for(const flown of [{autopilot:{enabled:true}},{hold:{mode:'altitude'}}])assert.equal(motionOf({...at(127,37.5,140),...flown},plan).kept,true,'somebody else keeps the height');
   assert.equal(motionOf(null,plan),null);assert.ok(Number.isNaN(motionOf(at(127,37.5,140),null).rise));
 });
 

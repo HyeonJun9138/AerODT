@@ -70,6 +70,8 @@ class CockpitPhysics {
   // Holds this heading, height and speed by itself from the next step on, or (not `enabled`) follows the stick again.
   virtual void Guide(bool enabled, double heading_deg, double down_m, double speed_mps) = 0;
   [[nodiscard]] virtual bool CanGuide() const = 0;  // an older library cannot
+  // Whether the throttle is the share of the thrust the rotors give (0: motors off), or asks for a height and a climb.
+  virtual void SetDirectPower(bool enabled) = 0;
   // The speed on the wing that full throttle means.
   virtual void SetOperatingSpeed(double speed_mps) = 0;
 
@@ -103,6 +105,7 @@ struct ManualFunctions {
   LibraryFunction<void*(double heading_deg, const double* weather, int count)> create_weather_v1;
   LibraryFunction<int(void* flight, double north_mps, double east_mps, double down_mps)> set_wind_v1;
   LibraryFunction<int(void* flight, int enabled, double heading_deg, double down_m, double speed_mps)> guidance;
+  LibraryFunction<int(void* flight, int enabled)> direct_power;
   LibraryFunction<int(void* flight, double speed_mps)> operating_speed;
   LibraryFunction<double(void* flight)> collective;
   LibraryFunction<int(void* flight, double* degrees, int count)> control_surfaces;
@@ -136,6 +139,7 @@ class ManualRuntime final : public CockpitPhysics {
   CockpitOutput Step(const StickInput& stick, int ticks) override;
   void Guide(bool enabled, double heading_deg, double down_m, double speed_mps) override;
   [[nodiscard]] bool CanGuide() const override { return static_cast<bool>(library_->Functions().guidance); }
+  void SetDirectPower(bool enabled) override;
   void SetOperatingSpeed(double speed_mps) override;
   void SetGround(double down_m) override;
   void AddDeck(std::span<const std::array<double, 2>> outline_ne_m, double down_m) override;

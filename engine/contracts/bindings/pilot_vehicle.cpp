@@ -58,7 +58,7 @@ PilotVehicleCommand CommandFrom(const py::object& command_id, const py::object& 
                                 const py::object& expires_at_s, const py::object& throttle, const py::object& roll,
                                 const py::object& pitch, const py::object& yaw, const py::object& flight_mode,
                                 std::optional<std::string> flight_id, const std::optional<PilotGuidanceGoal>& guidance,
-                                const py::object& schema_version) {
+                                const py::object& schema_version, bool direct_power) {
   PilotVehicleCommand command;
   command.schema_version = schema_version.equal(py::int_(PilotVehicleCommand::kSchemaVersion)) ? command.kSchemaVersion : 0;
   command.command_id = TextFrom(command_id);
@@ -70,6 +70,7 @@ PilotVehicleCommand CommandFrom(const py::object& command_id, const py::object& 
   command.sequence = PyLong_CheckExact(sequence.ptr()) ? sequence.cast<std::int64_t>() : 0;
   command.flight_id = std::move(flight_id);
   command.guidance = guidance;
+  command.direct_power = direct_power;
   const auto check = [&] { command.Validate(); };
   command.issued_at_s = command.expires_at_s = NumberFrom(issued_at_s, check);
   using Number = std::pair<const py::object*, double PilotVehicleCommand::*>;
@@ -199,7 +200,8 @@ AERODT_PYTHON_BINDING(pilot_vehicle) {
       .def(py::init(&CommandFrom), py::arg("command_id"), py::arg("pilot_id"), py::arg("vehicle_id"), py::arg("source"),
            py::arg("sequence"), py::arg("issued_at_s"), py::arg("expires_at_s"), py::arg("throttle"), py::arg("roll"),
            py::arg("pitch"), py::arg("yaw"), py::arg("flight_mode"), py::arg("flight_id") = py::none(),
-           py::arg("guidance") = py::none(), py::arg("schema_version") = PilotVehicleCommand::kSchemaVersion)
+           py::arg("guidance") = py::none(), py::arg("schema_version") = PilotVehicleCommand::kSchemaVersion,
+           py::arg("direct_power") = false)
       .def_readonly("command_id", &PilotVehicleCommand::command_id)
       .def_readonly("pilot_id", &PilotVehicleCommand::pilot_id)
       .def_readonly("vehicle_id", &PilotVehicleCommand::vehicle_id)
@@ -212,6 +214,7 @@ AERODT_PYTHON_BINDING(pilot_vehicle) {
       .def_readonly("pitch", &PilotVehicleCommand::pitch)
       .def_readonly("yaw", &PilotVehicleCommand::yaw)
       .def_readonly("flight_mode", &PilotVehicleCommand::flight_mode)
+      .def_readonly("direct_power", &PilotVehicleCommand::direct_power)
       .def_readonly("flight_id", &PilotVehicleCommand::flight_id)
       .def_readonly("guidance", &PilotVehicleCommand::guidance)
       .def_readonly("schema_version", &PilotVehicleCommand::schema_version)

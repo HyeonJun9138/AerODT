@@ -49,13 +49,14 @@ namespace {
 // The parts of a PilotVehicleCommand the aircraft is told.
 [[nodiscard]] PilotVehicleCommand CommandOf(const py::handle& command) {
   static const Key kThrottle("throttle"), kRoll("roll"), kPitch("pitch"), kYaw("yaw"), kFlightMode("flight_mode"),
-      kGuidance("guidance"), kHeading("heading_deg"), kDown("down_m"), kSpeed("speed_mps");
+      kDirect("direct_power"), kGuidance("guidance"), kHeading("heading_deg"), kDown("down_m"), kSpeed("speed_mps");
   PilotVehicleCommand told;
   told.throttle = Real(Attribute(command, kThrottle));
   told.roll = Real(Attribute(command, kRoll));
   told.pitch = Real(Attribute(command, kPitch));
   told.yaw = Real(Attribute(command, kYaw));
   told.flight_mode = Text(Attribute(command, kFlightMode));
+  told.direct_power = Truthy(Attribute(command, kDirect));
   if (const py::object goal = Attribute(command, kGuidance); !goal.is_none()) {
     told.guidance =
         PilotGuidanceGoal{Real(Attribute(goal, kHeading)), Real(Attribute(goal, kDown)), Real(Attribute(goal, kSpeed))};
@@ -117,6 +118,8 @@ AERODT_PYTHON_BINDING(manual_runtime) {
            py::arg("speed") = 0.0)
       .def_property_readonly("guidance_writer", &ManualRuntime::CanGuide,
                              "Whether it follows a goal; an older library does not.")
+      .def("direct_power", &ManualRuntime::SetDirectPower, py::arg("enabled"),
+           "Whether the throttle is the share of the thrust, 0 with the motors off, or asks for a height and a climb.")
       .def("operating_speed", &ManualRuntime::SetOperatingSpeed, py::arg("speed"))
       .def("surface", &ManualRuntime::SetGround, py::arg("down"))
       .def(

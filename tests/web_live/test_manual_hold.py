@@ -300,3 +300,17 @@ def test_a_hold_and_the_route_autopilot_do_not_both_have_the_stick():
             assert "유지 사용" in flight.autopilot.reason
         finally:
             flight.close("stopped")
+
+
+def test_a_hold_taken_from_a_lever_that_is_the_thrust_begins_where_the_height_is_held():
+    # The number of a stick (0.66 carries a KP-2A) is far too much for the lever a hold moves, whose middle is at 0.10.
+    pilot = {**NEUTRAL, "throttle": .66, "direct_power": True}
+    hold = ManualHold()
+    hold.engage(ALTITUDE, sample(), pilot)
+    level = hold.update(sample(), pilot, .05)
+    assert level["throttle"] == pytest.approx(.10) and not level.get("direct_power")
+    # Whatever climb it is taken in, the motors keep turning: without them nothing holds it upright.
+    assert hold.update(sample(velocity_ned_mps=[0, 0, -20.0]), pilot, .05)["throttle"] == pytest.approx(.05)
+    # The hand has it back as soon as it moves the lever.
+    assert hold.update(sample(), {**pilot, "throttle": .73}, .05) is None
+    assert hold.mode == OFF

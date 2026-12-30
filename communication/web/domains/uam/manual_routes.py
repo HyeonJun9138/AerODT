@@ -64,7 +64,10 @@ def validate_command(body):
         if isinstance(value,bool) or not isinstance(value,(float,int)) or not math.isfinite(value) or not lo<=value<=hi:raise ValueError(key)
         out[key]=value
     if body.get('flight_mode') not in ('fixed_wing','multirotor'):raise ValueError('flight_mode')
-    out['flight_mode']=body['flight_mode'];return out
+    out['flight_mode']=body['flight_mode']
+    # A lever that is the thrust itself: a stick or the one of the cabin. Keys and touch ask for a height and a climb.
+    if body.get('direct_power') is True:out['direct_power']=True
+    return out
 
 def message_text(message):
     """A message as JSON text. The sample of a flight writes itself, in C++; everything else is written as send_json would."""

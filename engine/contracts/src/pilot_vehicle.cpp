@@ -51,7 +51,7 @@ void PilotVehicleCommand::Validate() const {
 }
 
 Json PilotVehicleCommand::ToRecord() const {
-  return Json::Object({{"schema_version", schema_version},
+  Json record = Json::Object({{"schema_version", schema_version},
                        {"message_type", "pilot_vehicle_command"},
                        {"direction", "pilot_to_runtime"},
                        {"command_id", command_id},
@@ -68,6 +68,8 @@ Json PilotVehicleCommand::ToRecord() const {
                        {"yaw", yaw},
                        {"flight_mode", flight_mode},
                        {"guidance", guidance ? guidance->ToRecord() : Json(nullptr)}});
+  if (direct_power) record.Set("direct_power", true);  // named only when it is so: the records before 2026-12-31 have no such name
+  return record;
 }
 
 Telemetry::Telemetry(const PilotSample& sample)

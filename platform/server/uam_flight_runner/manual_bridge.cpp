@@ -43,6 +43,8 @@ struct Manual {
  double hold_down{}, cruise_trim{};bool altitude_hold{};
  bool guided{};double guidance_heading{},guidance_down{},guidance_speed{},speed_integral{};
  double operating_speed{}, commanded_speed{};
+ // The lever of a hand is the thrust itself: 0 is no motor, 1 all they give. No height is held for it and no climb limited.
+ bool direct_power{};
  double cruise_pitch(double raw_pitch,double down,double down_speed,double speed,bool wing){
   const bool eligible=wing&&actual_tilt>85&&speed>25;
   // Cubic outer-stick authority: retain centre sensitivity, reach 20 degrees
@@ -168,10 +170,11 @@ struct Manual {
    const auto& cfg=vehicle->Config();
    const auto& manual=cfg.simple_flight.manual_control;
    const auto& vertical=cfg.simple_flight.manual_vertical;
+   const bool direct=direct_power&&!guided;
    constexpr double deck_limit=.102;  // Neutral plus the lever's noise band.
-   const bool deck_power=(vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=deck_limit;
+   const bool deck_power=!direct&&(vehicle->IsGrounded()||s.time.elapsed.count()==0)&&input[0]<=deck_limit;
    const bool spool=deck_power&&input[0]>0&&manual.physical_attitude&&!guided&&vertical.velocity_p>0;
-   if(manual.physical_attitude&&!guided){
+   if(manual.physical_attitude&&!guided&&!direct){
     // Keep the lever's fine vertical-speed band. Coarse power scales around
     // this aircraft's hover collective, not the former 10 kg thrust budget.
     thrust=input[0]<=.1 ? hover_collective*input[0]/.1 :
@@ -184,7 +187,7 @@ struct Manual {
    // Lever policy: 10% neutral (+/-0.2% noise band); 7..13% fine speed.
    // Outside that band fade back to direct collective, preserving cutoff and
    // high power. On the ground neutral/below stays idle, never auto-launches.
-   const double authority=guided||vertical.velocity_p<=0||deck_power ? 0. :
+   const double authority=guided||direct||vertical.velocity_p<=0||deck_power ? 0. :
        smooth((input[0]-.04)/.03)*(1-smooth((input[0]-.13)/.07))*
        (1-smooth(actual_tilt/30.));
    if(authority>0){
@@ -197,7 +200,9 @@ struct Manual {
         hover_collective,cfg.fast_physics.gravity_ned_mps2.Norm(),dt,vertical);
     thrust=thrust*(1-authority)+assisted*authority;
    }else vertical_controller.Reset();
-   collective+=std::clamp(thrust-collective,-dt*manual.collective_slew_per_s,dt*manual.collective_slew_per_s);
+   // The motors have their own lag. A lever that is the thrust gets no other one.
+   if(direct)collective=thrust;
+   else collective+=std::clamp(thrust-collective,-dt*manual.collective_slew_per_s,dt*manual.collective_slew_per_s);
    // A key is all or nothing: the stick follows it softly, but not so slowly that the aircraft seems to drag. With .45 s it was
    // level two seconds after a key had been let go, for the brake below waits until the stick is back (2026-12-30).
    const double alpha=1-std::exp(-dt/.18);
@@ -220,7 +225,7 @@ struct Manual {
    }
    simulation::environment::FlatGroundContactModel ground({.ground_plane_down_m=plane,.body_ground_clearance_m=vehicle->Config().body_ground_clearance_m});
    const bool taxi=authority==0&&std::abs(feet-plane)<.15&&v.z>=-.2&&
-       (collective<=.10||(spool&&collective<hover_collective));
+       (collective<=.10||((spool||direct)&&collective<hover_collective));
    if(taxi){tilt=0;stick_roll=0;stick_pitch=0;}
    // Ground movement is an explicit slow training assist, never a free-flight teleport.
    auto tick=[&]()->runtime::UamTickResult {
@@ -336,6 +341,12 @@ API int aerodt_manual_guidance(void*h,int enabled,double heading_deg,double down
   throw std::invalid_argument("invalid manual guidance");
  auto&m=*static_cast<Manual*>(h);if(m.guided!=(enabled!=0)){m.altitude_hold=false;m.speed_integral=0;}
  m.guided=enabled!=0;m.guidance_heading=heading_deg*pi/180;m.guidance_down=m.origin+down;m.guidance_speed=speed;return 1;
+ }catch(const std::exception&e){failure=e.what();return 0;}}
+
+// Whether the lever is the thrust (a stick, the lever of the cabin) or asks for a height and a climb (keys, touch, a hold).
+API int aerodt_manual_direct_power(void*h,int enabled){try{
+ if(!h||(enabled!=0&&enabled!=1))throw std::invalid_argument("invalid direct power");
+ static_cast<Manual*>(h)->direct_power=enabled!=0;return 1;
  }catch(const std::exception&e){failure=e.what();return 0;}}
 
 API double aerodt_manual_collective(void*h){return h?static_cast<Manual*>(h)->collective:0;}

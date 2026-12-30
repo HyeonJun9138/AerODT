@@ -27,5 +27,6 @@ class ManualRuntime(_native.ManualRuntime):
         if not isinstance(command, PilotVehicleCommand):
             raise TypeError('PilotVehicleCommand required')
         goal = command.guidance
+        self.direct_power(command.direct_power)
         self.guidance(goal is not None, goal.heading_deg if goal else 0, goal.down_m if goal else 0, goal.speed_mps if goal else 0)
         return self.step(command.throttle, command.roll, command.pitch, command.flight_mode == 'fixed_wing', steps, yaw=command.yaw)

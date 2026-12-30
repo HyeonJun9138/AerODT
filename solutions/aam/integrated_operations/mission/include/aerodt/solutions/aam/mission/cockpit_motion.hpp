@@ -24,6 +24,7 @@ struct PilotInput {
   double pitch{};     // nose up is positive
   double yaw{};
   std::string flight_mode{"multirotor"};  // what the pilot asks for; the other one is "fixed_wing"
+  bool direct_power{};                    // the throttle is the thrust itself: a stick or the lever of the cabin
 };
 
 // The last sample of the aircraft, as far as somebody who writes the stick has to look at it.

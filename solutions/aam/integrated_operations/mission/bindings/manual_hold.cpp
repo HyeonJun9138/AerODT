@@ -53,6 +53,7 @@ namespace {
     if (value) flown[py::handle(axis.ptr())] = *value;
   };
   put(kThrottle, stick->throttle);
+  if (stick->throttle) flown.attr("pop")("direct_power", py::none());  // the lever of a hold asks for a height
   put(kPitch, stick->pitch);
   put(kRoll, stick->roll);
   return flown;

@@ -61,6 +61,7 @@ HoldMode HoldModeOf(std::string_view name) {
 
 PilotInput HoldStick::Over(PilotInput pilot) const {
   pilot.throttle = throttle.value_or(pilot.throttle);
+  if (throttle) pilot.direct_power = false;  // the lever of a hold asks for a height
   pilot.pitch = pitch.value_or(pilot.pitch);
   pilot.roll = roll.value_or(pilot.roll);
   return pilot;
@@ -94,7 +95,9 @@ void ManualHold::Engage(HoldMode mode, const AircraftMotion* last, const PilotIn
   if (const auto refusal = Refusal(mode, last, pilot, ground_locked)) throw std::invalid_argument(*refusal);
   target_ = last->position;
   entry_throttle_ = ClampOf(pilot.throttle, 0, 1);
-  trim_ = entry_throttle_;
+  // A lever that is the thrust says nothing of the one the hold moves: that one begins where the height is held.
+  trim_ = pilot.direct_power ? kLevelLever : entry_throttle_;
+  least_ = pilot.direct_power ? kLeastLever : 0.0;
   mode_ = mode;
   reason_ = mode == HoldMode::kAltitude ? "고도 유지" : "위치 유지";
 }
@@ -157,7 +160,7 @@ double ManualHold::WantedClimb(const AircraftMotion& last) const {
 
 double ManualHold::Collective(double climb_error_mps, double step_s) {
   const double raw = trim_ + kClimbGain * climb_error_mps;
-  const double output = ClampOf(raw, 0.0, 1.0);
+  const double output = ClampOf(raw, least_, 1.0);
   // The trim is where the collective has to sit to stay level, and only the aircraft knows it: engaging in a climb hands
   // over one far too high. Measured on the shipped airframe, hover is about 0.135 of the lever and a tenth of lever is worth
   // some thirteen metres a second of climb, so a hold engaged at 0.6 has to travel a very long way, which is why the trim is

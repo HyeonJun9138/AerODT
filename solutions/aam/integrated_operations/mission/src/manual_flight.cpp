@@ -230,6 +230,7 @@ PilotVehicleCommand ManualFlight::CommandOf(const PilotInput& flown, const std::
       .pitch = flown.pitch,
       .yaw = flown.yaw,
       .flight_mode = flown.flight_mode,
+      .direct_power = flown.direct_power,
       .flight_id = plan_.flight_id,
       .guidance = goal,
   };
