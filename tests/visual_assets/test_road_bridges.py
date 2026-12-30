@@ -1,4 +1,4 @@
-"""The two verified missing decks need an open underpass and independent approach geometry."""
+"""Inspect the shipped decks, including the heights on both sides of the river."""
 import hashlib
 import io
 import json
@@ -19,27 +19,99 @@ def test_only_verified_bridge_spans_are_added_and_versioned():
     source = json.loads((ASSETS / "street_lights/pavement_sources.json").read_bytes())
     assert index["source_sha256"] == source["input_sha256"]
     assert index["license"] == source["license"]
-    assert set(index["places"]) == {"vp013"}
+    assert set(index["places"]) == {"vp001", "vp002", "vp013"}
+    assert index["places"]["vp001"]["bridges"] == [453143060, 453143057]
+    assert index["places"]["vp002"]["bridges"] == [471814499, 471814501, 46619258, 1096256576]
+    for site, bridge in index["places"].items():
+        assert bridge.get("replaces_deck", False) is (site != "vp013")
+        tile = json.loads((FOLDER / site / "tileset.json").read_bytes())
+        assert tile["geometricError"] > 0 and tile["root"]["geometricError"] == 0
+        assert tile["root"]["content"]["uri"] == "bridges.glb?v=" + bridge["version"]
+        data = (FOLDER / site / "bridges.glb").read_bytes()
+        assert len(data) < (1536 if site == "vp002" else 1024) * 1024
+        assert hashlib.sha256(data).hexdigest()[:12] == bridge["version"]
     entry = index["places"]["vp013"]
     assert entry["bridges"] == [59054156, 59054158]
     assert entry["lanes_per_direction"] == 4
     assert 79 <= entry["length_m"] <= 85
-    tile = json.loads((FOLDER / "vp013/tileset.json").read_bytes())
-    assert tile["geometricError"] > 0 and tile["root"]["geometricError"] == 0
-    assert tile["root"]["content"]["uri"] == "bridges.glb?v=" + entry["version"]
-    data = (FOLDER / "vp013/bridges.glb").read_bytes()
-    assert len(data) < 1024 * 1024
-    assert hashlib.sha256(data).hexdigest()[:12] == entry["version"]
 
 
-def read_bridges():
-    data = (FOLDER / "vp013/bridges.glb").read_bytes()
+def read_bridges(site="vp013"):
+    data = (FOLDER / site / "bridges.glb").read_bytes()
     magic, version, size, n, chunk = struct.unpack_from("<4sIII4s", data)
     assert (magic, version, size, chunk) == (b"glTF", 2, len(data), b"JSON")
     gltf = json.loads(data[20:20+n])
-    assert len(gltf["meshes"]) == 2
+    assert len(gltf["meshes"]) == (1 if site == "vp001" else 2)
     assert all("bufferView" in image for image in gltf["images"])
     return gltf, data[28+n:]
+
+
+def section(site):
+    """Intersect vertical rays with all drawn triangles in the site's ENU frame."""
+    gltf, data = read_bridges(site)
+    root = json.loads((FOLDER / site / "tileset.json").read_bytes())["root"]
+    box = np.asarray(root["boundingVolume"]["box"])
+
+    def read(key):
+        spec = gltf["accessors"][key]
+        view = gltf["bufferViews"][spec["bufferView"]]
+        dtype = {5123: "<u2", 5125: "<u4", 5126: "<f4"}[spec["componentType"]]
+        cols = 3 if spec["type"] == "VEC3" else 1
+        return np.frombuffer(data, dtype, spec["count"] * cols, view["byteOffset"]).reshape(-1, 3)
+
+    faces = []
+    for mesh in gltf["meshes"]:
+        surface, = mesh["primitives"]
+        attrs = surface["attributes"]
+        enu = read(attrs["POSITION"])[:, [0, 2, 1]] * [1., -1., 1.]
+        assert np.allclose(np.linalg.norm(read(attrs["NORMAL"]), axis=1), 1.)
+        assert np.all(abs(enu - box[:3]) <= box[3::4])
+        faces.append(enu[read(surface["indices"])])
+    a, b, c = np.concatenate(faces).transpose(1, 0, 2)
+    u, v = b-a, c-a
+    det = u[:, 0]*v[:, 1] - u[:, 1]*v[:, 0]
+    valid = abs(det) > 1e-8
+    a, u, v, det = (x[valid] for x in (a, u, v, det))
+
+    def cut(x, y):
+        s = ((x-a[:, 0])*v[:, 1] - (y-a[:, 1])*v[:, 0]) / det
+        t = (u[:, 0]*(y-a[:, 1]) - u[:, 1]*(x-a[:, 0])) / det
+        hits = (s >= 0) & (t >= 0) & (s+t <= 1)
+        heights = a[:, 2] + u[:, 2]*s + v[:, 2]*t
+        assert hits.any(), (site, x, y)
+        return heights[hits]
+    return cut
+
+
+def test_seoul_bridge_joins_the_park_and_both_south_exits_above_olympic_daero():
+    cut = section("vp001")
+    # Park landing and the two diverging approaches follow the rendered ground.
+    assert 32.4 < max(cut(-280, -381)) < 33.1
+    assert 33.3 < max(cut(-547, -554)) < 33.9
+    assert 33.6 < max(cut(-525, -583)) < 34.3
+    # Both expressway carriageways run at ~32 m. No fill or pier in either lane.
+    for point in ((-456, -522), (-462, -514)):
+        assert min(cut(*point)) > 38.
+        assert 39.3 < max(cut(*point)) < 40.
+
+
+def test_tancheon_landings_ramps_and_lower_parking_lane():
+    cut = section("vp002")
+    assert 34. < max(cut(-123, -180)) < 34.7
+    assert 39. < max(cut(-376, -232)) < 39.8
+    assert 37.3 < max(cut(-444, 363)) < 38.
+    # The riverside parking aisle passes below the east joint, just before the T.
+    assert min(cut(-209, 385)) > 38.6
+    assert 39.4 < max(cut(-178, 389)) < 39.9
+    assert 38. < max(cut(-192, 486)) < 38.7
+    assert 44.5 < max(cut(-202, 572)) < 45.2
+    assert 46.5 < max(cut(-117, 646)) < 47.2
+    # On the curve the soffit spans the riverside parking aisle. Two
+    # bearing seats and piers reach the bank on either side of it.
+    assert min(cut(-222, 616.5)) > 46.
+    for point in ((-235.4, 630.1), (-213.7, 603.8)):
+        heights = cut(*point)
+        assert min(heights) < 37. and max(heights) > 47.
 
 
 def test_decks_are_in_bounds_upward_facing_and_keep_saimdang_ro_open():

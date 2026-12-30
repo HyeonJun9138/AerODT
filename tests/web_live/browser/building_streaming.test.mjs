@@ -52,6 +52,22 @@ test('a discarded photo city leaves no callbacks behind, including on late attac
   assert.ok(!part.aerodtRecovered&&!part.aerodtArrival&&part.customShader.isDestroyed());
 });
 
+test('photographed bridge replacement follows the loaded district independently of the towers',()=>{
+ const C=cesium(),tiles={},focus=new BuildingTileFocus(C,tiles,{textured:true});
+ focus.setRoadDeck('vp001');
+ focus.setSkyline(.5,.7);
+ assert.deepEqual(tiles.customShader.uniforms.u_citySwap.value,new C.Cartesian3(.5,.7,1));
+ focus.setAppearance({opacity:.72});
+ for(const [id,flag] of [['vp002',2],['vp013',0],['vp001',1],[null,0]]){
+  focus.setRoadDeck(id);
+  assert.equal(tiles.aerodtRoadDeck,flag);
+  assert.deepEqual(tiles.customShader.uniforms.u_citySwap.value,new C.Cartesian3(.5,.7,flag));
+ }
+ const plain={};
+ new BuildingTileFocus(C,plain,{textured:false}).setRoadDeck('vp002');
+ assert.equal(plain.aerodtRoadDeck,undefined);
+});
+
 test('a camera environment bounds native clipping and haze together, including hybrid mode',()=>{
  const C=cesium(),tiles={},focus=new BuildingTileFocus(C,tiles,{textured:true});
  focus.setAppearance({distance:'metro'});

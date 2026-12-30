@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {buildStreetPaths,laneOffset} from '../../../visualization/web/street_paths.js';
 import {StreetFlow} from '../../../visualization/web/street_flow.js';
 import {StreetFrames} from '../../../visualization/web/street_traffic_worker.js';
+import {trafficHeight,attachBridgeLanes} from '../../../visualization/web/street_traffic_data.js';
 import {selectTraffic} from '../../../visualization/web/street_visibility.js';
 import {trafficClock,trafficView,TrafficBudget,StreetTraffic} from '../../../visualization/web/street_traffic.js';
 import {siteFrame} from '../../../visualization/web/skyline_mesh.js';
@@ -150,6 +151,69 @@ test('shallow merging carriageways cannot both occupy the same estimated lanes u
   const arrivals=network.lanes.filter(l=>l.end.to===c);
   assert.deepEqual(new Set(arrivals.map(l=>l.edge.from.id)),new Set([1,2]));
   assert.equal(new Set(arrivals.map(l=>l.links[0].target)).size,arrivals.length);
+});
+
+test('a bridge must have two unique joints and cannot overwrite a parallel or existing lane',()=>{
+  const node=(x,y)=>({x,y,out:[]}),a=node(0,0),b=node(12,0),parallel=node(0,.25);
+  const graph={nodes:new Map([[1,a],[2,parallel]]),edges:[]};
+  const deck={x:0,y:0,u:1/6,v:0,left:[0,1],heights:[34,35,35],slope:[.04,.02,0]};
+  const stub={way:81,lanes:2,start:[0,0],end:[12,0],via:[[6,0]],approach:[],deck};
+  attachBridgeLanes(graph,[stub]);
+  assert.equal(graph.edges.length,0);
+  graph.nodes.set(3,b);
+  graph.nodes.set(4,node(0,0));
+  attachBridgeLanes(graph,[stub]);
+  assert.equal(graph.edges.length,0);
+  graph.nodes.delete(4);
+  attachBridgeLanes(graph,[stub,stub]);
+  assert.equal(graph.edges.length,1);
+  assert.equal(parallel.out.length,0);
+  const [edge]=a.out;
+  assert.equal(edge.to,b);
+  // Halfway to the next station each outer lane has its own crossfall.
+  assert.ok(Math.abs(trafficHeight(edge,3,-5,30)-34.35)<1e-6);
+  assert.ok(Math.abs(trafficHeight(edge,3,5,30)-34.65)<1e-6);
+  assert.equal(trafficHeight(edge,12,1,30),35);
+  assert.equal(trafficHeight(edge,12.1,1,30),30);
+});
+
+test('visible river spans carry traffic on the correct grade, even if the map loaded first',async()=>{
+  const {places}=JSON.parse(await readFile(new URL(
+    '../../../models/visual_assets/environment/road_bridges/index.json',import.meta.url)));
+  for(const [site,total,ways] of [['vp001',5,[453143060,453143057]],['vp002',6,[471814499,471814501]]]){
+    const bridges=places[site].traffic;
+    assert.deepEqual(bridges.map(b=>b.way),ways);
+    const {x,y,u,v}=bridges[0].deck,n=Math.hypot(u,v);
+    const eye={x:x+100*u/n,y:y+100*v/n};
+    const frames=new StreetFrames(false,request);
+    const before=await frames.sample({eye,seconds:6});
+    const onDeck=p=>p.deck?.heights;
+    assert.ok(!before.actors.some(onDeck));
+    const joined=await frames.sample({eye,seconds:6,bridges});
+    assert.ok(joined.actors.some(onDeck));
+    const {flow}=frames,network=flow.network;
+    const spans=network.lanes.filter(l=>l.edge.via);
+    assert.equal(spans.length,total);
+    for(const lane of spans){
+      assert.ok(lane.inbound>0&&lane.links.length>0);
+      assert.equal(lane.controls.length,0);
+      const {x,y}=lane.path[4];
+      const level=trafficHeight(lane.edge,x,y,30);
+      assert.ok(level>37&&level<41);
+      assert.equal(trafficHeight({},x,y,30),30);
+    }
+    if(site==='vp001'){
+      assert.equal(network.lanes.filter(l=>onDeck(l.edge)&&!l.edge.via).length,10);
+      assert.ok(spans.filter(l=>l.edge.id===-453143060).every(l=>l.links.every(k=>onDeck(k.target.edge))));
+    }
+    const moving=await frames.sample({eye,seconds:7});
+    assert.equal(flow.network,network);
+    assert.ok(moving.actors.some(a=>onDeck(a)&&joined.actors.some(b=>a.id===b.id&&Math.hypot(a.x-b.x,a.y-b.y)>1)));
+    assert.ok(flow.cars.length<=flow.limit);
+    const unloaded=await frames.sample({eye,seconds:7,bridges:null});
+    assert.ok(!unloaded.actors.some(onDeck));
+    assert.ok(!flow.network.lanes.some(l=>l.edge.via));
+  }
 });
 
 test('a moving camera retains nearby routes without duplicating seeded vehicle IDs',async()=>{

@@ -137,6 +137,17 @@ test('one line tells the clouds about the aircraft that is followed from outside
   assert.deepEqual(told, [[at, 1, true], [null, 2, true], [null, 3, false], [null, 4, false]]);
 });
 
+test('the actual deck and field clearings protect designed beds even after the photo cut expands', () => {
+  const {world: one} = world();
+  one.clearings = ['field'];
+  const rings = ['stadium', 'old building'], deckFootprints = ['terminal'];
+  one.setDecks({rings, deckFootprints});
+  assert.deepEqual(one.groves.options.rings(), [...rings, 'field']);
+  assert.deepEqual(one.groves.options.bedRings(), ['terminal', 'field']);
+  one.setDecks({rings: ['another deck']});
+  assert.deepEqual(one.groves.options.bedRings(), ['another deck', 'field']);
+});
+
 test('a picture is drawn with the numbers of the row it was given', () => {
   const {world: one, told} = world(), row = detailFor('low', null, {hand: false});
   one.setDetail(row);

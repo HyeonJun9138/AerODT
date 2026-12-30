@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 import build_road_lanes as lanes  # noqa: E402
+import jamsil_roads  # noqa: E402
 from build_street_lights import Frame  # noqa: E402
 
 ASSETS = ROOT / "models/visual_assets/environment/street_lights"
@@ -99,6 +100,52 @@ def records(data):
         north = (cell // 20 - 5) * 4096
         for x, y, ex, ey, at, flags in struct.iter_unpack("<hhhhHH", data[836 + first*12:836 + last*12]):
             yield (east + x/4, north + y/4), (east + ex/4, north + ey/4), at, flags
+
+
+def test_jamsil_stadium_and_bank_have_continuous_pavement_and_set_back_paint():
+    frame = Frame(126.85, 37.55)
+    origin = jamsil_roads.local(frame, (0., 0.))
+
+    def nearby(name):
+        for a, b, _, flags in records((ASSETS / f"capital_{name}.bin").read_bytes()):
+            if math.dist(a, origin) < 500:
+                yield a, b, flags
+
+    pavement = list(nearby("pavement"))
+    paint = list(nearby("lanes"))
+    stripes = list(nearby("crossings"))
+
+    def at(segments, point):
+        x, y = jamsil_roads.local(frame, point)
+        for (u, v), (r, s), flags in segments:
+            dx, dy = r-u, s-v
+            t = max(0., min(1., ((x-u)*dx + (y-v)*dy) / (dx*dx + dy*dy)))
+            if math.hypot(u+t*dx-x, v+t*dy-y) < .5:
+                yield flags
+
+    # Quarter-metre road widths, total lanes and lanes in the opposite direction.
+    for point, width, count, back in (
+            ((-118., -35.), 54, 4, 2), ((-45., 146.25), 27, 2, 1),
+            ((119., 97.), 32, 2, 1), ((127., 57.), 54, 4, 2), ((140.79, -13.78), 75, 6, 3)):
+        assert width in [f >> 8 for f in at(pavement, point)]
+        assert width << 8 | back << 4 | count in at(paint, point)
+    # Keep the roundabout's central island and the two driveways free of lane paint.
+    assert not list(at(pavement, (111.5, 147.7)))
+    for point in ((111.5, 130.15), (90., -91.5), (97., 22.)):
+        assert list(at(pavement, point))
+        assert not list(at(paint, point))
+    for point, _, span, width, one_way in jamsil_roads.CROSSINGS:
+        assert not list(at(paint, point))
+        flag, = at(stripes, point)
+        assert flag >> 8 == round(width*4)
+        assert flag & 255 == (32 if one_way else 8)
+        assert round(span*4) in [f >> 8 for f in at(pavement, point)]
+    # The newer bank road shares a crossing with the mapped slip.
+    # On the encoded grid both halves meet at one and the same point.
+    joint = jamsil_roads.local(frame, (-102.76, -153.92))
+    ends = [(a, b) for a, b, _ in stripes if min(math.dist(a, joint), math.dist(b, joint)) < 1.5]
+    assert len(ends) == 2
+    assert set(ends[0]).intersection(ends[1])
 
 
 def test_capital_marks_are_compact_and_keep_correct_bus_direction_and_dash_phase():

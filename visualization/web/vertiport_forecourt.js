@@ -30,7 +30,7 @@ const STREET_M = 0.8, RAIL_FROM_M = 0.7, TERRACE_FROM_M = 2.2;
 const STAIR_MOST_M = 13, RISER = 0.165, TREAD = 0.3, FLIGHT = 12, LANDING = 1.4, LIFT_M = 2.3;
 
 export const FORECOURT_COLOURS = {
-  plaza: '#a5a399', plazaBand: '#85857e', asphalt: '#55595b', marking: '#e9e9e2', tactile: '#d3ab45', lawn: '#6b7a50',
+  plaza: '#a5a399', plazaBand: '#85857e', asphalt: '#514f50', marking: '#e9e9e2', tactile: '#d3ab45', lawn: '#6b7a50',
   plinthWall: '#a39c8d', plinthCap: '#c9c5b8', sedge: '#7b8a52', heath: '#5d7050', tread: '#b4b1a6', liftGlass: '#4f6f78', void: '#262d31', guard: '#bfe1ea', rail: '#aab3b6', post: '#6d777b',
   carGlass: '#33474f', tyre: '#24282a', tail: '#a92d28', signBoard: '#2b3539', signBlue: '#24688a', reveal: '#424e53',
   cap: '#a1b0b4', mullion: '#c2cacc', slot: '#4f6f78', coreTrim: '#ad715a', mast: '#6f7a7f', skin: '#cf9f82', hair: '#2d2521', clothShoe: '#2b2d30',

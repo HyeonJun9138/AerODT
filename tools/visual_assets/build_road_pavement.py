@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from build_street_lights import DEST, RANKS, REGIONS, SOURCE, Grid, road_segments, road_type
+import jamsil_roads
 
 # A carriageway may be a separate mapped busway. Small access roads are
 # common around the airports, stations and apartment complexes.
@@ -102,6 +103,8 @@ def build(pbf, dest=DEST):
             continue
         if abs(way.nodes[0].lon - grid.lon) > .58 or abs(way.nodes[0].lat - grid.lat) > .29:
             continue
+        if way.id == jamsil_roads.REALIGNED:
+            continue
         profile = pavement(way.tags)
         if not profile or any(not n.location.valid() for n in way.nodes):
             continue
@@ -109,6 +112,9 @@ def build(pbf, dest=DEST):
         path = [grid.frame.local(n.lon, n.lat) for n in way.nodes]
         for x, y, ex, ey, at, flags in road_segments(path, road):
             grid.add_line(x, y, ex, ey, at, flags | (width << 8))
+    for street in jamsil_roads.STREETS:
+        for x, y, ex, ey, at, flags in street.lines(grid.frame):
+            grid.add_line(x, y, ex, ey, at, flags | (round(street.width*4) << 8))
     dest.mkdir(parents=True, exist_ok=True)
     with pbf.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -117,7 +123,8 @@ def build(pbf, dest=DEST):
         "copyright": "https://www.openstreetmap.org/copyright",
         "license": "https://opendatacommons.org/licenses/odbl/1-0/",
         "input": SOURCE + pbf.name, "input_sha256": digest,
-        "description": "Mapped carriageways. Widths estimated from lanes or road class where missing.",
+        "description": "Mapped carriageways. Widths estimated from lanes or road class where missing. "
+                       "Jamsil includes visual estimates of the stadium approaches and Tancheondong-ro during construction.",
         "capital": grid.write_lines(dest / "capital_pavement.bin"),
         "stone": stone_samples(dest),
     }

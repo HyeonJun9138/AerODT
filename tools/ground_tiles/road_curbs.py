@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 sys.path.insert(0, str(ROOT / "tools/ground_tiles"))
 from build_road_pavement import PAVED_CLASSES, pavement  # noqa: E402
+import jamsil_roads  # noqa: E402
 from building_fit import LocalDem, rendered_ground  # noqa: E402
 from tree_tiles import ecef, enu_frame, tree_glb  # noqa: E402
 
@@ -152,14 +153,27 @@ def sites(pbf):
                              & ((centres - points.max(axis=0)) * scales < RADIUS + 35).all(axis=1))
         if not len(hit):
             continue
+        if way.id == jamsil_roads.REALIGNED:
+            continue
         spec = pavement(way.tags)
-        if not spec or spec[0].bridge:
+        if not spec:
+            continue
+        # A mapped bridge can meet its approach at an angle. Trim the
+        # pavement with the actual span to avoid a lip across the joint.
+        crossing = way.id in (471814499, 471814501, 46619258, 1096256576, 453143060, 453143057)
+        if spec[0].bridge and not crossing:
             continue
         for i in hit:
             line = sp.LineString((points - centres[i]) * scales[i])
             if line.length > .1 and line.distance(sp.Point(0, 0)) < RADIUS + 30:
-                roads[i].append((line, spec[1] / 8., sides(way.tags)))
-    return zip(places, centres, scales, roads)
+                walk = (1,) if way.id in jamsil_roads.PARKING_SIDE else sides(way.tags)
+                roads[i].append((line, spec[1] / 8., () if crossing else walk))
+    for place, centre, scale, district in zip(places, centres, scales, roads):
+        if place["id"] == "VP002":
+            for street in jamsil_roads.STREETS:
+                points = np.asarray(street.path) / jamsil_roads.SCALE + jamsil_roads.ORIGIN
+                district.append((sp.LineString((points - centre) * scale), street.width / 2, street.walks))
+        yield place, centre, scale, district
 
 
 def build(pbf, workspace, dest):

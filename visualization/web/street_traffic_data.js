@@ -83,9 +83,45 @@ function graph(map,cells,x,y,radius){
   return {nodes,edges};
 }
 
+// Only the disposable neighbourhood in the display worker changes. Join
+// exact, unique endpoints on the same 25 cm grid. Never move the parallel
+// service roads, riverbank parking or expressways crossing underneath.
+export function attachBridgeLanes(graph,bridges){
+  const key=(x,y)=>x*4+y*4*524288;
+  const byPoint=new Map();
+  for(const node of graph.nodes.values()){
+    const k=key(node.x,node.y);
+    byPoint.set(k,byPoint.has(k)?null:node);
+  }
+  for(const {way,lanes,start,end,via,approach,deck} of bridges){
+    const from=byPoint.get(key(...start)),to=byPoint.get(key(...end));
+    if(!from||!to||from.out.some(e=>e.to===to))continue;
+    const edge={id:-way,from,to,lanes,opposite:0,width:lanes===3?10.5:7.25,rank:2,
+      speed:50/3.6,length:Math.hypot(to.x-from.x,to.y-from.y),bus:0,
+      bridge:true,ramp:false,deck,via};
+    // The south approaches of Seoul Bridge are present in the street
+    // file. Match the surviving nodes after its short-segment clean-up.
+    const continuation=approach.map(p=>byPoint.get(key(...p))).filter(Boolean);
+    for(let i=1;i<continuation.length;i++){
+      const road=continuation[i-1].out.find(e=>e.to===continuation[i]);
+      if(road){road.deck=deck;road.bridge=true;}
+    }
+    from.out.push(edge);
+    graph.edges.push(edge);
+  }
+}
+
 // Height of the visible road surface at a point on a route. Ramps follow
 // the smooth 105 m transitions in tools/ground_tiles/road_bridges.py.
 export function trafficHeight(edge,x,y,ground){
+  if(edge.deck?.heights){
+    const {x:a,y:b,u,v,left,slope,heights}=edge.deck;
+    const station=(x-a)*u+(y-b)*v;
+    if(station<0||station>heights.length-1)return ground;
+    const i=Math.min(heights.length-2,Math.floor(station));
+    const offset=(x-a)*left[0]+(y-b)*left[1],t=station-i;
+    return heights[i]+(heights[i+1]-heights[i])*t+offset*(slope[i]+(slope[i+1]-slope[i])*t);
+  }
   if(edge.bridge)return edge.deck;
   if(!edge.ramp)return ground;
   const t=Math.max(0,1-Math.hypot(x-edge.abutment.x,y-edge.abutment.y)/105);

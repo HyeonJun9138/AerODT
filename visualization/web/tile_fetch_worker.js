@@ -97,8 +97,8 @@ async function dressed(url, body) {
   if (!(body instanceof ArrayBuffer) || !url.includes('.b3dm')) return body;
   try {
     tinting ??= import('./photo_tints.js');
-    const {tintOf, tintedTile} = await tinting, tint = tintOf(url);
-    if (!/[?&]texture=far(&|$)/.test(url)) return tint ? tintedTile(body, tint) : body;
+    const {tintOf, tintedTile, isBridgePhoto} = await tinting, tint = tintOf(url);
+    if (!/[?&]texture=far(&|$)/.test(url)) return tintedTile(body, tint, isBridgePhoto(url));
     dressing ??= import('./far_block_faces.js');
     return (await dressing).dressFarBlocks(body, tint);
   } catch {

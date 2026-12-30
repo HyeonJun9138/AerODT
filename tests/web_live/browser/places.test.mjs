@@ -264,6 +264,16 @@ test('a path is found where the photograph shows it, and left out where it shows
   assert.ok(found.rgb[0]>150);
   assert.ok(followPath(made.photo,new Float32Array([-60,-200,80,-200]),3).whole<.12);
 });
+test('walks to the new terminal remain visible even where the aerial photo predates them',()=>{
+  for(const fine of [false,true]){
+    const path=style=>({kind:SHAPE.path,style,rings:[new Float32Array([-60,-200,80,-200])],p:[166]});
+    const walk=path(8),old=path(2);
+    made.tile.shapes=[walk,old];
+    matchPhotograph(made.tile,made.photo,{fine});
+    assert.ok(!walk.unseen&&!walk.follow);
+    assert.ok(old.unseen||old.follow.whole<.12);
+  }
+});
 test('a pitch takes the colour it has in the photograph, but its plastic grass does not follow the seasons',()=>{
   const pitch={kind:SHAPE.pitch,style:0,rings:[],p:[-200*16,0,0,100*16,64*16,1|1<<4],x0:-250,x1:-150,y0:-32,y1:32};
   made.tile.shapes=[pitch];matchPhotograph(made.tile,made.photo);

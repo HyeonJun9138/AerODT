@@ -1,4 +1,5 @@
 """What the tool for the ground round the vertiports and under the ways must leave out."""
+from collections import Counter
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -10,6 +11,58 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 places = pytest.importorskip("build_places")
 SHAPE, THING = places.SHAPE, places.THING
+
+
+def test_stadium_footpaths_lamps_and_benches_clear_the_carriageways():
+    layout = places.jamsil_roads
+    region = places.Region.__new__(places.Region)
+    region.lon, region.lat = layout.ORIGIN
+    region.mx, region.my = layout.SCALE
+    region.shapes, region.things, region.count = [], [], Counter()
+    exclusions = []
+    places.stadium_approaches(region, exclusions)
+    roads = shapely.union_all([shapely.LineString(s.path).buffer(s.width/2) for s in layout.STREETS])
+    assert region.count == {"lamp": 42, "bench": 9, "shape soil": 6, "shape path": 5, "shape concrete": 1}
+    grass = shapely.union_all([g for k, _, g, _ in region.shapes if k == SHAPE["soil"]])
+    for kind, style, line, params in region.shapes:
+        if kind == SHAPE["path"]:
+            assert style == 8 and grass.distance(line) > params[0]/2 - .05
+    for _, _, line, _ in region.shapes:
+        assert line.is_valid and not roads.intersects(line)
+    for _, _, x, y, *_ in region.things:
+        assert roads.distance(shapely.Point(x, y)) > .48
+    apron = shapely.Polygon(layout.APRON)
+    for kind, _, x, y, turn, length, *_ in region.things:
+        if kind == THING["bench"] and x > 0:
+            assert apron.contains(shapely.Point(x, y).buffer(length/2))
+            assert grass.distance(shapely.Point(x, y)) > .4
+    blocked = shapely.union_all(exclusions)
+    assert blocked.contains(shapely.Point(87., 115.))
+    assert blocked.contains(shapely.Point(140.79, -13.78))
+    assert not blocked.contains(shapely.Point(111.5, 147.7))
+
+
+def test_seoul_bridge_island_stays_inside_the_split_carriageways():
+    region = places.Region.__new__(places.Region)
+    region.lon, region.lat = 126.920426, 37.52479
+    region.mx, region.my = 88409., 110991.
+    region.shapes, region.count = [], Counter()
+    places.seoul_bridge_island(region)
+    (_, _, island, _), (_, _, bed, _) = region.shapes[:2]
+    assert all(shape.is_valid and not shape.is_empty for _, _, shape, _ in region.shapes)
+    assert island.is_valid and bed.is_valid and island.contains(bed)
+    assert bed.contains(shapely.Point(-601., -621.))
+    for lane in ((-560., -622.), (-594., -650.), (-601., -584.), (-696., -713.)):
+        assert island.distance(shapely.Point(*lane)) > 1.
+    paved = shapely.union_all([p for k, _, p, _ in region.shapes if k == SHAPE["concrete"]])
+    # The old striped patch is on the refuge, next to the current road.
+    assert paved.contains(shapely.Point(-252., -319.))
+    for a, b, half in (((-270.65, -346.63), (-292.66, -364.61), 5.25),
+                       ((-245.13, -323.9), (-270.65, -346.63), 5.25),
+                       ((-232.89, -338.66), (-210.63, -322.92), 6.875),
+                       ((-261.13, -324.89), (-273.88, -322.88), 2.),
+                       ((-716.42, -712.04), (-702.42, -713.55), 13.125)):
+        assert paved.distance(shapely.LineString((a, b))) > half
 
 
 def left(military=None, areas=()):

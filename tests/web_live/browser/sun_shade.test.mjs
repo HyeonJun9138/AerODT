@@ -66,6 +66,31 @@ test('each place is drawn once: a photographed house before its plain stand-in',
   assert.deepEqual(drawn(tile('group',[tile('photo a'),tile('photo b',[],false)],false)),['photo a']);
 });
 
+test('the height pass removes only the replaced photo span, keeping the new deck and adjoining city',()=>{
+  class Tileset {
+    constructor(url,flags) {
+      this.root={content:{_model:{_sceneGraph:{}},url}};
+      Object.assign(this,flags);
+    }
+  }
+  const photo=new Tileset('/3d/Seoul/Songpa-gu-bridge/B.b3dm?v=1',{aerodtPhotoCircle:null,aerodtRoadDeck:2});
+  const city=new Tileset('/3d/Seoul/Songpa-gu-202404/B.b3dm',{aerodtPhotoCircle:null});
+  const local=new Tileset('/road_bridges/vp002/bridges.glb',{aerodtGroundStructure:'vp002'});
+  const list=[photo,city,local],found=[];
+  const draws=Object.assign(Object.create(CityHeightDraws.prototype),{
+    C:{Cesium3DTileset:Tileset},scene:{primitives:{length:list.length,get:i=>list[i]}},
+    shapes:new WeakMap(list.map(t=>[t.root.content,[t]])),
+    tile(model,view,taken=0,cut=null){found.push([model,cut]);return true;},
+  });
+  for(const ready of [2,0]){
+    photo.aerodtRoadDeck=ready;found.length=0;
+    const parts=draws.collect(()=>true);
+    assert.equal(parts.deck,ready);
+    assert.equal([...draws.draw(parts,{})].length,3);
+    assert.deepEqual(found,[[photo,ready],[city,null],[local,null]]);
+  }
+});
+
 test('a stand-in leaves out the houses whose photographs have come',()=>{
   const far={_header:{content:{uri:'x?texture=far'}}},ground=(...region)=>({_header:{content:{uri:'x'},boundingVolume:{region}}});
   const photo={...ground(100,200,140,260,0,9),parent:{parent:far}},elsewhere=ground(0,0,1,1,0,9);

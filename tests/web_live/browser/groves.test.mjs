@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxMean, coverPicture, readCover, readFine, readRelief, readShore} from '../../../visualization/web/land_cover.js';
 import {CHUNKS, PIECE, ROW, kindPicker, pixelMetres, pixelPlace, placePixel, plantTile, roadDepth, toEarth} from '../../../visualization/web/grove_planting.js';
+import {roadsideBeds} from '../../../visualization/web/roadside_planting.js';
 import {COVER_REACH_M, COVER_SIZE, COVER_TILES, GROVES, Groves, Lines, askingOrder, cellBounds, crownSnow, grovesGrade, seasonLook, wantedTiles} from '../../../visualization/web/groves.js';
 import {KINDS, LIGHT_GLSL, MESH_FRAGMENT, MESH_VERTEX, PATCH_FRAGMENT, PATCH_VERTEX, PICTURE_FRAGMENT, PICTURE_VERTEX, PLANT_GLSL} from '../../../visualization/web/groves_shader.js';
 import {AFLOAT, MIRRORED, PLAIN} from '../../../visualization/web/river_bus_shader.js';
@@ -298,6 +299,43 @@ test('plants stand in the wood, not on paving, water, roads or a deck, and alway
     }
   }
   assert.equal(seen, a.count);
+});
+
+test('terminal landscaping fills the bare verges but respects roads, water, exclusion rings and the plant budget', () => {
+  const rgba = new Uint8Array(256 * 256 * 4).fill(127);
+  const cover = readCover(rgba, 256, 256, 1.9), fine = readFine(rgba, 256, 256);
+  const p = placePixel(127.07181, 37.512246);
+  const x = Math.floor(p.x / 256), y = Math.floor(p.y / 256);
+  const beds = roadsideBeds(x, y);
+  assert.ok(beds.length > 15);
+  assert.equal(roadsideBeds(55860, 25390), undefined);
+  const plants = (opts = {}) => plantTile({x, y, cover, fine, beds, ground: () => 36, kinds, ...opts});
+  assert.ok(plants().count > 12);
+  assert.equal(plants({limit: 5}).count, 5);
+  assert.equal(plants({keepOut: () => true}).count, 0);
+  // The cut through the photograph of the old stadium reaches the forecourt.
+  // Designed beds outside the actual terminal are still present.
+  const clipped = {keepOut: () => true, bedKeepOut: () => false};
+  assert.equal(plants(clipped).count, plants().count);
+  assert.equal(plants({...clipped, beds: null}).count, 0);
+  assert.equal(plants({bedKeepOut: () => true}).count, 0);
+  assert.equal(plants({roads: new Float32Array(256 * 256).fill(10)}).count, 0);
+  assert.equal(plants({cover: {...cover, water: new Uint8Array(256 * 256).fill(255)}}).count, 0);
+});
+
+test('a larger stadium cut also invalidates trees arriving from the previous outline', () => {
+  const rings = [[{longitude: 127.07181, latitude: 37.512246}]];
+  const local = {x: 55900, y: 25391}, remote = {x: 55700, y: 25391};
+  const groves = {
+    rings: () => rings, tell() {}, tiles: new Map([[1, {...local}], [2, remote]]),
+    jobs: new Map([[3, {...local}]]), arrived: [{...local}], scene: {requestRender() {}}
+  };
+  Groves.prototype.followRings.call(groves, {});
+  Groves.prototype.receive.call(groves, {id: 3, late: false});
+  assert.ok(groves.tiles.get(1).stale);
+  assert.ok(!remote.stale);
+  assert.equal(groves.arrived.length, 2);
+  assert.ok(groves.arrived.every(t => t.stale));
 });
 
 test('a dark hillside is a wood where the ground is steep; flat ground, rock and roofs stay as the photograph has them', () => {

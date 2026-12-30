@@ -371,7 +371,7 @@ export class SunShade {
         return Math.abs(a - middle[0]) < half + radius && Math.abs(b - middle[1]) < half + radius;
       };
       const parts = this.draws.collect(near, this.skip);
-      const key = [...parts.tiles, ...parts.fixed, ...parts.cuts, ...parts.stands?.map(one => one.command) ?? [], this.casters(), this.leaves > .5];
+      const key = [...parts.tiles, ...parts.fixed, ...parts.cuts, ...parts.stands?.map(one => one.command) ?? [], parts.deck, this.casters(), this.leaves > .5];
       const same = ring.key?.length === key.length && ring.key.every((one, i) => one === key[i]);
       if (!moved) {
         if (same) { ring.changed = null; continue; }

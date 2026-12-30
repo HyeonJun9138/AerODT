@@ -111,7 +111,7 @@ export class StreetTraffic{
         const key=trafficKey(actor);
         const old=keep?previous.get(key):undefined;
         actor.position=old?.position??new this.C.Cartesian3();
-        if(old?.point&&Math.hypot(actor.x-old.x,actor.y-old.y)<22){
+        if(old?.point&&Boolean(old.deck)===Boolean(actor.deck)&&Math.hypot(actor.x-old.x,actor.y-old.y)<22){
           actor.before=old.point;
           actor.pitch=old.pitch;
           actor.surface=old.surface;
@@ -141,7 +141,7 @@ export class StreetTraffic{
       const base=heightAt(C,globe,x,y,p,this.ll);
       if(!Number.isFinite(base))return;
       let h=trafficHeight(actor,x,y,base);
-      if(vehicle(actor.kind)&&!actor.bridge){
+      if(vehicle(actor.kind)&&(!actor.bridge||actor.deck?.heights)){
         const r=actor.kind==='bus'?4:1.7;
         const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r;
         const front=heightAt(C,globe,x+dx,y+dy,p,this.ll);
@@ -192,7 +192,8 @@ export class StreetTraffic{
       if(!this.worker)this.start();
       if(this.eye?.x!==eye.x||this.eye.y!==eye.y)this.eye={x:eye.x,y:eye.y};
       const height=camera.positionCartographic.height,fov=camera.frustum.fov;
-      const changed=!this.lastEye||Math.hypot(eye.x-this.lastEye.x,eye.y-this.lastEye.y)>10||
+      const bridges=load?.bridges??null;
+      const changed=bridges!==this.bridges||!this.lastEye||Math.hypot(eye.x-this.lastEye.x,eye.y-this.lastEye.y)>10||
         Math.abs(height-this.altitude)>6||this.fov!==fov||
         this.C.Cartesian3.dot(camera.directionWC,this.direction)<.998;
       const tick=this.empty?changed:changed||seconds!==this.seconds||this.sentLevel!==level;
@@ -200,7 +201,11 @@ export class StreetTraffic{
         this.last=now;this.lastEye=this.eye;this.pending=true;
         this.altitude=height;this.fov=fov;this.sentLevel=level;
         this.direction=this.C.Cartesian3.clone(camera.directionWC,this.direction);
-        this.worker.postMessage({seconds,eye:this.eye,small:this.small,level,view:trafficView(camera,level)});
+        const request={seconds,eye:this.eye,small:this.small,level,view:trafficView(camera,level)};
+        // A profile travels once when its single-tile bridge becomes visible.
+        // Explicit null restores the unmodified map on unload.
+        if(bridges!==this.bridges)request.bridges=this.bridges=bridges;
+        this.worker.postMessage(request);
       }
       if(!this.current)return;
       const blend=Math.max(0,Math.min(1,(now-this.received)/this.interval));
@@ -228,7 +233,7 @@ export class StreetTraffic{
     this.worker?.terminate();this.worker=null;
     this.mesh?.destroy();this.mesh=null;
     this.shown.length=0;
-    this.last=this.current=this.eye=this.lastEye=this.seconds=null;
+    this.last=this.current=this.eye=this.lastEye=this.seconds=this.bridges=null;
     this.pending=false;this.failed=failed;
     this.hasCars=this.empty=this.settled=false;
     this.budget=new TrafficBudget();

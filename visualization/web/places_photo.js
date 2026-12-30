@@ -307,7 +307,10 @@ export function matchPhotograph(tile,photo,{fine=true}={}){
       patch(photo,shape);
       if(shape.kind===SHAPE.turf&&shape.tone)shape.tone=turf(shape.tone);
       break;
-    case SHAPE.path:shape.follow=fine?followPath(photo,shape.rings[0],shape.p[0]/64):null;shape.unseen=!shape.follow;break;
+    case SHAPE.path:
+      // The walks joining the modelled approaches postdate the photograph.
+      if(shape.style===8)break;
+      shape.follow=fine?followPath(photo,shape.rings[0],shape.p[0]/64):null;shape.unseen=!shape.follow;break;
     case SHAPE.track:ringBand(photo,shape);break;
     case SHAPE.rail:{
       const list=[];

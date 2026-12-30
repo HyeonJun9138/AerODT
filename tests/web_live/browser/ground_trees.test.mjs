@@ -487,7 +487,7 @@ test('street furniture follows the nearest district, render mode, handset limits
       if (!root.includes('/road_')) return {};
       reads.push(root);
       const two = root.endsWith('curbs') ? {vp002: {center: [127.012,37.5], version: 'rev2'}} : {};
-      return {vp001: {center: [127,37.5], version: 'rev1'}, ...two};
+      return {vp001: {center: [127,37.5], version: 'rev1', replaces_deck: true, traffic:[{way:5}]}, ...two};
     }});
   let t = performance.now();
   const step = async (x, z=140) => {
@@ -502,6 +502,16 @@ test('street furniture follows the nearest district, render mode, handset limits
   await step(0); await step(0);
   assert.equal(reads.length, 4);
   assert.equal(attached.size, 4);
+  assert.equal(layer.readyDeck, null, 'a tileset document is not a rendered bridge');
+  const deck = [...attached].find(t => t.url.includes('road_bridges'));
+  for (const tiles of attached) tiles.root = {contentReady: tiles !== deck};
+  assert.equal(layer.readyDeck, null, 'kerbs and other structures cannot hide photo decks');
+  deck.root.contentReady = true;
+  assert.equal(layer.readyDeck, 'vp001');
+  assert.deepEqual(layer.readyBridge.traffic,[{way:5}]);
+  deck.show = false;
+  assert.equal(layer.readyDeck, null);
+  deck.show = true;
   for (const tiles of attached) {
     assert.equal(tiles.maximumScreenSpaceError, 7);
     assert.equal(tiles.allowPicking, false);
@@ -525,6 +535,7 @@ test('street furniture follows the nearest district, render mode, handset limits
   assert.ok([...attached].every(t => t.maximumScreenSpaceError === 4));
   await step(0, 1400);
   assert.equal(attached.size, 0);
+  assert.equal(layer.readyDeck, null, 'recover the original as the district unloads');
   await step(0);
   enabled = false;
   await step(0);

@@ -116,9 +116,9 @@ vec4 coverAt(vec2 eyeM){
 }`;
 
 export class Groves{
-  constructor(C,viewer,{handheld=false,enabled=()=>true,ground=()=>null,rings=()=>null,look=()=>null,
+  constructor(C,viewer,{handheld=false,enabled=()=>true,ground=()=>null,rings=()=>null,bedRings=()=>null,look=()=>null,
     createWorker=()=>new Worker(new URL('./groves_worker.js',import.meta.url),{type:'module'}),kit=KIT}={}){
-    Object.assign(this,{C,viewer,handheld,enabled,ground,rings,look,createWorker,kitRoot:kit});
+    Object.assign(this,{C,viewer,handheld,enabled,ground,rings,bedRings,look,createWorker,kitRoot:kit});
     this.scene=viewer.scene;this.aerodtName='groves';
     this.cells=Array.from({length:3*KINDS},()=>new C.Cartesian3(1,-1,1));
     this.grade=grovesGrade('auto',{handheld});this.span={...this.settings};this.coverCell=handheld?COVER_SIZE/COVER_TILES/2:COVER_SIZE/COVER_TILES;
@@ -347,8 +347,10 @@ export class Groves{
   }
   tell(ground,rings){
     this.groundKey=ground.source+'/'+ground.version;this.ringsHeld=rings;
+    const outlines=list=>list.map(ring=>ring.map(p=>({longitude:p.longitude,latitude:p.latitude})));
+    const beds=this.bedRings();
     const setup={terrain:{source:ground.source,version:ground.version},limit:this.settings.limit,coverCell:this.coverCell,
-      rings:rings.map(ring=>ring.map(p=>({longitude:p.longitude,latitude:p.latitude}))),
+      rings:outlines(rings),bedRings:beds&&beds!==rings?outlines(beds):null,
       kinds:this.kinds.map((k,index)=>({index,kind:k.kind,where:k.where??['park'],weight:k.weight??1,crown_m:k.crown_m,
         height_m:k.height_m,evergreen:Boolean(k.evergreen)}))};
     for(const worker of this.workers)worker.postMessage({setup});
@@ -361,7 +363,9 @@ export class Groves{
       .map(p=>Math.floor(p.x/TILE)+'/'+Math.floor(p.y/TILE));
     const touched=new Set([...places(rings),...places(this.ringsHeld??[])]);
     this.tell(ground,rings);
-    for(const tile of this.tiles.values()){
+    // A reply from the earlier cut can already be queued when the host
+    // buildings arrive. It needs the same refresh as a visible tile.
+    for(const tile of [...this.tiles.values(),...this.arrived,...this.jobs.values()]){
       const near=[-1,0,1].some(j=>[-1,0,1].some(i=>touched.has((tile.x+i)+'/'+(tile.y+j))));
       if(near)tile.stale=true;
     }
@@ -417,7 +421,7 @@ export class Groves{
     this.jobs.delete(data.id);
     if(!job||this.closed)return;
     if(data.error){if(!job.left)this.failed.set(data.id,performance.now()+12000);return;}
-    this.arrived.push({...job,...data,asked:job.detail,stale:Boolean(data.late)&&!job.again});   // late: planted before the roads were known
+    this.arrived.push({...job,...data,asked:job.detail,stale:Boolean(job.stale||data.late&&!job.again)});
     this.planned=Math.min(this.planned,performance.now()-150);
     this.scene.requestRender();
   }

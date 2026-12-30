@@ -15,8 +15,8 @@
     "junctions": 20596,
     "sha256": "1f61302df7c0144a78ecf0a9ab4c925078351e18d3f4014f8b7a1afd2dc4bdcd"
   },
-  "crossings_sha256": "11fd1be0758e19c29ebf79a9b6ca6a9f6849739968ae1fbf02373393cb113ea4",
-  "pavement_sha256": "ba5f406400a3a6d380b1aa18c0379274c2b394424c7bb882b611f03185c33f72",
+  "crossings_sha256": "e80aaf3a12c39d22ce20a40907e6aa018b098eea5fc56fb598d7a34aab7f3d3e",
+  "pavement_sha256": "78e998358d017c7857c12c3c58256101f88cefc156f09fcec7ff7c6c3998bab4",
   "description": "Simulated street traffic on mapped public roads, including the two modelled Gyeongbu decks. Lane counts and speeds estimated by class where absent. Turn masks from turn:lanes.",
   "format": "ST01, 4096 m cells. One 24-byte record per physical segment, both travel directions. Quarter-metre endpoints and shared node IDs. Signal and crossing flags indicate locations only."
 }

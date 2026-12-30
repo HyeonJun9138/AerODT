@@ -16,6 +16,7 @@ from pathlib import Path
 
 from build_road_pavement import PAVED_CLASSES, pavement
 from build_street_lights import CELL, DEST, REGIONS, Grid, road_segments
+import jamsil_roads
 
 # The two modelled Gyeongbu decks include both approaches. Keyed by OSM
 # abutment nodes. Phase is 10 m at the first joint, then add the measured span.
@@ -456,6 +457,14 @@ def build(pbf, dest=DEST):
             # Grid.add_line stores its fifth argument in units of 1/256.
             target = grid if measured else estimates
             target.add_line(x, y, ex, ey, at / 256., flags)
+    for street in jamsil_roads.STREETS:
+        if not street.lanes:
+            continue
+        lanes = Profile(street.lanes, 0 if street.one_way else street.lanes//2,
+                        round(street.width*4), street.road.rank, 0)
+        for x, y, ex, ey, station, _ in street.lines(grid.frame, marking=True):
+            at, flags = lanes.words(station)
+            estimates.add_line(x, y, ex, ey, at / 256., flags)
     measured = sum(map(len, grid.lines))
     for cell, inferred in zip(grid.lines, estimates.lines):
         cell.update(inferred)

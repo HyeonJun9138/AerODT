@@ -4,11 +4,11 @@
   "license": "https://opendatacommons.org/licenses/odbl/1-0/",
   "input": "https://download.geofabrik.de/asia/south-korea/south-korea-261211.osm.pbf",
   "input_sha256": "01e61622be8fd4df1ab2e722486e9319b59b8ce3e0066ea9f67a708de894d288",
-  "description": "Lights of courts, park paths, car parks, platforms, aprons, pitches and shop fronts, derived from mapped places. All lighting is simulated.",
+  "description": "Lights of mapped courts, park paths, car parks, platforms, aprons, pitches and shop fronts, plus the modelled Jamsil approaches. All lighting is simulated.",
   "regions": {
     "capital": {
-      "count": 386409,
-      "sha256": "e937db96a85b7237df48d1057ff20ffaeb7265af0a51083509a842a073751608"
+      "count": 386447,
+      "sha256": "0c405ebfe6d8f48c1e561ae17cf5d48949cc952d855cb3dfd398384d109e9440"
     },
     "ulsan": {
       "count": 51325,

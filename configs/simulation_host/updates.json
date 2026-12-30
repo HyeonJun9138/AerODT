@@ -1464,5 +1464,17 @@
       "Snowflakes vary in size and motion with distance and wind. Fewer large flakes obscure the view, and distant flakes no longer move in rows.",
       "Snow drifts smoothly as wind changes on the mission map. During takeoff and landing, loose powder curls outward with the rotor wash."
     ]
+  },
+  {
+    "ko": [
+      "잠실 버티포트 승하차장과 회전교차로, 탄천 주차장 주변의 차도와 보도를 잇고 차선, 횡단보도, 가로등과 가로수를 더했습니다.",
+      "여의도 서울교와 잠실 탄천을 건너는 두 다리의 끝을 지면에 맞추고 영등포로터리에 남아 있던 옛 고가차도와 그림자를 없앴습니다.",
+      "브이월드 교량과 연결 도로의 포장 색을 맞추고 서울교와 올림픽로를 지나는 배경 차량이 다리의 경사를 따르게 했습니다."
+    ],
+    "en": [
+      "Connected roads and footpaths near the Jamsil drop-off, roundabout and Tancheon parking area, with lane markings, crossings, lamps and trees.",
+      "Joined Seoul Bridge and two bridges over Tancheon to the ground and removed the old Yeongdeungpo Rotary flyover and its shadow.",
+      "Matched the pavement tones on V-World bridges and connecting roads. Ambient traffic now follows the slopes on Seoul Bridge and Olympic-ro."
+    ]
   }
 ]

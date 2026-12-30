@@ -27,6 +27,7 @@ def test_dark_tunnels_building_passages_and_non_roads_are_out(tags):
 
 
 def test_ground_pavement_includes_unlit_links_and_excludes_buried_or_unpaved_ways():
+    assert roads.pavement({"highway": "construction", "construction": "secondary"}) is None
     street = {"highway": "residential", "lit": "no"}
     assert roads.pavement(street)[1] == 21
     assert roads.pavement({**street, "width": "6.5 m"})[1] == 26

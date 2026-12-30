@@ -3147,7 +3147,7 @@ export class LiveGlobe {
   // What the world has to know of the picture that is about to be drawn, with what `flightAir` said of the flight in it
   // (world_layers.js update). The photographs and the haze are asked for further down: they need more of the map's view.
   worldView(now,shown,paceMs) {
-    return Object.assign(this.worldState??={},{seconds:trafficClock(this.entityScene?.samples,shown),rings:this.clippedGround,
+    return Object.assign(this.worldState??={},{seconds:trafficClock(this.entityScene?.samples,shown),rings:this.clippedGround,deckFootprints:this.clearedGround,
       others:this.others??=add=>this.otherAircraft(add),frameMs:this.timing?.recentMs,paceMs,streaming:now<(this.slowTileFramesUntil??0),recording:Boolean(this.recorder),
       flying:Boolean(this.tracking||this.cockpit?.active||this.flightAnchor||this.followedFlightSample)});
   }

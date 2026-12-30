@@ -16,6 +16,7 @@ from pathlib import Path
 
 from build_road_pavement import PAVED_CLASSES, pavement
 from build_street_lights import CELL, DEST, REGIONS, SOURCE, Grid, Road
+import jamsil_roads
 
 
 @dataclass(frozen=True)
@@ -382,6 +383,20 @@ def collect(pbf, grid):
             yield replace(crossing, stops=stop_approaches(crossing, links, centres))
 
 
+def with_jamsil(stripes, frame):
+    for stripe in stripes:
+        if stripe.node == jamsil_roads.SOUTH_WALK:
+            stripe = replace(stripe, span=jamsil_roads.APPROACH_WIDTH, width=16)
+        yield stripe
+    for i, (centre, direction, span, band, one) in enumerate(jamsil_roads.CROSSINGS, 1):
+        here = jamsil_roads.local(frame, centre)
+        next_point = jamsil_roads.local(frame, tuple(a+b for a, b in zip(centre, direction)))
+        d = math.dist(here, next_point)
+        u, v = ((a-b)/d for a, b in zip(next_point, here))
+        yield Stripe(-i, here, (v, -u), (u, v), span, round(band*4),
+                     Road(1, False, 2 if span <= 8 else 4, one, False), 0 if one else 8, False, False)
+
+
 def build(pbf: Path, dest=DEST):
     with pbf.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -389,7 +404,7 @@ def build(pbf: Path, dest=DEST):
     if digest != pavement_meta["input_sha256"]:
         raise ValueError("Use the same OSM extract as capital_pavement.bin")
     grid = Grid(*REGIONS["capital"])
-    stripes = list(unique(collect(pbf, grid)))
+    stripes = list(unique(with_jamsil(collect(pbf, grid), grid.frame)))
     for stripe in stripes:
         pack(grid, stripe)
     stats = grid.write_lines(dest / "capital_crossings.bin")
@@ -400,7 +415,8 @@ def build(pbf: Path, dest=DEST):
     meta.update(input=SOURCE+pbf.name, input_sha256=digest, pavement_sha256=pavement_meta["capital"]["sha256"],
                 description="Painted pedestrian crossings on shared OSM road nodes. Direction follows the "
                             "marked footway where mapped, otherwise perpendicular. Band widths and stop "
-                            "bar placement are illustrative where exact markings are not surveyed.",
+                            "bar placement are illustrative where exact markings are not surveyed. "
+                            "Includes estimated bands on the stadium approaches in Jamsil.",
                 format="RL01, crossing endpoints in quarter metres. Road angle CCW from east in 1/65536 turn. "
                        "Flags 0-3 backward share in sixteenths, 4 signal, 5 one-way, 6 forward stop, 7 backward stop, "
                        "8-15 band width in quarter metres.",

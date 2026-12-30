@@ -14,6 +14,7 @@ import {BLOCK_FACES_GLSL} from './block_faces_shader.js';
 import {PIXEL_DEPTH,promiseTileDepth} from './depth_ahead.js';
 import {FACE_SPAN_M,BLANK,ROOF_TONE,WALL_TONE} from './far_block_faces.js';
 import {TOWER_CUT} from './skyline_shader.js';
+import {ROAD_DECK_CUT} from './road_decks.js';
 import {TINT_GLSL} from './photo_tints.js';
 import {geoidHeight} from './local_terrain_provider.js';
 import {handheld,HANDHELD} from './memory_class.js';
@@ -221,7 +222,21 @@ ${city?'vec3 citySurfaceShade(vec3 colour, float known, vec4 panes, vec3 positio
             // The grey is the same to a step or two of eight bits and has no grain. A photograph never has both.
             vec3 off = abs(colour - vec3(${BLANK.join(', ')}));
             float blank = 1.0 - smoothstep(0.007, 0.015, max(off.r, max(off.g, off.b)) + 0.8 * max(grain.r, max(grain.g, grain.b)));
-            colour = photoBuildingTone(colour * cityTint * cityTint, smoothstep(0.45, 0.8, abs(dot(normalEC, czm_viewRotation * normalize(positionWC)))));
+            float level = dot(normalEC, czm_viewRotation * normalize(positionWC));
+            colour = photoBuildingTone(colour * cityTint * cityTint, smoothstep(0.45, 0.8, abs(level)));
+            if (cityBridge && level > 0.91) {
+                // Only neutral mid-tones on the upper face are asphalt. Keep
+                // the painted lines, kerbs, coloured walks and cast shadows.
+                vec3 v = sqrt(max(colour, vec3(0.0)));
+                float l = dot(v, luminance);
+                float weight = smoothstep(.09, .20, l) * (1.0 - smoothstep(.57, .72, l))
+                    * (1.0 - smoothstep(.045, .115, max(v.r,max(v.g,v.b)) - min(v.r,min(v.g,v.b))));
+                // Compress the exposure difference between adjoining
+                // aerial surveys, retaining more contrast in the shade.
+                float grey = .334 + min(l - .30, .0) * .23 + max(l - .30, .0) * .055;
+                vec3 pavement = vec3(1., 1.004, 1.025) * grey;
+                colour = mix(colour, pavement * pavement, .965 * weight * smoothstep(.91, .98, level));
+            }
             if (blank > 0.0) colour = mix(colour, blankSurface(positionEC, normalEC), blank);
         }
 #endif`:''}
@@ -283,6 +298,7 @@ export const CITY_SURFACE=`
 #else
 #ifdef HAS_BASE_COLOR_FACTOR
     // What this district's pictures need, for a material of its own in every other way (photo_tints.js).
+    if (material.alpha >= bridgeBit) { cityBridge = true; material.alpha -= bridgeBit; }
     if (material.alpha > 1.5) { cityTint = unpackTint(material.alpha); material.alpha = 1.0; }
 #endif
 #if defined(HAS_BASE_COLOR_TEXTURE) && defined(HAS_TEXCOORD_0)
@@ -477,7 +493,7 @@ export class BuildingTileFocus{
         u_buildingHazeDistance:{type:C.UniformType.FLOAT,value:8000},u_buildingHazeStrength:{type:C.UniformType.FLOAT,value:.58},u_buildingAltitudeFade:{type:C.UniformType.FLOAT,value:1},
         ...(hybrid?hybridShaderUniforms(C,this.hybridValues):{}),...this.fit?.uniforms},
       ...(this.fit?.vertexShaderText?{vertexShaderText:this.fit.vertexShaderText}:{}),
-      fragmentShaderText:`${this.fit?.fragmentText??''}${COVERAGE_GLSL}\n${hybrid?HYBRID_MASK_GLSL:''}\n${this.textured?TOWER_CUT+CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE:''}
+      fragmentShaderText:`${this.fit?.fragmentText??''}${COVERAGE_GLSL}\n${hybrid?HYBRID_MASK_GLSL:''}\n${this.textured?TOWER_CUT+ROAD_DECK_CUT+CITY_PHOTO_SHADE+BLOCK_FACES_GLSL+TOLD_SURFACE:''}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 #ifdef DEPTH_AHEAD${PIXEL_DEPTH}#endif
     ${this.fit?.hide??''}
@@ -485,6 +501,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     // Ground-space distance: climbing the camera no longer makes every
     // building transparent. The soft circular edge lies inside the clip box.
     ${this.textured?'if ((u_citySwap.x > .0 || u_citySwap.y > .0) && cityTowerReplaced(fsInput.attributes.positionWC, buildingThreshold())) discard;':''}
+    ${this.textured?'if (cityDeckReplaced(fsInput.attributes.positionWC, u_citySwap.z)) discard;':''}
     float distanceToFocus = length(fsInput.attributes.positionWC - u_buildingFocus);
     ${this.textured?'':`float distanceToGround = length(fsInput.attributes.positionWC - u_buildingEyeGround);
     float haze = smoothstep(u_buildingHazeDistance * 0.2, u_buildingHazeDistance, distanceToGround);`}
@@ -510,6 +527,13 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
   setSkyline(namsan,lotte){
     if(!this.textured||(this.citySwap.x===namsan&&this.citySwap.y===lotte))return;
     this.citySwap.x=namsan;this.citySwap.y=lotte;
+    this.shader.setUniform('u_citySwap',this.citySwap);
+  }
+  setRoadDeck(place){
+    const deck=place==='vp001'?1:place==='vp002'?2:0;
+    if(!this.textured||this.citySwap.z===deck)return;
+    this.citySwap.z=deck;
+    this.tileset.aerodtRoadDeck=deck;
     this.shader.setUniform('u_citySwap',this.citySwap);
   }
   setHybridMask(values){

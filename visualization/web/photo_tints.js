@@ -17,20 +17,26 @@ export function tintOf(url){
 }
 // Three gains between .75 and 1.25 in steps of 1/250 as one whole number a float holds exactly.
 const LOW=.75,STEPS=250;
+// The three seven-bit channels leave room for a bridge tag in the same
+// exactly representable integer. Only the provider's bridge folders qualify.
+const BRIDGE=1<<21;
+export const isBridgePhoto=url=>/\/[^/?]+-bridge\/[^/?]+\.b3dm(?:\?|$)/i.test(url);
 export function packTint(gain){
   const [r,g,b]=gain.map(v=>Math.max(1,Math.min(125,Math.round((v-LOW)*STEPS))));
   return 2+r+128*g+16384*b;
 }
 export const TINT_GLSL=`
 vec3 cityTint = vec3(1.0);
+bool cityBridge = false;
+const float bridgeBit = ${BRIDGE}.0;
 vec3 unpackTint(float code) {
     float word = floor(code - 1.5);
     vec3 step_ = vec3(mod(word, 128.0), mod(floor(word / 128.0), 128.0), floor(word / 16384.0));
     return ${LOW.toFixed(2)} + step_ / ${STEPS.toFixed(1)};
 }`;
 // The same photo tile with the gain in its materials. What is not one comes back untouched.
-export function tintedTile(buffer,gain){
-  if(!gain||!(buffer instanceof ArrayBuffer)||buffer.byteLength<56)return buffer;
+export function tintedTile(buffer,gain,bridge=false){
+  if((!gain&&!bridge)||!(buffer instanceof ArrayBuffer)||buffer.byteLength<56)return buffer;
   const view=new DataView(buffer);
   if(view.getUint32(0,true)!==MAGIC)return buffer;
   const glb=28+view.getUint32(12,true)+view.getUint32(16,true)+view.getUint32(20,true)+view.getUint32(24,true);
@@ -40,7 +46,8 @@ export function tintedTile(buffer,gain){
   for(const material of doc.materials??[]){
     const paint=material.pbrMetallicRoughness;
     if(!paint?.baseColorTexture||(material.alphaMode??'OPAQUE')!=='OPAQUE')continue;
-    paint.baseColorFactor=[1,1,1,packTint(gain)];changed=true;
+    const rgb=paint.baseColorFactor?.slice(0,3)??[1,1,1];
+    paint.baseColorFactor=[...rgb,(gain?packTint(gain):1)+(bridge?BRIDGE:0)];changed=true;
   }
   if(!changed)return buffer;
   const text=new TextEncoder().encode(JSON.stringify(doc)),rest=new Uint8Array(buffer,glb+20+length);

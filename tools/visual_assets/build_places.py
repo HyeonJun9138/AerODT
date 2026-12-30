@@ -29,6 +29,7 @@ from shapely.ops import substring
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import places_osm  # noqa: E402
+import jamsil_roads  # noqa: E402
 from build_road_pavement import PAVED_CLASSES, pavement  # noqa: E402
 
 DEST = ROOT / "models/visual_assets/environment/places"
@@ -84,11 +85,11 @@ def chance(*key):
 class Ground:
     """The height of the display terrain: level 14, 65 by 65, each cell split from south-west to north-east."""
 
-    def __init__(self, program):
+    def __init__(self, program, *, workspace=None):
         sys.path.insert(0, str(program))
         from data.terrain.local_dem import LocalDem
         from visualization.local_terrain import LocalTerrainTiles
-        dem = LocalDem(program / "data/workspace/terrain/fabdem_v1_2/package")
+        dem = LocalDem((workspace or program / "data/workspace") / "terrain/fabdem_v1_2/package")
         self.tiles = LocalTerrainTiles(dem, shore_path=program / "models/visual_assets/environment/street_lights/han_banks.bin")
         self.version = self.tiles.metadata()["version"]
         self.held = {}
@@ -552,6 +553,70 @@ def parking(region, roads):
                     look = 48 | (0, 3, 10, 6, 4, 13)[int(chance(ident, m, 6) * 6)] if deep > 9 else paint_mix(ident, m)
                     region.cars.append((c[0], c[1], turn, look))
             k += n
+
+
+def stadium_approaches(region, ground_roads):
+    """Fit the roadside furnishings in the same local frame as the added streets."""
+    def local(points):
+        return region.local([jamsil_roads.lonlat(p) for p in points])
+    # The rows of bays stop at the raised kerb or the gate building.
+    ground_roads.extend(LineString(local(street.path)).buffer(street.width / 2 + 1.65)
+                        for street in jamsil_roads.STREETS)
+    ground_roads.append(Polygon(local(jamsil_roads.GATE_HOUSE)).buffer(.8))
+    # These new paths are absent from the photograph (style 8). Leave
+    # their full width open in the grass which is drawn after footpaths.
+    paths = [LineString(local(points)) for points in jamsil_roads.WALKS]
+    width = 2.6
+    paving = sp.union_all(paths).buffer(width/2, quad_segs=3)
+    region.shape("concrete", Polygon(local(jamsil_roads.APRON)), style=2)
+    for ring in jamsil_roads.VERGES:
+        region.shape("soil", Polygon(local(ring)).difference(paving), style=2)
+    for path in paths:
+        region.shape("path", path, width, style=8)
+    for centre, direction, half in jamsil_roads.lamps():
+        start, end = local((centre, tuple(a+b for a, b in zip(centre, direction))))
+        dx, dy = (end-start)/np.linalg.norm(end-start)
+        for side in (-1, 1):
+            foot = start + np.array([-dy, dx])*side*(half+jamsil_roads.POLE_SETBACK)
+            region.thing("lamp", *foot, heading(dy*side, -dx*side), 8.3, jamsil_roads.ARM, 0, 1)
+    for y in (53., 141., 202.):
+        foot, = local(((-140.3-.136*y, y),))
+        region.thing("bench", *foot, heading(-1., -.136), 1.7, .5)
+    # Break up the forecourt with three small beds. The seats face the
+    # arrivals hall, leaving the walking route behind the passenger lane.
+    for x, y in jamsil_roads.BEDS:
+        a, b = local(((x+.8, y-4.), (x-.8, y+4.)))
+        region.shape("soil", LineString((a, b)).buffer(2.9, quad_segs=4), style=2)
+        for side in (-1., 1.):
+            seat, lamp = local(((x-3.6-.55*side, y-.72+2.75*side), jamsil_roads.plaza_lamp(x, y, side)))
+            region.thing("bench", *seat, heading(-1., -.2), 1.9, .5)
+            region.thing("lamp", *lamp, 0, 4.4, .5)
+
+
+def seoul_bridge_island(region):
+    """Follow the split carriageways to the present at-grade junction.
+    The older photograph has the disused deck's lane paint in the median.
+    """
+    # Metres along the bridge centreline and to its left, as in road_decks.js.
+    line = np.array([-186., -147.])
+    line /= np.linalg.norm(line)
+    def pave(stations, inset=None):
+        points = np.array(stations) @ np.array([line, (-line[1], line[0])]) + (-410.5, -470.5)
+        island = Polygon(region.local(points/(88409., 110991.) + (126.920426, 37.52479)))
+        region.shape("concrete", island, style=2)
+        if inset:
+            region.shape("soil", island.buffer(-inset), style=2)
+
+    pave([(164, -14), (213, -21), (286, -24), (305, -24), (351, -17.5),
+          (362, -15), (369, -8), (371, -3), (368, 1.5), (362, 6),
+          (343, 13), (287, 19), (247, 23.8), (165, 12)], 2.4)
+    # At the park end the old stripes run across all three refuges.
+    # Keep the path through the median open between the current crossings.
+    pave([(-158, -4.4), (-177.7, -4.9), (-177.2, 3.8), (-158, 4.65)], 1.2)
+    pave([(-193, -4.6), (-222.7, -6.9), (-222.7, -1.1), (-193, 1.3)])
+    pave([(-194.2, -17.4), (-196.4, -28.4), (-204., -21.), (-206., -18.)])
+    pave([(-217.5, -18.1), (-236., -19.4), (-233., -27.), (-217.5, -23.7)])
+    pave([(-211.7, 14.5), (-228, 14.4), (-228, 22.4), (-217, 19.7), (-212, 16.7)])
 
 
 def road_network(region):
@@ -1855,6 +1920,9 @@ def build(pbf, dest, cache, program, sites, ways, decks, only=None):
         region.sites_lonlat = list(own.values())
         roads, arms = road_network(region)
         ground_roads = [r[3].buffer(r[6] / 2 + .2, cap_style="flat") for r in roads if r[4].get("service") != "parking_aisle"]
+        if name == "capital":
+            stadium_approaches(region, ground_roads)
+            seoul_bridge_island(region)
         road_tree = sp.STRtree(ground_roads) if ground_roads else None
         mark = lambda step: print(name, step, round(time.perf_counter() - began), "s", flush=True)
         airports(region)

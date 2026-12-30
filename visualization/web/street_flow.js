@@ -212,7 +212,7 @@ export class StreetFlow{
     this.cars.length=n;
   }
   install(network,eye,seconds){
-    const old=this.cars;
+    const old=this.cars,previous=this.network;
     this.network=network;this.eye=eye;this.cars=[];
     // A paused camera can change neighbourhoods without another step.
     this.index.cars=this.cars;
@@ -229,17 +229,26 @@ export class StreetFlow{
     }
     const carried=new Set(this.cars.map(c=>c.id));
     const seeds=[];
+    let joined=0;
     for(const lane of network.lanes){
       if(lane.length<11||!lane.links.length&&lane.length<45)continue;
+      // A span arriving after the street map may be empty even in a
+      // paused shot. Seed just these new lanes, keeping the queues nearby.
+      const added=lane.edge.via&&!previous?.paths.has(lane.id);
       const gap=lane.bus?144:lane.edge.rank===0?94:lane.edge.rank===3?71:53;
       const start=4+rand(lane.seed)*gap;
       for(let s=start,i=0;s<lane.length-4;s+=gap,i++){
         const p=pointAt(lane.path,s),d=Math.sqrt(dist2(p,eye));
         const id=hash32(lane.seed+Math.imul(i+1,137));
         if(carried.has(id)||d>(this.small?580:1060))continue;
-        if(old.length&&d<(this.small?255:525)&&dist2(eye,this.lastEye)<450**2)continue;
+        if(!added&&old.length&&d<(this.small?255:525)&&dist2(eye,this.lastEye)<450**2)continue;
+        if(added&&d<(this.small?255:525))joined++;
         seeds.push({lane,s,id,cost:d*(.72+.5*rand(id))});
       }
+    }
+    if(joined&&this.cars.length+joined>this.limit){
+      this.cars.sort((a,b)=>dist2(a,eye)-dist2(b,eye));
+      this.cars.length=Math.max(0,this.limit-joined);
     }
     const {cells}=indexed(this.cars);
     for(const {lane,s,id} of seeds.sort((a,b)=>a.cost-b.cost)){

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {DISTRICT_TINTS, TINT_GLSL, packTint, tintOf, tintedTile} from '../../../visualization/web/photo_tints.js';
+import {DISTRICT_TINTS, TINT_GLSL, packTint, tintOf, tintedTile, isBridgePhoto} from '../../../visualization/web/photo_tints.js';
 
 const unpack = code => { const word = Math.floor(code - 1.5); return [word % 128, Math.floor(word / 128) % 128, Math.floor(word / 16384)].map(v => .75 + v / 250); };
 function tile(materials) {
@@ -41,4 +41,23 @@ test('a tile keeps every byte beside its materials, and its parts begin where th
 test('the photograph is compared with the plain grey before the gain, and gets its alpha back', () => {
   const source = readFileSync(new URL('../../../visualization/web/building_streaming.js', import.meta.url), 'utf8');
   assert.match(source, /cityTint = unpackTint\(material\.alpha\); material\.alpha = 1\.0;/);
+});
+
+test('only opaque textured bridge surfaces carry the extra flag, independently of district colour', () => {
+  assert.equal(isBridgePhoto('/3d/Seoul/Songpa-gu-bridge/B_4_3.b3dm?texture=full'), true);
+  for (const url of ['/3d/Seoul/Songpa-gu-202411/B.b3dm?name=-bridge/B.b3dm', '/Seoul/x-bridge/tileset.json',
+    '/road_bridges/vp001/bridges.glb', '/Seoul/x-bridge-building/B.b3dm']) assert.equal(isBridgePhoto(url), false);
+  const paint = {baseColorFactor: [.7, .8, .9, 1], baseColorTexture: {index: 0}};
+  const materials = [{pbrMetallicRoughness: paint}, {alphaMode: 'MASK', pbrMetallicRoughness: paint},
+    {alphaMode: 'BLEND', pbrMetallicRoughness: paint}, {pbrMetallicRoughness: {roughnessFactor: .6}}];
+  const original = tile(materials);
+  for (const gain of [null, DISTRICT_TINTS.Ulsan, [1.25, 1.25, 1.25]]) {
+    const data = tintedTile(original, gain, true), n = new DataView(data).getUint32(44, true);
+    const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 52, n)));
+    assert.deepEqual(doc.materials.slice(1), materials.slice(1));
+    const factor = doc.materials[0].pbrMetallicRoughness.baseColorFactor;
+    assert.deepEqual(factor.slice(0, 3), paint.baseColorFactor.slice(0, 3));
+    assert.equal(Math.fround(factor[3]) - (1 << 21), gain ? packTint(gain) : 1);
+    assert.deepEqual([...new Uint8Array(data).slice(-12)], [...new Uint8Array(original).slice(-12)]);
+  }
 });

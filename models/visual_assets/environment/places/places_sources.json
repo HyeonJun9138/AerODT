@@ -8,8 +8,12 @@
   "description": "Mapped pitches, parking, paths, rails, runways and structures. Bays, cars, masts, fences, heights of structures and lane marks are estimated.",
   "counts": {
     "capital": {
+      "shape concrete": 559,
+      "shape soil": 42,
+      "shape path": 30427,
+      "lamp": 40193,
+      "bench": 13028,
       "shape grass": 11,
-      "shape concrete": 552,
       "shape apron": 22,
       "shape asphalt": 4689,
       "shape helipad": 2,
@@ -18,7 +22,6 @@
       "shape taxi": 1150,
       "shape stand": 96,
       "airliner": 278,
-      "shape path": 30422,
       "shape paving": 1623,
       "shape bays": 38829,
       "shape rail": 1952,
@@ -40,14 +43,11 @@
       "shape pool": 42,
       "shape rubber": 1558,
       "play": 1558,
-      "lamp": 40151,
-      "bench": 13019,
       "pylon": 425,
       "span": 366,
       "stack": 355,
       "shape basin": 4,
       "containers": 338,
-      "shape soil": 34,
       "yard": 3,
       "hall": 1,
       "tank": 176,
@@ -58,7 +58,7 @@
       "boat": 79,
       "deck": 1569,
       "pier": 606,
-      "cars": 353807
+      "cars": 353791
     },
     "ulsan": {
       "shape grass": 1,

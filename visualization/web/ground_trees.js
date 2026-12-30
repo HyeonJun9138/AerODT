@@ -267,12 +267,24 @@ export class GroundPlaces {
         if (!tile || !Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) continue;
         const supplement = layer.forest && /^vp[0-9]+$/.test(place);
         const half = Number.isFinite(record.coverage_half_m) ? record.coverage_half_m : 950;
-        layer.sites.push({...tile, forest: layer.forest, street: layer.street, supplement, half, center: this.C.Cartesian3.fromDegrees(lon, lat)});
+        const replacesDeck = layer.name === 'road_bridges' && record.replaces_deck === true;
+        const traffic = replacesDeck && Array.isArray(record.traffic) ? record.traffic : null;
+        layer.sites.push({...tile, forest: layer.forest, street: layer.street, replacesDeck, traffic, supplement, half, center: this.C.Cartesian3.fromDegrees(lon, lat)});
       }
       this.next = 0;
       this.viewer.scene.requestRender();
     }).catch(() => {layer.retryAt = performance.now() + 10000;}).finally(() => {layer.pending = null;});
   }
+
+  // These are single-tile spans. A loaded tileset.json alone says nothing
+  // about its GLB. Keep the photo deck on screen until there is a surface.
+  get readyBridge() {
+    for (const {site, tileset} of this.active.values()) {
+      if (site.replacesDeck && tileset?.show !== false && tileset?.root?.contentReady) return site;
+    }
+    return null;
+  }
+  get readyDeck() { return this.readyBridge?.place ?? null; }
 
   update(now = performance.now()) {
     if (this.closed || now < this.next || this.viewer.isDestroyed?.()) return;

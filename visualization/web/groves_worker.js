@@ -3,6 +3,7 @@
 // The pictures are the ones the map shows itself, so most come from the browser's own store.
 import {readCover,readFine,readRelief,readShore,coverPicture} from './land_cover.js';
 import {plantTile,roadDepth,pixelPlace,placePixel,pixelMetres,toEarth} from './grove_planting.js';
+import {roadsideBeds,rampClearance} from './roadside_planting.js';
 import {eachRoad} from './road_light_paths.js';
 import {PavementSource} from './road_pavement_source.js';
 import {siteFrame} from './skyline_mesh.js';
@@ -169,9 +170,9 @@ async function standsOf(x,y){
 }
 
 // Decks and the buildings they stand in for, as outlines in pixels of level 16; nothing grows there.
-function keepOut(x,y){
+function keepOut(x,y,outlines=setup.rings){
   const w=x*SIZE-2,e=w+SIZE+4,n=y*SIZE-2,s=n+SIZE+4;
-  const rings=setup.rings.filter(r=>r.x1>w&&r.x0<e&&r.y1>n&&r.y0<s);
+  const rings=outlines.filter(r=>r.x1>w&&r.x0<e&&r.y1>n&&r.y0<s);
   if(!rings.length)return ()=>false;
   return (px,py)=>rings.some(({points,x0,x1,y0,y1})=>{
     if(px<x0||px>x1||py<y0||py>y1)return false;
@@ -198,8 +199,10 @@ async function plant({id,x,y,detail,soon,first}){
   // The first roads and shores take a while to load. Trees do not wait for them: the tile is planted once more later.
   const [seen,ground,stands,maps]=found,late=maps===LATE,[roads,shore]=late?[null,null]:maps;
   const cover=readShore(readRelief(readCover(seen.half,SIZE,SIZE,metres),ground),shore),fine=readFine(seen.fine,SIZE*seen.detail,SIZE*seen.detail);
+  const beds=roads&&roadsideBeds(x,y);
   const {centre,plants,pieces,count,rows}=plantTile({x,y,cover,fine,detail:seen.detail,roads,ground,
-    keepOut:keepOut(x,y),kinds:setup.kinds,limit:setup.limit,stands});
+    keepOut:keepOut(x,y),bedKeepOut:beds&&setup.bedRings?keepOut(x,y,setup.bedRings):undefined,
+    kinds:setup.kinds,limit:setup.limit,stands,beds});
   const picture=coverPicture(cover,setup.coverCell);
   postMessage({id,late,detail:seen.detail,centre,plants,pieces,count,rows,picture},
     [centre.buffer,plants.buffer,pieces.buffer,picture.buffer]);
@@ -215,7 +218,7 @@ onmessage=({data})=>{
   if(data.leave){under.get(data.leave)?.abort();return;}
   if(data.setup){
     const {setup:s}=data;
-    s.rings=(s.rings??[]).map(ring=>{
+    const outlines=rings=>[...rings,rampClearance].map(ring=>{
       const points=new Float64Array(2*ring.length);let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
       ring.forEach((p,i)=>{
         const {x,y}=placePixel(p.longitude,p.latitude);points[2*i]=x;points[2*i+1]=y;
@@ -223,6 +226,8 @@ onmessage=({data})=>{
       });
       return {points,x0,x1,y0,y1};
     });
+    s.rings=outlines(s.rings??[]);
+    if(s.bedRings)s.bedRings=outlines(s.bedRings);
     if(setup?.terrain.version!==s.terrain.version)grids.clear();
     setup=s;
     return;

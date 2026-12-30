@@ -106,7 +106,7 @@ function layOfLand(ground,metres){
 // (1 or 2); `roads` from roadDepth or null; `ground(u,v)` the height of the ground at a share of the tile;
 // `keepOut(px,py)` true where nothing may stand (vertiports, surveyed places), in level 16 pixels of the Earth.
 // `stands(u,v)` the pattern of stands the ground draws its woods by (wood_stands.js), or null where that is not there.
-export function plantTile({x,y,cover,fine,detail=1,roads=null,ground,keepOut=()=>false,kinds,limit=12000,stands=null}){
+export function plantTile({x,y,cover,fine,detail=1,roads=null,ground,keepOut=()=>false,bedKeepOut=keepOut,kinds,limit=12000,stands=null,beds=null}){
   const size=cover.width,wide=size*detail,cell=cover.metres/detail,n=wide*wide;
   const X=x*size,Y=y*size,scale=256/size;
   const {lon,lat}=pixelPlace((X+size/2)*scale,(Y+size/2)*scale),centre=toEarth(lon,lat,0);
@@ -169,8 +169,9 @@ export function plantTile({x,y,cover,fine,detail=1,roads=null,ground,keepOut=()=
     const a=Math.min(.98,Math.max(.02,u)),b=Math.min(.98,Math.max(.02,v));
     return Math.hypot(ground(a+.02,b)-ground(a-.02,b),ground(a,b+.02)-ground(a,b-.02))>.11*across;
   };
-  const add=(form,context,i,j,crown,wood,seed,stand='')=>{
-    let px=i+.5+(hash(X*detail+i,Y*detail+j,11)-.5)*.9,py=j+.5+(hash(X*detail+i,Y*detail+j,12)-.5)*.9;
+  const add=(form,context,i,j,crown,wood,seed,stand='',bed=null)=>{
+    let px=bed?bed.x*wide/256:i+.5+(hash(X*detail+i,Y*detail+j,11)-.5)*.9;
+    let py=bed?bed.y*wide/256:j+.5+(hash(X*detail+i,Y*detail+j,12)-.5)*.9;
     const c=(j/detail|0)*size+(i/detail|0);
     if(roads){
       // A crown may hang over a road, its trunk stands beside it: move it out to the kerb, or leave it out.
@@ -186,7 +187,7 @@ export function plantTile({x,y,cover,fine,detail=1,roads=null,ground,keepOut=()=
       }
     }
     const gx=(X+px/detail)*scale,gy=(Y+py/detail)*scale;
-    if(keepOut(gx,gy))return;
+    if(bed?bedKeepOut(gx,gy):keepOut(gx,gy))return;
     const h=ground(px/wide,py/wide);
     if(!Number.isFinite(h))return;
     const group=context==='street'?valueNoise(gx/110,gy/110,21):valueNoise(gx/17,gy/17,22);
@@ -221,7 +222,17 @@ export function plantTile({x,y,cover,fine,detail=1,roads=null,ground,keepOut=()=
     const crown=(3.9+3.9*age)*(.70+.62*own*own+.12*own)*(a<.035?1.5:1);
     return {crown:Math.min(12,Math.max(2.8,crown)),larch:valueNoise(gx/70,gy/70,45)>.76};
   };
-  for(let q=0;q<list.length;q++){
+  // Reserve the planned rows first. All other plants still follow the
+  // photograph. Exact bed locations stay fixed as the tile gains detail.
+  if(beds)for(const bed of beds){
+    if(found.length>=limit)break;
+    const i=Math.floor(bed.x*wide/256),j=Math.floor(bed.y*wide/256);
+    if(taken[j*wide+i]||cover.water[(j/detail|0)*size+(i/detail|0)])continue;
+    const before=found.length;
+    add(bed.form,'street',i,j,bed.crown,false,hash(X+i/detail,Y+j/detail,18),'',bed);
+    if(found.length>before)stamp(i,j,bed.crown*.64/cell);
+  }
+  for(let q=0;q<list.length&&found.length<limit;q++){
     const k=list[q];
     if(taken[k])continue;
     const i=k%wide,j=(k/wide)|0,c=(j/detail|0)*size+(i/detail|0),own=hash(X*detail+i,Y*detail+j,18);

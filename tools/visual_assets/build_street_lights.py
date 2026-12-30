@@ -207,10 +207,12 @@ class Grid:
 
 def build(pbf: Path, dest: Path):
     import osmium as osm
+    import jamsil_roads
     dest.mkdir(parents=True, exist_ok=True)
     with pbf.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     grids = {name: Grid(*cfg) for name, cfg in REGIONS.items()}
+    gate = jamsil_roads.local(grids["capital"].frame, jamsil_roads.GATE)
     ways = (osm.FileProcessor(str(pbf)).with_locations()
             .with_filter(osm.filter.EntityFilter(osm.osm.WAY))
             .with_filter(osm.filter.TagFilter(*[("highway", v) for v in RANKS])))
@@ -227,6 +229,9 @@ def build(pbf: Path, dest: Path):
                 break
             path = [grid.frame.local(pt.lon, pt.lat) for pt in w.nodes]
             for sample in sample_lamps(path, road):
+                # Leave the mouth of the wider stadium entrance clear.
+                if w.id == jamsil_roads.OLYMPIC and math.dist(sample[:2], gate) < jamsil_roads.APPROACH_WIDTH/2 + 1:
+                    continue
                 grid.add(*sample)
             for segment in light_paths(path, road):
                 grid.add_line(*segment)

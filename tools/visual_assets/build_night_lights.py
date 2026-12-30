@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 
+import jamsil_roads
 from build_street_lights import REGIONS, SOURCE, Grid, Road, sample_lamps
 
 DEST = Path(__file__).resolve().parents[2] / "models/visual_assets/environment/night_lights"
@@ -147,6 +148,8 @@ def build(pbf: Path, dest: Path = DEST):
         if power is not None and path[0] == path[-1]:
             x, y = (sum(p[i] for p in path[1:]) / (len(path) - 1) for i in (0, 1))
             grid.add(round(x), round(y), power | (round(x) * 5 + round(y) * 3 & 7) << 3 | FRONT)
+        if tags.get("highway") == "service" and thing.id in jamsil_roads.RELIT:
+            continue
         waiting.append((name, said, path))
     trees = {name: STRtree(shapes) for name, shapes in parks.items()}
     clear = {name: STRtree(shapes) for name, shapes in fields.items()}
@@ -160,6 +163,15 @@ def build(pbf: Path, dest: Path = DEST):
             if tags.get("highway") == "service" and len(clear[name].query(Point(lamp[:2]), predicate="within")):
                 continue
             grids[name].add(*lamp)
+    # The stadium drives are absent from the extract. Their poles are
+    # already in places, so only add the light falling on the ground here.
+    grid = grids["capital"]
+    for centre in jamsil_roads.SERVICE_LAMPS:
+        x, y = jamsil_roads.local(grid.frame, centre)
+        grid.add(round(x), round(y), 4 << 3)
+    for centre, rank in jamsil_roads.lamp_pools():
+        x, y = jamsil_roads.local(grid.frame, centre)
+        grid.add(round(x), round(y), rank | (4 << 3))
     dest.mkdir(parents=True, exist_ok=True)
     with pbf.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -168,7 +180,7 @@ def build(pbf: Path, dest: Path = DEST):
         "copyright": "https://www.openstreetmap.org/copyright",
         "license": "https://opendatacommons.org/licenses/odbl/1-0/",
         "input": SOURCE + pbf.name, "input_sha256": digest,
-        "description": "Lights of courts, park paths, car parks, platforms, aprons, pitches and shop fronts, derived from mapped places. All lighting is simulated.",
+        "description": "Lights of mapped courts, park paths, car parks, platforms, aprons, pitches and shop fronts, plus the modelled Jamsil approaches. All lighting is simulated.",
         "regions": {name: g.write(dest / (name + ".bin")) for name, g in grids.items()},
     }
     (dest / "sources.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf8", newline="\n")

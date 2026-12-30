@@ -1,8 +1,4 @@
-"""Fit the two mapped Gyeongbu Expressway decks over Saimdang-ro to the local DEM.
-
-These two spans were absent in the VWorld scene used at VP013. Heights and
-sections are visual estimates. Other bridges retain the provider's geometry.
-"""
+"""Fit missing Gyeongbu decks and three surveyed river crossings to the local DEM."""
 import argparse
 import hashlib
 import io
@@ -17,9 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/visual_assets"))
 sys.path.insert(0, str(ROOT / "tools/ground_tiles"))
 from build_road_pavement import pavement  # noqa: E402
+from build_places import Ground  # noqa: E402
 from build_street_lights import REGIONS, Frame, road_segments  # noqa: E402
 from building_fit import LocalDem, rendered_ground  # noqa: E402
 from tree_tiles import ecef, enu_frame, tree_glb  # noqa: E402
+import river_crossings  # noqa: E402
 
 DEST = ROOT / "models/visual_assets/environment/road_bridges"
 # Ordered incoming road, bridge, outgoing road. No generic elevated-road fill.
@@ -40,7 +38,7 @@ CENTRE_ROW = 192
 
 def read_crossing(pbf):
     import osmium as osm
-    ids = {key for road in CROSSING for key in road}
+    ids = {key for road in CROSSING for key in road} | river_crossings.IDS
     ways = (osm.FileProcessor(str(pbf)).with_locations()
             .with_filter(osm.filter.EntityFilter(osm.osm.WAY))
             .with_filter(osm.filter.IdFilter(list(ids))))
@@ -238,7 +236,40 @@ def build(pbf, workspace, dest):
         nodes.append({"name": f"gyeongbu_{route[1]}", "parts": [(arrays, "deck", [1., 1., 1.])]})
         bounds.append(enu)
         lengths.append(length)
-    folder = dest / "vp013"
+    entry = write_site(dest / "vp013", centre, nodes, palette, bounds, lengths)
+    entry.update(bridges=[r[1] for r in CROSSING], lanes_per_direction=lanes)
+    records = {"vp013": entry}
+    # At the Olympic-daero join the rendered bank is 5 m below the raw
+    # DEM. Sample the pages' own triangulated tiles, including the banks.
+    ground = Ground(ROOT, workspace=workspace)
+    frame = Frame(*REGIONS["capital"][:2])
+    palette = {"deck": river_crossings.texture(stone)}
+    for key, spans in river_crossings.SPANS.items():
+        place = next(p for p in places["vertiports"] if p["id"].lower() == key)
+        centre = np.asarray([place["longitude"], place["latitude"]])
+        nodes, bounds, lengths, traffic = [], [], [], []
+        for spec in spans:
+            crossing = river_crossings.Crossing(spec, ways, centre, ground)
+            arrays, enu = crossing.draw()
+            nodes.append({"name": spec.name, "parts": [(arrays, "deck", [1., 1., 1.])]})
+            bounds.append(enu)
+            lengths.append(crossing.end-crossing.start)
+            traffic.extend(crossing.traffic(ways, frame))
+        entry = write_site(dest / key, centre, nodes, palette, bounds, lengths)
+        entry.update(replaces_deck=True, bridges=[i for span in spans for i in span.pair], traffic=traffic)
+        records[key] = entry
+    dem.close()
+    with pbf.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    index = {"attribution": "© OpenStreetMap contributors via Geofabrik", "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+             "source": pbf.name, "source_sha256": digest, "radius_m": 850, "places": records,
+             "description": "Gyeongbu Expressway above Saimdang-ro, Seoul Bridge and the Olympic-ro and Bongeunsa-ro crossings of Tancheon. "
+                            "Mapped alignments, estimated approach grades, sections and paint fitted to FABDEM.",
+             "texture": "Poly Haven asphalt_04 (CC0)"}
+    (dest / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+
+
+def write_site(folder, centre, nodes, palette, bounds, lengths):
     folder.mkdir(parents=True, exist_ok=True)
     tile = folder / "bridges.glb"
     tree_glb.glb(nodes, "", tile, palette=palette)
@@ -253,16 +284,8 @@ def build(pbf, workspace, dest):
             "refine": "REPLACE", "content": {"uri": "bridges.glb?v=" + version}}
     doc = {"asset": {"version": "1.1"}, "geometricError": 100, "root": root}
     (folder / "tileset.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf8")
-    entry = dict(center=centre.tolist(), version=version, length_m=round(sum(lengths)),
-                 bridges=[r[1] for r in CROSSING], lanes_per_direction=lanes,
-                 triangles=sum(len(n["parts"][0][0]["index"]) // 3 for n in nodes))
-    with pbf.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    index = {"attribution": "© OpenStreetMap contributors via Geofabrik", "license": "https://opendatacommons.org/licenses/odbl/1-0/",
-             "source": pbf.name, "source_sha256": digest, "radius_m": 540, "places": {"vp013": entry},
-             "description": "Gyeongbu Expressway above Saimdang-ro. Mapped lane counts, estimated paint, deck sections and heights fitted to FABDEM.",
-             "texture": "Poly Haven asphalt_04 (CC0)"}
-    (dest / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    return dict(center=centre.tolist(), version=version, length_m=round(sum(lengths)),
+                triangles=sum(len(n["parts"][0][0]["index"]) // 3 for n in nodes))
 
 
 if __name__ == "__main__":

@@ -143,7 +143,7 @@ export class WorldLayers {
       // The structures belong to the buildings; the surveyed trees stand while no woods do.
       enabled: () => page.buildings() && relief() && page.settled() && this.height < HIGHEST_M,
       streets: this.streets ? () => Boolean(this.ground && this.streets.realistic) : null, trees: () => this.wantsSurvey()});
-    else if (name === 'groves') this.groves = new parts.groves(C, viewer, {handheld, rings: () => this.rings,
+    else if (name === 'groves') this.groves = new parts.groves(C, viewer, {handheld, rings: () => this.rings, bedRings: () => this.bedRings,
       look: () => this.air?.shown ?? this.air?.parameters, ground: () => this.ground,
       enabled: () => Boolean(this.shown && this.air?.active) && relief() && this.height < HIGHEST_M});
     else if (name === 'places') this.places = new parts.places(C, viewer, {handheld, still, season: () => vegetationSeason(C, viewer),
@@ -237,10 +237,13 @@ export class WorldLayers {
     this.groves?.setDetail?.(row.plants.woods, {lean: false});
   }
   // `rings`: the outlines of the decks in this scene, where nothing is planted or raised, with the field's own clearings.
-  setDecks({rings} = {}) {
+  setDecks({rings, deckFootprints} = {}) {
     if (this.decks === rings && this.rings) return;
     this.decks = rings;
     this.rings = this.clearings.length ? [...rings ?? [], ...this.clearings] : rings;
+    // The photo cut can include a whole former stadium. Only the designed
+    // landscaping uses the smaller outline of the building standing today.
+    this.bedRings = deckFootprints ? [...deckFootprints, ...this.clearings] : this.rings;
   }
   // The photographs' own upkeep, by the camera the picture is seen through: which of the two is drawn from this height,
   // and the tiles right before a camera that moves.
@@ -301,6 +304,7 @@ export class WorldLayers {
     const {air, streets, page, detail, shown} = this;
     streets.update(now, flat, this.water);
     this.traffic?.update(now, seconds, streets, shown && !flat && solid && Boolean(this.ground) && page.relief(), {
+      bridges: this.survey?.readyBridge?.traffic,
       frameMs: state.frameMs ?? this.frameMs, paceMs: state.paceMs ?? 1000 / 30, efficient: detail.lean, streaming: Boolean(state.streaming),
       flying: state.flying ?? true, capture: Boolean(state.recording), quality: detail.choice === 'high'});
     // Where the map of open water is laid the air pass draws all of it, near and far alike; the ground's own sheet lies
@@ -316,6 +320,7 @@ export class WorldLayers {
     const {air, streets, detail} = this, city = this.page.city(), on = Boolean(city && !flat && air?.active);
     city?.setCityLight?.(air?.shown ?? air?.parameters, flat ? 0 : streets.level, !flat && streets.realistic);
     const focus = city?.cityFocus, shown = on && this.shown && Boolean(city.shown);
+    focus?.setRoadDeck?.(this.survey?.readyDeck);
     if (focus?.tileset?.aerodtTurns?.room === 0) return;     // the picture after this one has the time (city_turns.js)
     if (focus || this.skyline?.region) this.skyline?.update(now, shown, focus, air?.shown ?? air?.parameters, this.page.ports());
     this.infill?.sync(now, Boolean(shown && focus?.solid), {focus, cleared: this.buses?.cleared(this.rings) ?? this.rings,

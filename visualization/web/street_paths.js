@@ -159,6 +159,7 @@ function makeLane(seq,i,grid){
   append(full,shifted(edge.from,heading(edge),offset));
   for(let j=0;j<seq.length;j++){
     const e=seq[j],delta=j+1<seq.length?headingDiff(e,seq[j+1]):0;
+    if(e.via)for(const [x,y] of e.via)append(full,shifted({x,y},heading(e),offset));
     append(full,shifted(e.to,heading(e)+delta*.5,offset/Math.cos(delta*.5)));
   }
   const total=full.at(-1).s;
@@ -200,6 +201,9 @@ function connect(src,starts){
   const forks=possible.filter(n=>Math.abs(headingDiff(e,n))<=.65);
   const main=forks.sort((a,b)=>b.lanes-a.lanes||Math.abs(headingDiff(e,a))-Math.abs(headingDiff(e,b)))[0];
   for(const n of possible){
+    // A surveyed high span can only feed its elevated continuation at
+    // the far joint. An adjacent service slip is still at ground level.
+    if(e.via&&e.to.out.some(next=>next.deck===e.deck)&&n.deck!==e.deck)continue;
     const delta=headingDiff(e,n);
     // A shallow off-ramp is not another through lane available to every
     // driver. Keep an unmarked fork on the side where it leaves the road.
