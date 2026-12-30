@@ -57,12 +57,14 @@ export function holdScraps(C,scene,options={}){
     read({half}).then(made=>{
       if(entry.gone)return;
       const {REPEAT,CLAMP_TO_EDGE}=C.TextureWrap;
-      const volume=({bytes,size,layers},wrapR)=>new C.Texture3D({context,width:size,height:size,depth:layers,flipY:false,
+      const volume=({bytes,size,layers},wrapR,minificationFilter=C.TextureMinificationFilter.LINEAR)=>new C.Texture3D({context,width:size,height:size,depth:layers,flipY:false,
         pixelFormat:C.PixelFormat.RG,pixelDatatype:C.PixelDatatype.UNSIGNED_BYTE,
         source:{width:size,height:size,depth:layers,arrayBufferView:bytes},
-        sampler:new C.Sampler({wrapS:REPEAT,wrapT:REPEAT,wrapR,minificationFilter:C.TextureMinificationFilter.LINEAR,
+        sampler:new C.Sampler({wrapS:REPEAT,wrapT:REPEAT,wrapR,minificationFilter,
           magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
-      entry.scraps=volume(made.scraps,CLAMP_TO_EDGE);entry.wisps=volume(made.wisps,REPEAT);
+      entry.scraps=volume(made.scraps,CLAMP_TO_EDGE);
+      // The wisps are read as coarse as a ray sees them (low_clouds_shader.js): far away their threads are averaged.
+      entry.wisps=volume(made.wisps,REPEAT,C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR);entry.wisps.generateMipmap();
       entry.coarse=made.coarse;entry.ready=true;
       scene.requestRender?.();
     }).catch(()=>{entry.failed=true;});   // the sky stands without them

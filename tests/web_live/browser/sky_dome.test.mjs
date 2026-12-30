@@ -270,6 +270,7 @@ test('from far above heaps blend into a sheet without an empty sky or a change o
     if(d.z>0&&d.w>0){
       assert.equal(f.dome.values.overSpan.x,heaps);
       assert.notEqual(f.dome.values.overSpan.y,heaps);
+      assert.equal(f.dome.values.overSpan.z,1);
       assert.ok(d.x>=Math.min(floor,1250)&&d.x<=Math.max(floor,1250));
     }
     return sides.size>1&&!f.dome.fade&&!f.dome.painting;

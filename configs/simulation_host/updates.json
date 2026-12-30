@@ -1122,5 +1122,15 @@
     "en": [
       "Far mountains and the ground also keep their shape right after the city of another place has loaded"
     ]
+  },
+  {
+    "ko": [
+      "흐림, 비, 눈에 떠 있는 작은 구름의 가장자리가 모자이크처럼 깨지던 것을 고쳐 찢어진 결까지 또렷하게 표시",
+      "지도 높이에서 멀리 보이는 작은 구름과 구름 가장자리의 계단 모양을 없앰"
+    ],
+    "en": [
+      "The small low clouds of overcast, rain and snow no longer break up into squares: their torn edges are drawn finely",
+      "Small far clouds and cloud rims seen from the height of the map no longer show steps"
+    ]
   }
 ]

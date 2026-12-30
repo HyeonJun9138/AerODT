@@ -18,8 +18,9 @@ import {SCRAPS,WISPS,holdScraps,dropScraps} from './low_clouds_volume.js';
 
 export const LOW_CLOUDS_STAGE='aerodt_low_clouds';
 const MARCH=LOW_CLOUDS_STAGE+'_march',SMOOTH=LOW_CLOUDS_STAGE+'_smooth',LAY=LOW_CLOUDS_STAGE+'_lay';
-// The small picture's share of the finished one, each way. A heap has a firm skin with knobs on it: it needs more of it.
-export const LOW_SCALE=Object.freeze({scraps:Object.freeze({desktop:2/9,handheld:1/6}),heaps:Object.freeze({desktop:.3,handheld:1/5})});
+// The small picture's share of the finished one, each way. Below a third the torn edges of the scraps come out as a mosaic of
+// single rays; a machine on the light setting has a coarser one. A heap has a firm skin with knobs on it.
+export const LOW_SCALE=Object.freeze({scraps:Object.freeze({desktop:.4,light:1/3,handheld:1/4}),heaps:Object.freeze({desktop:.3,light:.3,handheld:1/5})});
 const LINGER_MS=2500;            // switching a stage rebuilds the picture's buffers: it goes a little after the last use
 const JUMP_M=2500;               // an eye that moved this far between two pictures was put there
 const GROUND_EVERY_MS=300;
@@ -74,7 +75,7 @@ export class LowClouds{
     this.amount=0;this.share=0;this.arrived=0;this.kind='scraps';this.heaps=null;this.subject=null;this.subjectShare=0;
     this.flownAt=-Infinity;this.free=1;this.within=0;
   }
-  scale(kind){return LOW_SCALE[kind][this.small?'handheld':'desktop'];}
+  scale(kind){return LOW_SCALE[kind][this.small?'handheld':this.light?'light':'desktop'];}
   get off(){const {C,scene}=this;return !C.Texture3D||!C.PostProcessStageComposite||!C.ShaderSource||scene.context?.webgl2!==true;}
   // The aircraft the view follows from outside (world), or nothing; whether the eye flies at all, with one or in one.
   // Asked for again every picture.
@@ -110,6 +111,7 @@ export class LowClouds{
     this.bind(place,eye,look);
     const lost=this.free<.5&&this.arrived===1&&this.inside()>20;
     this.within=clamp(this.within+(lost?passed:-1.6*passed)/1000,0,PATIENCE_S+PARTING_S+1);
+    this.light=look.quality?.skyTiles===1;
     if(ready||this.arrived>0){this.wantedAt=now;this.install(kind);}
     this.settle(now);
   }
@@ -272,14 +274,14 @@ export class LowClouds{
   // After the pass that draws the air, which is put at the end anew whenever its program changes.
   install(kind){
     const {C,scene,frame}=this,stages=scene.postProcessStages;
-    if(this.stage&&this.stageKind!==kind){stages.remove(this.stage);this.stage=null;}
+    if(this.stage&&(this.stageKind!==kind||this.stageScale!==this.scale(kind))){stages.remove(this.stage);this.stage=null;}
     if(this.stage){
       let air=-1,mine=-1;
       for(let i=0;i<stages.length;i++){const stage=stages.get(i);if(stage===this.stage)mine=i;else if(stage.name===frame.stage)air=i;}
       if(mine>air)return;
       stages.remove(this.stage);this.stage=null;
     }
-    this.stageKind=kind;
+    this.stageKind=kind;this.stageScale=this.scale(kind);
     const v=this.values,none=()=>scene.context.defaultTexture,way={u_east:()=>frame.values.east,u_north:()=>frame.values.north};
     const seen={u_groundDepth:()=>frame.groundDepth(),u_groundKept:()=>frame.groundKept()?1:0,u_plates:()=>v.plates,u_plateCount:()=>v.plateCount};
     const small={textureScale:this.scale(kind),...(scene.context.colorBufferHalfFloat?{pixelDatatype:C.PixelDatatype.HALF_FLOAT}:{})};

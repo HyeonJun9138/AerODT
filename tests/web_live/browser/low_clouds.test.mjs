@@ -95,7 +95,7 @@ test('the programs read without asking for a slope and walk only so far',()=>{
     assert.doesNotMatch(code.replace(/textureLod|textureSize|texelFetch/g,''),/\btexture\s*\(|dFdx|dFdy|fwidth/,name);
     assert.equal((code.match(/void main\(/g)??[]).length,1,name);
   }
-  assert.ok(LOW_STEPS<=46&&HEAP_STEPS<=72);
+  assert.ok(LOW_STEPS<=80&&HEAP_STEPS<=72);
 });
 test('the air before the clouds is the air of the finished picture',()=>{
   for(const name of ['float opticalDepth','vec3 throughAir','vec3 cityDome']){
@@ -184,6 +184,24 @@ test('a phone gets a smaller picture, and its colours are made in the small one 
     assert.deepEqual(low.stage.stages.map(stage=>stage.textureScale),[LOW_SCALE.scraps[size],LOW_SCALE.scraps[size],undefined]);
   }
   assert.doesNotMatch(LOW_LAY_SHADER,/u_skyDome|airLight|throughAir|opticalDepth/);
+});
+
+test('torn edges are drawn fine enough not to be seen as squares, and a light setting changes the picture at once',()=>{
+  // A third of the picture each way and more on a desk: with 2/9 the scraps were a mosaic (2026-12-31).
+  assert.ok(LOW_SCALE.scraps.desktop>=.4&&LOW_SCALE.scraps.light>=1/3&&LOW_SCALE.scraps.handheld>=1/4);
+  const e=engine();let now=run(e,'cloudy');
+  const first=e.low.stage;
+  assert.equal(first.stages[0].textureScale,LOW_SCALE.scraps.desktop);
+  now=run(e,'cloudy',{from:now,ms:200,more:{quality:'low'}});
+  assert.notEqual(e.low.stage,first);
+  assert.equal(e.low.stage.stages[0].textureScale,LOW_SCALE.scraps.light);
+  const light=e.low.stage;run(e,'cloudy',{from:now,ms:200,more:{quality:'low'}});
+  assert.equal(e.low.stage,light,'built once');
+  assert.equal(e.list.filter(s=>s.name===LOW_CLOUDS_STAGE).length,1);
+});
+test('the wisps are read as coarse as a ray sees them',()=>{
+  assert.match(LOW_MARCH_SHADER,/float grain=max\(d\*texel/);
+  assert.ok((LOW_MARCH_SHADER.match(/,finest/g)??[]).length>=2);
 });
 
 test('nothing appears at once: what is ready late fades in',()=>{

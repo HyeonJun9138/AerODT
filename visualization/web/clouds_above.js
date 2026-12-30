@@ -125,7 +125,7 @@ export function openingAt({longitude,latitude}){
 // Needs what the sky brings (sky_dome_shader.js: u_skyDome, u_domeSize, u_domeLight, cloudColor) and u_east, u_north, EARTH.
 export const CLOUDS_ABOVE_GLSL=`
 uniform vec4 u_over;       // where the eye stands on the square (m, several squares long), side of the square, how much of it shows
-uniform vec4 u_overSpan;   // metres across the two independent cloud fields
+uniform vec4 u_overSpan;   // metres across the two independent cloud fields, whether a pixel is looked at more than once
 uniform vec4 u_overDeck;   // floor of the deck (m), how high it is, weights of the two pictures
 uniform vec4 u_overOpen;   // middle of the gap over the routes east and north of the eye (m), one over how far it goes each way (1/m)
 uniform vec4 u_overSun;    // how wide open the gap is, share of the land under cloud, how much of the sun a cloud takes from the land, how dark it hangs
@@ -173,7 +173,9 @@ vec4 cloudsBelow(vec3 ray,float mu,float h0,float d,out float reach){
   float level=grain>1.5*cell?2.:1.,size=level<1.5?cell:u_over.z/126.;
   // By night they are dim shapes over the lamps, and half as many steps find them.
   float steps=clamp((last-near)/(1.5*size),10.,18.)*(u_sun.z<.001?.5:1.),t=near,before=near,z=1.;
-  vec4 body=vec4(0.);
+  vec4 body=vec4(0.),brim=vec4(0.);
+  // A look that only just misses a cloud goes through the mist about it: without that a rim is cut out in steps of one pixel.
+  float mist=1.5*wide+45.,miss=mist,brimAt=near,brimZ=1.;
   bool met=false;
   for(float i=1.;i<=18.;i++){
     if(i>steps+.99)break;
@@ -181,10 +183,16 @@ vec4 cloudsBelow(vec3 ray,float mu,float h0,float d,out float reach){
     z=(h0+mu*t+t*t*.5/r-u_overDeck.x)/u_overDeck.y;
     body=overAt(way*t,level);
     if(within(body,z,1./steps)){met=true;break;}
+    if(body.a>.04){
+      float crest=body.b/body.a,off=max(z-crest,crest*(1.-smoothstep(.02,.42,body.a))-1./steps-z)*u_overDeck.y;
+      if(off<miss){miss=off;brim=body;brimAt=t;brimZ=min(z,crest);}
+    }
   }
   vec4 seen=vec4(0.);
-  if(met){
-    for(int i=0;i<4;i++){
+  float share=1.;
+  if(!met&&miss<mist){share=1.-smoothstep(0.,mist,miss);body=brim;t=before=brimAt;z=brimZ;}
+  if(met||share<1.){
+    if(met)for(int i=0;i<4;i++){
       float mid=.5*(before+t),high=(h0+mu*mid+mid*mid*.5/r-u_overDeck.x)/u_overDeck.y;
       vec4 c=overAt(way*mid,level);
       if(within(c,high,1./steps)){t=mid;z=high;body=c;}else before=mid;
@@ -202,20 +210,40 @@ vec4 cloudsBelow(vec3 ray,float mu,float h0,float d,out float reach){
     // The last sun reaches the tops long after it has left the land, and all of a cloud shines with it.
     light.x*=sqrt(clamp(.42+.72*lit+low*(.55+.9*lit),.22,2.4));
     light*=mix(.66,1.,smoothstep(0.,.85,z*body.a/max(body.b,.004)))*(1.-.26*u_overSun.w);
-    seen.a=smoothstep(.04,.42,body.a);
+    seen.a=smoothstep(.04,.55,body.a)*share;
     seen.rg=light*seen.a;
   }
   reach=t;
   // Towards the horizon the gaps close up behind each other.
   float even=smoothstep(500.,2400.,grain);
   if(even>0.){
-    float share=1.-pow(max(0.,1.-min(.97,.7*u_overSun.y)),1.+.22/max(.05,sqrt(q)));
-    seen=mix(seen,vec4(.62*share,.92*share,0.,share),even);
+    float all=1.-pow(max(0.,1.-min(.97,.7*u_overSun.y)),1.+.22/max(.05,sqrt(q)));
+    seen=mix(seen,vec4(.62*all,.92*all,0.,all),even);
     reach=mix(t,near,even);
   }
   // Fog on a slope thins out on it.
   seen*=1.-exp(-max(0.,d-reach)*.004);
   return seen;
+}
+// The same for the whole of a pixel. From the height of a map a far cloud is a few pixels wide and one or two high: a single
+// look finds it or does not, and a sky of small clouds is a heap of squares. Two looks tell the open land and the middle of
+// a cloud; where they do not agree two more are taken. A machine on the light setting takes one.
+vec4 cloudsBelowPixel(vec3 ray,float mu,float h0,float d,out float reach){
+  float pixel=u_overSpan.z*2./(czm_viewport.w*czm_projection[1][1]),looks=mix(1.,4.,u_overSpan.z),n=0.,far=0.,at;
+  vec3 up=cross(u_east,u_north),side=normalize(cross(ray,up)),lift=cross(side,ray);
+  vec4 sum=vec4(0.),last=vec4(0.);
+  vec2 off=pixel*vec2(.125,.375);
+  // One call in a loop: written out four times it would take the driver far longer to prepare.
+  for(int i=0;i<4;i++){
+    if(n>=looks)break;
+    vec3 one=normalize(ray+side*off.x+lift*off.y);
+    vec4 c=cloudsBelow(one,dot(one,up),h0,d,at);
+    sum+=c;far+=at*c.a;n+=1.;
+    if(i==1&&abs(c.a-last.a)<=.06&&abs(c.r-last.r)+abs(c.g-last.g)<=.12)break;
+    last=c;off=i==1?pixel*vec2(.375,-.125):-off;
+  }
+  reach=far/max(sum.a,1.e-4);
+  return sum/n;
 }
 // How much of the sun is left on the land at a place, h1 metres high.
 float underClouds(vec2 way,float h1,float grain){

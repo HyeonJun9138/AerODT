@@ -148,7 +148,7 @@ vec3 landBelow(vec3 color,vec3 seen,vec3 ray,vec3 up,float mu,float h0,float h1,
 float opticalDepth(float h0,float h1,float d);
 vec3 behindClouds(vec3 color,vec3 ray,float mu,float h0,float d,vec3 haze,vec3 tint,float share){
   float reach;
-  vec4 seen=cloudsBelow(ray,mu,h0,d,reach);
+  vec4 seen=cloudsBelowPixel(ray,mu,h0,d,reach);
   if(seen.a<.003)return color;
   vec3 cloud=cloudColor(vec4(seen.rg,0.,seen.a));
   float high=max(0.,u_overDeck.x+.6*u_overDeck.y);

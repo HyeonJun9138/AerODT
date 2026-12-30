@@ -7,7 +7,7 @@ import {HEAP_BODY_GLSL} from './cloud_field.js';
 import {SKY_DOME_GLSL} from './sky_dome_shader.js';
 import {SCRAPS,WISPS} from './low_clouds_volume.js';
 
-export const LOW_STEPS=46;
+export const LOW_STEPS=80;
 export const HEAP_STEPS=72;                                       // most of them are strides through open air
 export const LOW_FAR_M=16384;                                     // the scale distances are kept in
 export const LOW_PLATES=6;                                        // name plates all but gone that are looked past
@@ -84,27 +84,35 @@ void main(){
   // What hangs overhead hides nothing of the ground.
   float through=1.,where=0.,clearing=u_lowOpen.x*(1.-.85*smoothstep(.02,.34,way.z));
   vec2 light=vec2(0.);
-  d+=shift*min(4.+d*.035,60.);
+  float texel=2./(czm_projection[1][1]*czm_viewport.w);   // metres a ray of the small picture spans at 1 m away
+  d+=shift*(scraps&&!fog?clamp(d*.008,3.5,40.):min(4.+d*.035,60.));
   for(int i=0;i<${LOW_STEPS};i++){
     if(d>=end||through<.03)break;
     vec3 at=vec3(u_lowEye.xy+way.xy*d,u_lowEye.z+way.z*d);
     float parted=mix(1.,mix(u_lowOpen.w,1.,smoothstep(u_lowOpen.y,u_lowOpen.z,d)),clearing);
     float height=at.z+floorAt,len=min(4.+d*.035,60.+max(d-2500.,0.)*.02)*(scraps&&!fog?2.8-1.8*parted:1.)*pace,open=1.e5,thick=0.,above=0.,below=0.,thread=.5,wave=0.,side=0.,about=1.-smoothstep(90.,480.,d);
     if(scraps){
+      // Short steps through the skin. It is thin and shuts within some twenty metres: strides longer than that meet it in one
+      // ray and miss it in the next, and the edge of a cloud is a comb of single rays. They grow with their number, so that a
+      // ray along the skins of near clouds still comes to the far ones.
+      float fine=clamp(d*.008,3.5,40.)*(1.+.01*float(i)+.0008*float(i*i))*pace,wide=len;
       vec2 body=scrapAt(at,0.);
       if(body.x>-62.&&at.z>0.&&at.z<u_lowLayer.x){
         // The eddies one cell of the volume cannot hold: they pull its edges out into threads.
         vec3 place=vec3(at.xy+u_lowReach.zw,at.z*1.2);
-        vec2 w=textureLod(u_wisps,place/${WISPS.broad}.,0.).rg;
+        // What is finer than a ray or a step sees is averaged, not met by chance.
+        float grain=max(d*texel,.4*fine);
+        vec2 w=textureLod(u_wisps,place/${WISPS.broad}.,max(0.,log2(grain*${WISPS.cells}./${WISPS.broad}.))).rg;
         body=scrapAt(at+vec3(w.r-.5,w.g-.5,(w.r-w.g)*.35)*110.,0.);
-        float water=scrapWater(body);
+        float water=scrapWater(body),finest=max(0.,log2(grain*${WISPS.cells}./${WISPS.fine}.));
+        len=mix(fine,wide,smoothstep(20.,110.,body.x));
         if(water>.004){
           float near=1.-smoothstep(700.,2200.,d);
-          vec2 e=near>0.?textureLod(u_wisps,(place.yzx+vec3(w.g*30.))/${WISPS.fine}.,0.).rg:vec2(.5);
+          vec2 e=near>0.?textureLod(u_wisps,(place.yzx+vec3(w.g*30.))/${WISPS.fine}.,finest).rg:vec2(.5);
           float threads=.5*w.r+.2*w.g+.3*mix(.5,.7*e.r+.3*e.g,near);
           water=clamp(water*2.3-(1.-threads)*1.45,0.,1.)*(.2+1.7*threads*threads);
           // What drifts past close to the eye is finer: without it the heart of a cloud is one even grey.
-          thread=about>0.?mix(threads,.25*w.r+.4*e.r+.35*textureLod(u_wisps,(place.zxy+vec3(e.g*9.))/43.,0.).r,about):threads;
+          thread=about>0.?mix(threads,.25*w.r+.4*e.r+.35*textureLod(u_wisps,(place.zxy+vec3(e.g*9.))/43.,finest+.95).r,about):threads;
         }
         if(water>.003){
           // Close to the eye the folds part: between them one sees some way, and they pass.
@@ -115,7 +123,7 @@ void main(){
           below=u_lowLayer.z*water*clamp(at.z*.5,20.,130.);
         }
       }
-      open=body.x>-62.?len:max(len,(-body.x-54.)*squash*pace);
+      open=body.x>-62.?max(fine,(-body.x-22.)*.5*squash*pace):max(wide,(-body.x-54.)*squash*pace);
     }
     if(fog){
       float under=underFog(at.xy,height);

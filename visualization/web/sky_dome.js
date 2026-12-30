@@ -491,6 +491,7 @@ export class SkyDome{
     // blending their vertical extents. Both fit in four sheet widths.
     this.values.overSpan.x=slots[0].lie?.side??side;
     this.values.overSpan.y=slots[1].lie?.side??side;
+    this.values.overSpan.z=this.small||this.parameters.quality?.skyTiles===1?0:1;   // small far clouds without steps, where there is time for it
     const lap=8*4*CLOUD_FIELD_M;
     o.x=((eye.x+this.shift)%lap+lap)%lap;o.y=(eye.y%lap+lap)%lap;o.z=side;
     d.x=floor;d.y=high;d.z=part(0);d.w=part(1);
