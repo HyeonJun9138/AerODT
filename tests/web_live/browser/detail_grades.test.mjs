@@ -107,3 +107,10 @@ test('고화질 that falls short of its pace draws the far things as 자동 and 
   for(const part of ['picture','sky','decks','trails','water'])assert.deepEqual(more[part],chosen[part],part);
   assert.equal(detailFor('auto',{mode:'auto',eased:2}),detailFor('auto',{mode:'auto'}),'the other choices have grades of their own');
 });
+
+// 2026-12-31, the owner: "고화질은 없어, 근데 그 일반 화질 등에서 계속 나타나, 버티포트 위 모델부터 주변 다".
+test('every choice on a computer holds the moving picture still, 경량 with its one sample above all',()=>{
+  for(const quality of GRADES)for(const tier of ['fast','balanced','constrained'])
+    assert.equal(detailFor(quality,display(tier)).steady,true,`${quality} ${tier}`);
+  assert.equal(detailFor('low',display('fast',{mode:'efficient'}),{hand:true}).steady,false);
+});

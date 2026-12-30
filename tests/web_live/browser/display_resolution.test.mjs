@@ -317,10 +317,9 @@ test('performance priority keeps native foreground pixels on laptops, 4K and pho
   const capped=displayProfile({width:3840,height:2160,dpr:2},{mode:'efficient',maxDimension:2048});
   assert.equal(capped.renderWidth,2048);
 });
-test('efficient smooths thin geometry at desktop 1x without multiplying a handheld or large buffer',()=>{
+test('efficient draws one sample a pixel everywhere: the pictures before hold its thin lines still',()=>{
   const screen={width:1920,height:1080,dpr:1},mode={mode:'efficient'};
-  assert.equal(displayProfile(screen,mode).msaa,2);
-  for(const params of [{touch:true},{software:true},{dpr:2},{width:3840,height:2160}]){
+  for(const params of [{},{touch:true},{software:true},{dpr:2},{width:3840,height:2160}]){
     assert.equal(displayProfile({...screen,...params},mode).msaa,1);
   }
 });
@@ -359,6 +358,13 @@ test('actual sampling changes auto budget, but manual quality choices are retain
   assert.equal(h.r.mode,'efficient');assert.equal(h.r.profile.renderWidth,3840);
   const gone=h.r.calibrate();const profile=h.r.profile;h.r.destroy();finish({status:'measured',samples:40,p50Ms:16,p75Ms:18});
   await gone;assert.equal(h.r.profile,profile);
+});
+test('late frames while the map comes in do not take a display with a clock down to one sample',async()=>{
+  const slow=async()=>({status:'measured',samples:30,p50Ms:60,p75Ms:90});
+  const plain=resolutionHarness({sample:slow});await plain.r.calibrate();assert.equal(plain.r.tier,'constrained');
+  const told=resolutionHarness({sample:slow}),gl={createQuery(){},getExtension:name=>name==='EXT_disjoint_timer_query_webgl2'};
+  told.viewer.scene.context={_gl:gl};await told.r.calibrate();
+  assert.equal(told.r.tier,'balanced');assert.equal(told.r.profile.msaa,2);
 });
 // 2026-12-17, the owner: "그래픽에서 이미 선택했는데 ... 사람이 뭐 선택하게 하지 마". 화면 최적화 was a second quality choice
 // beside 화질, with what was measured and a 다시 맞추기 button under it. The display now follows the 화질 choice.

@@ -321,14 +321,14 @@ test('where the main thread is what is late the layers draw less for it, and the
   display.setMode('auto'); assert.equal(display.lean, false, 'asked for again, it is graded afresh');
   // Three frames of four in time are no reason for less where the card has time left; without its clock they are.
   const uneven = {p50Ms: 33, p75Ms: 48, frame: 40, seconds: 8};
-  for (const [ms, tier] of [[6, 'fast'], [20, 'balanced']]) {
+  for (const [ms, tier] of [[6, 'fast'], [20, 'fast'], [27, 'balanced']]) {
     const other = resolution().display; timed({display: other, ms: () => ms, ...uneven});
     assert.equal(other.tier, tier); assert.equal(other.lean, false);
   }
   // A card that is in time but not by much gives up one thing after another, the decoration first.
   const near = resolution({tier: 'balanced'}).display, seen = [];
   for (now = 0; now < 30000;) {
-    now = timed({display: near, ms: () => 25, seconds: .5, from: now, ...late});
+    now = timed({display: near, ms: () => 28, seconds: .5, from: now, ...late});
     const state = `${near.lean ? 'lean' : 'full'} ${near.profile.msaa} ${near.tier}`; if (seen.at(-1) !== state) seen.push(state);
   }
   assert.deepEqual(seen, ['full 2 balanced', 'lean 2 balanced', 'lean 1 balanced', 'lean 1 constrained']);
@@ -345,7 +345,7 @@ test('a moving view under twenty frames a second is not kept waiting for less to
   assert.equal(after(12, 45).lean, false, 'not under the hand'); assert.equal(after(16, 45).lean, true);
   assert.equal(after(12, 60, {scripted: true}).lean, false, 'a flight of the camera is no picture to be graded by');
   // What rebuilds the framebuffers still waits for the hand to rest.
-  assert.equal(after(18, 60, {}, 25).profile.msaa, 2); assert.equal(after(24, 60, {}, 25).profile.msaa, 1);
+  assert.equal(after(18, 60, {}, 28).profile.msaa, 2); assert.equal(after(24, 60, {}, 28).profile.msaa, 1);
 });
 
 test('what the display can still give before pixels is said to the budget of the moving view', () => {
@@ -402,21 +402,34 @@ test('a change the person makes, or a new window size, settles at once whatever 
 // Frames at the pace of the display, as a person sees them: thirty a second.
 const PACED = {samples: 40, p50Ms: 33, p75Ms: 34, frame: 1000 / 30, cpuMs: 12};
 
-test('what was given up comes back once the card has shown that there is room for it, and then the finest grade', () => {
+test('what was given up comes back one thing after another once the card has shown room for it, and then the finest grade', () => {
   const {display} = resolution({tier: 'constrained'});
   assert.equal(display.lean, true); const small = display.profile.renderWidth;
   // Six milliseconds for a quarter of the pixels with one sample.
   let now = timed({display, ms: () => 3, seconds: RISE_AFTER_MS / 1000 - 1, ...PACED});
   assert.equal(display.tier, 'constrained', 'a moment is not room');
   now = timed({display, ms: () => 3, seconds: 3, from: now, ...PACED});
-  assert.equal(display.tier, 'balanced'); assert.equal(display.lean, false); assert.equal(display.profile.msaa, 2);
-  assert.ok(display.profile.renderWidth > small * 1.3);
+  assert.equal(display.tier, 'balanced'); assert.equal(display.profile.msaa, 1); assert.ok(display.profile.renderWidth > small * 1.3);
+  now = timed({display, ms: () => 5, seconds: 8, from: now, ...PACED});
+  assert.equal(display.tier, 'balanced'); assert.equal(display.profile.msaa, 2); assert.equal(display.lean, false);
   now = timed({display, ms: () => 8, seconds: 8, from: now, ...PACED});
   assert.equal(display.tier, 'fast', 'a start sample cannot tell a display that shows thirty a second how quick it is');
   timed({display, ms: () => 12, seconds: 40, from: now, ...PACED}); assert.equal(display.tier, 'fast');
   // The second sample alone as well.
   const one = resolution({tier: 'balanced'}).display; one.oneSample = true; one.refresh({notify: false}); assert.equal(one.profile.msaa, 1);
   timed({display: one, ms: () => 6, seconds: 7, ...PACED}); assert.equal(one.profile.msaa, 2);
+});
+
+test('the pixels and the samples are the card\'s alone: they come back while the main thread is late, the layers do not', () => {
+  for (const rest of [{cpuMs: 29}, {p75Ms: 48}, {p50Ms: 45, p75Ms: 52, frame: 45, cpuMs: 40}]) {
+    const {display} = resolution({tier: 'constrained'}); timed({display, ms: () => 8, seconds: 30, ...PACED, ...rest});
+    assert.equal(display.tier, 'balanced'); assert.equal(display.profile.msaa, 2); assert.equal(display.lean, true, JSON.stringify(rest));
+  }
+  // The steps of the floor come back first, one judgement for all of them.
+  const {display} = resolution({tier: 'constrained'}); display.floor.scale = .64; display.refresh({notify: false});
+  const small = display.profile.renderWidth, now = timed({display, ms: () => 5, seconds: 7, ...PACED});
+  assert.equal(display.floor.scale, 1); assert.equal(display.tier, 'constrained'); assert.ok(display.profile.renderWidth > small * 1.4);
+  timed({display, ms: () => 8, seconds: 14, from: now, ...PACED}); assert.equal(display.profile.msaa, 2);
 });
 
 test('nothing comes back without room, without a clock, on a phone, or against the word of the operator', () => {
@@ -427,8 +440,6 @@ test('nothing comes back without room, without a clock, on a phone, or against t
     timed({display, ms: () => ms, seconds: 30, ...PACED, ...rest}); return display;
   };
   kept('a card that needs half of a frame for a quarter of the pixels', after({}, {ms: 16}));
-  kept('frames that miss the pace now and then', after({p75Ms: 48}));
-  kept('a main thread that has no time for the layers', after({cpuMs: 29}));
   kept('no clock', after({timed: false}));
   kept('a phone', after({}, {touch: true}));
   kept('a camera that flies on its own', after({scripted: true}));
@@ -436,11 +447,11 @@ test('nothing comes back without room, without a clock, on a phone, or against t
   // A second without room does not start the count again, three out of every six do.
   const busy = resolution({tier: 'constrained'}).display;
   let now = 0;
-  for (let k = 0; k < 4; k++) {now = timed({display: busy, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: busy, ms: () => 3, seconds: .5, from: now, ...PACED, p75Ms: 48});}
+  for (let k = 0; k < 4; k++) {now = timed({display: busy, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: busy, ms: () => 30, seconds: .5, from: now, ...PACED});}
   assert.equal(busy.tier, 'balanced');
   const late = resolution({tier: 'constrained'}).display; now = 0;
-  for (let k = 0; k < 6; k++) {now = timed({display: late, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: late, ms: () => 3, seconds: 3, from: now, ...PACED, p75Ms: 48});}
-  kept('late half of the time', late);
+  for (let k = 0; k < 6; k++) {now = timed({display: late, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: late, ms: () => 25, seconds: 3, from: now, ...PACED});}
+  kept('without room half of the time', late);
 });
 
 test('a display that loses it again soon after does not swing for the rest of the session', () => {

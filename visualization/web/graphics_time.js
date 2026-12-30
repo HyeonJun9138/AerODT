@@ -13,6 +13,10 @@ const IN_FLIGHT=3,LONGEST_MS=2000,SILENT_FRAMES=90;
 // What the map's picture may take of the time a frame has. The rest is the browser's: the same card puts the page
 // together from the map and what lies over it, and that is not in these readings.
 export const CARD_SHARE=.95;
+// Whether this display's card can tell its time at all.
+export function hasGraphicsClock(scene) {
+  try{const gl=scene?.context?._gl;return typeof gl?.createQuery==='function'&&Boolean(gl.getExtension?.('EXT_disjoint_timer_query_webgl2'));}catch{return false;}
+}
 export class GraphicsTime {
   constructor(scene) {
     this.scene=scene;this.gl=scene?.context?._gl;

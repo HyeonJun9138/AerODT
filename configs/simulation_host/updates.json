@@ -1144,5 +1144,17 @@
       "The vertiport and the city are fetched ahead and all at once, so their first opening is shorter",
       "While another model loads the picture neither empties nor freezes; the new one takes over when it is ready"
     ]
+  },
+  {
+    "ko": [
+      "고화질이 아닌 화질에서도 시야를 움직일 때 버티포트와 주변 건물의 떨림 개선",
+      "자동 화질의 해상도가 낮은 채로 머물던 문제 해결, 여유가 있는 컴퓨터는 처음부터 또렷한 화면",
+      "경량 화질의 떨림 감소와 그리는 시간 단축"
+    ],
+    "en": [
+      "The vertiport and the buildings around it hold still in a moving view in every quality, not only in High",
+      "Automatic quality no longer stays at a low resolution: a computer with room is sharp from the start",
+      "Light quality trembles less and takes less time to draw"
+    ]
   }
 ]

@@ -1,5 +1,5 @@
 import {SteadyFrames} from './frame_timing.js';
-import {CARD_SHARE} from './graphics_time.js';
+import {CARD_SHARE,hasGraphicsClock} from './graphics_time.js';
 // Per-view presentation only. No shared settings, simulation clock or GPU identity.
 // Cesium is kept in CSS-pixel mode; our scale includes DPR exactly once. This
 // bounds allocation even while a window is moved to a higher-density display.
@@ -53,8 +53,8 @@ export function displayProfile({width=1920,height=1080,dpr=1,touch=false,softwar
   // buffer comes before that.
   const sharpness=Math.min(sharpnessFloor({width,height,dpr,touch,software:cpu}),limit/Math.max(width,height));
   const pixelRatio=Math.max(sharpness,Math.min(dpr,policy?.ratio??2,Math.sqrt(budget/(width*height)),limit/Math.max(width,height)));
-  // On standard-density desktops cover thin wings and route lines at
-  // subpixel positions. Dense buffers already have this spatial detail.
+  // 경량 had two on a small desktop, for thin wings and lines. The pictures carried on (steady_picture.js) hold those as
+  // still with one, and an integrated card draws it in 36 ms where two took 43 to 49 (2026-12-31).
   let msaa=policy?.samples??MODE_MSAA[mode]??TIER_MSAA[tier]??TIER_MSAA.balanced;
   // A phone or tablet asked for its sharpest picture draws two buffer pixels to each CSS pixel already: four
   // samples on top of that are 7 million a frame on an iPhone in landscape, for edges nobody can see at that
@@ -62,8 +62,6 @@ export function displayProfile({width=1920,height=1080,dpr=1,touch=false,softwar
   // (2026-12-17). The density stays; the multisampling goes.
   if(touch&&mode==='sharp')msaa=1;
   if(cpu)msaa=1;
-  else if(mode==='efficient'&&!touch&&pixelRatio<1.5&&width*height*pixelRatio**2<=PIXELS.constrained)
-    msaa=TIER_MSAA.balanced;
   // CSS viewport, not device pixels: do not double-enlarge text already made
   // larger by Windows scaling / browser zoom, or infer physical monitor inches.
   const textScale=width>=2400&&height>=1100?1.2:width>=1800&&height>=900?1.1:1;
@@ -118,14 +116,14 @@ const FLOOR_FRAMES=20,FLOOR_TRIAL_MS=1000,FLOOR_FRAME_GAIN=.97,SETTLE_FRAMES=4;
 //
 // Frames that come late although the card is done in time wait for the main thread. The layers draw less for it then
 // (`busy`) and the picture stays as it is; if that was not enough the display gives up one thing after another, unless
-// its card needs less than half of its time (`quick`) and nothing would be gained. And a card that has drawn the whole
+// its card is done in four fifths of its time (`quick`) and nothing would be gained by fewer pixels. And a card that has drawn the whole
 // picture in a third of its time (`swift`) and is late now has probably been given something else to do, a film or
 // another window. It is waited for as long as the intervals are, so three or five such seconds cost a good PC nothing.
 //
 // A touch display is left to the rules above. Its pixels are promised, and the clock of a tiled graphics chip does not
 // count what it puts off to the end of the frame.
 const PACE_MS=1000/30,CARD_AFTER_MS=2000,CARD_FRAMES=10,LATE_SHARE=1.05,LATE_FOR_MS=500,STALE_MS=1000;
-const QUICK_SHARE=1/2,SWIFT_SHARE=1/3;
+const QUICK_SHARE=.8,SWIFT_SHARE=1/3;
 // Which grades are cheaper than which, and how long live frames have to
 // disagree with the grade in hand before it is lowered.
 const TIER_RANK={constrained:0,balanced:1,fast:2};
@@ -155,8 +153,15 @@ const GRADE_PATIENCE_MS=8000,PART_GAP_MS=250,UNDER_FLOOR_MS=50;
 // sample cannot see it on a display that shows thirty pictures a second. A grade that falls again within RISE_HELD_MS has
 // used up one of RISES, so a display whose main thread is the slow part does not swing. One without a clock stays where its
 // frames put it.
+//
+// It comes back one thing after another, the way it went: the steps of the floor, the pixels, the second sample, the layers.
+// The first three are the card's alone, whatever the main thread is busy with; the layers and the finest grade are asked of
+// the frames as well. Before, all of it had to come at once, on frames that kept the pace, by a card that would have taken
+// three and a half times as long: a PC that drew every pixel of 고화질 at thirty pictures a second was left in 자동 with two
+// pixels in three of each side and one sample, and everything trembled there (2026-12-31, "버티포트 위 모델부터 주변 다").
+// About PIXEL_PART of a map's time on the card goes with its pixels (render_budget.js).
 export const LOADING_TILES=24,LOADING_MS=20000,RISE_SHARE=.7,RISE_AFTER_MS=6000,RISE_HELD_MS=60000,RISES=3;
-const RISE_COST={lowered:1.7,fast:1.35},LAYERS_SHARE=.75;
+const PIXEL_PART=.6,CARD_RISE_SHARE=.85,RISE_COST={pixels:1.15,sample:1.35,layers:1.25,fast:1.35},LAYERS_SHARE=.75;
 // A frame gap past this is a tab that stopped being drawn, not a slow one.
 const GAP_CEILING_MS=400;
 // How many samples each of those pixels costs. Cesium 1.143 defaults to four,
@@ -441,7 +446,7 @@ export class DisplayResolution {
     if(now-floor.since<FLOOR_AFTER_MS)return;
     floor.since=null;floor.trial={at:now,ms:weight,frame:ms,from:floor.scale,tries:1};
     floor.scale=Math.max(FLOOR_MIN,floor.scale*FLOOR_STEP);
-    this.inParts(now);
+    this.fallen(now);this.inParts(now);
   }
   startWhole() {this.eased=0;this.easeTurn=0;this.easeSince=null;this.easeBacks=EASE_STEPS;}
   ease({frameMs,p95Ms,samples=0,cpuMs,scripted=false,now}) {
@@ -554,19 +559,28 @@ export class DisplayResolution {
     return true;
   }
   remember() {found={tier:this.tier,oneSample:this.oneSample,result:this.result};}
-  // Whether the display was given more just now: what it had lost, or the finest grade.
+  // Whether the display was given more just now: the next of what it had lost, or the finest grade.
   rise({now,samples,p50Ms,p75Ms,cpuMs}) {
-    const lowered=this.tier==='constrained'||this.oneSample||this.busy,p=this.profile,passed=Math.min(100,now-(this.roomAt??now));
+    const p=this.profile,passed=Math.min(100,now-(this.roomAt??now)),low=this.tier==='constrained';
+    const next=this.floor.scale<1?'floor':low?'pixels':this.oneSample?'sample':this.busy?'layers':this.tier==='fast'||p.msaa>=TIER_MSAA.fast?null:'fast';
     this.roomAt=now;
-    if(this.rises<=0||this.change||this.scripted||!lowered&&(this.tier==='fast'||p.msaa>=TIER_MSAA.fast)){this.roomMs=0;return false;}
-    const tier=lowered?'balanced':'fast',then=displayProfile(p,{mode:'auto',tier,maxDimension:this.maxDimension});
-    const card=this.motionScale===1&&this.floor.scale===1&&this.card.count>=CARD_FRAMES&&now-this.wholeAt<=STALE_MS?this.card.middle():NaN;
-    const wanted=card*(then.pixelRatio/p.pixelRatio)**2*(lowered?RISE_COST.lowered:RISE_COST.fast),late=this.paceMs*1.12;
-    const room=samples>=20&&p50Ms<=late&&p75Ms<=late*1.1&&!(lowered&&cpuMs>this.paceMs*LAYERS_SHARE)&&wanted<=this.cardLimit*RISE_SHARE;
+    if(next!==this.nextRise){this.nextRise=next;this.roomMs=0;}
+    if(this.rises<=0||this.change||this.scripted||this.floor.trial||!next){this.roomMs=0;return false;}
+    const tier=next==='fast'?'fast':low&&next==='floor'?this.tier:'balanced',late=this.paceMs*1.12;
+    const then=next==='floor'?this.baseRatio:displayProfile(p,{mode:'auto',tier,maxDimension:this.maxDimension}).pixelRatio,more=(then/p.pixelRatio)**2;
+    const card=this.motionScale===1&&this.card.count>=CARD_FRAMES&&now-this.wholeAt<=STALE_MS?this.card.middle():NaN;
+    const paced=p50Ms<=late&&p75Ms<=late*1.1,spare=paced&&cpuMs<=this.paceMs*LAYERS_SHARE,own=next==='layers'||next==='fast';
+    const wanted=card*(own?more:1+PIXEL_PART*(more-1))*(RISE_COST[next]??1);
+    const room=samples>=20&&(next==='layers'?spare:next==='fast'?paced:true)&&wanted<=this.cardLimit*(own?RISE_SHARE:CARD_RISE_SHARE);
     this.roomMs=Math.max(0,this.roomMs+(room?passed:-2*passed));
     if(this.roomMs<RISE_AFTER_MS)return false;
-    this.roomMs=0;this.risenAt=now;this.tier=tier;this.oneSample=this.busy=false;this.slowSince=this.behindSince=null;
-    this.result={...this.result,tier,raised:true};this.remember();this.inParts(now);
+    this.roomMs=0;this.risenAt=now;this.slowSince=this.behindSince=null;
+    if(next==='floor')this.liftFloor();
+    else if(next==='pixels'){this.tier=tier;this.oneSample=true;this.busy=!spare;}
+    else if(next==='sample')this.oneSample=false;
+    else if(next==='layers')this.busy=false;
+    else this.tier=tier;
+    this.result={...this.result,tier:this.tier,raised:true};this.remember();this.inParts(now);
     return true;
   }
   // Given up again soon after it came back: that was no room. What goes with it a moment later is the same fall.
@@ -605,7 +619,10 @@ export class DisplayResolution {
     try {
       const result=await this.sample(this.viewer.scene,{signal:controller.signal,document:this.environment.document});
       if(this.disposed||revision!==this.revision||controller.signal.aborted)return this.profile;
-      this.result=result;this.tier=cadenceTier(result);this.remember();this.refresh();return this.profile;
+      // The first second of a map is spent on bringing it in, and frames that are late with that say nothing of the card.
+      // One that tells its own time shows within two seconds whether it is behind (cardBehind), with the city there.
+      const found=cadenceTier(result),told=found==='constrained'&&!this.profile.touch&&this.environment.aerodtSoftware!==true&&hasGraphicsClock(this.viewer.scene);
+      this.result=result;this.tier=told?'balanced':found;this.remember();this.refresh();return this.profile;
     } catch {
       // Optional calibration must not turn a working map into a failed boot.
       if(!this.disposed&&revision===this.revision){

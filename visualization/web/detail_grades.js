@@ -74,8 +74,9 @@ const TABLE = {
     wholePixels: line([160, 160, 160, 1e6, 1e6], 1e6), watchedPixels: line([0, 0, 0, 640, 640], 420),
     people: line(44, 8), loads: line([2, 3, 2, 1, 2], 1),
   },
-  // Whether a moving view carries the pictures before on, so that walls and edges do not tremble (steady_picture.js).
-  steady: line([true, true, true, false, true], false),
+  // Whether a moving view carries the pictures before on, so that walls and edges do not tremble (steady_picture.js). 경량
+  // needs it most: with one sample a pixel a vertiport trembled six times as much as in 고화질 (2026-12-31).
+  steady: line(true, false),
   // The short exposure of a camera that flies along, and the streaks of air past it.
   trails: line([true, true, true, false, true], false), streaks: line([24, 24, 24, 8, 8], [10, 10, 10, 8, 8]),
 };
