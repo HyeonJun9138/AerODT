@@ -1,5 +1,5 @@
 // The curves an aircraft flies where its route turns, for every picture of a route: the corridors on the map
-// (corridor_ribbons.js), the way of a planned flight (platform/web/flight_plan.js) and the design screen
+// (corridor_tubes.js), the way of a planned flight (platform/web/flight_plan.js) and the design screen
 // (route_studio/network_model.js).
 //
 // An aircraft turns on its wing along a circle and never over a corner, so a route is not drawn with one either. The rule

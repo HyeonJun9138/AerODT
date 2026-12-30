@@ -317,7 +317,7 @@ test('the name of a link to a pad stands half way up its climb, whichever way it
   const pad = {...fatos[0], role: 'both'}, out = {...nodes[0], id: 'far', latitude: pad.latitude + 3000 / 111320, longitude: pad.longitude, altitude_m: 92};
   await layer.show({nodes: [out], fatos: [pad], links: [{id: 'up', name: '출발', from: pad.id, to: 'far', segment: 'C', width_m: null},
     {id: 'down', name: '도착', from: 'far', to: pad.id, segment: 'G', width_m: null}]});
-  assert.deepEqual([...layer.fills.keys()], ['trunk:up', 'link:up', 'link:down'], 'both are drawn as fans, and share the corridor from where they end');
+  assert.deepEqual([...layer.fills.keys()], ['trunk:up', `hub:${pad.id}`, 'link:up', 'link:down'], 'both are drawn as tubes, and share the corridor from where they end');
   assert.deepEqual(layer.fills.get('trunk:up').links, ['up', 'down']);
   const along = entities.values.filter(e => e.label && e.aerodtRoute?.kind === 'link').map(e => Math.round((e.position.y - pad.latitude) * 111320));
   assert.equal(along.length, 2);

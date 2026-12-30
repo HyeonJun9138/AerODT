@@ -1,7 +1,7 @@
-// The shapes a route is drawn with, in numbers only: the ease of its climb, the line down the middle of a link, the widening
-// climb or approach over a pad, and a planned way with its corners flown as curves. Everything is worked out in local
-// metres around a point and answered as longitude/latitude/height triples, so the map converts with one call and the shapes
-// can be tested without it. The surface of the cruise corridors is in corridor_ribbons.js.
+// The shapes a route is drawn with, in numbers only: the ease of its climb, the line down the middle of a link, and a planned
+// way with its corners flown as curves. Everything is worked out in local metres around a point and answered as
+// longitude/latitude/height triples, so the map converts with one call and the shapes can be tested without it. The bodies
+// of the cruise corridors are in corridor_tubes.js, those of the climbs and approaches in terminal_tubes.js.
 //
 // The height between two points follows an ease curve that is level at both ends, so a corridor leaves a waypoint flat and
 // arrives flat.
@@ -37,17 +37,6 @@ const CLIMB_ERROR_M = 0.25, LEVEL_STEP_M = 1500;
 export function rowsFor(length, rise, most = MAX_ALONG_SAMPLES) {
   return Math.max(1, Math.min(most, Math.ceil(Math.max(length / LEVEL_STEP_M, Math.sqrt(0.75 * Math.abs(rise) / CLIMB_ERROR_M)))));
 }
-// Two neighbouring rows of a ribbon joined up. Each is its corners' numbers and how far across each lies; the
-// shorter side of the two next steps is taken each time.
-function joinRows(indices, a, across, b, acrossB) {
-  let i = 0, j = 0;
-  while (i < a.length - 1 || j < b.length - 1) {
-    const stepA = i < a.length - 1 ? across[i + 1] : Infinity, stepB = j < b.length - 1 ? acrossB[j + 1] : Infinity;
-    if (stepA < stepB) {indices.push(a[i], b[j], a[i + 1]); i++;}
-    else {indices.push(a[i], b[j], b[j + 1]); j++;}
-  }
-}
-
 // Where on a flown way its places lie, each in the middle of its curve. Every point carries the number of its place last.
 export function spotsOn(way) {
   const spots = [];
@@ -98,42 +87,6 @@ export function cruiseEnd(pad, place, metres) {
   const share = Math.min(1, metres / distanceMetres(pad, place));
   return {longitude: pad.longitude + (place.longitude - pad.longitude) * share, latitude: pad.latitude + (place.latitude - pad.latitude) * share,
     height: place.height};
-}
-
-// A drawing aid for the sloping part of a terminal link. Widths are chosen
-// for the map, never used for clearance, route planning or obstacle tests.
-// Build from the pad outwards even on arrival. The first row seats on an
-// arc of the column's crown, so multiple bearings can share the same rim: it
-// has a corner every tenth of the way across, and the rows after it, which are
-// all but straight, one every quarter.
-export function terminalFan(pad, other, rimRadius) {
-  const {east, north} = localVector(pad, other);
-  const length = Math.hypot(east, north);
-  if (!(rimRadius > 0 && length > 2 * rimRadius)) return null;
-  const ux = east / length, uy = north / length;
-  const throat = rimRadius * .78, mouth = Math.min(76, throat + length * .037);
-  const rows = 2 * Math.ceil(Math.max(8, rowsFor(length, other.height - pad.height)) / 2);   // even: a row half way along
-  const sides = across => Array.from({length: across + 1}, (_, j) => 2 * j / across - 1), arc = sides(10), after = sides(4);
-  const positions = [], edge = [], along = [], indices = [], path = [[pad.longitude, pad.latitude, pad.height]];
-  let previous = null;
-  for (let i = 0; i <= rows; i++) {
-    const t = i / rows;
-    const half = throat + (mouth - throat) * t;
-    const numbers = (i ? after : arc).map(side => {
-      const lateral = side * half;
-      const start = Math.sqrt(rimRadius ** 2 - (side * throat) ** 2);   // where this row leaves the rim
-      const metres = start + (length - start) * t;
-      const height = i === 0 ? pad.height : pad.height + (other.height - pad.height) * heightProfile(metres / length);
-      const point = i === rows && side === 0 ? [other.longitude, other.latitude, other.height] :
-        toDegrees(pad, ux * metres - uy * lateral, uy * metres + ux * lateral, height);
-      if (side === 0) path.push(point);
-      positions.push(point); edge.push(side); along.push(t);
-      return positions.length - 1;
-    });
-    if (previous) joinRows(indices, previous, i > 1 ? after : arc, numbers, after);
-    previous = numbers;
-  }
-  return {positions, indices, edge, along, path, length, middle: positions[(positions.length + arc.length - after.length) >> 1]};
 }
 
 // A planned way, [longitude, latitude, height] from place to place, as it is flown: with its corners rounded off.

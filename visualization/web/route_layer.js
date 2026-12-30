@@ -1,22 +1,21 @@
 // World-space annotations obey depth: aircraft and opaque geometry occlude them.
 // Draws the route network on the globe: waypoints as points at their
-// altitude (sized like the satellites, a little larger), the FATO endpoints of
-// every vertiport as a vertical take-off or landing column over the deck,
-// the climb and the approach of its links as lines in a widening strip, and
-// everything flown level as translucent corridors that bend into each other
-// the way an aircraft turns. Geometry comes from route_geometry.js and
-// corridor_ribbons.js; this layer resolves ground and deck heights, converts
+// altitude (sized like the satellites, a little larger), and what is flown as
+// see-through bodies that go into each other: an upright tube over every FATO,
+// a round tube for the climb or the approach of each of its links, and flat
+// ones for everything flown level, which bend the way an aircraft turns.
+// Geometry comes from route_geometry.js, terminal_tubes.js and
+// corridor_tubes.js; this layer resolves ground and deck heights, converts
 // to world positions and draws. It holds no definitions of its own:
 // the network it is shown is the truth. Hover and selection change colours in
 // place rather than redrawing, so pointing at things costs nothing.
-import {cruiseEnd, distanceMetres, profilePositions, terminalFan} from './route_geometry.js';
-import {corridorRibbons} from './corridor_ribbons.js';
+import {cruiseEnd, distanceMetres, localVector, profilePositions} from './route_geometry.js';
+import {corridorTubes} from './corridor_tubes.js';
+import {CLIMB_TUBE_M, terminalTubes} from './terminal_tubes.js';
 import {terminalPartM} from './route_curves.js';
 import {groundMarkerPixels} from './render_policy.js';
-import {corridorAppearance, corridorEdged, corridorFadeBegin, setCorridorReach} from './corridor_appearance.js';
+import {corridorAppearance, corridorFadeBegin, setCorridorReach, tubesReady} from './corridor_appearance.js';
 import {GEOMETRY_REACH} from './overlay_reach.js';
-import {FatoColumns, columnsReady} from './fato_columns.js';
-import {LinkCasings, casingReady} from './link_casing.js';
 import {RouteLight} from './route_light.js';
 import {roadFlows} from './route_light_paths.js';
 import {RouteTraffic, SeenTraffic} from './route_traffic.js';
@@ -36,7 +35,6 @@ export const NODE_REACH_PIXELS = [14, 48];
 export const NODE_GROUND_METRES = 120;
 export const NODE_PIXELS_MIN = 3;
 export const FATO_NODE_RADIUS_M = 10;
-const FATO_RIM_RADIUS_M = FATO_NODE_RADIUS_M * 1.4;
 // A waypoint is a fine ring with the map showing dimly through it: the line it
 // sits on runs through its middle, so a route reads as a wire with beads on it
 // rather than a row of blobs. Below this share of its symbol size the ring is
@@ -44,18 +42,14 @@ const FATO_RIM_RADIUS_M = FATO_NODE_RADIUS_M * 1.4;
 export const NODE_CORE = '#06121a';
 export const NODE_CORE_ALPHA = .5;
 export const NODE_HOLLOW_FROM = .7;
-// A corridor is a volume of air, so it is drawn as a tint over what is behind it and
-// not as a surface; a line is something to follow, so it is drawn solid (which also
+// What is flown is a volume of air, so it is drawn as a tint over what is behind it and
+// not as a surface. A climb or an approach is a slender thing beside a corridor and has a
+// stronger one. A line is something to follow, so it is drawn solid (which also
 // puts it in the frame's depth, where the haze can find it) and thin.
-export const FILL_ALPHA = .22;
-export const FILL_ALPHA_HOVER = .4;
+export const FILL_ALPHA = .30, CLIMB_ALPHA = .36;
+export const FILL_ALPHA_HOVER = .55, CLIMB_ALPHA_HOVER = .65;
 export const LINE_WIDTH = 2.4;
 export const LINE_ALPHA = 1;
-// The darker line of its own colour a link is drawn over, this much wider on
-// each side: over bright roofs and dark water alike the link keeps an edge,
-// which a bare stroke of colour does not (link_casing.js).
-export const LINE_CASING_PX = 1;
-export const LINE_CASING_DARK = .66;
 // The dark edge that keeps a name or a marker readable over bright ground: softer than
 // a black outline, so the names sit on the picture rather than on stickers.
 export const EDGE_COLOR = '#06121a';
@@ -77,7 +71,9 @@ export const SEGMENT_COLORS = {C: '#ffb457', F: '#7fe9f5', G: '#a5c8ff',
 export const CORRIDOR_SEGMENT = 'F';
 // The corridor between a vertiport and the first waypoint, where no cruise corridor says how wide.
 export const CORRIDOR_WIDTH_M = 300;
-// The tints the painted deck gives each FATO role, so the column over a FATO matches it.
+// How far a climb goes on inside the corridor it leads into, thinning out while that comes out of nothing.
+const MELT_M = 260;
+// The tints the painted deck gives each FATO role.
 const ROLE_COLORS = {takeoff: '#6edc96', landing: '#78beff', both: '#c9eef5'};
 const NODE_COLOR = '#e6f7fb';
 const HOVER_COLOR = '#ffffff';
@@ -142,20 +138,18 @@ export function altitudeText(node) {
   return `${Math.round(metres * FEET_PER_METRE).toLocaleString()} ft (${Math.round(metres)} m) ${reference}`;
 }
 
-// The colour a link's casing is drawn in: its own colour, most of the way to
-// the dark the names are edged with.
-export function casingColor(css) {
-  const mix = (from, to) => Math.round(from + (to - from) * LINE_CASING_DARK);
-  const part = (hex, at) => parseInt(hex.slice(at, at + 2), 16);
-  return '#' + [1, 3, 5].map(at => mix(part(css, at), part(EDGE_COLOR, at)).toString(16).padStart(2, '0')).join('');
-}
-
 // How much of itself the network keeps while another tool owns the map.
 export const QUIET_ALPHA = 0.22;
 // While the view zooms, the markers follow in steps of this share of their size, 0.4 of a pixel at most; the rest is
 // made up once the camera has been still for this long. A smaller difference than the second is never made up.
 export const NODE_STEP = .05, NODE_STEP_SEEN = .02;
 export const NODE_SETTLE_MS = 200;
+
+// A direction given as east, north and up at a place, in the axes of the globe.
+function outward([longitude, latitude], [east, north, up]) {
+  const l = longitude * Math.PI / 180, b = latitude * Math.PI / 180, out = up * Math.cos(b) - north * Math.sin(b);
+  return [out * Math.cos(l) - east * Math.sin(l), out * Math.sin(l) + east * Math.cos(l), up * Math.sin(b) + north * Math.cos(b)];
+}
 
 export class RouteLayer {
   // `groundHeights` answers terrain heights for a list of {longitude, latitude};
@@ -198,12 +192,6 @@ export class RouteLayer {
     // been through a frame, so a restyle that came too early is finished after
     // the next render rather than lost.
     this.fillsPending = false;
-    // The columns over the FATOs: one primitive where this engine can draw it,
-    // the cylinder entities they used to be where it cannot.
-    this.columns = columnsReady(C) && this.scene?.primitives
-      ? new FatoColumns(C, this.scene, {colors: ROLE_COLORS, radius: FATO_NODE_RADIUS_M, rimRadius: FATO_RIM_RADIUS_M, strength: fadeIn ? 0 : 1}) : null;
-    // The casings of the links drawn as lines, where this engine can draw them.
-    this.casings = casingReady(C) && this.scene?.primitives ? new LinkCasings(C, this.scene) : null;
     // The network from high up, where this engine can draw it. `height` is how high the camera stands over the ground,
     // `overview` how far that light has taken the place of what is drawn here.
     this.light = RouteLight.fits(C, this.scene) ? new RouteLight(C, this.scene, {height: () => this.height}) : null;
@@ -215,9 +203,6 @@ export class RouteLayer {
         this.resizeMarkers(this.scaleOwed.value);
         this.scene.requestRender?.();
       }
-      // A casing's colour and whether it is shown are written once its
-      // primitive has been through a frame.
-      if (this.casings?.flush()) this.scene.requestRender?.();
       if (this.previousPrimitive && this.primitive?.ready) {
         // Cesium prepares geometry while show=false. Switch after the new
         // primitive is ready, never after removing the old corridor first.
@@ -478,9 +463,7 @@ export class RouteLayer {
     this.owned = []; this.markers = new Map(); this.lines = new Map(); this.fills = new Map(); this.drop = null; this.ghost = []; this.previewEntities = []; this.conflictEntities = []; this.heightPreviewEntities = [];
     for(const primitive of [this.primitive,this.previousPrimitive])if(primitive&&primitive!==retained)this.scene.primitives.remove(primitive);
     this.primitive=null;this.previousPrimitive=retained;
-    // A redraw replaces the columns in one step (FatoColumns.show), so they are
-    // only taken away here when the network itself is going.
-    if(!preservePrimitive){this.columns?.clear();this.casings?.clear();this.light?.clear();this.lightRoads=[];}
+    if(!preservePrimitive){this.light?.clear();this.lightRoads=[];}
   }
   // `revision` counts every change to what is drawn, so a caller can tell an
   // unchanged network from a redrawn one without comparing entities.
@@ -568,10 +551,7 @@ export class RouteLayer {
     if (this.quiet === value) return false;
     this.quiet = value;
     this.applyLabels();
-    this.columns?.setQuiet(value ? QUIET_ALPHA : 1);
     if (this.light) this.light.hushed = value;
-    // A faint line has no use for a solid edge.
-    this.casings?.setVisible(this.visible && !value);
     if (this.network) this.restyle();
     return true;
   }
@@ -591,21 +571,14 @@ export class RouteLayer {
     this.world(mesh.positions).forEach((p, i) => {values[3 * i] = p.x; values[3 * i + 1] = p.y; values[3 * i + 2] = p.z;});
     const indices = values.length / 3 > 65535 ? new Uint32Array(mesh.indices) : new Uint16Array(mesh.indices);
     const attributes = {position: new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.DOUBLE, componentsPerAttribute: 3, values})};
-    // How far across itself each vertex is, for the shader that draws a
-    // corridor's edges (corridor_appearance.js). Every instance of the
-    // primitive has to carry it or none can.
-    if (this.edged) {
-      attributes.edge = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 1,
-        values: Float32Array.from(mesh.edge)});
-      // x counts intervals along the strip. y distinguishes outward / inward
-      // terminal paths from through corridors.
-      const guide = new Float32Array(mesh.positions.length * 2);
-      const intervals = Math.max(2, Math.round(mesh.length / (mesh.direction ? 190 : 160)));
-      for (let i = 0; i < mesh.positions.length; i++) {
-        guide[i * 2] = mesh.along[i] * intervals;
-        guide[i * 2 + 1] = (mesh.direction ?? 0) * intervals;
-      }
-      attributes.guide = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 2, values: guide});
+    // Which way each corner faces, and how much of the body is there. Every instance of the
+    // primitive has to carry both or none can.
+    if (this.solid) {
+      const normals = new Float32Array(mesh.normals.length * 3);
+      mesh.normals.forEach((n, i) => {normals.set(outward(mesh.positions[i], n), 3 * i);});
+      attributes.normal = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 3, values: normals});
+      attributes.strength = new C.GeometryAttribute({componentDatatype: C.ComponentDatatype.FLOAT, componentsPerAttribute: 1,
+        values: mesh.strength ? Float32Array.from(mesh.strength) : new Float32Array(mesh.positions.length).fill(1)});
     }
     const geometry = new C.Geometry({
       attributes,
@@ -670,20 +643,38 @@ export class RouteLayer {
       const over = field => trunk.pads.reduce((sum, pad) => sum + pad[field], 0) / trunk.pads.length;
       trunk.deck = {longitude: over('longitude'), latitude: over('latitude'), height: over('base')};
     }
-    const instances = [];
-    this.edged = corridorEdged(C);
-    this.pendingColumns = [];
-    const cased = [], roads = [...corridors.values()], cruise = this.segmentColor(CORRIDOR_SEGMENT);
+    const instances = [], roads = [...corridors.values()], cruise = this.segmentColor(CORRIDOR_SEGMENT);
+    this.solid = tubesReady(C);
+    // Its end is just wide enough for the climbs that lead into it.
+    const drawn = new Set(roads);
+    if (this.solid) for (const road of roads) if (road.tops) {
+      const {east, north} = localVector(road.from, road.to), length = Math.hypot(east, north) || 1;
+      // One that hardly comes out of the cruise corridor it leaves is none: the climbs lead into that.
+      if (length < road.width / 2 + MELT_M && arms.get(road.from.node.id)) {drawn.delete(road); continue;}
+      const aside = road.tops.map(top => {const v = localVector(road.from, top); return Math.abs(v.east * north - v.north * east) / length;});
+      road.nose = {half: Math.min(road.width / 2, Math.max(...aside) + 1.5 * CLIMB_TUBE_M), rise: 1.2 * CLIMB_TUBE_M, melt: Math.min(MELT_M, length / 2)};
+    }
+    const fill = (id, mesh, css, look) => {instances.push(this.meshInstance(mesh, css, look.alpha ?? FILL_ALPHA, id)); this.fills.set(id, {css, links: [], ...look});};
     this.lightRoads = roads;
     this.light?.show(roads);
     this.applyTraffic();
-    corridorRibbons(roads).forEach((mesh, index) => {
+    const wide = [...drawn];
+    corridorTubes(wide).forEach((mesh, index) => {
       if (!mesh) return;
-      const {id, links: over} = roads[index];
-      instances.push(this.meshInstance(mesh, cruise, FILL_ALPHA, id));
-      this.fills.set(id, {css: cruise, links: over});
-      roads[index].middle = mesh.middle;
+      fill(wide[index].id, mesh, cruise, {links: wide[index].links});
+      wide[index].middle = mesh.middle;
     });
+    // What stands over a pad: the upright tube, and the climbs and approaches of the links that fit it.
+    const bodies = new Map(), slender = {alpha: CLIMB_ALPHA, hoverAlpha: CLIMB_ALPHA_HOVER};
+    if (this.solid) for (const {node, longitude, latitude, base, height} of this.placed.values()) {
+      if (node.kind !== 'fato') continue;
+      const hover = Math.max(height, this.linkEndpoints({from: node.id, to: node.id}).to.height, base + 1);
+      const ways = legs.filter(({leg}) => leg?.pad.node.id === node.id).map(({link, leg}) => ({id: link.id, height: leg.pad.height, top: leg.top, melt: leg.level < CORRIDOR_WIDTH_M / 2 + MELT_M ? leg.level : MELT_M}));
+      const {upright, ways: climbs} = terminalTubes({longitude, latitude, base, height: hover}, ways);
+      const css = node.role === 'takeoff' ? this.segmentColor('C') : node.role === 'landing' ? this.segmentColor('G') : ROLE_COLORS.both;
+      fill(`hub:${node.id}`, upright, css, {node: node.id, ...slender});
+      for (const [id, mesh] of climbs) bodies.set(id, mesh);
+    }
     const name = (link, mid, css) => this.add({...this.label(C.Cartesian3.fromDegrees(mid[0], mid[1], mid[2] + 4), `${link.segment} ${link.name}`,
       {size: 11, color: css, far: LINK_LABEL_FAR_METRES, plate: LINK_PLATE_ALPHA}), aerodtRoute: {kind: 'link', id: link.id}});
     for (const link of links) {
@@ -693,40 +684,26 @@ export class RouteLayer {
     }
     for (const {link, from, to, leg} of legs) {
       const css = this.segmentColor(link.segment);
-      // The taper always opens away from the FATO. Only the travel direction
-      // reverses on arrival. Keep gaps in links flagged as invalid.
-      const fan = this.edged && leg ? terminalFan(leg.pad, leg.top, this.columns?.rimRadius ?? FATO_NODE_RADIUS_M) : null;
-      if (fan) {
-        const id = `link:${link.id}`;
-        fan.direction = leg.outward ? 1 : -1;
-        instances.push(this.meshInstance(fan, css, FILL_ALPHA, id));
-        this.fills.set(id, {css, links: [link.id]});
+      const body = bodies.get(link.id);
+      if (body) {
+        fill(`link:${link.id}`, body, css, {links: [link.id], ...slender});
+        const positions = leg.outward ? body.path : body.path.toReversed();
+        this.lines.set(link.id, {entity: null, css, positions, world: this.world(positions)});
+        name(link, body.path[body.path.length >> 1], css);
+        continue;
       }
-      // The line runs over the climb or the approach alone: from there on the corridor shows the way. A link that does not
-      // fit its FATO any more is a line from end to end.
+      // A link that does not fit its FATO any more is a line from end to end. Where no body can be drawn, one that does is a
+      // line over its climb or approach.
       const own = this.terminalLeg(from, to);
-      const positions = leg ? fan ? (leg.outward ? fan.path : fan.path.reverse()) : leg.outward ? profilePositions(leg.pad, leg.top) : profilePositions(leg.top, leg.pad)
+      const positions = leg ? leg.outward ? profilePositions(leg.pad, leg.top) : profilePositions(leg.top, leg.pad)
         : own ? this.legPositions(own) : profilePositions(from, to);
       const world = this.world(positions);
       const line = this.add({polyline: {positions: world, width: LINE_WIDTH, material: this.color(css, LINE_ALPHA), arcType: C.ArcType?.NONE,
-        distanceDisplayCondition: this.within()}, aerodtRoute: {kind: 'link', id: link.id},
-        // The name its casing goes by, so whatever fades this line can tell
-        // the casing when the line is whole.
-        ...(this.casings ? {aerodtCased: link.id} : {})});
-      // A line that arrives by fading in gets its casing when it has arrived.
-      cased.push({id: link.id, positions: world, css: casingColor(css), strong: !this.fadeIn});
+        distanceDisplayCondition: this.within()}, aerodtRoute: {kind: 'link', id: link.id}});
       this.lines.set(link.id, {entity: line, css, positions, world}); this.far.set(line, 0);
-      // Half way along. A fan's path has the pad in front of its rows, so its own middle is one off from the other end,
-      // and with the few rows of a slight climb one row is a long way.
-      name(link, fan ? fan.middle : positions[Math.floor(positions.length / 2)], css);
+      name(link, positions[Math.floor(positions.length / 2)], css);
     }
     for (const [id, place] of this.placed) this.drawNode(place, (arms.get(id) ?? 0) > 2);
-    this.columns?.show(this.pendingColumns, {range: this.instanceRange(),
-      departure: this.segmentColor('C'), arrival: this.segmentColor('G')});
-    this.columns?.setVisible(this.visible);
-    this.pendingColumns = [];
-    this.casings?.show(cased, {width: LINE_WIDTH + 2 * LINE_CASING_PX, range: this.instanceRange()});
-    this.casings?.setVisible(this.visible && !this.quiet);
     if (instances.length) {
       this.primitive = this.scene.primitives.add(new C.Primitive({geometryInstances: instances, asynchronous: false,
         appearance: corridorAppearance(C, this.corridorReach)}));
@@ -771,22 +748,14 @@ export class RouteLayer {
     if (node.kind === 'fato') {
       const css = ROLE_COLORS[node.role] ?? ROLE_COLORS.both;
       const hover = Math.max(1, place.height - place.base);
-      // The vertical phase over the FATO: a column from the deck to the hover
-      // point. A column of light where the engine can draw one (fato_columns.js);
-      // otherwise the cylinder it always was.
+      // The vertical phase over the FATO, from the deck to the hover point, is a body of its own (terminal_tubes.js); a
+      // cylinder where none can be drawn.
       const landing = this.linkEndpoints({from: node.id, to: node.id}).to;
       const split = node.role === 'both' && landing.height !== place.height;
       const role = split ? 'takeoff' : node.role;
-      if (this.columns) {
-        const higher = landing.height > place.height;
-        this.pendingColumns.push({id: node.id, longitude: place.longitude, latitude: place.latitude,
-          base: place.base, height: split ? Math.max(landing.height, place.height) : place.base + hover,
-          role: split ? (higher ? 'landing' : 'takeoff') : node.role,
-          lower: split ? {height: Math.min(place.height, landing.height) - place.base, role: higher ? 'takeoff' : 'landing'} : null});
-      } else this.add({position: C.Cartesian3.fromDegrees(place.longitude, place.latitude, place.base + hover / 2),
+      if (!this.solid) this.add({position: C.Cartesian3.fromDegrees(place.longitude, place.latitude, place.base + hover / 2),
         cylinder: {length: hover, topRadius: FATO_NODE_RADIUS_M, bottomRadius: FATO_NODE_RADIUS_M, material: this.color(css, .18),
-          outline: true, outlineColor: this.color(css, .5), numberOfVerticalLines: 0, slices: 32,
-          distanceDisplayCondition: this.within()},
+          outline: false, slices: 32, distanceDisplayCondition: this.within()},
         aerodtRoute: {kind: 'node', id: node.id}});
       const marker = this.add({position, aerodtRoute: {kind: 'node', id: node.id},
         point: {pixelSize: NODE_PIXELS, color: this.color(css, 1), outlineColor: this.color(EDGE_COLOR, EDGE_ALPHA), outlineWidth: 2,
@@ -803,9 +772,6 @@ export class RouteLayer {
           point: {pixelSize: NODE_PIXELS, color: this.color(NODE_CORE, NODE_CORE_ALPHA), outlineColor: this.color(ROLE_COLORS.landing, 1), outlineWidth: 2,
             scaleByDistance: new C.NearFarScalar(650, 1, 8200, .05),
             disableDepthTestDistance: 0, distanceDisplayCondition: this.within()}});
-        this.add({polyline: {positions: this.world([[place.longitude, place.latitude, place.base], [place.longitude, place.latitude, landing.height]]),
-          width: LINE_WIDTH, material: this.color(ROLE_COLORS.landing, .65), arcType: C.ArcType?.NONE, distanceDisplayCondition: this.within()},
-          aerodtRoute: {kind: 'node', id: node.id}});
       }
       return;
     }
@@ -834,6 +800,7 @@ export class RouteLayer {
           [this.segmentColor(segment), 1] : named));
       }
       for (const [id, {entity, css}] of this.lines) {
+        if (!entity) continue;
         const hovered = this.hovered?.kind === 'link' && this.hovered.id === id;
         const shown = this.linkColor(id, css), drawn = hovered ? HOVER_COLOR : shown, alpha = hovered ? 1 : LINE_ALPHA;
         this.give(entity.polyline, 'width', hovered ? LINE_WIDTH + 2 : LINE_WIDTH);
@@ -846,8 +813,6 @@ export class RouteLayer {
           // have all 210 lines built again.
           return held?.color?.repaint?.(color) ? held : color;
         });
-        // A dashed line has gaps, and a casing would fill them in.
-        this.casings?.style(id, casingColor(hovered ? css : shown), !dashed);
       }
     });
     this.paintLight();
@@ -856,8 +821,8 @@ export class RouteLayer {
       if (this.filled?.primitive !== this.primitive) this.filled = {primitive: this.primitive, looks: new Map()};
       const {looks} = this.filled;
       let written = false;
-      for (const [instanceId, {css, links}] of this.fills) {
-        const hovered = this.hovered?.kind === 'link' && links.includes(this.hovered.id);
+      for (const [instanceId, {css, links, node, alpha = FILL_ALPHA, hoverAlpha = FILL_ALPHA_HOVER}] of this.fills) {
+        const hovered = this.hovered?.kind === 'link' ? links.includes(this.hovered.id) : Boolean(node) && this.hovered?.id === node;
         // A corridor that several links share wears the colour of the one with the most to say.
         const said = links.map(id => this.linkColor(id, css)), drawn = [CONFLICT_COLOR, TIGHT_COLOR, PROBLEM_COLOR].find(color => said.includes(color)) ?? css;
         const look = `${drawn} ${hovered} ${this.quiet}`;
@@ -865,7 +830,7 @@ export class RouteLayer {
         const attributes = this.primitive.getGeometryInstanceAttributes(instanceId);
         if (!attributes) continue;
         looks.set(instanceId, look); written = true;
-        attributes.color = C.ColorGeometryInstanceAttribute.toValue(this.color(drawn, hovered ? FILL_ALPHA_HOVER : FILL_ALPHA), attributes.color);
+        attributes.color = C.ColorGeometryInstanceAttribute.toValue(this.color(drawn, hovered ? hoverAlpha : alpha), attributes.color);
       }
       // Hover and selection can write colours even when the primitive is hidden.
       if (written) this.fillRevision++;
@@ -1142,13 +1107,11 @@ export class RouteLayer {
     if (this.previousPrimitive) this.previousPrimitive.show = this.visible;
     if (this.light) this.light.visible = this.visible;
     this.showFills();
-    this.columns?.setVisible(this.visible);
-    this.casings?.setVisible(this.visible && !this.quiet);
   }
   destroy() {
     this.version++;
     this.pendingPlacement = null;
-    this.clear(); this.columns?.destroy(); this.casings?.destroy(); this.light?.destroy(); this.network = null;
+    this.clear(); this.light?.destroy(); this.network = null;
     this.scene.preUpdate?.removeEventListener?.(this.onPrepareLabels);
     this.scene.postRender?.removeEventListener?.(this.onRendered);
   }

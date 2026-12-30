@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cruiseEnd, distanceMetres, flownPath, flownTrack, heightProfile, localVector, profilePositions, rowsFor, spotsOn, terminalFan}
+import {cruiseEnd, distanceMetres, flownPath, flownTrack, heightProfile, localVector, profilePositions, rowsFor, spotsOn}
   from '../../../visualization/web/route_geometry.js';
 
 const A = {longitude: 126.93, latitude: 37.53, height: 400};
@@ -62,39 +62,6 @@ test('a flight goes along the curves of its way from place to place, and to a pl
   for (const over of [waiting(0, 1), waiting(1, 0)]) {close(over.longitude, B.longitude, 1e-9); close(over.latitude, B.latitude, 1e-9);}
   close(waiting(0, .5).heading, 90, .01); close(waiting(1, .5).heading, 0, .01);
   assert.deepEqual(spotsOn([[0, 0, 0], [0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 2]]), [0, 2, 4]); assert.deepEqual(spotsOn([]), []);
-});
-
-test('a terminal fan seats on the hover ring, widens outwards and retains the flight profile', () => {
-  const radius = 14;
-  assert.equal(terminalFan(A, A, radius), null);
-  assert.equal(terminalFan(A, {...A, longitude: A.longitude + .0001}, radius), null);
-  for (const [pad, other] of [[A, B], [B, A]]) {
-    const fan = terminalFan(pad, other, radius);
-    // The corners row by row: a row is as far along as its share says.
-    const rows = [...new Set(fan.along)].map(share => fan.along.flatMap((value, index) => (value === share ? [index] : [])));
-    const local = ([longitude, latitude]) => localVector(pad, {longitude, latitude});
-    const span = row => Math.abs(local(fan.positions[row[0]]).north - local(fan.positions[row.at(-1)]).north);
-    assert.ok(span(rows.at(-1)) > span(rows[0]) * 2 && span(rows.at(-1)) < 200);
-    assert.equal(rows[0].length, 11, 'the arc on the ring is finely divided');
-    assert.ok(rows.slice(1).every(row => row.length === 5) && rows.length % 2 === 1, 'the rest is not, and has a row half way');
-    for (const index of rows[0]) {
-      const {east, north} = local(fan.positions[index]);
-      close(Math.hypot(east, north), radius, .001);
-      close(fan.positions[index][2], pad.height);
-    }
-    assert.deepEqual(fan.path[0], [pad.longitude, pad.latitude, pad.height]);
-    assert.deepEqual(fan.path.at(-1), [other.longitude, other.latitude, other.height]);
-    assert.equal(fan.path.length, rows.length + 1);
-    for (const [i, row] of rows.entries()) {
-      const centre = fan.positions[row[(row.length - 1) / 2]];
-      assert.deepEqual(centre, fan.path[1 + i]);
-      if (i) close(centre[2], pad.height + (other.height - pad.height) * heightProfile(Math.abs(local(centre).east) / 3000), .001);
-      assert.equal(fan.edge[row[0]], -1);
-      assert.equal(fan.edge[row.at(-1)], 1);
-    }
-    assert.ok(fan.indices.every(i => i >= 0 && i < fan.positions.length));
-    assert.ok(fan.positions.flat().every(Number.isFinite));
-  }
 });
 
 test('rows are as far apart as the climb allows', () => {

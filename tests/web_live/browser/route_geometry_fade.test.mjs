@@ -106,7 +106,7 @@ test('while the map opens the routes come in first and the captions after them, 
 // Entities announce every change as Cesium does (`definitionChanged`), colours
 // included, and a mesh's colour is read from its primitive as a new array each
 // time. The pass is compared with the algorithm as it was before it kept
-// anything (copied below): colours, every write and its order, casing calls,
+// anything (copied below): colours, every write and its order,
 // mesh bytes, along random camera paths with restyles, hidden layers and
 // rebuilt primitives.
 class Announcing {constructor() {this.listeners = [];} addEventListener(f) {this.listeners.push(f); return () => {};} raiseEvent() {for (const f of this.listeners) f();}}
@@ -123,9 +123,9 @@ function announced(entity, fields, log, tag) {
   return graphics;
 }
 function network(seed, log, counted) {
-  const r = seeded(seed), owned = [], fadeMeshes = [], store = new Map(), casingCalls = [];
+  const r = seeded(seed), owned = [], fadeMeshes = [], store = new Map();
   for (let i = 0; i < 120; i++) {
-    const e = {definitionChanged: new Announcing(), show: true, aerodtCased: i % 3 === 1 ? `c${i}` : undefined};
+    const e = {definitionChanged: new Announcing(), show: true};
     const at = () => ({x: (r() - .5) * 200000, y: (r() - .5) * 200000, z: 300});
     if (i % 3 === 0) {
       e.position = constant(at());
@@ -146,8 +146,7 @@ function network(seed, log, counted) {
     if (!attributes.has(id)) {const o = {}; Object.defineProperty(o, 'color', {get: () => Uint8Array.from(store.get(id)), set: v => {store.get(id).set(v);}}); attributes.set(id, o);}
     return attributes.get(id);
   }};
-  return {store, casingCalls, layer: {visible: true, owned, fadeMeshes, primitive, ...(counted ? {revision: 1, fillRevision: 0} : {}),
-    casings: {setStrong: (id, strong) => {casingCalls.push(`${id}:${strong}`);}}}};
+  return {store, layer: {visible: true, owned, fadeMeshes, primitive, ...(counted ? {revision: 1, fillRevision: 0} : {})}};
 }
 // The pass before 2026-11-23, verbatim apart from its name.
 const readValue=(p,t)=>p?.getValue?p.getValue(t):p;
@@ -201,7 +200,6 @@ class FullReadingGeometryFade {
           e.aerodtPreserveFade&&!e.aerodtRouteGeometryFadeConsumed&&!this.ignorePreservedGeometry,g===e.point?POINT_REACH:1);
         this.tint(g,'color',alpha,time);this.tint(g,'outlineColor',alpha,time);
         if(g.material?.color)this.tint(g.material,'color',alpha,time);
-        if(g===e.polyline&&e.aerodtCased!==undefined)layer.casings?.setStrong(e.aerodtCased,alpha>=.999);
       }
       e.aerodtRouteGeometryFadeConsumed=true;
     }
@@ -271,9 +269,8 @@ test('kept inputs, skipped no-op tints and steady meshes leave every colour exac
       assert.deepEqual(colours(worlds.kept.layer), colours(worlds.full.layer), where);
       assert.equal(worlds.kept.store.snapshot, worlds.full.store.snapshot, where);
       assert.deepEqual(logs.kept, logs.full, `${where}: the same writes in the same order`);
-      assert.deepEqual(worlds.kept.casingCalls, worlds.full.casingCalls, where);
       assert.equal(fades.kept.started, fades.full.started, where);
-      logs.kept.length = logs.full.length = worlds.kept.casingCalls.length = worlds.full.casingCalls.length = 0;
+      logs.kept.length = logs.full.length = 0;
     }
   }
 });

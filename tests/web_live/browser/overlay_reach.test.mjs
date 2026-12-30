@@ -129,11 +129,10 @@ test('the corridor fill is the plain one wherever the engine cannot run the fadi
     Appearance:Object.assign(class{constructor(options){Object.assign(this,options);}},{getDefaultRenderState:(translucent,closed)=>({translucent,closed})})};
   const appearance=corridorAppearance(full,{reach:14000,begin:.5});
   assert.equal(appearance.plain,undefined);assert.equal(appearance.translucent,true);assert.equal(appearance.closed,false);
-  assert.deepEqual(appearance.renderState,{translucent:true,closed:false});
+  assert.deepEqual(appearance.renderState,{translucent:true,closed:false,cull:{enabled:true,face:undefined}},'only the side that faces the eye, though the engine is not told of a closed body');
   assert.match(appearance.vertexShaderSource,/in vec4 color;/,'each corridor still takes its colour from its own attribute');
-  assert.match(appearance.vertexShaderSource,/in float edge;[\s\S]*v_edge=edge;/,'and says how far across itself each vertex is');
+  assert.match(appearance.vertexShaderSource,/in vec3 normal;[\s\S]*v_normal=normal;/,'and says which way each vertex faces');
   assert.match(appearance.fragmentShaderSource,/1\.0\/gl_FragCoord\.w/);assert.match(appearance.fragmentShaderSource,/v_color/);
-  assert.match(appearance.fragmentShaderSource,/fwidth\(v_edge\)/,'the edge line is measured in pixels, so it is as fine far away as near');
   assert.deepEqual(appearance.material.uniforms,{reach:14000,begin:.5,dress:1});
   assert.equal(made[0].options.translucent,true);
   // A reach is written when it has moved enough to see.
@@ -148,10 +147,10 @@ test('the corridor fill is the plain one wherever the engine cannot run the fadi
   assert.deepEqual([corridorFadeBegin(0),corridorFadeBegin(1),corridorFadeBegin(9)],[CORRIDOR_FADE_BEGINS[0],CORRIDOR_FADE_BEGINS[1],CORRIDOR_FADE_BEGINS[1]]);
 });
 
-test('the network is drawn as lines to follow and air to see through',()=>{
+test('the network is drawn as air to see through',()=>{
   assert.equal(LINE_ALPHA,1,'a solid line is in the frame depth, where the haze can find it');
   assert.ok(LINE_WIDTH<3.5&&LINE_WIDTH>=2);
-  assert.ok(FILL_ALPHA<.3,'a corridor tints what is behind it; it does not cover it');
+  assert.ok(FILL_ALPHA<=.3,'a corridor tints what is behind it; it does not cover it');
 });
 
 test('a waypoint says its altitude only from near enough to want it',()=>{

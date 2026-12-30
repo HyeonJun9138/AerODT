@@ -146,7 +146,6 @@ export class RouteGeometryFade {
         // its colours were brought to nothing and nothing on it has changed since.
         if(bounded&&item.generation===generation&&item.state.visible===false&&
           this.travel.outside(item.distance,item.at,range.near,reachFor(range.far,pass.height)*reach)){
-          if(g===e.polyline&&e.aerodtCased!==undefined)layer.casings?.setStrong(e.aerodtCased,false);
           continue;
         }
         if(!located){
@@ -163,8 +162,6 @@ export class RouteGeometryFade {
           if(g.material?.color)this.tint(g.material,'color',alpha,time,g!==e.point);
           if(inputs)item.tinted=alpha;
         }
-        // A line's casing is opaque: it is drawn only while the line is whole (link_casing.js).
-        if(g===e.polyline&&e.aerodtCased!==undefined)layer.casings?.setStrong(e.aerodtCased,alpha>=.999);
         item.generation=-1;
         if(bounded&&kept.constant&&item.constantRange&&alpha===0&&item.tinted===0){
           const state=this.states.get(g);
@@ -194,18 +191,8 @@ export class RouteGeometryFade {
     const height=flat?frustum.right-frustum.left:this.ground.read(viewer);
     return layer.setOverview(height,overviewShare(height));
   }
-  // The columns over the FATOs are one primitive of their own (fato_columns.js): they
-  // arrive with the rest of the network, and how far along the ground they are drawn
-  // is kept in step with the camera's height as the corridors' is.
-  updateColumns(layer,viewer,now,fadeMs=LABEL_FADE_MS,enabled=true) {
-    const columns=layer?.columns;
-    if(!columns?.primitive)return;
-    columns.setReach(reachFor(260000,this.ground.read(viewer)));
-    columns.setStrength(this.alpha(columns,undefined,{near:0,far:Infinity},viewer,now,enabled&&layer.visible,fadeMs,false)*(1-(layer.overview??0)));
-  }
   updateMeshes(layer,viewer,now,fadeMs=LABEL_FADE_MS,enabled=true) {
     if(layer)this.updateOverview(layer,viewer);
-    this.updateColumns(layer,viewer,now,fadeMs,enabled);
     if(!layer?.primitive?.ready)return;
     // Flush a real hide once so re-entry starts at zero. An unchanged hidden
     // primitive has no distance-dependent colours to read on camera motion.

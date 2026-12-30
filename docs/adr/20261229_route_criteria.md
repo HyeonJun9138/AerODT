@@ -151,7 +151,7 @@
 
 ## 확인
 
-- `tests/web_live/test_route_criteria.py`, `test_rotation_estimate.py`, `test_straight_in_native.py`, `test_blocked_arrivals_native.py`, 브라우저 시험 `route_curves`, `corridor_ribbons`가 새 규칙을 지킨다.
+- `tests/web_live/test_route_criteria.py`, `test_rotation_estimate.py`, `test_straight_in_native.py`, `test_blocked_arrivals_native.py`, 브라우저 시험 `route_curves`, `corridor_tubes`가 새 규칙을 지킨다.
 - `tests/native_parity`에서 답이 달라진 계산은 비행계획, 시간표, 건물 조사 자료, 항로 설계와 그 결과를 쓰는 계산뿐이다. 조종, 대기 장소, 분리, 순서 계산은 전과 같은 답을 낸다. 새 답을 기록했다.
 - `test_turns_over_a_deck.py`의 장면에 실제 건물을 넣었다. 건물 자료가 없으면 새 항로망의 여의도 착륙장 한 곳에 대기 장소가 없어, 그 착륙장으로는 아무도 출발하지 않았다.
 

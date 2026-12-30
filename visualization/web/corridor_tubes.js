@@ -1,26 +1,36 @@
-// The surface of the cruise corridors, in numbers only: a ribbon as wide as its corridor along every link, and from one
-// link into the next along the curve that is flown there (route_curves.js). Answers longitude/latitude/height triples, so
-// the map converts with one call and the shapes can be tested without it.
+// The cruise corridors as bodies, in numbers only: along every link a flat tube with round sides, as wide as its corridor,
+// and from one link into the next along the curve that is flown there (route_curves.js). Answers longitude/latitude/height
+// triples and the way each corner faces, so the map converts with one call and the shapes can be tested without it.
 //
-// A corridor is everything within half its width of the line down its middle. A see-through surface must not be drawn twice
-// over the same ground, and where links meet their corridors lie over each other, so every point belongs to the line that
-// is nearest to it. Seen from one line that is one stretch to either side: a ribbon is therefore a strip of rows, each of
-// which ends at the corridor's own edge or half way to the next line. `edge` says how far across the corridor a corner lies,
-// so the shader draws an edge only where the surface really ends, and two lanes part the way two roads do. Neighbours have
-// their corners in the same places, so no ground shows through between them. Only links that share a place, and the curves
-// at their ends, make room for each other: two that merely cross are at heights of their own, one passing over the other.
+// All corridors that meet are one body. A see-through body shows whatever lies inside it, so nothing may: no tube is drawn
+// through another, and no wall closes one off where the next goes on. How high the surface stands over the middle plane
+// depends on nothing but how far it is from there to the edge of the corridor, and where several corridors lie over each
+// other the farthest edge counts. So every point belongs to the line that is nearest to it. Seen from one line that is one
+// stretch to either side: a tube is a strip of rows across it, each of which ends at the corridor's own edge or half way to
+// the next line. Neighbours have their corners in the same places and at the same height, so no gap shows between them.
+// Only links that share a place, and the curves at their ends, make room for each other: two that merely cross are at
+// heights of their own, one passing over the other.
+//
+// The corridor to a vertiport grows narrow and low once it is clear of all others, down to the size of the climbs that lead
+// into it at its end, and comes out of nothing over the stretch on which they go on inside it (terminal_tubes.js).
 //
 // Two links that share a curve have half of it each. Heights follow the ease of route_geometry.js along the link, and on a
 // curve the way still to go to the place: a link leaves a place level and arrives level.
 import {curveAt, joinLinks} from './route_curves.js';
 import {heightProfile, localVector, rowsFor, toDegrees} from './route_geometry.js';
 
-const ROW_TURN = 3 * Math.PI / 180;   // between two rows of a curve
+const ROW_TURN = 4 * Math.PI / 180;   // between two rows of a curve
 const CAP_TURN = 9 * Math.PI / 180;   // between two rows of the round end of a link that nothing goes on from
+export const TUBE_RISE_M = 38;        // from the middle plane of a corridor to its top
+const NARROWS_M = 900, NARROWS_ROWS = 7;   // the longest stretch over which a corridor to a vertiport grows narrow, and its rows
+const JOINS_M = 60;                   // beside a corridor it leaves, on which it is still as whole as that one
+const SIDE_CORNERS = 3;               // of a quarter of its round side
+const SIDE_OUT = Array.from({length: SIDE_CORNERS + 1}, (_, k) => Math.sin(Math.PI / 2 * k / SIDE_CORNERS));   // how far out they lie
 const PROBE_M = 2;                    // where two lines touch, what is nearest is asked this far beside it
 const APART_M = 1;                    // rows nearer than this are one
 const NEAR_M = .01;
 const TAU = 2 * Math.PI;
+const riseOf = half => Math.min(TUBE_RISE_M, half);
 const wrap = angle => ((angle % TAU) + TAU) % TAU;
 
 // How far (x, y) is from a line.
@@ -135,6 +145,20 @@ function layRows(lines) {
       for (const row of [a, b]) if (row[side].by) add(...opposite(row, side));
       from = b;
     }
+    // Where a neighbour's round side meets this one's, both go down together: a row for every corner of it.
+    const down = (row, side) => (row[side].far - row.half) / riseOf(row.half) + 1;
+    if (!line.end) for (const side of ['left', 'right']) for (let rows = [...line.rows].sort(order), k = 1; k < rows.length; k++) {
+      if (rows[k][side].by !== rows[k - 1][side].by && rows[k][side].by && rows[k - 1][side].by) continue;
+      for (const corner of SIDE_OUT.slice(0, -1)) {
+        let a = rows[k - 1], b = rows[k];
+        if ((down(a, side) - corner) * (down(b, side) - corner) >= 0) continue;
+        while (b.t - a.t > APART_M / 4) {
+          const middle = rowAt(line, (a.t + b.t) / 2);
+          if ((down(a, side) - corner) * (down(middle, side) - corner) > 0) a = middle; else b = middle;
+        }
+        add(line, b.t);
+      }
+    }
   }
   for (let round = 0; round < 2; round++) {
     const wanted = lines.flatMap(line => line.rows.flatMap(row => ['left', 'right'].filter(side => row[side].by).map(side => opposite(row, side))));
@@ -235,29 +259,76 @@ export function middleLines(roads) {
   return {origin, shapes, lines, rounds};
 }
 
-// `roads` are {from, to, places, width}: the two ends as {longitude, latitude, height}, the places they stand for (null for
-// an end that is none: the corridor just ends there), and the width in metres. Answers one mesh per road, {positions,
-// indices, edge (-1 to 1 across), along (0 to 1 from the first end), length, middle}, or null for one without length.
-export function corridorRibbons(roads) {
+// One side of a row, from the middle outwards: how far out, how high over the middle plane, and how much of the way it faces
+// goes outwards and up. The top is level, the side a quarter of a circle; what a neighbour takes over ends where it begins.
+export function tubeSide(half, rise, far) {
+  const level = half - rise;
+  return SIDE_OUT.map(out => {
+    const at = Math.min(far, level + rise * out), beyond = Math.max(0, Math.min(1, (at - level) / rise)), up = Math.sqrt(1 - beyond * beyond);
+    return [at, rise * up, beyond, up];
+  });
+}
+
+// Metres along a corridor to a vertiport from which it grows narrow, with the rows that takes: not before it is clear of its
+// neighbours, which have their corners where its edge is.
+function narrowing({index, length, lines}) {
+  const straight = lines.find(line => !line.sweep);
+  let begin = Math.max(0, length - NARROWS_M);
+  for (const line of lines) for (const part of line.parts) if (part.index === index) for (const {t, left, right} of line.rows) {
+    if (t >= part.from && t <= part.to && (left.by || right.by)) begin = Math.max(begin, part.share(t) * length);
+  }
+  if (!straight || length - begin < APART_M) return null;
+  for (let k = 1; k < NARROWS_ROWS; k++) {
+    const t = begin + (length - begin) * k / NARROWS_ROWS;
+    if (!straight.rows.some(row => Math.abs(row.t - t) < APART_M)) straight.rows.push(rowAt(straight, t));
+  }
+  straight.rows.sort((a, b) => a.t - b.t || a.toward - b.toward);
+  return begin;
+}
+
+// `roads` are {from, to, places, width, nose}: the two ends as {longitude, latitude, height}, the places they stand for (null
+// for an end that is none: the corridor just ends there), the width in metres, and for one that grows narrow towards `to`
+// what it ends with there, {half, rise, melt} in metres. Answers one mesh per road, {positions, normals (east, north, up), indices,
+// length, middle}, or null for one without length. With a nose also `strength`, how much of it is there: nothing at its end,
+// all of it `nose.melt` metres before.
+export function corridorTubes(roads) {
   if (!roads.length) return [];
   const {origin, shapes, lines, rounds} = middleLines(roads), all = [...lines, ...rounds];
-  const meshes = shapes.map(({length, ends: [[ax, ay], [bx, by]]}, index) => (length > APART_M ? {positions: [], indices: [], edge: [], along: [], length,
-    middle: toDegrees(origin, (ax + bx) / 2, (ay + by) / 2, (roads[index].from.height + roads[index].to.height) / 2)} : null));
-  const corner = (index, x, y, edge, way) => {
-    const mesh = meshes[index], {from, to} = roads[index], share = Math.min(1, Math.max(0, way));
-    mesh.positions.push(toDegrees(origin, x, y, from.height + (to.height - from.height) * heightProfile(share)));
-    mesh.edge.push(edge); mesh.along.push(share);
-    return mesh.positions.length - 1;
-  };
+  const meshes = shapes.map(({length, ends: [[ax, ay], [bx, by]]}, index) => (length > APART_M ? {positions: [], normals: [], indices: [], length,
+    ...(roads[index].nose ? {strength: []} : {}), middle: toDegrees(origin, (ax + bx) / 2, (ay + by) / 2, (roads[index].from.height + roads[index].to.height) / 2)} : null));
   layRows(all);
+  const narrows = meshes.map((mesh, index) => mesh && roads[index].nose && narrowing(shapes[index]));
   for (const line of all) for (const {index, from, to, share} of line.parts) {
-    const {indices} = meshes[index];
+    const {positions, normals, indices, strength, length} = meshes[index], ends = roads[index], {nose} = ends, narrow = narrows[index];
+    const whole = nose ? line.near.filter(other => other.shapes.every(shape => !roads[shape.index].nose)) : [];
     let before = null;
-    for (const {t, x, y, nx, ny, half, left, right} of line.rows) {
+    for (const {t, x, y, nx, ny, half: full, left, right} of line.rows) {
       if (t < from - NEAR_M || t > to + NEAR_M) continue;
-      const [a, b] = [-right.far, left.far].map(s => corner(index, x + s * nx, y + s * ny, s / half, share(t)));
-      if (before) indices.push(before[0], a, before[1], before[1], a, b);
-      before = [a, b];
+      const way = Math.min(1, Math.max(0, share(t))), height = ends.from.height + (ends.to.height - ends.from.height) * heightProfile(way);
+      const wide = Number.isFinite(narrow) ? heightProfile((1 - way) * length / (length - narrow)) : 1, of = (all, end) => (wide < 1 ? end + (all - end) * wide : all);
+      const half = of(full, nose?.half), rise = of(riseOf(full), nose?.rise);
+      // How much of a corridor to a vertiport is there. Where it runs inside another one it is as whole as that.
+      const there = (px, py) => Math.max(heightProfile((1 - way) * length / nose.melt), ...whole.map(other => heightProfile((other.widest - distance(other, px, py)) / JOINS_M + 1)));
+      // From the right edge over the top to the left one, and the same below: at the corridor's own edge both have one corner.
+      const over = [...line.end ? [[0, rise, 0, 1]] : tubeSide(half, rise, Math.min(half, right.far)).reverse().map(([s, up, out, high]) => [-s, up, -out, high]), ...tubeSide(half, rise, Math.min(half, left.far))];
+      const row = [];
+      for (const sign of [1, -1]) row.push(over.map(([s, up, out, high], k) => {
+        if (k && over[k - 1][0] === s) return positions.length - 1;
+        if (sign < 0 && up < NEAR_M) return row[0][k];
+        const px = x + s * nx, py = y + s * ny;
+        positions.push(toDegrees(origin, px, py, height + sign * up)); normals.push([out * nx, out * ny, sign * high]); strength?.push(there(px, py));
+        return positions.length - 1;
+      }));
+      // Two rows in one place are where a neighbour begins or ends: a wall between them would stand across the way.
+      if (before && t - before.t > NEAR_M) for (const side of [0, 1]) for (let k = 1; k < over.length; k++) {
+        if (over[k][0] === over[k - 1][0] && before.over[k][0] === before.over[k - 1][0]) continue;
+        const [a, b] = [before.row[side][k - 1], before.row[side][k]], [c, d] = [row[side][k - 1], row[side][k]];
+        // Seen from outside its corners run counter-clockwise. On a round end left is outwards, and the way goes round it.
+        for (const corners of (side === 1) !== Boolean(line.end) ? [[a, b, c], [b, d, c]] : [[a, c, b], [b, c, d]]) {
+          if (new Set(corners).size === 3) indices.push(...corners);
+        }
+      }
+      before = {t, row, over};
     }
   }
   return meshes;

@@ -5,7 +5,7 @@
 // Waves. In the direction of travel one runs for every flight of the hour, as far apart as the flights themselves are, at a
 // pace that is quickened for the eye. The distances are halves of one another, so that a wave leaves a path where the next
 // one takes it up: every path has a place in one common way, and all that moves is one number, how far that way has been run.
-import {middleLines} from './corridor_ribbons.js';
+import {middleLines} from './corridor_tubes.js';
 import {distanceMetres, heightProfile, toDegrees} from './route_geometry.js';
 
 export const WAVE_LOOP_M = 48000;                        // after so many metres everything repeats
@@ -49,7 +49,7 @@ function pointOn(line, t) {
   return [line.x + line.radius * Math.cos(angle), line.y + line.radius * Math.sin(angle)];
 }
 
-// `roads` as corridor_ribbons.js has them ({from, to, places, width}), with `deck` ({longitude, latitude, height}) where the
+// `roads` as corridor_tubes.js has them ({from, to, places, width}), with `deck` ({longitude, latitude, height}) where the
 // second end goes down to one. Answers {paths, joins, farthest}: a path is {road, joint, length, rows} with rows of
 // {place: [longitude, latitude, height], along, port}, `along` in metres from its beginning and `port` the metres over the
 // network to the nearest deck. A path with a `joint` ({from: [road, side], to: [road, side]}) is the curve between two roads.

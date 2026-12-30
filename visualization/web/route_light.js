@@ -1,5 +1,5 @@
-// The network from high up: every route a fine path of light, with a thin bright middle, a soft glow and, by day, a deeper
-// tone under it that parts it from the bright ground. Paths go into each other along the curves that are flown there, they
+// The network from high up: every route a fine path of light, with a thin bright middle, a soft glow and a faint deeper
+// tone under it that parts it from the ground. Paths go into each other along the curves that are flown there, they
 // are stronger where more is flown, and in the direction of travel soft waves of light run along them, one for every flight
 // of the hour (route_light_paths.js), both ways side by side. Where nobody has said what is flown, or nothing is, a path
 // lies calm.
@@ -121,8 +121,8 @@ void main(){
   // Soft across as along: light, no pill.
   float drop=max(exp(-1.1*pow(yThere/there.x,2.))*there.y,exp(-1.1*pow(yHome/home.x,2.))*home.y);
   float halo=max(max(there.y*.55,there.z)*exp(-yThere*yThere/(24.*size*size)),max(home.y*.55,home.z)*exp(-yHome*yHome/(24.*size*size)));
-  // By day a path of light needs a deeper bed than the bright ground gives it; by night the ground is bed enough.
-  float bed=pow(max(0.,1.-d/(v_size.x-1.)),1.5)*mix(.36,.52,day)*mix(.70,1.,strong);
+  // The tone under it is faint: any stronger it reads as an outline of the path.
+  float bed=pow(max(0.,1.-d/(v_size.x-1.)),1.5)*mix(.26,.16,day)*mix(.70,1.,strong);
   vec3 deep=mix(vec3(.010,.030,.060),vec3(.012,.105,.190),day);
   vec3 light=mix(vec3(.12,.60,1.),vec3(.08,.68,.99),day),bright=mix(vec3(.60,.90,1.),vec3(.74,.97,1.),day);
   light=mix(light,tint,own);bright=mix(bright,mix(tint,vec3(1.),.30),own);
