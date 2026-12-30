@@ -164,15 +164,26 @@ test('where pictures come late the near ground gives up first, the horizon after
  for(const [level,distance] of [[14,1900],[12,7500]])assert.ok(error(level,distance)>2&&error(level,distance)<3.5);
  let now=0;const run=(ms,given)=>{let on=null;for(const end=now+ms;now<end;now+=33)on=kept.update(now,{error:3.5,rest:2,...given});return on;};
  assert.equal(run(3000,{moving:true}),true,'pictures that come in time change nothing');
- assert.equal(run(300,{moving:true,late:true}),true);assert.equal(kept.level,2,'nor does a short stumble');
+ assert.equal(run(500,{moving:true,late:true}),true);assert.equal(kept.level,2,'nor does a short stumble');
  run(400,{moving:true,late:true});assert.equal(kept.level,1);
  assert.equal(provider.canRefine(near()),false,'the near ground is as coarse as it used to be');
  assert.equal(provider.canRefine(far()),true,'the horizon stays');
- assert.equal(run(600,{moving:true,late:true}),false);assert.equal(kept.level,0,'then everything is as it used to be');
- run(KEPT_GROUND.againMs-5000,{moving:true});run(1000,{moving:false,error:2});assert.equal(kept.level,0,'never in the midst of a movement, and not before its time');
- run(6000,{moving:false,error:2});assert.equal(kept.level,2,'tried again while the view rests');
- run(1300,{moving:true,late:true});assert.equal(kept.level,0);run(KEPT_GROUND.againMs+5000,{moving:false,error:2});
+ assert.equal(run(900,{moving:true,late:true}),false);assert.equal(kept.level,0,'then everything is as it used to be');
+ run(KEPT_GROUND.againMs-3000,{moving:true});run(1000,{moving:false,error:2});assert.equal(kept.level,0,'never in the midst of a movement, and not before its time');
+ run(3000,{moving:false,error:2});assert.equal(kept.level,2,'tried again while the view rests');
+ run(1800,{moving:true,late:true});assert.equal(kept.level,0);run(KEPT_GROUND.againMs+5000,{moving:false,error:2});
  assert.equal(kept.level,0,'the next time it waits twice as long');run(KEPT_GROUND.againMs,{moving:false,error:2});assert.equal(kept.level,2);
+ // Once it has held through a good while of movement, the next stumble is the first one again.
+ assert.ok(kept.waitMs>KEPT_GROUND.againMs);run(KEPT_GROUND.provenMs+100,{moving:true});assert.equal(kept.waitMs,KEPT_GROUND.againMs);
+});
+
+test('pictures that come late because a place is arriving do not cost a view that moves its ground',()=>{
+ const {kept}=surfaceRig();let now=0;const run=(ms,given)=>{for(const end=now+ms;now<end;now+=33)kept.update(now,{error:3.5,rest:2,...given});};
+ run(9000,{moving:true,late:true,arriving:true});assert.equal(kept.level,2,'the city of another place is being built');
+ run(1500,{moving:true,late:true});assert.equal(kept.level,2,'and what came last is still being made ready');
+ run(1400,{moving:true,late:true});assert.equal(kept.level,1,'after that a late picture counts');
+ const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
+ assert.match(globe,/arriving:loading>=LOADING_TILES/,'by the same count as the size of the picture (display_resolution.js)');
 });
 
 test('an engine that chooses its ground another way keeps the plain rule, and the map uses the rule for the hand alone',()=>{

@@ -85,29 +85,39 @@ export class TerrainDetail {
 // after the hand let go gave its own back (2026-12-31). Now only what would have to be fetched waits: a piece goes on
 // being drawn as its four finer ones where it was so a picture ago, or where all four are loaded.
 //
-// Fine ground costs the main thread: 364 pieces instead of 138 low over the city are 5 ms. Where pictures come late while
-// the view moves, the near ground gives up first and the horizon after it. Both are tried again, later every time.
-export const KEPT_GROUND=Object.freeze({farM:4000,lateMs:500,againMs:60000,patienceMs:480000});
+// Fine ground costs the main thread: 364 pieces instead of 138 low over the city are 3 to 5 ms. Where pictures come late
+// while the view moves, the near ground gives up first and the horizon after it. Both are tried again once the view rests,
+// later every time, and soon again after they have held for `provenMs` of movement.
+//
+// Pictures that come late because a place is arriving say nothing about the ground (`arriving`, and `settleMs` after it).
+// Counted as well, the first jump to another place gave the ground up for minutes, on a computer with time to spare.
+export const KEPT_GROUND=Object.freeze({farM:4000,lateMs:800,againMs:8000,patienceMs:480000,provenMs:15000,settleMs:2000});
 const LOADED=2,REFINED=3;   // Cesium's QuadtreeTileLoadState.DONE and TileSelectionResult.REFINED
 export class KeptGround {
   constructor(scene) {
     const surface=scene.globe?._surface,provider=surface?.tileProvider,may=provider?.canRefine;
-    Object.assign(this,{scene,surface,provider,level:2,lateMs:0,waitMs:KEPT_GROUND.againMs,since:0,at:null,active:false,error:0,haze:0});
+    Object.assign(this,{scene,surface,provider,level:2,lateMs:0,heldMs:0,waitMs:KEPT_GROUND.againMs,since:0,at:null,arrivedAt:null,
+      active:false,error:0,haze:0});
     // An engine that chooses its tiles another way keeps the plain rule: everything coarser while the view moves.
     this.usable=typeof may==='function'&&typeof provider.getLevelMaximumGeometricError==='function';
     if(this.usable)provider.canRefine=tile=>may.call(provider,tile)&&(!this.active||this.fine(tile));
   }
   // Every picture, before the ground is chosen. `error`: what a view that moves asks for, in pixels; `rest`: what one at
-  // rest does; `haze`: how much more the horizon counts as hidden; `late`: pictures come late. Gives whether the ground is
-  // to be asked for as at rest.
-  update(now,{error=0,rest=2,haze=0,moving=false,late=false}={}) {
+  // rest does; `haze`: how much more the horizon counts as hidden; `late`: pictures come late; `arriving`: a place is being
+  // loaded. Gives whether the ground is to be asked for as at rest.
+  update(now,{error=0,rest=2,haze=0,moving=false,late=false,arriving=false}={}) {
     const passed=Math.min(100,Math.max(0,now-(this.at??now)));this.at=now;
-    if(moving)this.lateMs=Math.max(0,this.lateMs+(late?passed:-passed));
-    else {
+    if(arriving)this.arrivedAt=now;
+    const excused=late&&this.arrivedAt!==null&&now-this.arrivedAt<KEPT_GROUND.settleMs;
+    if(!moving){
       this.lateMs=0;
       if(this.level<2&&now-this.since>=this.waitMs){this.level=2;this.waitMs=Math.min(KEPT_GROUND.patienceMs,this.waitMs*2);}
+    }else if(late){if(!excused)this.lateMs+=passed;}
+    else {
+      this.lateMs=Math.max(0,this.lateMs-passed);
+      if(this.level===2&&(this.heldMs+=passed)>=KEPT_GROUND.provenMs)this.waitMs=KEPT_GROUND.againMs;
     }
-    if(this.level&&this.lateMs>=KEPT_GROUND.lateMs){this.level--;this.lateMs=0;this.since=now;}
+    if(this.level&&this.lateMs>=KEPT_GROUND.lateMs){this.level--;this.lateMs=this.heldMs=0;this.since=now;}
     this.error=error;this.haze=haze;
     return this.active=this.usable&&this.level>0&&error>rest;
   }

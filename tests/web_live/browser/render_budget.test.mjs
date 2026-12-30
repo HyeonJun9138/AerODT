@@ -493,8 +493,8 @@ test('the map gives the budget and the display resolution what a trial is judged
  // A flight, a change of map or a recording is no view at rest, whatever the camera budget says of a hand on it. A
  // cockpit, whose attitude never stands still and whose pixels this budget holds, is judged by its frames as they come.
  // What of the ground and the city is still on its way: frames that come late because of it are waited out.
- assert.match(frame,/loading:\(this\.pendingTiles\?\?0\)\+\(city\?\.numberOfPendingRequests\?\?0\)\+\(city\?\.numberOfTilesProcessing\?\?0\),/);
- assert.match(frame,/lastMs:this\.timing\.lastMs,arrived:this\.renderBudget\?\.arrived,\s*loading:[^\n]*\s*moving:moving&&!this\.cockpit\?\.active,scripted:Boolean\(this\.travelling\|\|this\.entryActive\|\|this\.opening\?\.settling\|\|this\.transitioning\|\|this\.recorder\)/);
+ assert.match(frame,/const loading=\(this\.pendingTiles\?\?0\)\+\(city\?\.numberOfPendingRequests\?\?0\)\+\(city\?\.numberOfTilesProcessing\?\?0\);/);
+ assert.match(frame,/lastMs:this\.timing\.lastMs,arrived:this\.renderBudget\?\.arrived,\s*loading,\s*moving:moving&&!this\.cockpit\?\.active,scripted:Boolean\(this\.travelling\|\|this\.entryActive\|\|this\.opening\?\.settling\|\|this\.transitioning\|\|this\.recorder\)/);
  assert.ok(frame.indexOf('this.renderBudget?.update(')<frame.indexOf('this.displayResolution.observe('),'the budget knows of this frame first');
  // The card's own time goes to both, and the frame about to be drawn is marked once its size is settled. Not on a phone.
  assert.match(globe,/this\.graphicsTime=this\.handheld\?null:new GraphicsTime\(v\.scene\);/);

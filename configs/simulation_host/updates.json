@@ -1114,5 +1114,13 @@
       "Trees and houses are mirrored in the river as one picture instead of scattered points, and so are the lights at night",
       "The map's resolution comes back after it was lowered while the city of another place loaded"
     ]
+  },
+  {
+    "ko": [
+      "다른 곳으로 옮겨 도시를 불러온 직후에도 시야를 움직일 때 먼 산과 땅의 모양이 그대로 유지됨"
+    ],
+    "en": [
+      "Far mountains and the ground also keep their shape right after the city of another place has loaded"
+    ]
   }
 ]

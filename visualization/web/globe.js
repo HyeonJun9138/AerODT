@@ -165,7 +165,7 @@ import {DETAIL,HAND_DETAIL,detailFor} from './detail_grades.js';
 import {FRAME_RATE,paceWidget} from './frame_pace.js';
 import {linkSkyBeside} from './sky_program.js';
 import {WHOLE_AIR,WATCH_VIEW,airIsWhole,dissolve,focusView,keepStill,viewGain} from './held_picture.js';
-import {DisplayResolution} from './display_resolution.js';
+import {DisplayResolution,LOADING_TILES} from './display_resolution.js';
 import {GraphicsTime} from './graphics_time.js';
 import {PointerDepth} from './pointer_depth.js';
 import {BuildingLayer, loadOsmBuildings} from './building_layer.js';
@@ -2855,6 +2855,7 @@ export class LiveGlobe {
     // The display period and the last frame's main-thread time (frameInfo) judge "slow" against what this display
     // can show; without them the budget keeps its fixed ladder.
     const city=this.vworld3d?.tileset?.statistics;
+    const loading=(this.pendingTiles??0)+(city?.numberOfPendingRequests??0)+(city?.numberOfTilesProcessing??0);
     const graphics=this.graphicsTime?.take()??null,timed=this.graphicsTime?.answered===true;
     const paceMs=(v.cesiumWidget??v).aerodtPace?.pace?.interval;
     const scale=this.renderBudget?.update(v.camera,{now,frameMs:this.timing.recentMs??this.timing.summary().p50Ms,
@@ -2893,7 +2894,7 @@ export class LiveGlobe {
     if(this.displayResolution)this.displayResolution.observe({...this.timing.summary?.(),recentMs:this.timing.recentMs,now,graphics,timed,
       paceMs,cpuMs:this.renderBudget?.recentCpuMs,wholeMs:this.renderBudget?.wholeMs,
       lastMs:this.timing.lastMs,arrived:this.renderBudget?.arrived,
-      loading:(this.pendingTiles??0)+(city?.numberOfPendingRequests??0)+(city?.numberOfTilesProcessing??0),
+      loading,
       moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder)});
     // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
     const efficient=Boolean(this.displayResolution?.lean);
@@ -3097,7 +3098,7 @@ export class LiveGlobe {
       const handFloor=this.handheld&&(this.touchHand?.count>0||moving&&this.fingers)?HANDHELD_FRAME.handError:0;
       const rest=Math.max(this.detail.value,this.approachDetail ?? 0);
       // What is there already stays as it is while the view moves; only what is fetched is coarser (terrain_detail.js).
-      const kept=Boolean(this.keptGround?.update(now,{error:flying?0:motionFloor,rest,haze:hazeOver,moving,
+      const kept=Boolean(this.keptGround?.update(now,{error:flying?0:motionFloor,rest,haze:hazeOver,moving,arriving:loading>=LOADING_TILES,
         late:!this.recorder&&(scale<1||this.timing.recentMs>Math.max(40,(info.periodMs??0)*1.3))}));
       if(kept)hazeOver=0;
       v.scene.globe.maximumScreenSpaceError=Math.max(rest,kept?0:motionFloor,handFloor);
