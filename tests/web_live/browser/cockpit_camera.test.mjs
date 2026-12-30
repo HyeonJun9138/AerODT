@@ -124,6 +124,50 @@ test('authored axis correction, scale, translation and rotation match displayed 
  near(f.camera.last.orientation.direction.y,Math.cos(22*Math.PI/180));near(f.camera.last.orientation.direction.z,-Math.sin(22*Math.PI/180));
  assert.deepEqual(matrix,[0,1,0,0,-1,0,0,0,0,0,1,0,100,200,300,1]);
 });
+test('a burst of look events cannot queue extra spins after a slow frame or outlive the seat',()=>{
+ const head=new PilotHead(10);
+ head.advance(50);
+ for(let i=0;i<40;i++)head.drag(100,-8);
+ const shown=head.advance(760);
+ assert.ok(shown.yaw>0&&shown.yaw<.15);
+ assert.ok(shown.pitch>0&&shown.pitch<.15);
+ assert.ok(head.yaw>0&&head.yaw<.6&&head.pitch>0&&head.pitch<.6);
+ for(let now=776;now<1410;now+=16)head.advance(now);
+ assert.equal(head.turning,false);
+ head.faceForward();head.drag(400,0);near(head.advance(1440,true).yaw,1.2);
+ const f=fixture(),c=f.cockpit;enter(f);tick(f,{now:30});
+ c.look(80,0);assert.equal(c.turning,true);c.exit();assert.equal(c.turning,false);
+ enter(f);c.look(10,0);assert.equal(c.turning,false);
+});
+
+test('head motion eases over several pictures while the eye rides the airframe without delay',()=>{
+ const f=fixture(),c=f.cockpit;enter(f);tick(f,{now:10});
+ const bearing=()=>Math.atan2(-f.camera.last.orientation.direction.y,f.camera.last.orientation.direction.x);
+ const start=bearing(),eye=f.camera.last.destination;
+ c.look(110,0);
+ const matrix=identity.slice();matrix[12]=50;
+ tick(f,{now:43,matrix});
+ const first=Math.abs(bearing()-start),amount=Math.abs(c.yaw);
+ assert.ok(first>0 && first<amount*.55,'the mouse does not turn the full angle at once');
+ assert.equal(c.turning,true);
+ near(f.camera.last.destination.x,eye.x+50);
+ for(let now=76;now<900;now+=33)tick(f,{now,matrix});
+ near(Math.abs(bearing()-start),amount);assert.equal(c.turning,false);
+ c.look(110,0);tick(f,{now:930,matrix,still:true});near(Math.abs(bearing()-start),2*amount);
+ c.look(-64,0);c.resetLook();tick(f,{now:963,matrix});near(bearing(),start);
+});
+
+test('the flight room shows a cushioned turn across the rear bearing and a seat change cuts it',()=>{
+ const head=new PilotHead(10);
+ head.yaw=3.1;head.advance(100);head.drag(120,0);
+ const seen=head.advance(134);
+ assert.ok(Math.cos(seen.yaw-3.1)>.98&&Math.sin(seen.yaw-3.1)>0);
+ assert.equal(head.turning,true);
+ for(let now=167;now<930;now+=33)head.advance(now);
+ assert.equal(head.turning,false);near(head.advance(950).yaw,head.yaw);
+ head.drag(-60,0);head.take('pilot',profile);near(head.advance(983).yaw,0);
+});
+
 test('head look and wheel never move eye; FOV clamps, modes and reset are bounded',()=>{
  const f=fixture();enter(f);tick(f);const eye=f.camera.last.destination;
  f.cockpit.look(1e6,-1e6);tick(f);assert.deepEqual(f.camera.last.destination,eye);

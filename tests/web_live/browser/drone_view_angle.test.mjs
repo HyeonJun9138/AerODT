@@ -179,16 +179,16 @@ test('chase eases user changes equally at different frame rates and keeps the ne
   assert.ok(slow.eye(landed).up_m > eye.up_m + .01, 'reversing a drag at the ground lifts the eye on the first frame');
 });
 
-test('a drag is cushioned as on the map: a mouse followed closely, a finger softly, and neither left behind',()=>{
+test('a drag is cushioned as on the map: a mouse with a short ramp, a finger with a longer one, and neither left behind',()=>{
   const turned=touch=>{
     const orbit=new ChaseOrbit(airframe);
     for(let i=0;i<15;i++){orbit.drag(40,0,100,{width:1600,height:900,touch});orbit.advance(1/30,false);}
     return orbit;
   };
   const mouse=turned(false),finger=turned(true);
-  assert.ok(mouse.azimuth>finger.azimuth*1.5,'a mouse turns the view faster');
-  assert.ok(finger.targetAzimuth-finger.azimuth<=22+1e-9&&mouse.targetAzimuth-mouse.azimuth<=12+1e-9);
-  assert.ok(finger.azimuth/.5<=64.1&&mouse.azimuth/.5<=175.1,'never faster than the map turns');
+  assert.ok(mouse.azimuth>finger.azimuth*1.25&&mouse.azimuth<finger.azimuth*1.8,'a mouse turns the view faster');
+  assert.ok(finger.targetAzimuth-finger.azimuth<=22+1e-9&&mouse.targetAzimuth-mouse.azimuth<=14+1e-9);
+  assert.ok(finger.azimuth/.5<=64.1&&mouse.azimuth/.5<=96.1,'never faster than the map turns');
   // The same few pixels ask for the same angle as the engine's own drag does.
   const small=new ChaseOrbit(airframe);
   small.drag(20,0,100,{width:1600,height:900});

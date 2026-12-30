@@ -1,5 +1,7 @@
 import {stickAngles,leverAngle} from './cockpit_inceptors.js';
 import {KP2_WIPER} from './airframe_lighting.js';
+import {kp2PaneFunction} from './windscreen_rain.js';
+export {kp2PaneFunction};
 
 // One environment vector per Cesium scene. CustomShader reads the same object
 // for every frame, including after a camera or aircraft model swap.
@@ -24,9 +26,22 @@ export function updateAircraftLight(C,scene,parameters,elapsed){
   v.w=finite(elapsed,0);
 }
 
+// The glass borrows the live opaque texture, just for the translucent
+// draw. A CustomShader texture uniform would own, upload and destroy it.
+export function bindPaneView(shader,scene){
+  if(!shader?.uniformMap)return;
+  const {u_kp2Sky:sky,u_kp2Flow:flow}=shader.uniforms;
+  shader.uniformMap.u_kp2Outside=()=>{
+    const fallback=scene?.context?.defaultTexture??shader._defaultTexture;
+    if(flow.value.w<=0||sky.value.y+.32*sky.value.z<=.001)return fallback;
+    return scene?.aerodtAtmosphere?.paneBackdrop?.()??fallback;
+  };
+}
+
 export function airframeUniforms(C,scene){
   return {
     u_kp2Sky:{type:C.UniformType.VEC4,value:skyVector(C,scene)},
+    u_kp2Flow:{type:C.UniformType.VEC4,value:new C.Cartesian4(0,-1,0,1)},
     u_kp2Wipe:{type:C.UniformType.VEC4,value:new C.Cartesian4(1,0,0,0)},
     u_kp2Lamps:{type:C.UniformType.VEC4,value:new C.Cartesian4(1,1,0,0)},
     u_kp2Demist:{type:C.UniformType.VEC4,value:new C.Cartesian4(1,0,.5,.5)},
@@ -276,60 +291,47 @@ void vertexMain(VertexInput vsInput,inout czm_modelVertexOutput vsOutput){
     }
 }`;
 
-// The cinema and Cesium sample the same packed canopy surface. A stationary
-// photograph keeps both the droplet clock and the last blade passage fixed.
-export const kp2PaneFunction=`
-vec3 kp2Hash(vec2 p) {
-    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
-    q+=dot(q,q.yxz+33.33);
-    return fract((q.xxy+q.yxx)*q.zyx);
-}
-vec4 kp2Beads(vec2 uv,float wet,float time){
-    vec2 grid=uv*vec2(81.,46.);
-    float aa=clamp(length(fwidth(grid))*.42,.028,.25);
-    grid.x+=.473*floor(grid.y);
-    vec3 seed=kp2Hash(floor(grid));
-    float fill=fract(seed.x*81.31+seed.z*35.27);
-    float age=fract(seed.z+time*(.112+.31*seed.x));
-    float run=smoothstep(.47,1.,age)*smoothstep(.39,.78,seed.y);
-    vec2 p=fract(grid)-(.19+.62*seed.xy);
-    p.y+=run*.535-.113;
-    p.x+=run*.038*sin(seed.z*33.+run*6.);
-    p.y*=1.64-.96*run;
-    float radius=(.044+.157*seed.y*seed.y)*(.67+.33*age);
-    float life=smoothstep(.05,.21,age)*(1.-smoothstep(.77,1.,age))
-              *step(fill,wet)*(1.-smoothstep(.064,.25,aa));
-    float drop=1.-smoothstep(radius-aa,radius+aa,length(p));
-    float runoff=(1.-smoothstep(.014,.035+aa,abs(p.x)))*smoothstep(0.,.089,p.y)
-                *(1.-smoothstep(.14,.43,p.y))*run;
-    return vec4(p/max(radius,.027),drop*life,runoff*life);
-}
-
-vec4 kp2PaneDrops(vec2 uv,float paneZ,float wet,float time,vec4 wipe){
-    vec4 bead=kp2Beads(uv,wet,time);
-    if(wipe.w>0.){
-        // Only the forward pane can intersect the sweep. Invert the
-        // cosine stroke to find the last passage at this fragment.
-        vec2 pane=vec2(uv.y-${KP2_WIPER.sill},
-                       paneZ*.722390232);
-        float radius=length(pane);
-        float theta=atan(pane.y,max(.0001,pane.x));
-        float hit=acos(clamp(theta/${KP2_WIPER.park},-1.,1.))*.15915494;
-        float age=min(fract(wipe.z-hit),fract(wipe.z+hit));
-        float swept=smoothstep(${KP2_WIPER.inner}-.004,${KP2_WIPER.inner}+.004,radius)
-            *(1.-smoothstep(${KP2_WIPER.outer}-.004,${KP2_WIPER.outer}+.004,radius))
-            *(1.-smoothstep(${KP2_WIPER.park}-.006,${KP2_WIPER.park}+.006,abs(theta)))
-            *step(age,wipe.w)*step(abs(uv.x),.90);
-        // Keep the central approach corridor legible between passes.
-        // The return path and rainfall intensity determine rewetting.
-        bead.zw*=1.-swept*(1.-smoothstep(.12,1.14-.25*wet,age));
-    }
-    return bead;
-}`;
-
 export const kp2FinishFunction=`
+uniform sampler2D u_kp2Outside;
 ${kp2PaneFunction}
 ${kp2EnvironmentFunction}
+// Only wet pixels read the city. A convex drop sees the ground near its
+// upper edge and the sky below. Where the opaque buffer has no sky yet,
+// use the overcast light. No screen copy or retained frame.
+vec3 kp2Bend(vec2 slope,float day,float detail,float wet){
+    float daylight=.035+.965*day;
+    vec3 sky=vec3(.66,.708,.75)*daylight;
+    vec3 distant=vec3(.27,.31,.34)*daylight;
+    vec3 through=mix(distant,sky,smoothstep(-.48,.68,-slope.y));
+    if(detail>0.&&textureSize(u_kp2Outside,0).x>1){
+        vec2 at=(gl_FragCoord.xy-czm_viewport.xy)/czm_viewport.zw;
+        vec2 shift=slope*.057*vec2(czm_projection[0][0],czm_projection[1][1]);
+        vec4 nearRay=textureLod(u_kp2Outside,clamp(at-.36*shift,.001,.999),0.);
+        vec4 farRay=textureLod(u_kp2Outside,clamp(at-shift,.001,.999),0.);
+        // In the flight viewer the clear background has alpha zero.
+        vec3 lens=mix(sky,nearRay.rgb,smoothstep(.0,.9,nearRay.a))*.38
+                 +mix(sky,farRay.rgb,smoothstep(.0,.9,farRay.a))*.62;
+        through=mix(through,lens,detail*(.86-.18*wet));
+    }
+    return through;
+}
+
+vec3 kp2WaterLight(vec2 slope,vec2 local,float day,float detail,float wet){
+    vec3 ray=kp2Bend(slope,day,detail,wet);
+    float beadRim=smoothstep(.48,.98,length(local));
+    // Refraction inside the cap, a dark edge towards the sky, a narrow
+    // caustic below it and a softer reflection of the sky above.
+    float lower=smoothstep(.08,.86,-local.y);
+    float upper=smoothstep(.08,.79,local.y);
+    float glint=1.-smoothstep(.07,.54,length(local-vec2(-.26,.38)));
+    float caustic=(1.-smoothstep(.07,.32,abs(length(local)-.68)))*lower;
+    float light=.11+.89*day;
+    vec3 color=ray*(1.08-.22*beadRim-.22*upper);
+    color+=vec3(.87,.94,1.)*light*(.36*glint+.31*caustic+.17*lower+.056*beadRim);
+    // The opaque colour is display-referred. The airframe pipeline will
+    // tone-map, then convert this return to display space exactly once.
+    return color*color+.028*light;
+}
 void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside) {
     vec2 tag=fsInput.attributes.texCoord_1;
     float id=-tag.x;
@@ -382,6 +384,12 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
         // One reflection per laminate. The other physical face contributes
         // only absorption. A passenger looking out can still see the runway.
         bool outside=id<21.5;
+        // From the seat we see the back of the outer laminate. A clearcoat
+        // normal facing away makes its Fresnel term one and suppresses all
+        // colour from the water underneath. Use the same side as the glass.
+#ifdef USE_CLEARCOAT
+        m.clearcoatNormal=n;
+#endif
         if(id>22.5){
             m.alpha=.48;
             m.diffuse=vec3(.026,.036,.043);
@@ -400,24 +408,27 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
         m.roughness=outside?.112:.215;
         m.specular=outside?vec3(.024):vec3(.004);
         float wet=clamp(rain+snow*.32,0.,1.);
-        float mask=0.,highlight=0.;
-        if(wet>.001 && outside && dist2<45.){
-            vec4 bead=kp2PaneDrops(fsInput.attributes.texCoord_0,fsInput.attributes.positionMC.z,wet,u_kp2Sky.w,u_kp2Wipe);
-            float nearPane=1.-smoothstep(6.,45.,dist2);
-            float beadRim=smoothstep(.46,.92,length(bead.xy));
-            float focus=1.-smoothstep(.08,.48,length(bead.xy-vec2(-.28,.42)));
-            highlight=nearPane*(bead.z*(focus+.52*beadRim*smoothstep(-.35,.81,-bead.y))+.13*bead.w);
-            mask=nearPane*(bead.z*(.26+.74*beadRim)+.14*bead.w);
-            vec3 right=normalize(cross(up,n)+vec3(.00001));
-            reflection=reflect(-view,normalize(n+(right*bead.x+up*bead.y)*bead.z*.75));
-            m.alpha=min(.84,m.alpha+.211*mask+.28*highlight);
-        }
         vec3 reflected=kp2Environment(reflection,up,day);
         vec3 tint=vec3(.019,.063,.083)*(day+.12);
         reflected=mix(reflected,vec3(.286,.332,.368),wetSky*.62*day);
-        m.emissive=mix(tint,reflected,(outside?.79:.16)+.17*fresnel)
-                  *mix(1.,.46,band)+mask*vec3(.081,.114,.146)*day
-                  +highlight*vec3(.87,.937,1.)*(.125+.94*day);
+        m.emissive=mix(tint,reflected,(outside?.79:.16)+.17*fresnel)*mix(1.,.46,band);
+        if(wet>.001 && outside && dist2<45.){
+            vec2 uv=fsInput.attributes.texCoord_0;
+            vec2 dx=dFdx(uv)*kp2PaneMm,dy=dFdy(uv)*kp2PaneMm;
+            vec4 bead=kp2PaneDrops(uv,fsInput.attributes.positionMC.z,wet,u_kp2Sky.w,u_kp2Wipe,u_kp2Flow);
+            float film=min(1.,bead.z+.72*bead.w)*(1.-smoothstep(6.,45.,dist2));
+            if(film>.018){
+                vec2 gradient=vec2(dot(dx,bead.xy),dot(dy,bead.xy));
+                vec2 slope=gradient*sqrt(min(1.,dot(bead.xy,bead.xy))/max(.0001,dot(gradient,gradient)));
+                vec3 water=kp2WaterLight(slope,bead.xy,day,u_kp2Flow.w,wet);
+                float alpha=.70*film*min(1.,film*2.7);
+                m.alpha=alpha+(1.-alpha)*m.alpha;
+                float share=alpha/max(.001,m.alpha);
+                m.diffuse*=1.-share;
+                m.specular*=1.-share;
+                m.emissive=mix(m.emissive,water,share);
+            }
+        }
         if(!outside && u_kp2Demist.y>.001 && dist2<72.){
             // Moisture on the cabin side builds first at the gasket. The
             // demister changes this film without washing rain off the outside.

@@ -535,6 +535,7 @@
     "visualization/web/initial_view.js",
     "visualization/web/keyboard_navigation.js",
     "visualization/web/kp2_optics.js",
+    "visualization/web/windscreen_rain.js",
     "visualization/web/label_fade.js",
     "visualization/web/local_terrain_provider.js",
     "visualization/web/low_clouds.js",

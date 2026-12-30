@@ -267,10 +267,12 @@ test('a finger turning a followed aircraft is cushioned: it starts behind, turns
   assert.ok(most <= 2.0 + 1e-9, 'at most 64 degrees a second');
   assert.ok(finger.steps.every(step => step >= -1e-9 && step <= most + 1e-9), `no frame turns more than ${most.toFixed(2)} degrees (${Math.max(...finger.steps).toFixed(2)})`);
   assert.ok(finger.during[0] < most * .5 && finger.during[1] < most * .85, 'it starts gradually');
-  // The same sweep by a mouse is followed closely: three times the turn in a frame, and most of the sweep shown at once.
-  assert.ok(Math.max(...mouse.steps) > most * 2.5, `a mouse turns ${Math.max(...mouse.steps).toFixed(2)} degrees in a frame`);
+  // A mouse reaches a faster cruise after a short ramp, including on an aircraft anchor.
+  const mousePeak = Math.max(...mouse.steps);
+  assert.ok(mousePeak > most * 1.2 && mousePeak < most * 1.72, `mouse peak ${mousePeak}`);
+  assert.ok(mouse.during[0] < mousePeak * .55 && mouse.during[1] < mousePeak, `mouse start ${mouse.during.slice(0,2)}`);
   const atLift = finger.shown[finger.lifted - 1];
-  assert.ok(atLift < 27 && mouse.shown[mouse.lifted - 1] > atLift * 2.5, `at the lift a finger has shown ${atLift.toFixed(1)} degrees of the 120 asked`);
+  assert.ok(atLift < 27 && mouse.shown[mouse.lifted - 1] > atLift * 1.25, `at the lift a finger has shown ${atLift.toFixed(1)} degrees of the 120 asked`);
   // After the lift the view goes on to where the glide had accepted the finger's turn, a bounded way, and slows into it.
   const more = finger.shown.at(-1) - atLift;
   assert.ok(more > 12 && more <= TOUCH_ORBIT.turn_behind_deg + 1e-6, `it turns ${more.toFixed(1)} degrees more`);
@@ -538,11 +540,13 @@ test('a hand orbit stays close to a tracked aircraft turn and still limits a que
     step(0);
     for(let k=1;k<=hz;k++){
       const goal=k*60/hz;
-      assert.ok(Math.abs(step(goal)-goal)<3,'within 50 ms of the hand at 60 degrees per second');
+      const lag=goal-step(goal);
+      assert.ok(lag>=0 && lag<9,`keeps within 150 ms at ${hz} Hz (${lag} degrees)`);
+      if(k===hz)assert.ok(lag>4.2,`at least 70 ms of cushioning at ${hz} Hz (${lag} degrees)`);
     }
     const previous=step(60);
     const turned=step(145,400);
-    assert.ok(turned>previous && turned-previous<8,'a frame missed during a flick does not cause a snap');
+    assert.ok(turned>previous && turned-previous<4.6,'a frame missed during a flick does not cause a snap');
     glide.stopAtShown();
     assert.equal(glide.restore(camera),false);
     assert.ok(step(turned-2)<turned,'no queued turn before reversing direction');

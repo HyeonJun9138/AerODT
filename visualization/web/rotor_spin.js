@@ -33,7 +33,7 @@
 // like that: it is the angle the simulation's tilt actuators reached, drawn as
 // it is.
 
-import {airframeUniforms,kp2FinishFunction,overheadVertexShader} from './kp2_optics.js';
+import {airframeUniforms,bindPaneView,kp2FinishFunction,overheadVertexShader} from './kp2_optics.js';
 import {RotorLinkage} from './rotor_linkage.js';
 
 // The fastest the blades are drawn turning, in radians of real time a second.
@@ -290,6 +290,7 @@ function attachExposure(C, model, scene, wide = false, finish = null, own = null
     shader = new C.CustomShader({uniforms,
       vertexShaderText:detailed?overheadVertexShader:undefined,
       fragmentShaderText:own?.dress?.(text) ?? text});
+    if (detailed) bindPaneView(shader,scene);
     if (model) model.customShader = shader;
   };
   return {

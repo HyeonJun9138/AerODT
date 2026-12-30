@@ -22,8 +22,9 @@ const SEAT_WAIT_MS=60000;
 // aircraft yaw does not change their CSS projection. Unknown/non-rigid cameras
 // keep the ordinary projection path rather than guessing their geometry.
 function projectionKey(view,offset,shelf){
- // A seat this view does not move itself (embedded) is projected afresh every frame.
- if(view.embedded)return null;
+ // Input yaw and pitch are the goal. Until the head reaches it the actual
+ // orientation changes even on frames with no further pointer events.
+ if(view.embedded||view.camera.turning)return null;
  const c=view.camera,m=view.matrix,f=view.globe.viewer.camera.frustum;
  if(!Number.isFinite(c.yaw)||!Number.isFinite(c.pitch)||!c.eye?.every(Number.isFinite))return null;
  for(let a=0;a<3;a++)for(let b=a;b<3;b++){
@@ -397,7 +398,7 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   this.matrix=l.model.modelMatrix;this.scale=l.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:this.singlePlan})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,still:g.reducedMotion,epoch:this.singlePlan})){this.exit();return;}
   this.wearSeatShell(true);
   const s=l.sample,p=s.position;
   // No PSU serves a planned flight until one is connected: its page is not shown before.
@@ -462,7 +463,7 @@ export class CockpitView {
   if(this.seatHandoff?.readyAt<=now)this.applySeat();
   if(!this.active)return;
   g.entityScene.refreshPosition(item,now);this.matrix=g.entityScene.matrix(item);this.scale=item.model.scale??1;
-  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,epoch:g.entityScene.samples.epoch})){this.exit();return;}
+  if(!this.camera.update({matrix:this.matrix,scale:this.scale,now,still:g.reducedMotion,epoch:g.entityScene.samples.epoch})){this.exit();return;}
   this.wearSeatShell(true);
   const manual=this.manualFrame();
   if(manual){

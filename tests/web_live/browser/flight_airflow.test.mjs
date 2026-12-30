@@ -24,6 +24,55 @@ test('air travel projects the same movement from field, replay and fleet, includ
     assert.equal(airTravel(state, place, [10,18], {}),0);
 });
 
+test('rain follows the model nose, bank and relative air even at a standstill, never a turn of the eye',()=>{
+  const {flow,counts}=rig(),p=air('rain'),pane={x:0,y:-1,z:0,w:1};
+  // At the equator pointing north, the columns are forward (Z), port (-Y), up (X).
+  const matrix=[0,0,1,0,0,-1,0,0,1,0,0,0,6378137,0,0,1];
+  const model={show:true,modelMatrix:matrix,customShader:{uniforms:{u_kp2Flow:{value:pane}}}};
+  const show=(state,wind,lean=false)=>flow.present(state,p,1000,{rig:{model},source:'one',seconds:1,range:0,wind,cockpit:true,lean});
+  const parked={grounded:true,velocity_ned_mps:[0,0,0]};
+  show(parked,[7,0]);
+  assert.ok(pane.x>.35&&pane.y<-.75&&pane.z===0);
+  const side=pane.x;
+  flow.scene.camera.directionWC={x:0,y:1,z:0};show(parked,{from_deg:270,speed_mps:7});
+  assert.ok(Math.abs(pane.x-side)<1e-9);
+  show(parked,{ned_mps:[0,-7,0]});assert.ok(Math.abs(pane.x+side)<1e-9);
+  for(const state of [{velocity_ned_mps:[60,0,0]},{velocity_ecef_mps:[0,0,60]},
+                      {north_mps:60,east_mps:0},{speed_mps:60,heading_deg:0}]){
+    show(state,[0,0]);
+    assert.ok(pane.y>.5&&pane.z>.8&&Math.abs(pane.x)<1e-8,'headwind carries the rain up the forward pane');
+  }
+  const fast=pane.y;
+  show({velocity_ned_mps:[60,0,-8]},[0,0],true);assert.ok(pane.y<fast&&pane.w===0,'a climb opposes the upward run');
+  show({velocity_ned_mps:[NaN,Infinity,0]},[0,0]);assert.ok(Object.values(pane).every(Number.isFinite));
+  matrix.splice(4,3,.6,-.8,0);matrix.splice(8,3,.8,.6,0);
+  show(parked,[0,0]);assert.ok(pane.x>.35&&pane.y<0,'gravity pulls toward the low side');
+  flow.rest();assert.deepEqual(pane,{x:0,y:-1,z:0,w:1});
+  assert.equal(counts().uploads,0,'no second weather mesh for the glass');
+});
+
+test('short recoveries between busy pictures cannot flash the wet detail back on',()=>{
+  const {flow}=rig(),pane={};
+  const model={show:true,modelMatrix:[0,0,1,0,0,-1,0,0,1,0,0,0,0,0,0,1],customShader:{uniforms:{u_kp2Flow:{value:pane}}}};
+  const wet=air('rain'),steps=[];
+  const update=(now,underPressure=false)=>{
+    flow.present({grounded:true},wet,now,{rig:{model},source:'one',seconds:1,wind:[5,0],underPressure,cockpit:true});
+    steps.push(pane.w);
+  };
+  update(0);assert.equal(pane.w,1);
+  for(let i=1;i<=20;i++)update(i*40,i%2===1);
+  assert.ok(steps[1]>0&&steps[1]<1);
+  assert.ok(steps.every((value,i)=>i===0||value<=steps[i-1]));
+  assert.equal(pane.w,0);
+  for(let i=21;i<=30;i++)update(i*40);
+  assert.equal(pane.w,0);
+  for(let i=31;i<=56;i++)update(i*40);
+  assert.ok(steps[39]>0&&steps[39]<1);
+  assert.equal(pane.w,1);
+  assert.deepEqual([pane.x,pane.y,pane.z],[5/11,-1,0]);
+  flow.rest();update(3000,true);assert.equal(pane.w,0);
+});
+
 test('mist uses visibility and falls away above the haze and the cloud deck', () => {
   const fog = air('fog'), haze = air('haze'), clear = air('clear');
   assert.equal(flightMist(clear,120),0);
@@ -163,6 +212,21 @@ test('the patches hang in the world: the box follows the eye, what stands in it 
   assert.ok(Math.abs(drift-5)<1e-9||Math.abs(drift+span-5)<1e-9);
 });
 
+test('the pane uses the current seat and the rain on screen during a weather or aircraft change',()=>{
+  const current={model:{},entity:{kind:'uam',entity_id:'pilot'}},previous={model:{},entity:{kind:'uam',entity_id:'old'}};
+  const shown=air('rain'),frames=[];
+  const globe={airflow:{present:(state,p,now,{rig,disks})=>frames.push([state,p,rig,disks])},
+    items:new Map([['old',previous],['pilot',current]]),selected:'old',cockpit:{active:true,entityId:'pilot',model:current.model},
+    sceneAtmosphere:{active:true,parameters:air('clear'),shown,lampFocus:previous},is2D:()=>false,
+    entityScene:{samples:{clockRate:1,renderTime:()=>2}}};
+  const disks=[{r:1}];
+  LiveGlobe.prototype.flightAir.call(globe,100,false,disks);
+  assert.deepEqual(frames[0],[current.entity,shown,current,disks]);
+  globe.sceneAtmosphere.active=false;
+  LiveGlobe.prototype.flightAir.call(globe,120,false);
+  assert.equal(frames[1][2],null);
+});
+
 test('map air follows the selected UAM or the single flight clock, never the rest of the fleet', () => {
   const {flow,draw}=rig();
   let time=0;
@@ -185,6 +249,11 @@ test('map air follows the selected UAM or the single flight clock, never the res
   entity.kind='uam';globe.tracking=false;globe.cockpit={active:true,single:false};
   assert.equal(visible(),1);
   globe.cockpit.single=true;globe.flightLayer={sample};assert.equal(visible(),1);
+  globe.cockpit.camera={turning:true};visible();
+  assert.equal(globe.worldState.flight.navigating,true,'a pilot looking around uses the display clock');
+  globe.cockpit.camera.turning=false;visible();assert.equal(globe.worldState.flight.navigating,false);
+  globe.heldPicture=true;globe.cockpit.camera.turning=true;visible();
+  assert.equal(globe.worldState.flight.navigating,false);globe.heldPicture=false;
   globe.cockpit.active=false;globe.followedFlightSample=sample;
   assert.equal(visible(),0);
   globe.flightAnchor={};assert.equal(visible(),1);

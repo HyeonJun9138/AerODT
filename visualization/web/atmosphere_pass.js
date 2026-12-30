@@ -492,6 +492,12 @@ export class SceneAtmosphere {
     // Others that dress the same sky (the cockpit) ask this before they do.
     scene.aerodtAtmosphere=this;
   }
+  // A close wet canopy can refract the opaque view after that target has
+  // closed. During an opaque draw it would be a framebuffer feedback loop.
+  paneBackdrop(){
+    const {scene,C}=this,pass=scene.context?.uniformState?.pass;
+    if(this.active&&pass!=null&&pass===C.Pass?.TRANSLUCENT)return frontLayers(scene)?._opaqueTexture;
+  }
   // `look` is {style,time,weather,quality}; `tier` settles a quality of 'auto'.
   // `cut`: nobody sees the map, and the look is there at once.
   apply(look,tier='medium',{efficient=false,cut=false}={}){

@@ -50,6 +50,21 @@ test('rigid cruise and aircraft yaw reuse glass projection but still update exte
  values(node.style.transform).forEach((x,i)=>assert.ok(Math.abs(x-values(transform)[i])<1e-5));
 });
 
+test('the screens stay in their bezels until a head turn settles, then reuse the final projection',()=>{
+ const {v,node,counts}=fixture();
+ const draw=now=>{v.camera.update({matrix:v.matrix,scale:1,now});v.project(now);return node.style.transform;};
+ draw(100);
+ v.camera.look(15,-70);
+ const first=draw(133);
+ assert.notEqual(draw(166),first,'an easing head is moving without more input');
+ for(let i=1;i<28;i++)draw(166+i*33);
+ const end=node.style.transform,n=counts().projections;
+ assert.equal(v.camera.turning,false);
+ assert.equal(draw(1100),end);assert.equal(counts().projections,n);
+ v.projectionCache=null;
+ assert.equal(draw(1200),end,'the cached projection agrees with the camera at rest');
+});
+
 test('head look, FOV, canvas layout, scale and authored screen edits invalidate immediately',()=>{
  const {v,rect,counts}=fixture();v.project(0);
  for(const change of [()=>v.camera.look(10,0),()=>v.camera.zoom(5),()=>rect.width+=10,()=>rect.left+=20,

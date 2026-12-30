@@ -10,6 +10,8 @@ test('light, time and precipitation follow the current scene while each aircraft
   assert.equal(a.u_kp2Sky.value,b.u_kp2Sky.value);
   assert.notEqual(a.u_kp2Sky.value,c.u_kp2Sky.value);
   assert.notEqual(a.u_kp2Panel.value,b.u_kp2Panel.value);
+  assert.notEqual(a.u_kp2Flow.value,b.u_kp2Flow.value);
+  assert.deepEqual(a.u_kp2Flow.value,new Vec4(0,-1,0,1));
   const weather={rain:.87,snow:.04};
   updateAircraftLight(C,scene,{tones:{daylight:.31},precipitation:weather},12.45);
   assert.deepEqual(b.u_kp2Sky.value,new Vec4(.31,.87,.04,12.45));
@@ -19,6 +21,43 @@ test('light, time and precipitation follow the current scene while each aircraft
   updateAircraftLight(C,other,{tones:{daylight:1.8},precipitation:{rain:-4,snow:NaN}},NaN);
   assert.deepEqual(c.u_kp2Sky.value,new Vec4(1,0,0,0));
 });
+test('the wet laminate samples only the opaque view while the rain is drawn into a separate target',async()=>{
+  const {bindPaneView,kp2FinishFunction}=await import('../../../visualization/web/kp2_optics.js');
+  const {SceneAtmosphere}=await import('../../../visualization/web/atmosphere_pass.js');
+  const none={},street={},state={pass:3},context={uniformState:state,defaultTexture:none};
+  const oit={_opaqueTexture:street,_translucentMRTSupport:true,_accumulationTexture:{},_revealageTexture:{}};
+  const scene={context,_environmentState:{useOIT:true},_view:{oit}},shader={uniformMap:{}};
+  scene.aerodtAtmosphere=Object.assign(Object.create(SceneAtmosphere.prototype),{C:{Pass:{TRANSLUCENT:5}},scene,active:true});
+  const weather={x:1,y:.8,z:0},flow={w:1};
+  shader.uniforms={u_kp2Sky:{value:weather},u_kp2Flow:{value:flow}};
+  bindPaneView(shader,scene);
+  const read=shader.uniformMap.u_kp2Outside;
+  assert.equal(read(),none,'the opaque pass must never sample its own colour target');
+  state.pass=5;
+  assert.equal(read(),street);
+  weather.y=0;
+  assert.equal(read(),none,'no scene binding on dry glass');
+  weather.z=.6;
+  assert.equal(read(),street,'wet snow also refracts');
+  flow.w=0;
+  assert.equal(read(),none,'the light path takes no refraction samples');
+  flow.w=1;
+  const next={};
+  oit._opaqueTexture=next;
+  assert.equal(read(),next,'a resize replaces the view');
+  scene.highDynamicRange=true;
+  assert.equal(read(),none);
+  scene.highDynamicRange=false;
+  oit._translucentMRTSupport=false;oit._translucentMultipassSupport=true;
+  assert.equal(read(),next);
+  oit._opaqueTexture={isDestroyed:()=>true};
+  assert.equal(read(),none);
+  oit._opaqueTexture=street;
+  scene._environmentState.useOIT=false;
+  assert.equal(read(),none);
+  assert.match(kp2FinishFunction,/textureLod\(u_kp2Outside/);
+});
+
 test('warning and dimmer controls reach only the active shader without changing the rotor material',()=>{
   const uniforms=airframeUniforms(C,{}), shader={uniforms}, model={customShader:shader};
   assert.equal(applyPanelState(model,{brightness:.27,warning:true,caution:false,inside:true}),true);
@@ -118,18 +157,38 @@ test('one sill-mounted wiper crosses the horizon and returns to park without rev
   assert.ok(overheadVertexShader.includes('vec2('+k.sill+','+k.centre+')'));
 });
 
+test('rain occupies the glass in millimetres and attaches anew behind each blade passage',async()=>{
+  const {kp2PaneFunction}=await import('../../../visualization/web/kp2_optics.js');
+  assert.match(kp2PaneFunction,/kp2PaneMm/);
+  assert.match(kp2PaneFunction,/kp2Catch/);
+  assert.match(kp2PaneFunction,/kp2Run/);
+  assert.match(kp2PaneFunction,/gridAxes\*dir/);
+  assert.match(kp2PaneFunction,/tipAge/);
+  assert.match(kp2PaneFunction,/sinceBlade/);
+  assert.doesNotMatch(kp2PaneFunction,/float ring=|radius\*94\.|vec2\(51\.,32\.\)/);
+  // A photograph in the cinema uses the five-argument overload without a flight scene.
+  assert.match(kp2PaneFunction,/vec4 kp2PaneDrops\(vec2 uv,float paneZ,float wet,float time,vec4 wipe\)/);
+  assert.doesNotMatch(kp2PaneFunction,/u_kp2Outside|czm_/);
+});
+
 test('outer-pane beads have clear cores, an optical rim and a short draining trail only at close range',async()=>{
   const {kp2FinishFunction}=await import('../../../visualization/web/kp2_optics.js');
   assert.match(kp2FinishFunction,/wet>.001 && outside && dist2<45\./);
   assert.match(kp2FinishFunction,/beadRim/);
+  // The outer laminate is a back face from the seat. Its original clearcoat
+  // normal gives zero transmission to the colour of every droplet.
+  assert.match(kp2FinishFunction,/if\(dot\(view,n\)<0\.\)n=-n;[^]*?#ifdef USE_CLEARCOAT\s+m\.clearcoatNormal=n;\s+#endif/);
   assert.match(kp2FinishFunction,/runoff/);
+  assert.match(kp2FinishFunction,/u_kp2Flow/);
+  assert.match(kp2FinishFunction,/kp2Impact/);
+  assert.match(kp2FinishFunction,/kp2Sweep/);
   assert.doesNotMatch(kp2FinishFunction,/m\.alpha\+=mask\*\.36/);
 });
 
 test('the opaque KP-2C receives mould visibility and hardware light without compiling a second cabin',async()=>{
   const {kp2FinishFunction,kp2cFinishFunction}=await import('../../../visualization/web/kp2_optics.js');
   assert.equal(typeof kp2cFinishFunction,'string');
-  assert.doesNotMatch(kp2cFinishFunction,/kp2Beads|u_kp2Panel|u_cabinLight/);
+  assert.doesNotMatch(kp2cFinishFunction,/kp2PaneDrops|kp2Bend|u_kp2Outside|u_kp2Panel|u_cabinLight/);
   for(const code of [kp2cFinishFunction,kp2FinishFunction]){
     assert.equal(code.match(/vec3 kp2Environment\(/g)?.length,1);
     assert.match(code,/void applyKp2Finish\(/);

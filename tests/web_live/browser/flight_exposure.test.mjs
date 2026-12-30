@@ -129,7 +129,7 @@ test('a flight opens the shutter gently, after the air, and what flies along sta
   const first=exposure.share;
   assert.ok(first>0&&first<.15,'it comes in over a third of a second');
   i=fly(20,{centre:{x:0,y:80,z:150}},{from:i});
-  assert.ok(Math.abs(exposure.share-.83)<.06);
+  assert.ok(exposure.share>.95&&exposure.share<1.15,'a longer flight exposure also at 25 Hz');
   assert.deepEqual(stages.map(s=>s.name),[ATMOSPHERE_STAGE,EXPOSURE_STAGE]);
   const u=stage().uniforms;
   assert.equal(u.u_shutter().x,exposure.share);
@@ -252,7 +252,7 @@ test('a hand laid on the view of a flight goes over to its shorter trails withou
     exposure.step(1000+(from+k)*40,{seconds:(from+k)*.04,still:false,hand:true,navigating:true});
     shares.push(exposure.share);trails.push(stage().uniforms.u_shutter().y);
   }
-  assert.ok(Math.abs(shares.at(-1)-.55)<.01&&Math.abs(trails.at(-1)-.014*1600)<.5);
+  assert.ok(Math.abs(shares.at(-1)-.76)<.01&&Math.abs(trails.at(-1)-.021*1600)<.5);
   for(let k=1;k<shares.length;k++)assert.ok(shares[k-1]-shares[k]<.1&&trails[k-1]-trails[k]<8);
   // 200 m from one picture to the next: the page takes the view to another aircraft.
   const glide=(at,step,gliding)=>{put(.1,[0,step,150]);exposure.step(at,{seconds:9,still:false,navigating:true,gliding,flying:false});};
@@ -293,6 +293,17 @@ test('the stage is only there for flight: none at rest, on a phone or on the fla
   assert.equal(stage(),undefined);
 });
 
+test('re-anchoring the same eye keeps its exposure through floating point roundoff, never a second heading',()=>{
+  const {fly,scene,stage,exposure,put}=rig();
+  fly(20,{centre:{x:0,y:80,z:150}});
+  const shutter=stage().uniforms.u_shutter;
+  put(0,[1e-9,40+1e-9,150-1e-9]);
+  assert.equal(shutter().x,exposure.share);
+  put(.2,[0,40,150]);
+  assert.equal(shutter().x,0,'an inset looking elsewhere from the same place');
+  put(0,[0,40,150]);assert.equal(shutter().x,exposure.share);
+});
+
 test('another eye that draws the same scene gets its picture untouched',()=>{
   const {exposure,fly,scene,stage}=rig({frontLayer:true});fly(20);
   const u=stage().uniforms;
@@ -316,6 +327,8 @@ test('an air pass that is put in again later never ends up behind the exposure',
 test('the shader keeps to the rules of Direct3D and to its few taps',()=>{
   assert.doesNotMatch(EXPOSURE_SHADER,/\btexture\s*\(|dFd[xy]|fwidth/);
   assert.ok(EXPOSURE_TAPS>=8&&EXPOSURE_TAPS<=16);
+  // A wet glint receives less exposure than the clear outer pane, before the tap count is chosen.
+  assert.match(EXPOSURE_SHADER,/visible\*=smoothstep\(\.56,\.91,visible\);[^]*?if\(run<\.55\)return;[^]*?float taps=/);
   assert.ok(LONGEST_TRAIL<=.03,'the ground stays a ground');
   // Nothing moves in the pattern: it depends on the place on the screen alone.
   assert.doesNotMatch(EXPOSURE_SHADER,/czm_frameNumber|u_time/);

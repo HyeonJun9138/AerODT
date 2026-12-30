@@ -90,6 +90,19 @@ test('the weather glass shows the wind this flight is in and leaves out what was
   assert.equal(seatWeather({}, {}), null);
 });
 
+test('the weather display reads the same fall as the wet pane, with a departure sample taking precedence', () => {
+  const wind = {from_deg: 90, speed_mps: 4};
+  const at = look => seatWeather({wind}, {sky: {parameters: {look}}}).station;
+  const wet = {weather: 'rain', amount: 35};
+  assert.equal(at(wet).rain_mm_h, 35);
+  assert.equal(at({weather: 'snow', amount: 4.2}).snow_water_mm_h, 4.2);
+  const station = {version: 1, rain_mm_h: 7, snow_water_mm_h: 0, pressure_hpa: 1020,
+    temperature_c: 19, wind_east_mps: 1, wind_north_mps: 2};
+  const sampled = at({...wet, station});
+  assert.equal(sampled.rain_mm_h, 7);
+  near(sampled.wind_east_mps, -4);
+});
+
 test('only a session of several pilots reports traffic', () => {
   assert.equal(seatTraffic(null), undefined);
   assert.deepEqual(seatTraffic(new Map()), []);

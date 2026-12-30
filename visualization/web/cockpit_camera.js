@@ -56,8 +56,8 @@ function seatFrame(id,profile){
   return frame&&{...frame,eye:corrected(view.eye),yaw:id==='cabin'?Math.PI:0,
     pitch:overhead?overheadPitch(profile):id==='cabin'?-8*RAD:DEFAULT_PITCH,fov:overhead?SEAT.overhead.fov:DEFAULT_FOV};
 }
-function worldPose(C,frame,matrix,scale,heightCm=0){
-  const {eye,forward,right,up,yaw,pitch}=frame;
+function worldPose(C,frame,matrix,scale,heightCm=0,look=frame){
+  const {eye,forward,right,up}=frame,{yaw,pitch}=look;
   const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const horizontal=forward.map((v,i)=>v*cy+right[i]*sy);
   const direction=horizontal.map((v,i)=>v*cp+up[i]*sp);
@@ -158,11 +158,48 @@ function setShift(lens,shift){
   }});
   lens.shift=shift;
 }
+const wrapYaw = yaw => ((yaw + Math.PI) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI) - Math.PI;
 function turnHead(head, dx, dy, sensitivity, minPitch, maxPitch) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(sensitivity)) return;
-  const turn = 2 * Math.PI;
-  head.yaw = ((head.yaw + dx * sensitivity + Math.PI) % turn + turn) % turn - Math.PI;
+  const previous = head.pitch;
+  head.yaw = wrapYaw(head.yaw + dx * sensitivity);
   head.pitch = clamp(head.pitch - dy * sensitivity, minPitch, maxPitch);
+  if (!Number.isFinite(head.lookTime)) return;
+  // Preserve the sign of a drag across the rear bearing. Only the requested
+  // head turn waits for the eye, never the aircraft pose or seat height.
+  const lag = head.lag ??= {across:0, up:0};
+  lag.across += dx * sensitivity;
+  lag.up += head.pitch - previous;
+}
+
+function advanceHead(head, now, still) {
+  const dt = (now-head.lookTime)/1000, lag = head.lag;
+  head.lookTime = now;
+  if (!lag) return head;
+  let angle = Math.hypot(lag.across, lag.up);
+  if (still || !(dt >= 0) || angle < .00015) {
+    head.lag = null;
+    return head;
+  }
+  // A stalled frame can deliver a full screen of pointer travel at once.
+  // Limit the pending turn without moving the eye until the next step.
+  const limit = 28*RAD;
+  if (angle>limit) {
+    const keep = limit/angle;
+    head.yaw = wrapYaw(head.yaw - lag.across*(1-keep));
+    head.pitch -= lag.up*(1-keep);
+    lag.across *= keep;
+    lag.up *= keep;
+    angle = limit;
+  }
+  const step = Math.min(dt,.05);
+  const remaining = 1 - Math.min(-Math.expm1(-step/.065), step*(2/angle+1.6));
+  lag.across *= remaining;
+  lag.up *= remaining;
+  lag.yaw = head.yaw - lag.across;
+  lag.pitch = head.pitch - lag.up;
+  lag.heightCm = head.heightCm;
+  return lag;
 }
 
 export class PilotHead {
@@ -177,7 +214,10 @@ export class PilotHead {
     this.fov = this.reach = this.restPitch = 0;
     this.place = 'pilot';
   }
+  get turning() {return Boolean(this.lag);}
+  advance(now, still = false) {return advanceHead(this, now, still);}
   faceForward() {
+    this.lag = null;
     if (this.place === 'overhead') {this.place = 'pilot'; this.fov = 0;}
     this.yaw = 0; this.pitch = this.restPitch; this.entry = false;
   }
@@ -187,6 +227,7 @@ export class PilotHead {
     const frame = seatFrame(place, profile);
     if (!frame) return false;
     const pilot = place === 'pilot', overhead = place === 'overhead';
+    this.lag = null;
     this.place = place;
     this.heightCm = this.yaw = this.reach = 0;
     this.entry = pilot;
@@ -197,6 +238,7 @@ export class PilotHead {
   }
   // 정면 and the Home key: the first look of this place again, in the pilot's seat the instruments and the horizon.
   lookAhead() {
+    this.lag = null;
     if (this.place === 'overhead') this.place = 'pilot';
     const pilot = this.place === 'pilot';
     this.yaw = 0; this.pitch = pilot ? this.entryPitch : this.restPitch; this.entry = pilot; this.fov = 0;
@@ -223,6 +265,7 @@ export class PilotHead {
     const rays = selected.flatMap(surface => (screenCorners(surface) ?? []).map(fromEye));
     if (!rays.length) return null;
     if (this.place === 'overhead') this.place = 'pilot';
+    this.lag = null;
     this.yaw = 0;
     this.pitch = DEFAULT_PITCH;
     this.entry = false;
@@ -306,7 +349,7 @@ export class CockpitCamera {
     return true;
   }
   // `windows` are the places of the open windows in the picture.
-  update({matrix,scale=1,epoch,continuity=true,windows=[],now=0}={}){
+  update({matrix,scale=1,epoch,continuity=true,windows=[],now=0,still=false}={}){
     if(!this.active)return false;
     if(!this.available()){this.active=false;this.saved=null;this.entityId=null;return false;}
     if(this.viewer.scene.mode!==this.C.SceneMode.SCENE3D||continuity===false||
@@ -317,7 +360,7 @@ export class CockpitCamera {
     this.epoch=epoch;this.hasEpoch=true;this.modelScale=scale;
     // The first look follows the shape of the window until the pilot looks elsewhere.
     if(this.fitted&&this.fitted!==this.viewer.camera.frustum.aspectRatio)this.resetLook();
-    const pose=worldPose(this.C,this,matrix,scale,this.headHeight.heightCm);
+    const pose=worldPose(this.C,this,matrix,scale,this.headHeight.heightCm,advanceHead(this,now,still));
     if(!pose){this.exit();return false;}
     const {canvas,camera}=this.viewer,lens=camera.frustum;
     camera.setView({destination:pose.position,
@@ -328,6 +371,7 @@ export class CockpitCamera {
     shiftLens(this.C,lens,this.middle);
     return true;
   }
+  get turning(){return Boolean(this.lag);}
   look(dx,dy){
     // Even a pure horizontal drag must preserve the pitch selected by the pilot. Through a closer lens the head turns
     // less for the same movement of the hand: what is under it stays under it.
@@ -353,6 +397,7 @@ export class CockpitCamera {
     const head=this.headHeight,lens=this.viewer.camera.frustum;
     const angle=head.lookAtPanel(this.profile,this.modelScale??1,lens.aspectRatio,display);
     if(angle===null)return false;
+    this.lag=null;
     this.preset='pilot';this.fitted=0;this.yaw=head.yaw;this.pitch=head.pitch;
     this.fov=clamp(angle,SEAT.min,SEAT.max);lens.fov=this.fov*RAD;
     return true;
@@ -364,6 +409,7 @@ export class CockpitCamera {
     return firstLook(profile,camera.frustum.aspectRatio,DEFAULT_PITCH,keptLens(),height>500?2*FLIGHT_BAR_PX/height:0);
   }
   resetLook(){
+    this.lag=null;
     this.preset=this.viewpoint;
     this.yaw=0;this.pitch=DEFAULT_PITCH;this.fov=DEFAULT_FOV;this.fitted=0;
     if(this.active&&this.available()&&this.viewpoint==='pilot')Object.assign(this,this.firstLook());
@@ -373,6 +419,7 @@ export class CockpitCamera {
     if(!this.active)return false;
     const frame=seatFrame(id,this.profile);
     if(!frame)return false;
+    this.lag=null;
     this.headHeight.heightCm=this.fitted=0;
     if(id==='pilot'&&this.available())Object.assign(frame,this.firstLook());
     Object.assign(this,frame);
@@ -406,6 +453,7 @@ export class CockpitCamera {
       if(!keepPose&&this.viewer.scene.mode===this.C.SceneMode.SCENE3D)this.viewer.camera.setView(pose);
     }
     this.active=false;this.saved=null;this.entityId=null;this.hasEpoch=false;
+    this.lag=null;this.lookTime=undefined;
   }
   destroy(){this.exit();this.destroyed=true;this.viewer=null;}
 }

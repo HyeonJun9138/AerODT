@@ -1072,5 +1072,21 @@
       "In manual mission flights, thrust and rotor sound build progressively as you raise the throttle before liftoff.",
       "Selecting Joystick previews the device and tuning saved in this browser. Confirm, then match the lever to the current power to take over the throttle."
     ]
+  },
+  {
+    "ko": [
+      "KP-2A 앞유리에서 빗방울이 주변 풍경을 굴절시키고, 튀거나 속도와 바람, 기체 기울기에 따라 흐릅니다. 와이퍼가 물을 밀어낸 자리는 잠시 맑아집니다.",
+      "자유 비행 조종석의 기상 계기에 설정한 강우량과 눈을 물로 환산한 양이 표시됩니다.",
+      "마른 이착륙장에서는 로터 아래에 옅은 회백색 먼지와 잔먼지가 퍼졌다가 가라앉습니다. 낙엽은 날리지 않습니다.",
+      "기체를 따라갈 때와 시야를 돌릴 때 모션 블러가 자연스럽게 이어집니다. 외부 추적 시점과 조종석 시야가 부드럽게 움직입니다.",
+      "가까운 유리와 지면에만 세부 효과를 표시하고, 모바일과 처리 부하가 높은 상황에서는 입자와 물줄기를 줄입니다."
+    ],
+    "en": [
+      "KP-2A windshield droplets refract the scenery, splash and run with speed, wind and bank. The wiper pushes water aside and briefly clears the view.",
+      "The free flight cockpit weather display shows the selected rainfall and snow water equivalent rates.",
+      "Pale grey dust and fine grains spread under the rotors and settle on dry pads during takeoff and landing. No leaves blow across the airfield.",
+      "Motion blur stays consistent when following the aircraft and looking around. Chase and cockpit cameras turn more smoothly.",
+      "Detailed effects appear only on nearby glass and ground. Mobile devices and systems under load draw fewer particles and rivulets."
+    ]
   }
 ]

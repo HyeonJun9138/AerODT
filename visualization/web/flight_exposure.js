@@ -24,6 +24,9 @@ export const EXPOSURE_TAPS=14;
 export const LONGEST_TRAIL=.028;
 // How much of a picture the shutter stands open for.
 const SHUTTER=.8;
+// A little more of the way past the ground, with the same distance cap and tap budget.
+// The shorter turn exposure is for a hand moving a flight camera, in display time.
+const FLIGHT_GAIN=1.18,TURN=Object.freeze({share:.76,trail:.021});
 // A film camera takes 24 pictures a second, this display shows 20 to 30. A longer gap is a hitch, and no shutter stays open
 // for one.
 const PICTURE_MS=Object.freeze({least:1000/24,most:50,gap:170});
@@ -76,8 +79,13 @@ void main(){
   trail*=beside(ec);
   float run=length(trail);
   if(run<.55)return;
-  trail*=behindFront(v_textureCoordinates)*min(1.,u_shutter.y/run);
-  run=min(run,u_shutter.y);
+  float visible=behindFront(v_textureCoordinates);
+  // A wet glint stays on the glass even when the city behind it travels
+  // many pixels. Leave the light tint of the clear pane free to transmit.
+  visible*=smoothstep(.56,.91,visible);
+  trail*=visible*min(1.,u_shutter.y/run);
+  run=visible*min(run,u_shutter.y);
+  if(run<.55)return;
   // Three steps to four pixels: closer ones would only read the same places twice.
   float taps=clamp(ceil(run*.75),3.,${EXPOSURE_TAPS}.);
   // Where the taps lie farther apart than the pixels they are shifted by a fixed pattern: no steps in a long trail, and
@@ -212,10 +220,12 @@ export class FlightExposure{
       this.askedUntil=-Infinity;
     }
     const {arriving}=this;
-    const seen=!continuous?0:navigating?Math.min(NAVIGATION.share,shutterShare(this.pictureMs,gap)):shutterShare(this.pictureMs,gap,this.rate);
+    const turn=flying?TURN:NAVIGATION;
+    const seen=!continuous?0:navigating?Math.min(turn.share,shutterShare(this.pictureMs,gap)):
+      FLIGHT_GAIN*shutterShare(this.pictureMs,gap,this.rate);
     const share=seen||(arriving?SHUTTER:0);
     if(!share){this.level=this.open=0;this.arriving=null;this.settle(now);return;}
-    const longest=navigating?NAVIGATION.trail:LONGEST_TRAIL,over=this.open?Math.min(1,gap/NAVIGATION.overMs):1;
+    const longest=navigating?turn.trail:LONGEST_TRAIL,over=this.open?Math.min(1,gap/NAVIGATION.overMs):1;
     this.open+=(share-this.open)*over;this.trail+=(longest-this.trail)*over;
     if(!arriving&&!travelled(this.now,this.last)){this.settle(now);return;}
     this.wantedAt=now;
@@ -251,6 +261,15 @@ export class FlightExposure{
     position[0]=p.x;position[1]=p.y;position[2]=p.z;
     for(let column=0;column<3;column++)for(let row=0;row<3;row++)rotation[3*column+row]=m[4*column+row];
   }
+  // Cesium re-expresses a following eye in the aircraft's frame before drawing.
+  // The round trip through Earth coordinates costs a few nanometres. A different
+  // direction from that same seat still belongs to a different picture.
+  sameEye(camera){
+    const p=camera.positionWC,m=camera.viewMatrix,{position:q,rotation:r}=this.now;
+    if(!(Math.abs(p.x-q[0])<1e-6&&Math.abs(p.y-q[1])<1e-6&&Math.abs(p.z-q[2])<1e-6))return false;
+    for(let c=0;c<3;c++)for(let i=0;i<3;i++)if(!(Math.abs(m[c*4+i]-r[c*3+i])<1e-8))return false;
+    return true;
+  }
   // The program is linked beside the pictures before the first flight needs it (parallel_shader_compile.js).
   prepare(){
     if(this.ready)return true;
@@ -277,8 +296,8 @@ export class FlightExposure{
       u_before:()=>v.before,u_subject:()=>v.subject,u_reach:()=>v.reach,
       u_shutter:()=>{
         // The way was measured for one eye. Any other that draws this scene gets its picture untouched.
-        const p=scene.camera.positionWC,q=this.now.position,pair=front();
-        v.shutter.x=p.x===q[0]&&p.y===q[1]&&p.z===q[2]?this.share:0;
+        const pair=front();
+        v.shutter.x=this.share&&this.sameEye(scene.camera)?this.share:0;
         v.shutter.z=pair?(pair._translucentMRTSupport?1:2):0;
         return v.shutter;
       },

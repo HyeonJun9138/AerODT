@@ -2767,27 +2767,29 @@ export class LiveGlobe {
   }
   // The aircraft the view goes with: the streaks of air past it, and what the world has to know of it (world_layers.js fly):
   // what the clouds keep clear of, and the way a short exposure follows.
-  flightAir(now, lean) {
+  flightAir(now, lean, disks) {
     const world=this.worldState??={};
     world.centre=world.flight=world.body=null;world.span=undefined;world.flown=false;
     if(!this.airflow)return world;
     const cockpit=this.cockpit?.active;
     const single=cockpit?this.cockpit.single:this.flightAnchor;
-    const item=!single&&(cockpit||this.tracking)?this.items.get(this.selected):null;
+    const selected=cockpit?this.cockpit.entityId??this.selected:this.selected;
+    const item=!single&&(cockpit||this.tracking)?this.items.get(selected):null;
     const state=single?(cockpit?this.flightLayer?.sample:this.followedFlightSample):item?.entity;
     // The aircraft a view follows from outside is never lost in a cloud (low_clouds.js).
     if(state&&!cockpit&&!this.is2D())world.centre=single?this.flightAnchor:item.position;
     world.flown=Boolean(state||cockpit);world.plates=this.infrastructureLabelFade?.faint;
     const samples=this.entityScene.samples;
     const blocked=this.is2D()||this.recorder||this.carrierTarget||this.spaceScene?.active||this.resting;
-    const hand=!cockpit&&Boolean(this.touchHand?.count||this.touchHand?.zooming||this.cameraDrag?.moved||this.orbitEasing||
+    const hand=cockpit?Boolean(this.cockpit.camera?.turning):Boolean(this.touchHand?.count||this.touchHand?.zooming||this.cameraDrag?.moved||this.orbitEasing||
       this.pendingWheelPixels||this.motion?.active||this.cameraGlide?.gliding);
-    const navigating=!blocked&&!cockpit&&!this.heldPicture&&!this.reducedMotion&&Boolean(hand||this.approach||this.exteriorPullback||this.viewer?.camera?._currentFlight);
+    const navigating=!blocked&&!this.heldPicture&&!this.reducedMotion&&Boolean(hand||
+      !cockpit&&(this.approach||this.exteriorPullback||this.viewer?.camera?._currentFlight));
     // On its way from one place to another by itself, not under a hand.
     const gliding=Boolean(this.approach||this.exteriorPullback||this.cameraGlide?.gliding||this.viewer?.camera?._currentFlight);
     const span=()=>single?this.flightLayer?.asset?.()?.size_m:item?this.entityScene.sizeOf?.(item.assetId,true):undefined;
     // The matrix it is drawn with, where it is drawn as itself (steady_picture.js).
-    const drawn=single?this.flightLayer?.model:item?.model;
+    const rig=single?this.flightLayer:item,drawn=rig?.model;
     if(world.centre){world.body=drawn?.show!==false&&drawn?.modelMatrix||null;world.span=span();}
     if(!state||(!single&&(state.kind!=='uam'||samples.clockRate===0))||blocked||this.approach||this.exteriorPullback){
       this.airflow.rest?.();
@@ -2798,11 +2800,13 @@ export class LiveGlobe {
       return world;
     }
     const seconds=single?state.time_s:samples.renderTime(state.entity_id);
-    this.airflow.present(state,this.sceneAtmosphere.parameters,now,{
+    // The previous picture's lighting focus may still be on another aircraft.
+    const sky=this.sceneAtmosphere;
+    this.airflow.present(state,sky.shown??sky.parameters,now,{
       source:single?this.flightLayer?.plan??'single':state.entity_id,
       seconds,
       range:cockpit?0:this.range(),cockpit,lean,
-      rig:this.sceneAtmosphere.lampFocus,decks:this.vertiportLayer?.pilotDetail?.ready
+      rig:sky.active===false?null:rig,decks:this.vertiportLayer?.pilotDetail?.ready,disks
     });
     world.flight={seconds,flying:!state.paused&&!state.done&&!state.stale&&!this.heldPicture,
       span:span(),centre:world.centre,hand,navigating,gliding};
@@ -3046,7 +3050,8 @@ export class LiveGlobe {
       this.glideCamera(now);
       this.watchView?.step(shown);
     }
-    this.flightAir(now,efficient);
+    const rig=exterior&&exterior===airframe?.model?airframe:this.flightLayer;
+    this.flightAir(now,efficient,updateRotorWash(this,rig));
     // Project against the same camera that draws the airframe, after
     // follow, pullback and user orbit have settled for this frame.
     this.flightLayer?.updateLabelLayout?.();
@@ -3060,8 +3065,7 @@ export class LiveGlobe {
       air:this.is2D()?null:this.sceneAtmosphere});
     updateFleetShadows(this,now);
     updatePilotHands(this);
-    updateAirframeLights(this,exterior&&exterior===airframe?.model?airframe:this.flightLayer,now);
-    updateRotorWash(this,exterior&&exterior===airframe?.model?airframe:this.flightLayer);
+    updateAirframeLights(this,rig,now);
     // Terrain detail: the adaptive level, or the approach's coarser middle.
     const photoView=this.vworldImagery?.layers[0]?.show&&!this.spaceScene?.active&&!this.is2D();
     const surfaceView=photoView&&!this.cockpit?.active;

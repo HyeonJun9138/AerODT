@@ -1,4 +1,4 @@
-// What the rotors blow away over a dry deck: a thin veil of dust that runs outwards along the floor, and a few leaves in it.
+// Dry pavement: dense, low fans, finer drifting dust and short-lived grains under the rotors.
 //
 // In rain and snow the same air throws up water and powder, which is drawn with the drops (rotor_spray.js). Here it is dry.
 // It starts under the edge of the rotors, slows down as it spreads and thins out within a dozen metres; it is there only
@@ -8,12 +8,13 @@
 import {deckUnder} from './rotor_disks.js';
 import {FLIGHT_MAX_RADPS,MAX_STEP_S} from './rotor_spin.js';
 
-const PUFFS=22,LEAVES=10;
-export const DUST_QUADS=PUFFS+LEAVES;
+// Interleave the four jets so even the eight-quad budget sees both dust sizes.
+const GROUP=16, BUSY_QUADS=3*GROUP;
+export const DUST_QUADS=9*GROUP;
 // The clock of the dust wraps after this many seconds, and every puff lives a whole number of times in it.
 const ROUND_S=64;
 const NEAR=Object.freeze({full:70,gone:125});
-const LEAF_COLOURS=Object.freeze({spring:[.50,.56,.27],summer:[.31,.40,.17],autumn:[.66,.39,.13],winter:[.44,.36,.26]});
+const vector=()=>({x:0,y:0,z:0,w:0});
 const smooth=(a,b,x)=>{const q=Math.min(1,Math.max(0,(x-a)/(b-a)));return q*q*(3-2*q);};
 
 // Shared by what drifts in the air here and in flight_airflow.js: soft tufts without an edge or a repeat to be seen.
@@ -24,90 +25,142 @@ float tufts(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 
 const VERTEX=`
 in vec3 corner;
-uniform vec4 u_under;   // the floor under the aircraft from the eye: east, north, up (m); how hard it blows
-uniform vec4 u_blow;    // radius it starts at (m), clock (s), drift to the east and to the north (m/s)
+uniform vec4 u_under;    // floor from the eye in east, north, up (m), strength
+uniform float u_settling; // seconds since the last emission at touchdown
+uniform vec4 u_blow;     // live quad budget, time, relative drift east and north (m/s)
+uniform vec4 u_jet0;     // downwash centre east and north of the aircraft, radius, visibility
+uniform vec4 u_jet1;
+uniform vec4 u_jet2;
+uniform vec4 u_jet3;
 uniform vec3 u_east;
 uniform vec3 u_north;
 out vec4 v_puff;
 out vec2 v_seed;
 void main(){
-  float id=corner.z,leaf=step(${PUFFS}.-.5,id);
+  float id=corner.z,slot=mod(id,4.),batch=floor(id*.25);
+  vec4 jet=slot<2.?(slot<1.?u_jet0:u_jet1):(slot<3.?u_jet2:u_jet3);
+  // Each group of sixteen has all four fans, two sizes of dust and grains.
+  float grain=step(1.5,mod(batch,4.)),fine=mod(batch,2.);
+  float live=clamp(u_blow.x/${GROUP}.-floor(id/${GROUP}.),0.,1.);
   vec2 seed=fract(vec2(.37,.11)+id*vec2(.7548777,.5698403));
-  float lives=floor(mix(19.,24.,leaf)+seed.y*9.);
+  float lives=floor(mix(mix(36.,22.,fine),50.,grain)+seed.y*12.);
   float turn=u_blow.y*lives/${ROUND_S}.+seed.x,age=fract(turn);
-  // Every life leaves in another direction; it changes while nothing of it is to be seen.
-  float angle=6.2831853*(id*.6180340+mod(floor(turn),lives)*.3819660);
-  vec2 way=vec2(cos(angle),sin(angle));
-  float spread=1.-(1.-age)*(1.-age),force=u_under.w;
-  float size=mix(.9+2.7*spread,.07+.04*seed.y,leaf);
-  float high=size*.36;
+  // Do not respawn particles born after the motors idled on the deck.
+  if(age*${ROUND_S}.<u_settling*lives){gl_Position=vec4(2.,2.,2.,1.);return;}
+  // Change heading only between lives. Bias the outflow away from the fuselage.
+  float angle=6.2831853*(id*.618034+mod(floor(turn),lives)*.381966);
+  vec2 way=normalize(vec2(cos(angle),sin(angle))+.52*jet.xy/max(1.,length(jet.xy)));
+  float spread=age*(2.-age),force=u_under.w*jet.w;
+  float reach=jet.z*(.43+.41*seed.y)+spread*(4.2+4.4*seed.x)*(.58+.42*jet.w);
   vec3 at=u_under.xyz;
-  at.xy+=way*(u_blow.x*(.62+.42*seed.y)+spread*mix(6.2+3.6*seed.y,8.5+3.*seed.x,leaf)*(.55+.45*force))+u_blow.zw*age*1.6;
-  at.z+=mix(high*.92+.35*age*age,.05+.55*(1.-age)*abs(sin(age*11.+6.28*seed.x)),leaf);
-  float d=length(at);
-  float there=smoothstep(0.,mix(.2,.06,leaf),age)*(1.-smoothstep(mix(.38,.7,leaf),1.,age));
-  float alpha=there*force*smoothstep(2.,5.5,d)*mix(.32+.11*seed.x,.9,leaf);
-  vec4 clip=czm_projection*vec4(czm_viewRotation*(mat3(u_east,u_north,cross(u_east,u_north))*at),1.);
-  // A leaf is never less than two pixels, and lies as it tumbles.
-  float metre=czm_viewport.w*czm_projection[1][1]*.5/max(clip.w,.1);
-  float grown=max(1.,2.1*czm_pixelRatio/max(size*metre,.01));
-  float lie=age*9.+6.28*seed.x;
-  vec2 spot=mix(corner.xy*vec2(size*1.45,high),mat2(cos(lie),sin(lie),-sin(lie),cos(lie))*corner.xy*vec2(size,size*(.35+.5*abs(sin(lie*1.7)))),leaf)*mix(1.,grown,leaf);
+  at.xy+=jet.xy+way*reach+u_blow.zw*age*mix(.68,1.4,fine);
+  float width=(.64+spread*1.74)*(.87+.36*seed.y);
+  float high=width*mix(.25,.43,fine);
+  at.z+=mix(high+.07+fine*age*(.44+.8*seed.x),.04+age*(1.-age)*(1.+2.8*seed.y),grain);
+  float there=smoothstep(0.,.14,age)*(1.-smoothstep(mix(.29,.52,grain),1.,age));
+  float alpha=live*force*there*smoothstep(2.,5.5,length(at))*mix(mix(.56,.32,fine),.79,grain);
+  vec3 up=cross(u_east,u_north);
+  vec3 eye=czm_viewRotation*(mat3(u_east,u_north,up)*at);
+  vec4 clip=czm_projection*vec4(eye,1.);
+  // In a bank keep the fan parallel to the deck. Seen from above it fills out.
+  vec3 top=czm_viewRotation*up;
+  float above=abs(dot(normalize(eye),top));
+  vec2 rise=dot(top.xy,top.xy)>.0001?normalize(top.xy):vec2(0.,1.);
+  vec2 radii=vec2(width,mix(high,width*.82,smoothstep(.22,.94,above)));
+  if(grain>.5){
+    float metre=czm_viewport.w*czm_projection[1][1]*.5/max(clip.w,.1);
+    float pixels=max(.01,(.017+.021*seed.y)*metre);
+    radii=vec2(1.38,.94)*max(pixels,1.36)/metre;
+    alpha*=min(1.,pixels);
+  }
+  vec2 spot=mat2(rise.y,-rise.x,rise.x,rise.y)*(corner.xy*radii);
   clip.xy+=spot*vec2(czm_projection[0][0],czm_projection[1][1]);
-  v_puff=vec4(corner.xy,alpha/mix(1.,sqrt(grown),leaf),leaf);v_seed=vec2(id*5.17+seed.x*3.,age*1.4);
+  v_puff=vec4(corner.xy,alpha,grain);
+  v_seed=vec2(id*5.17+seed.x*3.,age*1.8);
   gl_Position=alpha>.003&&clip.w>.3?clip:vec4(2.,2.,2.,1.);
 }`;
+
 const FRAGMENT=`
 in vec4 v_puff;
 in vec2 v_seed;
-uniform vec4 u_leaf;    // colour of the leaves of the season; daylight
+uniform float u_day;
 ${TUFTS_GLSL}
 void main(){
-  float body=max(0.,1.-dot(v_puff.xy,v_puff.xy));
+  float body=1.-dot(v_puff.xy,v_puff.xy);
+  if(body<=0.)discard;
+  // Pale pavement fines. Larger grains catch less light but keep the same tint.
+  vec3 dust=vec3(.845,.841,.832)*mix(.21,1.,u_day);
   if(v_puff.w>.5){
-    float a=v_puff.z*smoothstep(0.,.45,body);
-    if(a<.01)discard;
-    out_FragColor=vec4(u_leaf.rgb*mix(.2,1.,u_leaf.w),a);
+    out_FragColor=vec4(dust*.93,v_puff.z*body);
     return;
   }
-  vec2 p=v_puff.xy*vec2(1.8,1.1)+v_seed;
-  float n=.62*tufts(p)+.38*tufts(p*2.7+4.1);
-  // Thicker below than above, as what runs along a floor is.
-  float a=v_puff.z*body*smoothstep(.22,.78,n+.24*body)*(.72-.28*v_puff.y);
+  vec2 p=v_puff.xy*vec2(2.15,1.34)+v_seed;
+  float n=.61*tufts(p)+.39*tufts(p*2.83+4.1);
+  float a=v_puff.z*body*smoothstep(.23,.80,n+.25*body)*(.84-.28*v_puff.y);
   if(a<.002)discard;
-  out_FragColor=vec4(vec3(.80,.755,.67)*mix(.24,1.,u_leaf.w)*(.92+.12*n),a);
+  out_FragColor=vec4(dust*(.88+.2*n),a);
 }`;
 
 // How hard the rotors blow on the floor: with their speed (0 to 1), and little while the aircraft still stands on its gear.
 export function washOf(spin,standing){
-  return smooth(.3,.92,spin||0)*(standing?.3:1);
+  return smooth(.24,.76,spin||0)*(standing?.36:1);
 }
 
 export class RotorDust{
   constructor(C,scene,handheld=false){
-    Object.assign(this,{C,scene,handheld,armed:false,force:0,clock:0,at:null,spun:0,angle:NaN,primitive:null,command:null});
-    this.under={x:0,y:0,z:0,w:0};this.blow={x:0,y:0,z:0,w:0};this.leaf={x:0,y:0,z:0,w:1};
+    Object.assign(this,{C,scene,handheld,armed:false,force:0,settling:0,clock:0,at:null,spun:0,angle:NaN,primitive:null,command:null});
+    this.under=vector();this.blow=vector();this.jets=Array.from({length:4},vector);
   }
-  // `rig` is the aircraft the view is with (airframe_lighting.js), `decks` the floors laid out near it, `size` its span (m).
-  update(rig,decks,p,now,{standing=false,held=false,still=false,lean=false}={}){
+  // The four footprints are also where the visible downwash lines meet the ground.
+  // A small display or a seat without lines uses the same buffer as a single broad fan.
+  footprints(disks){
+    const count=disks?.length??0;
+    let flow=null;
+    for(let i=0;i<4;i++){
+      const jet=this.jets[i],disk=disks?.[Math.floor(i*count/4)];
+      jet.x=disk?.east??0;jet.y=disk?.north??0;
+      jet.z=disk?.r??this.radius;jet.w=count?(disk?.visibility??0):1;
+      if(jet.w>0&&disk)flow=disk;
+    }
+    if(flow){
+      this.blow.z=.5*Math.max(-14,Math.min(14,flow.driftE??0));
+      this.blow.w=.5*Math.max(-14,Math.min(14,flow.driftN??0));
+    }
+    return !count||Boolean(flow);
+  }
+  // fieldHeight is the drawn height above a practice field, never an ellipsoid altitude.
+  update(rig,decks,p,now,{standing=false,held=false,still=false,lean=false,detail=1,disks,fieldHeight}={}){
+    const model=rig?.model;
+    if(this.model!==model){this.rest();this.model=model;}
     this.armed=false;
     const values=this.scene.aerodtAtmosphere?.values,wx=p?.precipitation,passed=Math.min(.1,Math.max(0,(now-(this.at??now))/1000));
     this.at=now;
-    const dry=wx&&!((wx.rain||0)+(wx.snow||0)>.02),model=rig?.model;
-    let wanted=0;
-    if(dry&&values&&!still&&decks?.size&&model?.show&&model.ready&&!model.isDestroyed?.()&&model.modelMatrix)
-      wanted=this.stand(model,decks,values,wx.wind)*washOf(this.spin(rig,passed),standing);
-    // While the flight is held so is the dust; it never stands still in the air by itself.
+    const dry=wx&&!((wx.rain||0)+(wx.snow||0)>.02);
+    let wanted=0,settle=false;
+    if(dry&&values&&!still&&(decks?.size||Number.isFinite(fieldHeight))&&model?.show&&model.ready&&!model.isDestroyed?.()&&model.modelMatrix){
+      const wash=washOf(this.spin(rig,passed),standing);
+      if(wash>0||(standing&&this.force>0)){
+        const floor=this.stand(model,decks,values,wx.wind,fieldHeight);
+        wanted=floor*wash;
+        settle=standing&&floor>0&&this.height<.55&&!wash&&this.force>0;
+        if(wanted>0&&!this.footprints(disks))wanted=0;
+      }
+    }
+    if(!wanted&&!settle){this.force=this.settling=0;return;}
+    // The suspended dust follows the flight clock, including a pause.
     if(!held){
       this.clock=(this.clock+passed)%ROUND_S;
-      this.force+=(wanted-this.force)*(1-Math.exp(-passed*(wanted>this.force?2.2:1.4)));
+      this.settling=settle?this.settling+passed:0;
+      const rate=settle?2.9:wanted>this.force?2.2:1.4;
+      this.force+=(wanted-this.force)*(1-Math.exp(-passed*rate));
     }
-    if(!(wanted>0)||this.force<.02){if(!wanted)this.force=0;return;}
-    const leaf=LEAF_COLOURS[p.look?.season]??LEAF_COLOURS.summer;
-    this.under.w=this.force;this.blow.y=this.clock;
-    this.leaf.x=leaf[0];this.leaf.y=leaf[1];this.leaf.z=leaf[2];this.leaf.w=p.tones?.daylight??1;
+    if(this.force<.02){if(settle)this.force=this.settling=0;return;}
+    this.under.w=this.force*this.fade;this.blow.y=this.clock;
+    if(this.under.w<.01)return;
+    this.day=p.tones?.daylight??1;
     this.air=values;
-    this.first=lean||this.handheld?PUFFS-8:0;this.count=lean?8:this.handheld?12:DUST_QUADS;
+    this.blow.x=lean||this.handheld?GROUP:BUSY_QUADS+(DUST_QUADS-BUSY_QUADS)*detail;
+    this.count=lean?8:this.handheld?12:GROUP*Math.ceil(this.blow.x/GROUP);
     if(!this.primitive)this.attach();
     this.armed=true;
   }
@@ -124,21 +177,25 @@ export class RotorDust{
     return this.spun;
   }
   // The floor under the aircraft in the ground frame of the air pass, from the eye. Returns how much of it all there is.
-  stand(model,decks,{east,north},wind){
+  stand(model,decks,{east,north},wind,fieldHeight){
     const {C}=this,m=model.modelMatrix,eye=this.scene.camera?.positionWC;
     if(!eye||!east||!north)return 0;
     const x=m[12]-eye.x,y=m[13]-eye.y,z=m[14]-eye.z,near=1-smooth(NEAR.full,NEAR.gone,Math.hypot(x,y,z));
     if(!near)return 0;
     const local=this.local??=new C.Cartesian3(),deck=deckUnder(C,decks,m,local);
-    const amount=deck&&deck.height<8?(1-smooth(.15,8,deck.height))*smooth(3,10,deck.margin):0;
+    const height=deck?.height??fieldHeight;
+    if(!(height>=-.45&&height<8))return 0;
+    const amount=(1-smooth(.15,8,height))*(deck?smooth(3,10,deck.margin):1);
+    this.height=height;
+    this.fade=1-smooth(5.5,8,height);
     if(!amount)return 0;
     const ux=east.y*north.z-east.z*north.y,uy=east.z*north.x-east.x*north.z,uz=east.x*north.y-east.y*north.x;
-    this.under.x=x*east.x+y*east.y+z*east.z;this.under.y=x*north.x+y*north.y+z*north.z;this.under.z=x*ux+y*uy+z*uz-local.z;
-    this.blow.x=Math.min(9,Math.max(3,(model.boundingSphere?.radius||8)*.55));
+    this.under.x=x*east.x+y*east.y+z*east.z;this.under.y=x*north.x+y*north.y+z*north.z;this.under.z=x*ux+y*uy+z*uz-height;
+    this.radius=Math.min(9,Math.max(3,(model.boundingSphere?.radius||8)*.55));
     this.blow.z=(wind?.[0]??0)*.5;this.blow.w=(wind?.[1]??0)*.5;
     return near*amount;
   }
-  rest(){this.armed=false;this.force=0;this.at=null;this.spun=0;this.angle=NaN;}
+  rest(){this.armed=false;this.model=null;this.force=this.settling=0;this.at=null;this.spun=0;this.angle=NaN;}
   attach(){
     let closed=false;
     this.primitive=this.scene.primitives.add({update:frame=>this.draw(frame),isDestroyed:()=>closed,destroy:()=>{
@@ -151,7 +208,7 @@ export class RotorDust{
     this.armed=false;
     const command=this.command??=this.createCommand(frame.context),{center}=command.boundingVolume;
     C.Cartesian3.multiplyByScalar(frame.camera.directionWC,6,center);C.Cartesian3.add(frame.camera.positionWC,center,center);
-    command.offset=this.first*6;command.count=this.count*6;
+    command.offset=0;command.count=this.count*6;
     frame.commandList.push(command);
   }
   createCommand(context){
@@ -164,7 +221,9 @@ export class RotorDust{
         fragmentShaderSource:new C.ShaderSource({sources:[FRAGMENT]})}),
       boundingVolume:new C.BoundingSphere(new C.Cartesian3(),1),
       renderState:C.RenderState.fromCache({depthTest:{enabled:true},depthMask:false,blending:C.BlendingState.ALPHA_BLEND}),
-      uniformMap:{u_under:()=>this.under,u_blow:()=>this.blow,u_leaf:()=>this.leaf,u_east:()=>this.air.east,u_north:()=>this.air.north}});
+      uniformMap:{u_under:()=>this.under,u_blow:()=>this.blow,u_day:()=>this.day,u_settling:()=>this.settling,
+        u_jet0:()=>this.jets[0],u_jet1:()=>this.jets[1],u_jet2:()=>this.jets[2],u_jet3:()=>this.jets[3],
+        u_east:()=>this.air.east,u_north:()=>this.air.north}});
   }
   destroy(){
     if(this.primitive)this.scene.primitives.remove(this.primitive);

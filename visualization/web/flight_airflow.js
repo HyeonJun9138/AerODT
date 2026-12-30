@@ -16,7 +16,7 @@ const wrapped = (value, span) => value - span*Math.floor(value/span);
 
 // Use the aircraft's travel, never the eye's displacement (orbit, zoom, cut).
 // The field supplies N/E/climb, the fleet ECEF and the single flight a course.
-export function airTravel(state, place, wind, out) {
+export function airTravel(state, place, wind, out, pane, matrix) {
   const lon = place.longitude, lat = place.latitude;
   const sl = Math.sin(lon), cl = Math.cos(lon), sp = Math.sin(lat), cp = Math.cos(lat);
   const world = state.velocity_ecef_mps;
@@ -30,15 +30,15 @@ export function airTravel(state, place, wind, out) {
     const ned = state.velocity_ned_mps;
     north = ned[0]; east = ned[1]; up = -ned[2];
   } else {
-    const course = (state.track_deg ?? state.heading_deg)*Math.PI/180;
-    const speed = state.ground_speed_mps ?? state.speed_mps;
+    const course = (state.track_deg ?? state.heading_deg ?? 0)*Math.PI/180;
+    const speed = state.ground_speed_mps ?? state.speed_mps ?? 0;
     north = state.north_mps ?? speed*Math.cos(course);
     east = state.east_mps ?? speed*Math.sin(course);
     up = state.climb_mps ?? state.vertical_speed_mps ?? 0;
   }
   // Neither a windy hover nor a vertical takeoff should look like cruise.
   const travel = Math.hypot(north, east);
-  if (!(travel > 3)) return 0;
+  if (!(travel > 3) && !pane) return 0;
   if (wind?.ned_mps) {
     north -= wind.ned_mps[0]; east -= wind.ned_mps[1]; up += wind.ned_mps[2] ?? 0;
   } else if (finite(wind?.from_deg) && finite(wind.speed_mps)) {
@@ -49,12 +49,33 @@ export function airTravel(state, place, wind, out) {
     east -= wind?.[0] ?? 0;
     north -= wind?.[1] ?? 0;
   }
+  const radial = cp*up - sp*north;
+  const x = cl*radial - sl*east, y = sl*radial + cl*east, z = sp*up + cp*north;
+  if (pane) {
+    // The visible aircraft's axes are nose, port and roof (airframe_lighting.js).
+    // Project the relative air and gravity onto its glass, even during a windy hover.
+    // These are bounded optical offsets, independent of camera orbit and zoom.
+    const m = matrix;
+    const nose = x*m[0] + y*m[1] + z*m[2];
+    const side = x*m[4] + y*m[5] + z*m[6];
+    const climb = x*m[8] + y*m[9] + z*m[10];
+    const bank = cp*(cl*m[4] + sl*m[5]) + sp*m[6];
+    const level = cp*(cl*m[8] + sl*m[9]) + sp*m[10];
+    const head = smooth(4,54,nose);
+    if (finite(side + climb + bank + level + head)) {
+      pane.x = Math.max(-1.5,Math.min(1.5,bank + side/11));
+      pane.y = Math.max(-1.5,Math.min(1.5,2.05*head - level - climb/18));
+      pane.z = head;
+    } else {
+      pane.x = pane.z = 0; pane.y = -1;
+    }
+  }
+  if (!(travel > 3)) return 0;
   const relative = Math.hypot(north, east, up);
   if (!(relative > 1) || !finite(travel + relative)) return 0;
-  const radial = cp*up - sp*north;
-  out.x = (cl*radial - sl*east) / relative;
-  out.y = (sl*radial + cl*east) / relative;
-  out.z = (sp*up + cp*north) / relative;
+  out.x = x / relative;
+  out.y = y / relative;
+  out.z = z / relative;
   return Math.min(travel, relative);
 }
 
@@ -158,6 +179,7 @@ export class FlightAirflow {
     this.field = {x:0,y:0,z:0,w:0};
     this.ahead = {x:0,y:0,z:0};
     this.dust = new RotorDust(C, scene, handheld);
+    this.detail = 1; this.restoreAt = -Infinity;
     this.reset();
   }
 
@@ -170,22 +192,56 @@ export class FlightAirflow {
 
   // No flight is followed any more.
   rest() {
+    this.releasePane();
     this.reset();
     this.dust.rest();
+    this.detailAt = undefined; this.restoreAt = -Infinity;
+  }
+
+  // A secondary camera can miss its deadline and recover two pictures later.
+  // Keep the main pane and dust stable through these quick changes of load.
+  adjustDetail(now, underPressure) {
+    if (underPressure) this.restoreAt = now + 650;
+    const target = now < this.restoreAt ? 0 : 1;
+    const step = now - this.detailAt;
+    this.detailAt = now;
+    if (!(step >= 0) || step > 500) this.detail = target;
+    else if (this.detail !== target) {
+      const ms = Math.min(80, step);
+      this.detail = target ? Math.min(1, this.detail + ms/520) : Math.max(0, this.detail - ms/240);
+    }
+    return this.detail;
+  }
+
+  releasePane() {
+    if (!this.pane) return;
+    this.pane.x = this.pane.z = 0;
+    this.pane.y = -1; this.pane.w = 1;
+    this.pane = null;
   }
 
   // Called once the primary eye is in place. The presentation clock follows
   // flight time but limits large steps after a slow frame or in fast replay.
-  present(state, p, now, {source, seconds, wind, range = 0, lean = false, cockpit = false, rig = null, decks = null}) {
+  present(state, p, now, {source, seconds, wind, range = 0, lean = false, underPressure = false, cockpit = false, rig = null, decks = null, disks, fieldHeight}) {
     this.armed = false;
-    if (rig || this.dust.force) this.dust.update(rig, decks, p, now, {lean, still:this.still, held:Boolean(state?.paused),
+    const detail = this.adjustDetail(now, underPressure);
+    const compact = lean || p?.look?.quality === 'low';
+    if (rig || this.dust.force) this.dust.update(rig, decks, p, now, {lean:compact, detail, disks, fieldHeight, still:this.still, held:Boolean(state?.paused),
       standing:Boolean(state?.grounded || state?.airborne === false || state?.kind === 'ground')});
-    if (!state || state.grounded || state.airborne === false || state.kind === 'ground' || state.kind === 'vertical' ||
-        state.stale || state.quality === 'stale' || state.done || state.paused ||
-        !finite(seconds) || !p || !(range < 180)) return this.reset();
+    const wet = p?.precipitation, model = rig?.model;
+    const pane = state && (wet?.rain || wet?.snow) && range < 16 && model?.modelMatrix &&
+      model.show !== false && !model.isDestroyed?.() && model.customShader?.uniforms?.u_kp2Flow?.value;
+    if (this.pane && pane !== this.pane) this.releasePane();
+    if (pane) {
+      this.pane = pane;
+      pane.w = compact || this.handheld || this.still ? 0 : detail;
+    }
+    const mist = state && !state.grounded && state.airborne !== false && state.kind !== 'ground' && state.kind !== 'vertical' &&
+      !state.stale && state.quality !== 'stale' && !state.done && !state.paused && finite(seconds) && p && range < 180;
+    if (!mist && !pane) return this.reset();
     const place = this.scene.camera.positionCartographic;
-    const speed = airTravel(state, place, wind ?? p.precipitation.wind, this.travel);
-    if (!speed) return this.reset();
+    const speed = airTravel(state, place, wind ?? wet?.wind, this.travel, pane, model?.modelMatrix);
+    if (!mist || !speed) return this.reset();
     if (this.still) return this.reset();
     const elapsed = seconds - this.seconds, wall = (now - this.now)/1000;
     if (source !== this.source || elapsed < 0 || elapsed > 2 || wall > .5 || wall < 0) {
@@ -213,7 +269,7 @@ export class FlightAirflow {
     this.air = this.scene.aerodtAtmosphere?.values;
     if (!this.air) return;
     this.stand(place.height, cockpit ? 0 : range);
-    this.count = (this.handheld ? HAND_DETAIL : DETAIL)[lean || p.look.quality === 'low' ? 'low' : 'auto'].streaks;
+    this.count = (this.handheld ? HAND_DETAIL : DETAIL)[compact || underPressure ? 'low' : 'auto'].streaks;
     if (!this.primitive) this.attach();
     this.armed = true;
   }
@@ -271,6 +327,7 @@ export class FlightAirflow {
   destroy() {
     if (this.readMotion) globalThis.document?.removeEventListener('aerodt-motion',this.readMotion);
     if (this.primitive) this.scene.primitives.remove(this.primitive);
+    this.releasePane();
     this.reset();
     this.dust.destroy();
   }

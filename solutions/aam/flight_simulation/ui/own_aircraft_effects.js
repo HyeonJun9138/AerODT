@@ -68,6 +68,7 @@ export class OwnAircraftEffects {
         wind: windNed(wind), travel: state});
     }
     wash.update(disks, state.time_s, (n, e, z) => view.flatWorld(state.north_m+n, state.east_m+e, lift+z));
+    return disks;
   }
 
   // The pilot sits in the cabin wherever the flight starts. At a gate its own scene seats everybody (vdt_gate_scene.js).

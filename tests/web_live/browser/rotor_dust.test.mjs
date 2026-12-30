@@ -16,8 +16,8 @@ function rig({handheld=false,height=2,away=20,spin=1}={}){
   const C={SceneMode:{SCENE3D:3},Cartesian3,BoundingSphere:class{constructor(center){this.center=center;}},
     Matrix4:{getTranslation:(m,out)=>Object.assign(out,{x:m[12],y:m[13],z:m[14]}),
       multiplyByPoint:(_,p,out)=>Object.assign(out,{x:p.y-origin.y,y:p.z-origin.z,z:p.x-origin.x})},
-    Pass:{TRANSLUCENT:9},PrimitiveType:{TRIANGLES:4},BlendingState:{},BufferUsage:{},ComponentDatatype:{},RenderState:{fromCache:s=>s},ShaderSource:class{},
-    Buffer:{createVertexBuffer:()=>{made++;return {};}},VertexArray:class{destroy(){gone++;}},ShaderProgram:{fromCache:()=>({destroy:()=>gone++})},
+    Pass:{TRANSLUCENT:9},PrimitiveType:{TRIANGLES:4},BlendingState:{},BufferUsage:{},ComponentDatatype:{},RenderState:{fromCache:s=>s},ShaderSource:class{constructor(o){Object.assign(this,o);}},
+    Buffer:{createVertexBuffer:()=>{made++;return {};}},VertexArray:class{destroy(){gone++;}},ShaderProgram:{fromCache:o=>({...o,destroy:()=>gone++})},
     DrawCommand:class{constructor(o){Object.assign(this,o);}}};
   const values={view:{x:0,y:0},weather:{x:0,y:0},east:{x:0,y:1,z:0},north:{x:0,y:0,z:1},hazeHorizon:{}};
   const camera={positionWC:{x:origin.x+8,y:-away,z:0},directionWC:{x:0,y:1,z:0},positionCartographic:{longitude:0,latitude:0,height:28}};
@@ -66,6 +66,38 @@ test('it is weaker while the aircraft stands on its gear, stands still with the 
   assert.equal(dust.force,0);
 });
 
+test('an idle aircraft does not scan the decks for a plume that cannot exist',()=>{
+  const {C,blow,draw}=rig({spin:0});
+  let reads=0;
+  const get=C.Matrix4.getTranslation;
+  C.Matrix4.getTranslation=(m,out)=>{reads++;return get(m,out);};
+  blow(30,{standing:true});
+  assert.equal(reads,0);assert.deepEqual(draw(),[]);
+});
+
+test('touchdown stops emitting grains and lets only the suspended dust drift out',()=>{
+  const {dust,model,blow,draw,made}=rig({height:.1});
+  let i=blow(55);
+  const first=draw()[0],force=dust.force;
+  model.customShader.uniforms.u_rotorExposure.value={x:0,y:0,z:0,w:0};
+  i=blow(1,{standing:true},look(),i);
+  assert.equal(draw()[0],first);
+  assert.ok(dust.force<force&&dust.force>.8*force);
+  const elapsed=first.uniformMap.u_settling();
+  assert.ok(elapsed>0);
+  i=blow(8,{standing:true,held:true},look(),i);
+  assert.equal(first.uniformMap.u_settling(),elapsed);
+  i=blow(9,{standing:true},look(),i);
+  assert.ok(first.uniformMap.u_settling()>.3&&dust.force>0&&dust.force<force*.5);
+  i=blow(34,{standing:true},look(),i);
+  assert.equal(dust.force,0);assert.deepEqual(draw(),[]);assert.equal(made(),1);
+  model.customShader.uniforms.u_rotorExposure.value.x=1;
+  i=blow(18,{},look(),i);assert.equal(draw()[0].uniformMap.u_settling(),0);
+  model.customShader.uniforms.u_rotorExposure.value.x=0;
+  blow(1,{standing:true},look('rain'),i);
+  assert.equal(dust.force,0);assert.deepEqual(draw(),[]);
+});
+
 test('a type without blur meshes blows as well: the speed is read from its blades',()=>{
   const {dust,decks,model}=rig();
   model.customShader=undefined;
@@ -88,6 +120,68 @@ test('a phone and a lean display draw a handful, out of the same buffer',()=>{
   assert.equal(command.count,8*6);assert.ok(command.offset+command.count<=DUST_QUADS*6);
   assert.equal(made(),1);
   dust.destroy();assert.equal(gone(),2);
+});
+
+test('a busy flight keeps all four fans with a fading outer budget in the same draw',()=>{
+  const {draw,blow,made}=rig();
+  let i=blow(40,{detail:1});
+  const cmd=draw()[0];
+  assert.equal(cmd.count,6*DUST_QUADS);
+  i=blow(1,{detail:.46},look(),i);
+  draw();
+  const mid=cmd.count;
+  assert.ok(mid>6*48&&mid<6*DUST_QUADS);
+  i=blow(1,{detail:0},look(),i);draw();
+  assert.equal(cmd.count,6*48);
+  assert.equal(made(),1);
+});
+
+test('dust starts at the downwash on the pavement and narrows as rotors tilt out of lift',()=>{
+  const {blow,draw,made,dust}=rig();
+  const disks=[{east:3,north:-4,r:1.4,visibility:1,driftE:4,driftN:-2},null,
+    {east:-4,north:3,r:1.3,visibility:.4,driftE:4,driftN:-2},null];
+  let i=blow(30,{disks});
+  const [command]=draw(),u=command.uniformMap;
+  assert.equal(typeof u.u_jet0,'function');
+  assert.deepEqual(u.u_jet0(),{x:3,y:-4,z:1.4,w:1});
+  assert.deepEqual(u.u_jet2(),{x:-4,y:3,z:1.3,w:.4});
+  assert.equal(u.u_jet1().w,0);
+  const vertex=command.shaderProgram.vertexShaderSource.sources.join('');
+  assert.match(vertex,/at\.xy\s*\+=\s*jet\.xy\s*\+\s*way\s*\*\s*reach/,'each fan spreads from its own rotor footprint');
+  assert.ok(u.u_blow().z>0&&u.u_blow().w<0);
+  assert.ok(command.count>32*6);
+  assert.equal('u_leaf' in u,false,'seasonal debris never enters the airfield draw');
+  const jet=u.u_jet0();
+  i=blow(1,{disks},look('clear','autumn'),i);
+  assert.equal(draw()[0].uniformMap.u_jet0(),jet,'reuse the uniform and the buffer in every season');
+  assert.equal(made(),1);
+  blow(1,{disks:[null,null,null,null]},look(),i);
+  assert.equal(draw().length,0);assert.equal(dust.force,0);
+});
+
+test('a field with its own measured ground height can lift fine dust without a vertiport',()=>{
+  const {blow,decks,draw,dust}=rig();
+  decks.clear();
+  let i=blow(50,{fieldHeight:1.5});
+  assert.equal(draw().length,1);
+  assert.equal(dust.under.z,-7.5);
+  i=blow(1,{fieldHeight:1.5},look('rain'),i);assert.equal(draw().length,0);
+  i=blow(1,{fieldHeight:25},look(),i);assert.equal(draw().length,0);
+  i=blow(1,{fieldHeight:NaN},look(),i);assert.equal(draw().length,0);
+  i=blow(10,{fieldHeight:4},look(),i);assert.ok(dust.force>0);
+  blow(1,{},look(),i);assert.equal(draw().length,0);
+});
+
+test('dust settles before the aircraft leaves the deck and another model cannot inherit the plume',()=>{
+  const {model,dust,decks,blow,draw}=rig();
+  const i=blow(60);assert.ok(dust.force>.65);draw();
+  const ground=model.modelMatrix[12]-2;
+  model.modelMatrix[12]=ground+7.95;
+  blow(1,{},look(),i);assert.equal(draw().length,0);
+  model.modelMatrix[12]=ground+2;
+  const j=blow(40,{},look(),i+1);draw();
+  dust.update({model:{...model}},decks,look(),1000+j*40);
+  assert.equal(draw().length,0);
 });
 
 test('the airflow of a flight carries it, also while the aircraft hovers',()=>{

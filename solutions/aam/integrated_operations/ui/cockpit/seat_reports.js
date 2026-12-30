@@ -7,7 +7,7 @@ import {STAGES} from '../../../flight_simulation/ui/vdt_gate_controls.js';
 const node = import.meta.url.startsWith('file:'), shared = node ? '../../../../../visualization/web/' : '/visualization/';
 const {stickOf} = await import(shared + 'hand_flown_surfaces.js');
 const {cabinAt} = await import(shared + 'cabin_passengers.js');
-const {SCENE_WEATHER} = await import(shared + 'scene_look.js');
+const {SCENE_WEATHER, lookStation} = await import(shared + 'scene_look.js');
 
 // The stages of a KP-2A flight in which no test programme flies it (drone_studio.js automaticTest).
 const BY_HAND = ['idle', 'manual', 'complete', 'failed'];
@@ -104,7 +104,7 @@ export function seatWeather(state = {}, room = {}) {
   if (!finite(wind?.speed_mps) || !finite(wind?.from_deg)) return null;
   const from = wind.from_deg * RAD, metres = value => finite(value) && value > 0 ? value : null;
   return {
-    station: {rain_mm_h: 0, snow_water_mm_h: 0, ...preset?.station, ...look?.station,
+    station: {rain_mm_h: 0, snow_water_mm_h: 0, ...lookStation(look),
       wind_north_mps: -wind.speed_mps * Math.cos(from), wind_east_mps: -wind.speed_mps * Math.sin(from)},
     applied: true, source: '현재 기상', sky: preset?.label, heading: finite(state.heading_deg) ? state.heading_deg : null,
     visibility: metres(parameters?.haze?.visibility), base: metres(parameters?.cloud?.base),

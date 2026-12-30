@@ -200,4 +200,5 @@ export function updateRotorWash(globe, rig) {
     }
   }
   wash.update(disks, seconds, place);
+  return disks;
 }

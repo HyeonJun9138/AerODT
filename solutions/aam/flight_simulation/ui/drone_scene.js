@@ -48,7 +48,7 @@ import {TerrainDetail} from '/visualization/terrain_detail.js';
 import {DroneBuildings} from './drone_buildings.js';
 import {DronePropellers, PracticePropellers} from './drone_propellers.js';
 import {RotorObservationPose} from '/visualization/rotor_observation_pose.js';
-import {airframeUniforms,applyPanelState,kp2FinishFunction,kp2cFinishFunction,overheadVertexShader,poseHands} from '/visualization/kp2_optics.js';
+import {airframeUniforms,applyPanelState,bindPaneView,kp2FinishFunction,kp2cFinishFunction,overheadVertexShader,poseHands} from '/visualization/kp2_optics.js';
 import {WindscreenWiper} from '/visualization/airframe_lighting.js';
 import {entityRotorExposure, rotorExposure, rotorExposureFunction, rotorShutterFunction, WIDE_EXPOSURE_UNIFORM, WIDE_ROTOR_CHANNELS,
   wideRotorExposureShader} from '/visualization/rotor_spin.js';
@@ -1349,7 +1349,7 @@ export class DroneScene {
   // (동시 접속 비행, peer_aircraft.js) has rotors made the same way as this one's.
   propellersFor(model, getModel, scene = this.map.scene) {
     const C = this.C;
-    return model.aam_rotors
+    const rig = model.aam_rotors
       ? new PracticePropellers(new RotorObservationPose(C, model.aam_rotors), getModel, scene,
         model.id === 'kp2a' ? new WindscreenWiper() : null,
         model.id === 'kp2a' ? null : entityRotorExposure(C, model.aam_rotors, model.cockpit ? {dress: withSeatGlass, uniforms: seatGlassUniforms(C)} : {}))
@@ -1360,6 +1360,8 @@ export class DroneScene {
       vertexShader: model.rotor_blur === false ? overheadVertexShader : undefined,
       shader: model.rotor_blur === false ? KP2A_SHADER : undefined,
     } : sweepOptics(C, model.rotor_optics));
+    if (rig.optics?.shader === KP2A_SHADER) bindPaneView(rig.shader,scene);
+    return rig;
   }
 
   // Both KP-2A exteriors publish the rotor sweeps and landing gear in their flight_visual record.
@@ -1787,7 +1789,7 @@ export class DroneScene {
         this.seatAspect = aspectRatio;
         this.pilotHead.showScreens(this.cockpitSeat.profile, aspectRatio, this.pilotFov ?? this.fovDeg);
       }
-      const eye = this.pilotView(this.pilotMatrix, this.pilotHead);
+      const eye = this.pilotView(this.pilotMatrix, this.pilotHead?.advance(time, this.reducedMotion));
       map.camera.setView({destination: eye.position, orientation: {direction: eye.direction, up: eye.up}});
       if (this.cockpit && this.aircraftReady()) {
         // Panel lighting and the warning lamps follow the cockpit's own switches and state.
@@ -2001,12 +2003,13 @@ export class DroneScene {
     const body = flight.centre && this.droneOrientation ? this.C.Matrix4.fromTranslationQuaternionRotationScale(flight.centre, this.droneOrientation,
       this.C.Cartesian3.ONE, this.bodyMatrix ??= new this.C.Matrix4()) : null;
     flight.span = this.model?.span_m;
-    // A hand turns only the view behind the aircraft. The pilot and sensor feeds keep their own optics.
+    // A pilot turning in the seat and a hand orbiting the aircraft both move in display time.
+    const turning = seat && !index && this.pilotHead?.turning;
     const orbit = this.view === 'chase' && !index ? this.chaseOrbit : null, off = (aim, at) => Math.abs((aim ?? 0) - (at ?? 0));
-    flight.hand = Boolean(orbit) && (off(orbit.targetAzimuth, orbit.azimuth) > .2 || off(orbit.targetElevation, orbit.elevation) > .2 ||
+    flight.hand = Boolean(turning) || Boolean(orbit) && (off(orbit.targetAzimuth, orbit.azimuth) > .2 || off(orbit.targetElevation, orbit.elevation) > .2 ||
       off(orbit.targetRange, orbit.range) > .02 * orbit.range || Boolean(orbit.wheelPixels));
     flight.gliding = Boolean(this.transition);
-    flight.navigating = Boolean(flight.centre && shown && !this.preparing && (flight.hand || this.transition));
+    flight.navigating = Boolean(shown && !this.preparing && (turning || flight.centre && (flight.hand || this.transition)));
     const input = this.worldInput ??= {};
     input.shown = shown;
     input.seconds = this.sky.elapsed;
@@ -2035,12 +2038,17 @@ export class DroneScene {
 
   // Keep the measurement camera, ground operator, overhead view and
   // recordings clean. Only the main moving eye sees the slipstream.
-  flightAir(state, time, wind, recording, underPressure) {
+  flightAir(state, time, wind, recording, underPressure, disks) {
     const cockpit = this.view === 'pilot';
     if (this.preparing || this.transition || this.fullResolutionFeed || recording ||
-        (!cockpit && this.view !== 'chase')) return this.airflow.reset();
+        (!cockpit && this.view !== 'chase')) return this.airflow.rest();
+    // Away from a vertiport only a field with a known ground reference can raise dust.
+    const field = !this.site?.deck && (this.flyingField || this.site?.field || this.site?.runway);
+    const fieldHeight = field && state.altitude_m < 12 ? state.altitude_m + (this.model.clearance_m ?? 0) -
+      (this.gearDrop ?? 0) - (this.rides ? this.riseUnder(state) : 0) : undefined;
     this.airflow.present(state, this.sky.atmospheres?.[0]?.shown ?? this.sky.parameters, time, {
-      source: this.model, seconds: state.time_s, cockpit, wind, lean: underPressure || this.detailRow.lean,
+      disks, fieldHeight,
+      source: this.model, seconds: state.time_s, cockpit, wind, underPressure, lean: this.detailRow.lean,
       range: cockpit ? 0 : this.C.Cartesian3.distance(this.map.camera.positionWC, this.dronePosition),
       rig: this.sky.atmospheres[0].lampFocus, decks: this.vertiports?.layers[0]?.pilotDetail?.ready,
     });
@@ -2124,7 +2132,7 @@ export class DroneScene {
     }
     for (const sock of this.windsocks) sock.update(air.seconds, air.wind);
     for (const detail of this.detail) detail.setWind(air.wind);
-    this.effects.downwash(state, air.wind,
+    const disks = this.effects.downwash(state, air.wind,
       !this.reducedMotion && !this.preparing && this.view !== 'fpv' && this.view !== 'pilot');
     // The naked eye sees the drone, not the line it has flown.
     this.trail.update(this.dronePosition, state,
@@ -2140,7 +2148,7 @@ export class DroneScene {
       if (this.warmingField) this.fieldCamera(map.camera);
       else this.monitorCamera(state, time);
       this.showShadow(0);
-      this.flightAir(state, time, air.wind, recording, underPressure);
+      this.flightAir(state, time, air.wind, recording, underPressure, disks);
       // The other pilots, in this screen's own light and look (peer_aircraft.js).
       if (!this.warmingField) this.peers?.render(time, state.time_s);
       this.ownName?.follow();

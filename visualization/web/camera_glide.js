@@ -25,11 +25,10 @@ export const GLIDE = Object.freeze({
   jump_deg: 45, jump_lengths: 3.0,  // a goal that moves this much in one frame was set, not steered
 });
 
-// A hand turning a selected aircraft needs a short follow distance. Two
-// small filters smooth uneven pointer arrival. Even after a stall, accept
-// at most 12 degrees of backlog and show less than 8 degrees in one step.
-const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.025, second_s:.031,
-  turn_dps:145, turn_gain:2.5, turn_behind_deg:12});
+// Orbit the moving anchor with a short ramp at both ends. A sustained drag
+// tops out at 96 degrees per second, with only four degrees left on release.
+const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.062, second_s:.082,
+  turn_dps:75, turn_gain:1.5, turn_behind_deg:14});
 // A finger (2026-12-17, the owner on a phone, twice: "스무스하게 회전되게하는 그런게 전혀 없어진거 같거든", then of a
 // first version that kept the view close to the finger: "마우스 처럼 좀 완충 되어 따라오게 해달래도?? 너무 빠르면
 // 오히려 로딩하느라 버벅인다고"). A phone's screen is a hand wide: a thumb's sweep asks for a third of a turn in
@@ -39,7 +38,7 @@ const HAND_ORBIT = Object.freeze({...GLIDE, first_s:.025, second_s:.031,
 //   the monitoring map uses the same glide (globe.js glideCamera).
 //   Turning a selected aircraft it has these. The view starts after the finger and comes up to it over a quarter
 //   of a second, turns no faster than 42 to 64 degrees a second (a full circle in about six seconds, where a
-//   mouse may turn it in two), keeps at most 22 degrees still to show, and when the finger lifts shows them as
+//   mouse can do it in four), keeps at most 22 degrees still to show, and when the finger lifts shows them as
 //   it slows to a stop, in under a second (globe.js endCameraDrag); a new press takes the view where it is.
 export const TOUCH_ORBIT = Object.freeze({...GLIDE, first_s:.10, second_s:.14,
   turn_dps:42, turn_gain:1.0, turn_behind_deg:22});
@@ -269,7 +268,7 @@ export class CameraGlide {
     const first = !this.shown || this.anchored !== anchored;
     const dt = this.elapsed(now);
     this.anchored = anchored;
-    // `touch`: the hand turning the aircraft is a finger, which is cushioned where a mouse is followed closely.
+    // A shorter, quicker ramp for a mouse than a finger.
     const s = handOrbit && anchored && !rangeMotion ? (touch ? TOUCH_ORBIT : HAND_ORBIT) : this.settings;
     // A large programmatic view change snaps. A drag delivered in a single batch after a stall still glides.
     const leap = first || steering ? null : apart(this.goal, goal, anchored);
