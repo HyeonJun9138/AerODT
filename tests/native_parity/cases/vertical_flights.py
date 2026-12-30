@@ -10,7 +10,10 @@ its flights are compared to the end.
 
 Since 30 December the estimated battery is used no more once the rotors stand (below a turn a minute, practice_aircraft.cpp): the model lets
 them run down for ever, and at 1e-60 turns a minute they still used it. The five of these flights that end standing on the ground tell 0.15 to
-2.62 % more of it, and nothing else of them has changed. They were recorded anew for that."""
+2.62 % more of it, and nothing else of them has changed. They were recorded anew for that.
+
+On the same day the stick of the Joby S4, the AMVLab and the air taxi came to be followed within .18 s and no longer within .45 s
+(docs/adr/20261230_hand_flight_clock.md): their twelve flights were recorded anew, the four of the KP2A are as they were."""
 import importlib.util
 from pathlib import Path
 

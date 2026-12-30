@@ -986,5 +986,19 @@
       "Mouse, touch and wheel movements ease to a stop while the map and buildings ahead load in advance.",
       "Distant buildings flicker and overlap less in flight. The ground stays visible while detailed terrain loads."
     ]
+  },
+  {
+    "ko": [
+      "키보드와 조종기로 직접 비행할 때 기체가 멈칫하거나 건너뛰던 현상 해소, 회선이 느려도 실제 시간 그대로 비행",
+      "키를 누르고 뗄 때 기체 반응을 더 빠르게 조정, 키를 떼면 곧바로 수평과 감속 시작",
+      "배속 재생에서 기체와 화면이 장면마다 고른 간격으로 이동",
+      "모션블러를 더 길고 부드럽게 적용, 배속 재생과 시점 회전, 시점 전환 중에도 표현"
+    ],
+    "en": [
+      "Flying by keyboard or controller no longer stalls and skips, and the flight keeps real time over a slow connection",
+      "The aircraft answers faster when a key is pressed or released, and levels off and brakes as soon as the key is let go",
+      "In faster playback the aircraft and the view move by even steps from picture to picture",
+      "Longer, smoother motion blur, also in faster playback and while the view is turned or switched"
+    ]
   }
 ]

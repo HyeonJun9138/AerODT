@@ -991,7 +991,7 @@ test('a scale change invalidates an in-flight resource and cannot attach the old
  assert.equal(model.destroyed,true);assert.equal(item.model,null);assert.equal(item.failed,false);assert.equal(scene.pendingModels,0);scene.destroy();
 });
 
-test('manual turns can hold a position briefly without freezing powered shafts, while pause and loss still hold',async()=>{
+test('a manual turn flies on between two reports with its shafts turning, while pause and loss still hold',async()=>{
  const {ManualFlightDisplay}=await import('../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_display.js');
  const d=new ManualFlightDisplay(),scene=new EntityScene(C,{scene:{primitives:new Collection()}});
  const calls=[],item={entity:{entity_id:'a',flight_phase:'cruise'},rotorSpec:{},model:{ready:true},rotorsChecked:true,
@@ -1004,12 +1004,12 @@ test('manual turns can hold a position briefly without freezing powered shafts, 
    scene.setManualSample('a',sample);scene.spinRotors(item,now);
    return [sample.time_s,calls.at(-1)[0]];
  };
- const [when]=draw(1140);
- assert.deepEqual(draw(1170),[when,.03]);
+ const [when]=draw(1140),[later,turned]=draw(1170);
+ assert.ok(later>when);assert.equal(turned,.03);
  item.pixels=4;assert.equal(draw(1190)[1],.02);
- assert.equal(draw(1400)[1],0);
- d.push(point(.45),1410);assert.ok(draw(1420)[1]>0);
- assert.equal(draw(1430,false)[1],0);
+ assert.equal(draw(1500)[1],0);
+ d.push(point(.55),1510);assert.ok(draw(1520)[1]>0);
+ assert.equal(draw(1530,false)[1],0);
  scene.destroy();
 });
 

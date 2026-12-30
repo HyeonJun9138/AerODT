@@ -136,8 +136,10 @@ test('the map tells the render budget the display period and the last frame\'s m
 test('the map reads the frame time where a frame begins and places what moves at it',async()=>{
   const source=await readFile(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
   assert.match(source,/import \{FrameClock\} from '\.\/frame_clock\.js';/);
-  assert.match(source,/scene\.initializeFrame=function\(\.\.\.args\)\{globe\.frameShown=globe\.frameClock\.read\(performance\.now\(\)\);return begin\.apply\(this,args\);\};/,
+  assert.match(source,/scene\.initializeFrame=function\(\.\.\.args\)\{\s*globe\.frameShown=globe\.frameClock\.read\(performance\.now\(\)\);\s*const begun=begin\.apply\(this,args\);/,
     'read once, where the frame begins');
+  assert.match(source,/const begun=begin\.apply\(this,args\);\s*\/\/[^\n]*\n\s*globe\.pictures\?\.begin\(globe\.frameShown\);\s*return begun;/,
+    'a flight the page moves itself steps at that time, after the input and before the drawing');
   const frame=source.slice(source.indexOf('\n  frame() {'),source.indexOf('\n  viewRectangle() {'));
   assert.match(frame,/const shown=this\.frameShown\?\?\(this\.frameClock\?\?=new FrameClock\(\)\)\.read\(now\);this\.frameShown=null;\s*\n\s*this\.entityScene\?\.samples\?\.beginFrame\?\.\(shown\);/,
     'one step of the display cursor per frame, at the frame time');

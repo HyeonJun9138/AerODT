@@ -61,7 +61,7 @@
 
 ### 11. 비행의 느낌과 먼 기체 (`flight_exposure.js`, `far_aircraft.js`)
 
-- 빠르게 날 때 가까운 땅이 흐려지고, 로터 바람에 먼지와 물보라와 눈이 인다. 착륙등은 땅과 빗줄기를 비춘다.
+- 빠르게 날 때 가까운 땅이 흐려지고, 로터 바람에 먼지와 물보라와 눈이 인다. 착륙등은 땅과 빗줄기를 비춘다. 흐려지는 길이와 나오는 때는 같은 날 저녁에 늘렸다(`20261230_hand_flight_clock.md`).
 - 멀리 있는 기체는 화살표가 아니라 그 기체를 그 방향에서 본 작은 그림이다(`build_far_aircraft.mjs`).
 
 ### 12. 두 화면의 세계는 한 벌이다 (`world_layers.js`, `detail_grades.js`, `vertiport_world.js`, `view_settings.js`)

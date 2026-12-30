@@ -18,6 +18,7 @@ import {loadCockpitProfiles} from '../../solutions/aam/integrated_operations/ui/
 import {DeckWalk} from '../../solutions/aam/integrated_operations/ui/cockpit/deck_walk.js';
 import {CockpitCamera,SEAT} from '/visualization/cockpit_camera.js';
 import {FrameCadence} from '/visualization/frame_cadence.js';
+import {PictureSteps} from '/visualization/picture_steps.js';
 import {applyPanelState} from '/visualization/kp2_optics.js';
 import {screenCorners,screenTransform} from '/visualization/cockpit_projection.js';
 import {CockpitStick} from '/visualization/cockpit_stick.js';
@@ -693,7 +694,10 @@ const holdingBayLayer=()=>{
 // Being the person rather than the aircraft. It exists from the start and
 // does nothing until the ground procedure says the pilot has stepped out.
 let deckWalk=null;
+// A flight on the map, by hand or played back, moves with the map's pictures (picture_steps.js).
+const pictures=new PictureSteps();
 const manualFlight=new ManualFlightSession({
+ pictures,
  onFrame:now=>deckWalk?.sync(now),
  onSound:kind=>document.dispatchEvent(new CustomEvent('aerodt:sound-cue',{detail:{kind}})),
  onClear:()=>{holdingBay?.clear();liveGlobe?.entityScene?.setManualSample(null,null);},
@@ -865,7 +869,7 @@ const mapViews=(()=>{
     const seated=globe.cockpit?.active,from=currentView();
     // Out of the seat to behind the aircraft the cockpit is heard by itself (cockpit_view.js requestExterior).
     if(from!==id&&(!seated||(id!=='chase'&&id!=='map')))soundCue(...viewCue(from,id));
-    if(changesAtOnce(from,id))fadeView(veil);
+    if(changesAtOnce(from,id)){fadeView(veil);globe.world?.exposure?.another?.();}
     if(id==='chase'){
       globe.watchView.end();
       // Out of the seat the camera goes out behind the aircraft and follows it: nothing else may take it there.
@@ -1006,7 +1010,7 @@ function groundAt(longitude,latitude){
   const layer=liveGlobe.vertiportLayer,decks=[...layer?.records?.entries()??[]].map(([id,{layout:{frame}}])=>({latitude:frame.latitude,longitude:frame.longitude,top:layer.deckTop(id)}));
   return groundUnder({latitude,longitude},globe.getHeight(globalThis.Cesium.Cartographic.fromDegrees(longitude,latitude))??null,decks);
 }
-let planPanel=createPanel(PlanPanel,{api:planApi,groundAt:at=>groundAt(at?.longitude,at?.latitude),departure,onManual:args=>manualFlight.start(args),onManualStop:()=>manualFlight.stop(false),onDismiss:()=>singleFlightBar?.actions.back(),onRecords:()=>openRecords(),twinBusy:()=>scenarioControl.isOpen?'다중 운용 종료 뒤 새 비행과 기록 재생 가능':null,notify:(status,message)=>notify(`plan:${message}`,status,message),
+let planPanel=createPanel(PlanPanel,{api:planApi,setTimer:step=>pictures.request(step),clearTimer:id=>pictures.cancel(id),groundAt:at=>groundAt(at?.longitude,at?.latitude),departure,onManual:args=>manualFlight.start(args),onManualStop:()=>manualFlight.stop(false),onDismiss:()=>singleFlightBar?.actions.back(),onRecords:()=>openRecords(),twinBusy:()=>scenarioControl.isOpen?'다중 운용 종료 뒤 새 비행과 기록 재생 가능':null,notify:(status,message)=>notify(`plan:${message}`,status,message),
   isReplay:()=>flightCameFrom==='flight_records',
   onPlan:plan=>{liveGlobe?.showFlightPlan(plan);if(!plan)liveGlobe?.clearHover();flightWeather?.setSingle(plan);syncReplayDisplay(planPanel,plan);if(!plan)replayPresentation?.update(null);},
   onSample:sample=>{liveGlobe?.moveFlight(sample);replayPresentation?.update({plan:planPanel.plan,run:planPanel.run,sample});},
@@ -1536,6 +1540,7 @@ try {
   }});
   window.addEventListener('pagehide',()=>{selectionPanel.destroy();globe.destroy();},{once:true});
   liveGlobe=globe;
+  globe.pictures=pictures;
   globe.vertiportLayer?.keepNamesClear?.(()=>overTheMap(document,globe.viewer.canvas));
   // Canvas captions are outside the text-node translator. A language switch
   // can finish loading its phrasebook after a second switch or a page exit.

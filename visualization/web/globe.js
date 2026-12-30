@@ -535,7 +535,13 @@ export class LiveGlobe {
     // and the passes whose cost changes from frame to frame; frame() places everything that moves at it.
     this.frameClock=new FrameClock();this.frameShown=null;
     {const globe=this,scene=v.scene,begin=scene.initializeFrame;
-      if(typeof begin==='function')scene.initializeFrame=function(...args){globe.frameShown=globe.frameClock.read(performance.now());return begin.apply(this,args);};}
+      if(typeof begin==='function')scene.initializeFrame=function(...args){
+        globe.frameShown=globe.frameClock.read(performance.now());
+        const begun=begin.apply(this,args);
+        // What the page moves itself (a flight, picture_steps.js) steps here: after the input, before anything is drawn.
+        globe.pictures?.begin(globe.frameShown);
+        return begun;
+      };}
     // What the render budget is told about the frames (render_budget.js): the display's refresh period, read from the
     // frames' own stamps, and the main thread's time for the last frame drawn, from its beginning to the end of its
     // drawing. A frame that fills its interval with main-thread work is not made faster by fewer pixels.
@@ -2674,10 +2680,15 @@ export class LiveGlobe {
     const hand=!cockpit&&Boolean(this.touchHand?.count||this.touchHand?.zooming||this.cameraDrag?.moved||this.orbitEasing||
       this.pendingWheelPixels||this.motion?.active||this.cameraGlide?.gliding);
     const navigating=!blocked&&!cockpit&&!this.heldPicture&&!this.reducedMotion&&Boolean(hand||this.approach||this.exteriorPullback||this.viewer?.camera?._currentFlight);
+    // On its way from one place to another by itself, not under a hand.
+    const gliding=Boolean(this.approach||this.exteriorPullback||this.cameraGlide?.gliding||this.viewer?.camera?._currentFlight);
     const span=()=>single?this.flightLayer?.asset?.()?.size_m:item?this.entityScene.sizeOf?.(item.assetId,true):undefined;
     if(!state||(!single&&(state.kind!=='uam'||samples.clockRate===0))||blocked||this.approach||this.exteriorPullback){
       this.airflow.rest?.();
-      if(navigating)world.flight={flying:false,navigating,hand,centre:world.centre,span:span()};
+      // The aircraft the view is on its way to stays as sharp as one that is followed.
+      const goal=navigating&&!world.centre?this.items.get(this.approach?.id):null;
+      if(navigating)world.flight={flying:false,navigating,hand,gliding,centre:world.centre??goal?.position??null,
+        span:goal?this.entityScene.sizeOf?.(goal.assetId,true):span()};
       return world;
     }
     const seconds=single?state.time_s:samples.renderTime(state.entity_id);
@@ -2688,7 +2699,7 @@ export class LiveGlobe {
       rig:this.sceneAtmosphere.lampFocus,decks:this.vertiportLayer?.pilotDetail?.ready
     });
     world.flight={seconds,flying:!state.paused&&!state.done&&!state.stale&&!this.heldPicture,
-      span:span(),centre:world.centre,hand,navigating};
+      span:span(),centre:world.centre,hand,navigating,gliding};
     return world;
   }
   // What the world has to know of the picture that is about to be drawn, with what `flightAir` said of the flight in it

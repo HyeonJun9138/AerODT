@@ -1,6 +1,9 @@
 """mission/aam_practice.py with aam_practice_vdt.py and aam_practice_multirotor.py: the practice aircraft, each on its own plant, flown by random commands.
 
-The reference of the multirotor runs with plain loops in place of BLAS (plain_loops.py), as in multirotor_flights.py."""
+The reference of the multirotor runs with plain loops in place of BLAS (plain_loops.py), as in multirotor_flights.py.
+
+Since 30 December 2026 the stick of the Joby S4, the AMVLab and the air taxi is followed within .18 s and no longer within .45 s
+(docs/adr/20261230_hand_flight_clock.md): their five flights were recorded anew for that, the others are as they were."""
 import math
 from pathlib import Path
 import runpy

@@ -121,7 +121,9 @@ struct Manual {
     thrust=thrust*(1-authority)+assisted*authority;
    }else vertical_controller.Reset();
    collective+=std::clamp(thrust-collective,-dt*manual.collective_slew_per_s,dt*manual.collective_slew_per_s);
-   const double alpha=1-std::exp(-dt/.45);
+   // A key is all or nothing: the stick follows it softly, but not so slowly that the aircraft seems to drag. With .45 s it was
+   // level two seconds after a key had been let go, for the brake below waits until the stick is back (2026-12-30).
+   const double alpha=1-std::exp(-dt/.18);
    stick_roll+=(input[1]-stick_roll)*alpha;stick_pitch+=(input[2]-stick_pitch)*alpha;stick_yaw+=(input[4]-stick_yaw)*alpha;
    controls.throttle=collective;controls.roll=std::clamp((stick_roll*.12-roll)*.7-w.x*.2,-.25,.25);
    const double pitch_goal=cruise_pitch(input[2],s.position_ned_m.z,v.z,std::hypot(v.x,v.y),requested);

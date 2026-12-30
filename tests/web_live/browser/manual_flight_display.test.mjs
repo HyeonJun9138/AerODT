@@ -6,10 +6,10 @@ test('irregular delivery remains continuous beyond the old 60ms freeze',()=>{
  let old=d.sample(50);for(const now of [66,82,98,114,130]){const next=d.sample(now);assert.ok(next.position.longitude>old.position.longitude);old=next;}
  d.push(sample(.13),132);assert.ok(d.sample(148).position.longitude>old.position.longitude);
 });
-test('lost packets are bounded to two gaps (100 ms at 20 Hz), pause removes projection and does not mutate telemetry',()=>{
+test('a silence is flown on for .4 s at most, pause removes projection and does not mutate telemetry',()=>{
  const d=new ManualFlightDisplay(),s=sample(.05);d.reset(sample(0),0);d.push(s,50);const original=JSON.stringify(s);
  for(let now=60;now<=3000;now+=16)d.sample(now);
- assert.ok(d.display.position.longitude<=127+1.5/88000+1e-10);assert.ok(d.display.position.longitude>127+1.3/88000);assert.deepEqual(d.sample(3001,false).position,s.position);assert.equal(JSON.stringify(s),original);
+ assert.ok(d.display.position.longitude<=127+4.5/88000+1e-10);assert.ok(d.display.position.longitude>127+4.3/88000);assert.deepEqual(d.sample(3001,false).position,s.position);assert.equal(JSON.stringify(s),original);
 });
 test('heading crosses north by the short arc; delayed invalid or discontinuous states do not explode',()=>{
  const d=new ManualFlightDisplay();d.reset(sample(0,0,359),0);d.push(sample(.05,.5,1),50);assert.ok(d.sample(66).heading_deg<5||d.display.heading_deg>355);
@@ -25,7 +25,7 @@ for(const airborne of [false,true])test(`duplicate replies do not rewind a ${air
  assert.equal(d.display.heading_deg,before);assert.equal(d.at,received);
  assert.ok(d.sample(196).heading_deg>=before);
  for(let now=200;now<=1000;now+=20){d.push(at(.06),now);d.sample(now);}
- const frozen=d.display.heading_deg;d.push(at(.06),1010);assert.ok(Math.abs(d.sample(1020).heading_deg-frozen)<.001);
+ const frozen=d.display.heading_deg;d.push(at(.06),1010);assert.ok(Math.abs(d.sample(1020).heading_deg-frozen)<.005);
 });
 
 test('slow steady delivery does not produce periodic reverse yaw between packets',()=>{
@@ -74,11 +74,10 @@ test('real-time delivery at eight samples a second keeps the pose moving between
   assert.ok(minimum>0,`${name} stalled between samples: ${minimum}`);
   assert.ok(maximum/minimum<1.5,`${name} surges and holds: ${maximum/minimum}`);
  }
- assert.ok(Math.abs(d.pace-1)<.02);assert.ok(Math.abs(d.horizon-.24)<1e-9,`horizon follows the 120 ms gap: ${d.horizon}`);
- // A lost packet is still bounded: about two of the gaps it has
- // been seeing, not the whole silence.
+ assert.ok(Math.abs(d.pace-1)<.02);
+ // A lost packet is still bounded: .4 s, not the whole silence.
  for(let now=6010;now<=9000;now+=10)d.sample(now);
- assert.ok(d.display.time_s<=6+.12*2+1e-9,`prediction ran on through a silence: ${d.display.time_s}`);
+ assert.ok(d.display.time_s<=6+.4+1e-9,`prediction ran on through a silence: ${d.display.time_s}`);
 });
 test('a reply held up by the tick never moves the pose backwards, and the pause is short',()=>{
  // Measured: 5-8% of replies arrive 180-357 ms after the previous one while

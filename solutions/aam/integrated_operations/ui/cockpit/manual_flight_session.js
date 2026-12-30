@@ -4,9 +4,11 @@ import {ManualFlightDisplay} from './manual_flight_display.js';
 // How many commands may be unanswered at once. With one, a reply that arrived
 // just after a tick cost the whole next tick, so the gap the server steps by
 // doubled and a turn came in lumps; at a 60 ms round trip the effective control
-// rate fell from 20 Hz to about 12. Two keeps the cadence without giving up the
-// back-pressure that stops an unanswered client filling the socket.
-const COMMANDS_IN_FLIGHT=2;
+// rate fell from 20 Hz to about 12. Four keeps the cadence over a line that takes
+// 200 ms there and back, and still is the back-pressure that stops an unanswered
+// client filling the socket. With two the flight ran at three quarters of real time
+// there: the server steps by what one message may carry (manual_routes.py).
+const COMMANDS_IN_FLIGHT=4;
 const CONTROL_MS=50;
 // The socket has to be kept alive from a worker, not from the page's own timer.
 // While the tab is hidden the panel suspends input on purpose and only
@@ -54,7 +56,7 @@ function heartbeatWorker(){
  }catch{return null;}
 }
 export class ManualFlightSession {
- constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null,onAgain=()=>{},onRecords=()=>{}}){Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,contactDecks,notify,onAction,onSound,onFrame});this.display=new ManualFlightDisplay();this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode),onAgain,onRecords,groundAt:position=>this.groundAt?.(position)??null});this.frame=null;this.generation=0;}
+ constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null,onAgain=()=>{},onRecords=()=>{},pictures=null}){Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,contactDecks,notify,onAction,onSound,onFrame,pictures});this.display=new ManualFlightDisplay();this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode),onAgain,onRecords,groundAt:position=>this.groundAt?.(position)??null});this.panel.input.onKey=()=>this.sendKey();this.frame=null;this.generation=0;}
   readControls(){
    if(!this.socket||this.socket.readyState!==WebSocket.OPEN||!this.plan)return null;
    const input=this.panel.input,locked=this.display?.latest?.ground_handling?.locked;
@@ -252,7 +254,7 @@ export class ManualFlightSession {
      if(this.twin){this.pollPsu();this.psuTimer=setInterval(()=>this.pollPsu(),1000);}
      this.loop();
     }else if(message.type==='resumed'){this.inFlight=0;if(!this.resumePending)return;this.resumePending=false;this.autoRecovery=false;this.pauseReason=null;this.pauseAcknowledged=false;this.lastAck=performance.now();this.panel.input.start();this.panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');}
-    else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.display.latest?.autopilot?.enabled&&!message.sample?.autopilot?.enabled)this.notify(message.sample?.autopilot?.message??'AP 해제');this.display.push(message.sample,performance.now());if(performance.now()-(this.lastTelemetry??-Infinity)>=100){this.lastTelemetry=performance.now();this.onTelemetry(message.sample);}}
+    else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.keyWaits)this.sendKey();if(this.display.latest?.autopilot?.enabled&&!message.sample?.autopilot?.enabled)this.notify(message.sample?.autopilot?.message??'AP 해제');this.display.push(message.sample,performance.now());if(performance.now()-(this.lastTelemetry??-Infinity)>=100){this.lastTelemetry=performance.now();this.onTelemetry(message.sample);}}
      else if(message.type==='ground_ack'){
       if(message.request_id!==this.groundPending)return;
       this.onSound?.(message.accepted?'received':'error');
@@ -273,7 +275,7 @@ export class ManualFlightSession {
     if(generation!==this.generation)return;
     if(!ready){reject(new Error('수동 세션 연결 종료'));return;}
     this.panel.input.active=false;this.panel.setStatus('closed','연결 종료');
-    if(this.frame)cancelAnimationFrame(this.frame);clearInterval(this.transport);
+    this.dropStep();clearInterval(this.transport);
     // The session is over, so the mode is over. Leaving the strip up said
     // 종료됨 and still offered a button, over a workspace that stayed put
     // away -- which is what read as 종료 doing nothing.
@@ -282,17 +284,24 @@ export class ManualFlightSession {
    };
   });
  }
- loop(){
+ // One step for each picture of the map, at the time that picture shows (picture_steps.js).
+ loop(at){
   const now=performance.now();
   this.sendDueControls(now);
-  const sample=this.display.sample(now,this.panel.input.active,this.lastCommand);
+  const sample=this.display.sample(Number.isFinite(at)?at:now,this.panel.input.active,this.lastCommand);
   if(sample){this.displayed=sample;this.panel.read(sample);this.onSample(sample);}
   this.panel.allowExit?.(!this.twin||!sample?.airborne||this.advisory?.departed!==false);
   // Unconditional, unlike the sample above: a person standing on the deck
   // is still walking on the frames where the aircraft's interpolation had
   // nothing new to say, and their camera must never stall.
   this.onFrame?.(now);
-  this.frame=requestAnimationFrame(()=>this.loop());
+  const step=next=>this.loop(next);
+  this.frame=this.pictures?this.pictures.request(step):requestAnimationFrame(step);
+ }
+ dropStep(){
+  if(!this.frame)return;
+  if(this.pictures)this.pictures.cancel(this.frame);else cancelAnimationFrame(this.frame);
+  this.frame=null;
  }
  // Nothing is sent from here that moves the aircraft: a keepalive steps no
  // physics and replays no control, it only tells the server this pilot is still
@@ -322,6 +331,14 @@ export class ManualFlightSession {
    Math.max(this.controlDue+CONTROL_MS,now+CONTROL_MS/2);
   this.sendControls();
  }
+ // A key pressed or let go is on its way at once: waiting for the next turn of the clock cost it up to 50 ms, and the server
+ // steps by the time between two messages whenever they come. With the answers still out it goes with the next one that is in.
+ sendKey(){
+  this.keyWaits=true;
+  if(this.transport==null||this.socket?.readyState!==1||this.preparing||this.inFlight>=COMMANDS_IN_FLIGHT)return;
+  const now=performance.now();
+  this.controlDue=now;this.sendDueControls(now);
+ }
  sendControls(){
   if(this.preparing){this.keepAlive();return;}
   const now=performance.now(),dt=(now-this.lastControl)/1000;this.lastControl=now;
@@ -337,7 +354,7 @@ export class ManualFlightSession {
    if(this.display?.latest?.ground_handling?.locked&&command){this.panel.input.keys.clear();this.panel.input.setThrottle(0);this.panel.releaseStick();this.panel.input.setYaw(0);command={...command,throttle:0,roll:0,pitch:0,yaw:0,flight_mode:'multirotor'};}
    this.lastCommand=command;
   if(!command&&this.socket?.readyState===1&&now-(this.lastHeartbeat??0)>1000){this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));}
-  if(command&&this.inFlight<COMMANDS_IN_FLIGHT&&this.socket?.readyState===1){this.inFlight++;this.lastSend=now;this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));}
+  if(command&&this.inFlight<COMMANDS_IN_FLIGHT&&this.socket?.readyState===1){this.inFlight++;this.lastSend=now;this.keyWaits=false;this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));}
  }
  resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
  // Intentional pause and temporary back-pressure must not share a recovery policy.
@@ -376,6 +393,6 @@ export class ManualFlightSession {
     const live=this.running;this.running=false;this.preparing=false;
   try{this.teardown(notify&&live);}finally{this.stopping=false;}
  }
- teardown(notify){clearTimeout(this.autopilotTimer);this.autopilotPending=null;clearTimeout(this.holdTimer);this.holdPending=null;this.autoRecovery=false;this.resumePending=false;this.pauseReason=null;this.pauseAcknowledged=false;this.onClear?.();this.stopHeartbeat();clearInterval(this.psuTimer);this.psuTimer=null;this.twin=null;this.advisory=null;clearTimeout(this.groundTimer);this.groundPending=null;clearInterval(this.transport);this.transport=null;this.cancelStart?.();this.cancelStart=null;++this.generation;if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;this.inFlight=0;this.panel.close();if(this.socket){if(this.socket.readyState===1)this.socket.send(JSON.stringify({type:'stop'}));this.socket.close();this.socket=null;}if(notify)this.onExit?.();}
+ teardown(notify){clearTimeout(this.autopilotTimer);this.autopilotPending=null;clearTimeout(this.holdTimer);this.holdPending=null;this.autoRecovery=false;this.resumePending=false;this.pauseReason=null;this.pauseAcknowledged=false;this.onClear?.();this.stopHeartbeat();clearInterval(this.psuTimer);this.psuTimer=null;this.twin=null;this.advisory=null;clearTimeout(this.groundTimer);this.groundPending=null;clearInterval(this.transport);this.transport=null;this.cancelStart?.();this.cancelStart=null;++this.generation;this.dropStep();this.inFlight=0;this.panel.close();if(this.socket){if(this.socket.readyState===1)this.socket.send(JSON.stringify({type:'stop'}));this.socket.close();this.socket=null;}if(notify)this.onExit?.();}
  destroy(){this.stop(false);this.panel.destroy();}
 }

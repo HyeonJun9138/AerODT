@@ -42,8 +42,16 @@ STEP_SECONDS=.004
 # message carries 50 ms and always did. The evenness the old 60 ms bought is
 # only given up on a page already drawing in 80-100 ms steps, where a 100 ms
 # advance is no lumpier than the frame that shows it.
-STEPS_PER_MESSAGE=25
-CARRY_SECONDS=.25
+#
+# Since 2026-12-30 it is 260 ms. Over a line that takes 50 ms and a slow page the
+# messages came 131 ms apart and the flight ran at 0.76 of real time, which the
+# pilot feels as an aircraft that drags. The lumps are no longer seen: the page
+# draws the flight by the flight's own clock (manual_flight_display.js).
+STEPS_PER_MESSAGE=65
+CARRY_SECONDS=.5
+# The flight library takes at most this many steps in one call. A longer gap goes over in portions, so the autopilot looks
+# at the aircraft and the run log and the history get a sample every 100 ms, as before.
+STEPS_PER_CALL=25
 
 SILENCE_SECONDS=30
 ABANDON_SECONDS=180
@@ -416,10 +424,12 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                 # gap at once made a turn arrive in lumps: measured, the advance
                 # swung between 36 and 100 ms once the round trip passed 40 ms,
                 # which is seen as the heading stalling and then jumping. A
-                # smaller ceiling per message keeps each advance even, and the
-                # overflow stays in `remainder` rather than being thrown away, so
-                # the simulation still keeps real time.
+                # ceiling per message bounds each advance, and the overflow
+                # stays in `remainder` rather than being thrown away, so the
+                # simulation still keeps real time.
                 remainder+=min(CARRY_SECONDS,elapsed)
+                # What a slow spell leaves over is not flown afterwards, or the aircraft would leap ahead once the page is quick again.
+                remainder=min(CARRY_SECONDS,remainder)
                 steps=min(STEPS_PER_MESSAGE,max(0,int(remainder/STEP_SECONDS)));remainder-=steps*STEP_SECONDS
                 # A message that advances nothing needs no physics and no logged
                 # sample; it still answers, so the client can send the next one.
@@ -437,9 +447,9 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     # two. Recorded reply gaps under a 3,783-flight day were
                     # 108-127 ms at the median with 5-8% of them 180-357 ms --
                     # the tick's own length -- and each of those is a pause in
-                    # the cockpit. The work itself is bounded: a native step of
-                    # at most STEPS_PER_MESSAGE sub-steps, one line to the run
-                    # log, a mailbox post and a cache read, none of which takes
+                    # the cockpit. The work itself is bounded: native steps of
+                    # at most STEPS_PER_MESSAGE sub-steps in all, a line each to
+                    # the run log, a mailbox post and a cache read, none of which takes
                     # the session's lock (`_share` and `_sync_ground`), so the
                     # loop is held for the step and not for the day.
                     # The order below is the order these must happen in: ground
@@ -448,7 +458,12 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     sync_ground=bool(flown and now-ground_sync_at>=1)
                     def advance():
                         if sync_ground:_sync_ground(scenario,flown,session)
-                        produced=session.step(command,steps)
+                        left=steps
+                        while left>STEPS_PER_CALL:
+                            produced=session.step(command,STEPS_PER_CALL);left-=STEPS_PER_CALL
+                            if prediction_history is not None:
+                                prediction_history.append(session.logger.run_id,produced)
+                        produced=session.step(command,left)
                         if flown:_share(scenario,flown,produced,steps*STEP_SECONDS,contact_heights)
                         if prediction_history is not None:
                             prediction_history.append(session.logger.run_id,produced)

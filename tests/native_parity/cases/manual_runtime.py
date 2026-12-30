@@ -11,6 +11,9 @@ Different from the reference on purpose since 26 December 2026: flights by hand 
 (platform/server/uam_flight_runner/manual_bridge.cpp, docs/adr/20261226_aam_room.md). They no longer fall at the end of the
 way back and always come to a stop. compare.py shows some of them, from the way back on; everything before it, and every
 flight on the rotors, is the same to the last bit.
+
+And since 30 December 2026 the stick is followed within .18 s and no longer within .45 s (docs/adr/20261230_hand_flight_clock.md):
+every flight with roll, pitch or yaw goes another way than the reference from the first such step on.
 """
 import math
 import os

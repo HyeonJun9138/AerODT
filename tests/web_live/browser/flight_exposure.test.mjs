@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {EXPOSURE_SHADER,EXPOSURE_STAGE,EXPOSURE_TAPS,FlightExposure,LONGEST_TRAIL,ballOnScreen,carryBack,flown,shutterShare,travelled} from '../../../visualization/web/flight_exposure.js';
+import {EXPOSURE_SHADER,EXPOSURE_STAGE,EXPOSURE_TAPS,FlightExposure,LONGEST_TRAIL,arrival,ballOnScreen,carryBack,flown,onTheWay,shutterShare,travelled} from '../../../visualization/web/flight_exposure.js';
 import {ATMOSPHERE_STAGE} from '../../../visualization/web/atmosphere_pass.js';
 
 // An eye that looks along `yaw` over a level ground: x to the right, y up, -z ahead, as the engine's eye axes are.
@@ -31,12 +31,20 @@ test('every place is carried back to where the last picture had it',()=>{
   assert.ok(Math.abs(x-u)<1e-9&&Math.abs(y-v)<1e-9,'an eye at rest sees nothing move');
 });
 
+test('a lens that is shifted beside an open window draws nothing out by itself',()=>{
+  const now=looking(.2,[0,0,150]),w=[80,900,40],e=[...toEye(now,w),1],shift=.31;
+  const m=carryBack(now,now,FX,FY,undefined,shift,-.1),out=[0,1,3].map(row=>m[row]*e[0]+m[4+row]*e[1]+m[8+row]*e[2]+m[12+row]*e[3]);
+  assert.ok(Math.abs(out[0]/out[2]-(FX*e[0]/-e[2]-shift))<1e-9&&Math.abs(out[1]/out[2]-(FY*e[1]/-e[2]+.1))<1e-9);
+  const ball={x:3,y:2,z:-40,w:6},plain=ballOnScreen(ball,FX,FY,0,0),moved=ballOnScreen(ball,FX,FY,0,0,{},shift,-.1);
+  assert.ok(Math.abs(plain.x-moved.x-.5*shift)<1e-9&&Math.abs(moved.w-plain.w-.05)<1e-9,'the ball goes with the picture');
+});
+
 test('near things run past, the far city stands still',()=>{
   // 50 m/s, 25 pictures a second, 150 m over the ground, on a picture 1600 px wide.
   const before=looking(0,[0,0,150]),now=looking(0,[0,2,150]);
   const pixels=w=>{const a=onScreen(now,w),b=carried(now,before,w);return Math.hypot(a[0]-b[0],a[1]-b[1])*800*shutterShare(40,40);};
   assert.ok(pixels([60,120,0])>4,'ground just ahead');
-  assert.ok(pixels([60,120,0])<.015*1600);
+  assert.ok(pixels([60,120,0])<LONGEST_TRAIL*1600);
   assert.ok(pixels([300,3000,0])<.3,'the city beyond');
 });
 
@@ -62,19 +70,23 @@ test('a cut, a jump and a hitch are never taken for flight',()=>{
   const here=looking(0,[0,0,100]);
   assert.ok(flown(looking(.02,[0,4,100]),here));
   assert.ok(!flown(looking(0,[0,60,100]),here),'a jump');
-  assert.ok(!flown(looking(.2,[0,1,100]),here),'a turn no aircraft makes');
+  assert.ok(flown(looking(.2,[0,1,100]),here),'a head that looks round');
+  assert.ok(!flown(looking(.3,[0,1,100]),here),'a turn nobody makes');
   assert.ok(!flown(looking(0,[0,NaN,100]),here));
   assert.equal(shutterShare(40,400),0);
   assert.equal(shutterShare(40,0),0);
 });
 
-test('the shutter stands open for half a picture, never in slow motion, and fast replay is no smear',()=>{
-  assert.ok(Math.abs(shutterShare(40,40)-.52)<.01);
-  assert.ok(Math.abs(shutterShare(33,33)-.63)<.01,'24 pictures a second is the slowest shutter a film has');
+test('the shutter stands open for most of a picture, never in slow motion, and fast replay joins its pictures without a smear',()=>{
+  assert.ok(Math.abs(shutterShare(40,40)-.83)<.01);
+  assert.equal(shutterShare(33,33),1,'24 pictures a second is the slowest shutter a film has');
   assert.equal(shutterShare(40,40,.5),0);
+  assert.ok(shutterShare(40,40,.7)>.8,'a clock that waits a little for its line is no slow motion');
   assert.equal(shutterShare(40,40,0),0);
-  assert.ok(Math.abs(shutterShare(40,40,8)-shutterShare(40,40)/8)<1e-9);
-  assert.ok(shutterShare(300,60)<=.5,'a slow machine does not open it longer');
+  assert.ok(Math.abs(shutterShare(50,50,8)-shutterShare(50,50)/Math.sqrt(8))<1e-9);
+  // Eight times as fast is eight times as far from one picture to the next, and the trail not three times as long.
+  assert.ok(8*shutterShare(50,50,8)>2*shutterShare(50,50)&&8*shutterShare(50,50,8)<3*shutterShare(50,50));
+  assert.ok(shutterShare(300,60)<=.67,'a slow machine does not open it longer');
 });
 
 function rig({mode=3,active=true,off=false,frontLayer=false}={}){
@@ -115,9 +127,9 @@ test('a flight opens the shutter gently, after the air, and what flies along sta
   const {exposure,fly,stages,stage}=rig();
   let i=fly(3,{centre:{x:0,y:30,z:150}});
   const first=exposure.share;
-  assert.ok(first>0&&first<.1,'it comes in over half a second');
+  assert.ok(first>0&&first<.15,'it comes in over a third of a second');
   i=fly(20,{centre:{x:0,y:80,z:150}},{from:i});
-  assert.ok(Math.abs(exposure.share-.5)<.06);
+  assert.ok(Math.abs(exposure.share-.83)<.06);
   assert.deepEqual(stages.map(s=>s.name),[ATMOSPHERE_STAGE,EXPOSURE_STAGE]);
   const u=stage().uniforms;
   assert.equal(u.u_shutter().x,exposure.share);
@@ -130,27 +142,90 @@ test('a flight opens the shutter gently, after the air, and what flies along sta
   assert.deepEqual([u.u_subject().x,u.u_subject().y,u.u_subject().z],[0,0,0],'in a cockpit the ball is round the eye');
 });
 
-test('a hand, a pause, slow motion, a cut and reduced motion leave the picture alone at once',()=>{
+test('a hand, a pause, slow motion and reduced motion leave the picture alone at once',()=>{
   for(const [name,options] of Object.entries({hand:{hand:true},pause:{flying:false},still:{still:true},lean:{lean:true}})){
     const {exposure,fly}=rig(),i=fly(20);
     assert.ok(exposure.share>.4);
     fly(1,options,{from:i});
     assert.equal(exposure.share,0,name);
   }
-  const {exposure,put,fly}=rig(),i=fly(20);
-  put(0,[0,400,150]);exposure.step(1000+i*40,{seconds:i*.04,still:false});
-  assert.equal(exposure.share,0,'cut');
   // Slow motion: the clock of the flight runs at a quarter of the wall's.
   const slow=rig();
   for(let k=1;k<30;k++){slow.put(0,[0,.5*k,150]);slow.exposure.step(1000+k*40,{seconds:k*.01,still:false});}
   assert.equal(slow.exposure.share,0);
 });
 
-test('a deliberate camera move has a short exposure independent of the simulation clock and never bridges a cut',()=>{
+test('the way from one view to another ends in the new one, and is only its last part',()=>{
+  const chase=looking(0,[0,0,150]),side=looking(1.2,[30,40,150]),way=arrival(side,chase,{turn:.085,metres:16});
+  assert.ok(Math.abs(way.turn-.085)<1e-9&&Math.abs(Math.hypot(...way.way)-16)<1e-9,'no more of it than is asked for');
+  assert.ok(Math.abs(Math.abs(way.axis[1])-1)<1e-9&&Math.abs(way.axis[0])<1e-9,'a turn to the side is about the upright axis');
+  const from=onTheWay(side,way,1),end=onTheWay(side,way,0);
+  for(let i=0;i<9;i++)assert.ok(Math.abs(end.rotation[i]-side.rotation[i])<1e-9);
+  assert.deepEqual(end.position,side.position);
+  // Turned toward where the eye looked before, and a rotation still.
+  const ahead=({rotation:r})=>[-r[2],-r[5],-r[8]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  assert.ok(Math.abs(Math.acos(dot(ahead(from),ahead(side)))-.085)<1e-6);
+  assert.ok(dot(ahead(from),ahead(chase))>dot(ahead(side),ahead(chase)));
+  for(let row=0;row<3;row++)assert.ok(Math.abs(Math.hypot(from.rotation[row],from.rotation[3+row],from.rotation[6+row])-1)<1e-9);
+  const same=arrival(looking(0,[0,25,150]),chase);
+  assert.ok(same.turn<1e-6&&Math.abs(same.way[1]+16)<1e-6,'straight ahead there is only the distance');
+});
+
+test('another view of the flight opens with a trail that is gone within half a second, and the flight goes on',()=>{
+  const trail=exposure=>{const m=exposure.values.before;return Math.hypot(m[8],m[9]);};
+  const {exposure,put,fly}=rig(),i=fly(20,{centre:{x:0,y:80,z:150}});
+  const shares=[],turns=[];
+  for(let k=0;k<20;k++){
+    put(1.3,[60,50*(i+k)*.04,190]);
+    exposure.step(1000+(i+k)*40,{seconds:(i+k)*.04,still:false,centre:{x:0,y:50*(i+k)*.04,z:150}});
+    shares.push(exposure.share);turns.push(trail(exposure));
+  }
+  assert.ok(shares[0]>.7&&turns[0]>.08,'the very first picture of the new view');
+  for(let k=1;k<11;k++)assert.ok(turns[k]<turns[k-1]);
+  assert.equal(exposure.arriving,null);
+  assert.ok(turns[13]<.01&&shares[13]>.7,'then only the flight draws its own');
+  // Into the seat of the same aircraft: near, and looking the same way.
+  const seat=rig(),n=seat.fly(20,{centre:{x:0,y:80,z:150}});
+  seat.put(0,[0,50*n*.04+24,146]);seat.exposure.step(1000+n*40,{seconds:n*.04,still:false,centre:null});
+  assert.ok(seat.exposure.arriving&&seat.exposure.share>.7);
+  // A view that is changed while nothing flies, by a hand or for a system that asks for less motion.
+  for(const options of [{flying:false},{hand:true},{still:true},{lean:true}]){
+    const r=rig(),from=r.fly(20,{centre:{x:0,y:80,z:150}});
+    r.put(1.3,[60,300,190]);r.exposure.step(1000+from*40,{seconds:from*.04,still:false,centre:{x:0,y:80,z:150},...options});
+    assert.equal(r.exposure.share,0);assert.equal(r.exposure.arriving,null);
+  }
+  const first=rig();first.put(1,[0,900,150]);first.exposure.step(1000,{seconds:0,still:false});
+  assert.equal(first.exposure.share,0,'the first picture of a flight comes from nowhere');
+  // The aircraft's own camera: 24 m on and hardly turned. A page that says so is believed, one that does not is flown on.
+  for(const asked of [true,false]){
+    const r=rig(),from=r.fly(20,{centre:{x:0,y:80,z:150}});
+    if(asked)r.exposure.another(1000+from*40-5);
+    r.put(.02,[0,50*from*.04+24,150]);r.exposure.step(1000+from*40,{seconds:from*.04,still:false,centre:{x:0,y:80,z:150}});
+    assert.equal(Boolean(r.exposure.arriving),asked);
+  }
+  // Asked for a view that has no picture before it, and one that comes too late to be meant.
+  const own=rig();own.exposure.another(990);own.exposure.step(1000,{seconds:0,still:false});
+  assert.ok(own.exposure.arriving&&own.exposure.share>.7);
+  const late=rig();late.exposure.another(0);late.exposure.step(1000,{seconds:0,still:false});
+  assert.equal(late.exposure.arriving,null);
+  // A leap straight ahead is a hitch.
+  const hitch=rig(),k=hitch.fly(20);hitch.put(0,[0,900,150]);hitch.exposure.step(1000+k*40,{seconds:k*.04,still:false});
+  assert.equal(hitch.exposure.share,0);assert.equal(hitch.exposure.arriving,null);
+});
+
+test('the long way between two pictures of a fast replay is a flight and no change of view',()=>{
+  // 67 m/s at eight times the pace on a computer that draws ten pictures a second.
+  const {exposure,put}=rig();
+  for(let k=1;k<40;k++){put(0,[0,53.6*k,150]);exposure.step(1000+k*100,{seconds:k*.8,still:false,centre:{x:0,y:53.6*k,z:150}});}
+  assert.equal(exposure.arriving,null);
+  assert.ok(exposure.share>.05);
+});
+
+test('a view that is moved draws trails by the clock of the display, and never bridges a cut',()=>{
   const {exposure,scene,put,fly,stage}=rig(),nav={navigating:true,hand:true,flying:false,seconds:0,still:false,centre:{x:0,y:40,z:150}};
   const next=fly(5,nav);
-  assert.ok(exposure.share>0&&exposure.share<=.35);
-  assert.ok(stage().uniforms.u_shutter().y<=6);
+  assert.ok(exposure.share>.5&&exposure.share<=.55);
+  assert.ok(Math.abs(stage().uniforms.u_shutter().y-.014*1600)<1e-9,'half as long as those of a flight');
   assert.equal(stage().uniforms.u_subject().w,12);
   const at=1000+40*next;
   put(0,[0,120,150]);exposure.step(at,nav);
@@ -168,6 +243,24 @@ test('a deliberate camera move has a short exposure independent of the simulatio
   }
   exposure.step(at+320,{flying:false,still:false});
   assert.equal(exposure.share,0);
+});
+
+test('a hand laid on the view of a flight goes over to its shorter trails without a jolt, and a glide across the city is no cut',()=>{
+  const {exposure,put,fly,stage}=rig(),from=fly(20),shares=[exposure.share],trails=[stage().uniforms.u_shutter().y];
+  for(let k=0;k<12;k++){
+    put(.01*(k+1),[0,50*(from+k)*.04,150]);
+    exposure.step(1000+(from+k)*40,{seconds:(from+k)*.04,still:false,hand:true,navigating:true});
+    shares.push(exposure.share);trails.push(stage().uniforms.u_shutter().y);
+  }
+  assert.ok(Math.abs(shares.at(-1)-.55)<.01&&Math.abs(trails.at(-1)-.014*1600)<.5);
+  for(let k=1;k<shares.length;k++)assert.ok(shares[k-1]-shares[k]<.1&&trails[k-1]-trails[k]<8);
+  // 200 m from one picture to the next: the page takes the view to another aircraft.
+  const glide=(at,step,gliding)=>{put(.1,[0,step,150]);exposure.step(at,{seconds:9,still:false,navigating:true,gliding,flying:false});};
+  const at=1000+(from+12)*40;
+  glide(at,3000,true);assert.equal(exposure.share,0,'the leap to where the glide begins');
+  for(let k=1;k<6;k++)glide(at+40*k,3000+200*k,true);
+  assert.ok(exposure.share>.4);
+  glide(at+240,4200,false);assert.equal(exposure.share,0,'under a hand it would be a cut');
 });
 
 test('an eye that hovers draws no trails and spends no pass',()=>{
@@ -222,8 +315,8 @@ test('an air pass that is put in again later never ends up behind the exposure',
 
 test('the shader keeps to the rules of Direct3D and to its few taps',()=>{
   assert.doesNotMatch(EXPOSURE_SHADER,/\btexture\s*\(|dFd[xy]|fwidth/);
-  assert.ok(EXPOSURE_TAPS>=5&&EXPOSURE_TAPS<=8);
-  assert.ok(LONGEST_TRAIL<=.015);
+  assert.ok(EXPOSURE_TAPS>=8&&EXPOSURE_TAPS<=16);
+  assert.ok(LONGEST_TRAIL<=.03,'the ground stays a ground');
   // Nothing moves in the pattern: it depends on the place on the screen alone.
   assert.doesNotMatch(EXPOSURE_SHADER,/czm_frameNumber|u_time/);
   // The flight's own blur is not drawn a second time inside the air pass.

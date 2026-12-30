@@ -21,13 +21,13 @@ test('ground keyboard commands transmit without invoking the render loop',()=>{
  Object.assign(session,{panel:{input,tick:dt=>input.update(dt)},socket:{readyState:1,send:s=>sent.push(JSON.parse(s))},
   lastControl:performance.now()-50,lastSend:0,inFlight:0,lastAck:performance.now(),sequence:0});
  session.sendControls();assert.equal(sent[0].pitch,-1);assert.equal(sent[0].throttle,0);assert.equal(sent[0].sequence,1);
- // Two may be unanswered at once: waiting for every reply let one late answer
+ // Four may be unanswered at once: waiting for every reply let one late answer
  // cost a whole tick, and the gap the server steps by doubled with it.
- session.sendControls();assert.equal(sent.length,2);assert.equal(sent[1].sequence,2);
- session.sendControls();assert.equal(sent.length,2,'and no more than two');
+ for(let n=2;n<=4;n++){session.sendControls();assert.equal(sent.length,n);assert.equal(sent[n-1].sequence,n);}
+ session.sendControls();assert.equal(sent.length,4,'and no more than four');
  // An answer frees a slot, and only an answer does.
  session.inFlight--;input.key({code:'ArrowUp'},false);session.sendControls();
- assert.equal(sent.length,3);assert.equal(sent[2].pitch,0);
+ assert.equal(sent.length,5);assert.equal(sent[4].pitch,0);
 });
 test('render and timer service a single 20 Hz control clock without replaying missed commands',()=>{
  const session=Object.create(ManualFlightSession.prototype),times=[];
@@ -88,7 +88,7 @@ test('a state answer frees a slot; a pause or resume clears the whole window',()
   assert.equal(session.inFlight,0,'a pause throws the window away with the commands');
   // The source of truth is the session itself, not this reconstruction.
   const source=readFileSync(new URL('../../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_session.js',import.meta.url),'utf8');
-  assert.match(source,/const COMMANDS_IN_FLIGHT=2;/);
+  assert.match(source,/const COMMANDS_IN_FLIGHT=4;/);
   assert.match(source,/type==='state'\)\{this\.inFlight=Math\.max\(0,this\.inFlight-1\)/);
   assert.match(source,/type==='paused'\)\{this\.inFlight=0/);
   assert.match(source,/type==='resumed'\)\{this\.inFlight=0/);
@@ -110,10 +110,12 @@ test('the server applies an even slice per message and carries the rest',()=>{
   // client nothing. What it buys is the client that cannot -- a page busy
   // enough to send ten a second still keeps real time at 100 ms a message,
   // where 60 ms would have run the pilot's clock at six tenths and left them
-  // watching the rest of the day pull away.
+  // watching the rest of the day pull away. A turn no longer arrives in lumps with
+  // it: the screen draws the flight by its own clock (manual_flight_display.js).
   const slice=steps*step;
   assert.ok(slice>=.1-1e-9,'a message carries enough that ten a second is still real time');
-  assert.ok(slice<=.15+1e-9,'and not so much that a turn arrives in lumps');
+  assert.ok(slice>=.25-1e-9,'four a second, over a slow line, still are');
+  assert.ok(slice<=.3+1e-9,'and not so much that a held key acts long after it was let go');
   assert.ok(carry>slice,'and more than that may be carried, so time is not lost');
   assert.match(routes,/remainder\+=min\(CARRY_SECONDS,elapsed\)/);
   assert.match(routes,/remainder-=steps\*STEP_SECONDS/,'the overflow is kept');
@@ -126,7 +128,12 @@ test('the server applies an even slice per message and carries the rest',()=>{
   }
   // The bounded advance runs once on the event loop, including the PSU sync.
   const work=block.join('\n');
-  assert.match(work,/session\.step\(command,steps\)/,'physics remains inside the non-empty slice');
+  assert.match(work,/while left>STEPS_PER_CALL:\s*produced=session\.step\(command,STEPS_PER_CALL\);left-=STEPS_PER_CALL/,
+    'a long gap goes to the flight library in portions it takes');
+  assert.match(work,/produced=session\.step\(command,left\)/,'physics remains inside the non-empty slice');
+  // The library itself says how much one call takes (manual_bridge.cpp).
+  const bridge=readFileSync(new URL('../../../platform/server/uam_flight_runner/manual_bridge.cpp',import.meta.url),'utf8');
+  assert.equal(Number(routes.match(/STEPS_PER_CALL=(\d+)/)[1]),Number(bridge.match(/aerodt_manual_step_v2\([^{]*\)\{try\{if\([^)]*steps>(\d+)\)/)[1]));
   assert.equal((work.match(/sample=advance\(\)/g)??[]).length,1);
   assert.doesNotMatch(work,/run_in_threadpool\(|to_thread\(/);
 });

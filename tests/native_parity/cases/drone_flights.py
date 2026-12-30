@@ -1,7 +1,10 @@
 """The flights of the drone page, opened the way the page opens them (platform/server/web_dashboard/domains/drone.py) and flown with the
 flight models of the program: every state for the screen and every line that the run writes into its log.
 
-The states are compared as a hash over all of them and a few of them to read; so is the log, without its times of day."""
+The states are compared as a hash over all of them and a few of them to read; so is the log, without its times of day.
+
+Since 30 December 2026 the stick of the Joby S4, the AMVLab and the air taxi is followed within .18 s and no longer within .45 s
+(docs/adr/20261230_hand_flight_clock.md): their three flights were recorded anew for that, the other eight are as they were."""
 import hashlib
 import importlib.util
 import json

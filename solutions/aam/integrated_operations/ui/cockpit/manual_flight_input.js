@@ -37,7 +37,7 @@ export class ManualFlightInput {
     target?.addEventListener('keydown',this.down,true);target?.addEventListener('keyup',this.up,true);target?.addEventListener('blur',this.blur);target?.addEventListener('focus',this.focus);
   }
   key(e,down){
-    if(!down)this.keys.delete(e.code);
+    const released=!down&&this.keys.delete(e.code);
     if(!this.active||this.source!=='keyboard')return;
     // A key held during loading must be released and pressed anew. Browser
     // auto-repeat after readiness is not a fresh pilot command.
@@ -45,9 +45,10 @@ export class ManualFlightInput {
     if(e.ctrlKey||e.altKey||e.metaKey||e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName??'')){this.keys.clear();return;}
     if(!['KeyQ','KeyE','KeyA','KeyD','KeyW','KeyS','KeyZ','KeyX','KeyT','ShiftLeft','ShiftRight','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
     e.preventDefault?.();e.stopImmediatePropagation?.();
-    if(!down)return;
-    if(e.code!=='KeyT')this.keys.add(e.code);
-    else if(!e.repeat)this.onAction(this.turnWing()?'wing':'wing_low');
+    if(!down){if(released)this.onKey?.();return;}
+    if(e.code==='KeyT'){if(!e.repeat){this.onAction(this.turnWing()?'wing':'wing_low');this.onKey?.();}return;}
+    if(this.keys.has(e.code))return;
+    this.keys.add(e.code);this.onKey?.();
   }
   // T: onto the wing or back to vertical flight. Too low for the wing nothing changes; the way back is always open.
   get wingReady(){return this.mode==='fixed_wing'||!this.motion||Boolean(this.motion.airborne&&!(this.motion.rise<LEVER.rise_m));}

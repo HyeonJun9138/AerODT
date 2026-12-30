@@ -372,7 +372,7 @@ export class PlanPanel {
     if (this.destroyed || this.building || this.replayHidden || !this.recorded?.length || this.timer !== null) return;
     if (sampleRun(this.recorded, this.time)?.done) this.time = 0;
     this.lastTick = this.now();
-    this.timer = this.setTimer(() => this.tick());
+    this.timer = this.setTimer(at => this.tick(at));
     this.showTransport();
   }
   pause() {
@@ -384,8 +384,9 @@ export class PlanPanel {
   toggle() {if (this.controls.over) this.again(); else if (this.timer === null) this.play(); else this.pause();}
   // Once more from the beginning.
   again() {this.seek(this.controls.from ?? 0); this.play();}
-  tick() {
-    const now = this.now();
+  // `at`: the time the picture shows that this step is for.
+  tick(at) {
+    const now = Number.isFinite(at) ? at : this.now();
     // A frame that arrives after a long stall (a tab in the background, a
     // terrain load) would jump the aircraft across the city; a frame's worth
     // of flight is the most any one step may advance.
@@ -396,7 +397,7 @@ export class PlanPanel {
     const sample = this.emit();
     // The flight ends where it ends; it does not loop on its own.
     if (sample?.done) {this.time = total; this.pause(); return;}
-    if (this.timer !== null) this.timer = this.setTimer(() => this.tick());
+    if (this.timer !== null) this.timer = this.setTimer(next => this.tick(next));
   }
   seek(seconds) {
     this.time = Math.min(totalSeconds(this.plan), Math.max(0, Number(seconds) || 0));
