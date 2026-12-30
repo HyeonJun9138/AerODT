@@ -58,21 +58,6 @@ test('duplicate preview credits stay hidden while the existing page attribution 
  assert.equal(credits.parent,attribution);assert.equal(credits.hidden,true);assert.equal(credits.getAttribute('aria-hidden'),'true');view.close();assert.equal(attribution.children.length,0);windows.destroy();
 });
 
-test('the window carries the camera button: shown for what carries a camera, opening it for that aircraft',()=>{
- // The window clones the page's template, button included, hidden. Without its
- // own wiring the button stayed hidden and did nothing - which is how a user
- // asked where it was.
- const h=harness();h.template.append(new Node('camera-live'));
- const opened=[];
- const windows=new h.Windows({...h,onCamera:id=>opened.push(id),supportsCamera:entity=>entity.kind==='uam'});
- const a=windows.open({entity_id:'a',kind:'uam'});
- const button=a.root.querySelectorAll('*').find(n=>n.dataset.selectionId==='camera-live');
- assert.equal(button.hidden,false,'a UAM carries a camera');
- button.onclick();assert.deepEqual(opened,['a'],'and the button opens it for this window\'s aircraft');
- const s=windows.open({entity_id:'s',kind:'satellite'});
- assert.equal(s.root.querySelectorAll('*').find(n=>n.dataset.selectionId==='camera-live').hidden,true,'a satellite does not');
- windows.destroy();
-});
 test('explicit dismissal notifies once, replacement and destruction do not dismiss map selection',()=>{
  const h=harness(),dismissed=[];const windows=new h.Windows({...h,singleton:true,onDismiss:id=>dismissed.push(id)});
  windows.open({entity_id:'a'});const b=windows.open({entity_id:'b'});assert.deepEqual(dismissed,[]);

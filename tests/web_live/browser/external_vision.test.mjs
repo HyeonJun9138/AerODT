@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AirframeCamera,airframeCameraPose,protectCameraSurface,cockpitFramePacing} from '../../../visualization/web/airframe_camera.js';
+import {airframeCameraPose,protectCameraSurface,cockpitFramePacing} from '../../../visualization/web/airframe_camera.js';
 import {CockpitPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_panel.js';
 import {fakeDocument} from './fake_dom.mjs';
 const matrix=[1,0,0,0,0,1,0,0,0,0,1,0,100,200,300,1],profile={forward:[1,0,0],up:[0,1,0]};
@@ -34,32 +34,4 @@ test('top controls include a power toggle, remove capture and explanatory footer
  p.cameraOff.click();assert.equal(p.cameraEnabled,true);assert.equal(p.cameraOff.getAttribute('aria-pressed'),'true');
  p.cameraButtons.around.click();assert.match(p.cameraLabel.textContent,/TOP VIEW/);
  p.cameraOff.click();assert.equal(p.cameraEnabled,false);p.destroy();
-});
-test('pending model finishes across OFF/ON, down hides and around reuses the same model',async()=>{
- let resolve,loads=0,added=0,destroyed=0;
- const g={C:{...C,Model:{fromGltfAsync:()=>{loads++;return new Promise(r=>resolve=r);}}},items:new Map(),entityScene:{assets:new Map([['a',{uri:'a.glb'}]])},viewer:{clock:{currentTime:0},entities:{values:[]}}};
- const c=new AirframeCamera(g,{getContext:()=>null});c.widget={scene:{primitives:{add(){added++;}}}};
- const frame={matrix,profile,assetId:'a'};c.syncObjects(frame);c.stop();c.set({enabled:true,mode:'down'});
- const model={destroy(){destroyed++;}};resolve(model);await Promise.resolve();
- assert.equal(added,1);assert.equal(destroyed,0);assert.equal(model.show,false);
- c.set({enabled:true,mode:'around'});c.syncObjects(frame);assert.equal(model.show,true);assert.equal(loads,1);
-});
-test('a model completing after release cannot attach to a replacement context',async()=>{
- let resolve,destroyed=0,added=0;
- const g={C:{...C,Model:{fromGltfAsync:()=>new Promise(r=>resolve=r)}},items:new Map(),entityScene:{assets:new Map([['a',{uri:'a.glb'}]])},viewer:{clock:{currentTime:0},entities:{values:[]}}};
- const c=new AirframeCamera(g,{getContext:()=>null});c.widget={scene:{primitives:{add(){added++;}}}};
- c.syncObjects({matrix,profile,assetId:'a'});c.release();c.widget={};resolve({destroy(){destroyed++;}});await Promise.resolve();
- assert.equal(added,0);assert.equal(destroyed,1);
-});
-test('around renders exactly one full-canvas top view rather than cycling quadrant channels',()=>{
- let renders=0;const copies=[];
- const ctx={drawImage:(...args)=>copies.push(args)};
- const g={C:{...C,JulianDate:{clone:t=>t}},viewer:{clock:{currentTime:0},scene:{globe:{}}}};
- const c=new AirframeCamera(g,{width:576,height:360,ownerDocument:{hidden:false},getContext:()=>ctx},()=>{},{cleanFrame:true});
- c.widget={canvas:{width:432,height:270},camera:{setView(){}},clock:{},scene:{globe:{tilesLoaded:true}},render(){renders++;}};
- c.enabled=true;c.mode='around';c.syncImagery=()=>{};c.syncObjects=()=>{};c.updateFootprints=()=>{};
- c.renderFrame({matrix,profile,radius:6},1000);c.renderFrame({matrix,profile,radius:6},2000);
- assert.equal(renders,2);assert.equal(copies.length,2);
- for(const args of copies)assert.deepEqual(args.slice(1),[0,0,576,360]);
- assert.equal(c.lastPose.mode,'around');assert.equal(c.lastPose.position[2],318);
 });

@@ -99,9 +99,9 @@ test("the bar of a flight on the map: its name, its aircraft and way, the way ba
   bar.hide();assert.equal(said.released,true);assert.equal(bar.shown,false);assert.equal(page.timers.at(-1),null);
 });
 
-test('photo, film and the camera picture stand in the menus, and the bar says how long it films',()=>{
-  const calls=[];let filmed='',camera=null;
-  const page=barPage({views:()=>['chase'],currentView:()=>'chase',photo:()=>calls.push('photo'),camera:()=>camera,
+test('photo and film stand in the menus, and the bar says how long it films',()=>{
+  const calls=[];let filmed='';
+  const page=barPage({views:()=>['chase'],currentView:()=>'chase',photo:()=>calls.push('photo'),
     film:()=>{calls.push('film');filmed=filmed?'':'00:00';},filmed:()=>filmed}),{bar,list,pick}=page;
   bar.show({name:'KP-2A'});
   assert.deepEqual(list('촬영'),['사진C','녹화V']);
@@ -110,8 +110,6 @@ test('photo, film and the camera picture stand in the menus, and the bar says ho
   assert.deepEqual(list('촬영'),['사진C','녹화 종료V']);
   bar.sign.click();assert.deepEqual(calls.splice(0),['film']);assert.equal(bar.sign.hidden,true);
   assert.ok(!list('표시').includes('카메라 창'));
-  camera={shown:false,press:()=>calls.push('camera')};assert.equal(list('표시')[0],'카메라 창');
-  pick('표시','카메라 창');assert.deepEqual(calls.splice(0),['camera']);
   // A flight that is closed while it is filmed keeps what there is.
   bar.actions.film();calls.length=0;bar.hide();assert.deepEqual(calls,['film']);
 });

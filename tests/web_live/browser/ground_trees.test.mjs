@@ -273,7 +273,7 @@ test('the shader moves each vertex by the picture and hides the provider trees a
 });
 
 test('drone, operations, airframe camera and monitor use the same surveyed ground layer', () => {
-  for (const file of ['globe', 'drone_sky', 'airframe_camera', 'twinning_monitor_map']) {
+  for (const file of ['globe', 'drone_sky', 'twinning_monitor_map']) {
     assert.match(read('visualization/web/' + file + '.js'), /new WorldLayers\(C, ?(v|viewer|this\.widget|widget),/);
     assert.doesNotMatch(read('visualization/web/' + file + '.js'), /new (GroundPlaces|Groves|Places|RiverBuses|NightRoads|SceneAtmosphere)\(/, file);
   }

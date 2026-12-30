@@ -543,7 +543,10 @@ test('far-off water is rough water, not a mirror of the horizon, and a tile\'s s
   assert.ok(water.indexOf('vec3 from = ') < water.indexOf('float grain = '));
   const after = water.slice(water.indexOf(';', water.indexOf('float grain = ')));
   assert.equal(after.match(/\bpixel\b/g)?.length ?? 0, 0, 'the water is worked out by its grain from there on');
-  assert.ok(after.match(/\bgrain\b/g).length >= 8);
+  assert.ok(after.match(/\bgrain\b/g).length >= 5);
+  // The height of the ripples is written once and asked in turn at the four sides of the point.
+  assert.equal(water.match(/aerodtRipples\(/g).length, 1);
+  assert.equal(source.slice(source.indexOf('if (reach > 0.0) {')).match(/aerodtLumps\(/g).length, 1);
   assert.ok(!('fieldBelowM' in GROUND_DETAIL));
 });
 

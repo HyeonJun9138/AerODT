@@ -82,7 +82,6 @@ test('the map and the aircraft camera widget both keep their programs',()=>{
  const source=relative=>readFileSync(new URL('../../../'+relative,import.meta.url),'utf8');
  // The map keeps them on a desktop; on a handheld page, which has no memory to spare, a released program goes (memory_class.js).
  assert.match(source('visualization/web/globe.js'),/retainShaderPrograms\(v\.scene,this\.handheld\?\{limit:HANDHELD\.retainedPrograms\}:undefined\)/);
- assert.match(source('visualization/web/airframe_camera.js'),/retainShaderPrograms\(scene\)/);
 });
 
 const shaderApi={VERSION:'1.143.0',ShaderSource:class Source{

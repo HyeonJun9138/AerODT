@@ -1,7 +1,6 @@
 {
   "다중 운용": "Fleet operations",
   "녹화 종료 (V)": "Stop recording (V)",
-  "카메라 창": "Camera picture",
   "로그인 필요": "Sign-in needed",
   "저장된 기록 없음": "No saved record",
   "서버 응답 오류, 잠시 후 다시 시도": "Server error, try again shortly",
@@ -41,7 +40,6 @@
   "기본값 복원, 저장 필요": "Defaults restored, not saved yet",
   "응답 지연": "Response delay",
   "인식 연결 실패": "Detection not connected",
-  "물체 인식": "Object detection",
   "초당 {}장": "{} frames/s",
   "크게": "Larger",
   "작게": "Smaller",

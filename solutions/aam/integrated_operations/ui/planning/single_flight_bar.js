@@ -101,10 +101,8 @@ export class SingleFlightBar {
     return viewRows(this.document, say, {current, map: current === 'map' ? actions.map : null, available: actions.views?.(), way: actions.chaseWay?.(), adjust: actions.adjust, free: true,
       onView: id => {actions.view?.(id); this.paint();}, onWay: id => actions.chase?.(id)});
   }
-  // The aircraft's own camera as a small picture beside whatever view is on (shell/picture_window.js).
   displayList() {
-    const camera = this.actions.camera?.();
-    return displayRows({document: this.document, say, has: MARKS, rows: camera ? [{label: '카메라 창', checked: camera.shown, keep: true, press: camera.press}] : []});
+    return displayRows({document: this.document, say, has: MARKS});
   }
   captureList() {
     const {actions} = this, filming = Boolean(actions.filmed?.());

@@ -94,7 +94,7 @@ test('no stylesheet writes a colour of the old light theme (--lt-...)',()=>{
 });
 
 test('flight displays stay dark in either theme',()=>{
-  for(const name of ['cockpit_avionics.css','cockpit_console.css','aircraft_camera_panel.css'])
+  for(const name of ['cockpit_avionics.css','cockpit_console.css'])
     assert.doesNotMatch(read(name),/var\(--lt-/,`${name} is not re-coloured for the light theme`);
 });
 

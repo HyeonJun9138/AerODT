@@ -6,7 +6,6 @@
 .manual-touch .touch-sticks{--stick-size:clamp(88px,min(26vw,30dvh),162px)}
 body[data-focus] .manual-touch{left:0}
 #manual-strip:focus{outline:none}
-#map-stage:has(.picture-window:not([hidden]))>.key-hints{display:none}
 /* A phone held upright: the circles stand over the strip, which takes the width. */
 @media(max-width:640px){.manual-touch{bottom:calc(136px + env(safe-area-inset-bottom))}.manual-touch .touch-sticks{--stick-size:clamp(96px,30vw,128px)}}
 /* The source of the map stands clear of the left circle, which it covered. */

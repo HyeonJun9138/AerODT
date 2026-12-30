@@ -66,7 +66,7 @@ test('the stage is written at the places of the engine\'s texts it knows, and no
   const text = groundProgram(ENGINE);
   assert.ok(text.includes(GROUND_SURFACE_GLSL));
   assert.ok(text.indexOf('vec4 aerodtGround(') < text.indexOf(GLOBE_TEXT.pixel.before), 'told before it is used');
-  assert.ok(text.indexOf('color = aerodtGround(color);') < text.indexOf(GLOBE_TEXT.pixel.lay), 'under the material, which is water');
+  assert.ok(text.indexOf('color = aerodtGround(aerodtPhoto(color));') < text.indexOf(GLOBE_TEXT.pixel.lay), 'under the material, which is water');
   assert.equal(text.replace(GROUND_SURFACE_GLSL, '').split('aerodtGround(').length, 2, 'called once');
   // A picture that does not lie under the pixel is left before it is read, and the slopes it is read with are taken before that.
   const order = ['aerodtDx = dFdx(', 'if (textureAlpha <= 0.0) return previousColor;', 'textureGrad(textureToSample,', 'value = aerodtLayer('].map(word => text.indexOf(word));
@@ -232,10 +232,24 @@ test('borders and structure close to the eye are worked out on computers only, a
     else if (/^\s*#endif/.test(row)) inside = Math.max(0, inside - 1);
     else if (!inside) outside += row + '\n';
   }
-  for (const word of ['grainAt(', 'u_grainMap', 'aerodtEdge(', 'aerodtWide = mix(']) assert.ok(!outside.includes(word), word);
-  assert.match(GROUND_SURFACE_GLSL, /float keen = [^;]*\(1\. - drawn\);/);
-  // Both slopes are taken of every pixel, before a picture that is not under it is left.
-  assert.ok(near.indexOf('aerodtSlopes = vec4(dFdx(') < near.indexOf('if (textureAlpha <= 0.0) return previousColor;'));
+  for (const word of ['grainAt(', 'u_grainMap', 'aerodtEdge(', 'aerodtFour(']) assert.ok(!outside.includes(word), word);
+  assert.match(GROUND_SURFACE_GLSL, /float keen = [^;]*\(1\. - aerodtDrawn\);/);
+  // Both slopes are taken of every pixel, before the photograph is looked at.
+  assert.ok(near.indexOf('aerodtSlopes = vec4(dFdx(') < near.indexOf('color = aerodtGround(aerodtPhoto(color));'));
+});
+
+test('what a picture is made of is asked of the one that is seen, however many lie on a tile', () => {
+  const text = groundProgram(ENGINE), layer = text.slice(text.indexOf('vec4 aerodtLayer('), text.indexOf('vec3 aerodtTone('));
+  // Written out for every picture: nothing in it reads a picture or walks round a point.
+  assert.ok(layer.length > 100 && !/texture\w*\(|for \(|aerodtEdge|aerodtEven/.test(layer));
+  assert.ok(text.includes('aerodtNext++;'), 'every picture is counted, those not under the pixel as well');
+  // One place names the pictures and one asks for their size, for as many as the program has.
+  assert.equal(GROUND_SURFACE_GLSL.match(/textureLod\(u_dayTextures\[0\]/g).length, 1);
+  assert.equal(GROUND_SURFACE_GLSL.match(/case 0:/g).length, 2);
+  assert.match(GROUND_SURFACE_GLSL, /#if TEXTURE_UNITS > 30\n {4}case 30: value = textureLod\(u_dayTextures\[30\], at, lod\)\.rgb; break;\n#endif/);
+  // What the engine did to the colours is done to the difference as well.
+  const tone = text.slice(text.indexOf('vec3 aerodtTone('), text.indexOf('vec4 aerodtPhoto('));
+  for (const word of ['GAMMA', 'BRIGHTNESS', 'CONTRAST', 'HUE', 'SATURATION']) assert.ok(tone.includes('#ifdef APPLY_' + word), word);
 });
 
 test('the cast taken off the sheets round Ulsan is the one the drawn places are painted against', async () => {

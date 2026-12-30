@@ -77,7 +77,7 @@ export const hourLook=(look,now=Date.now())=>watchSky(watchStart(look),null,'unk
 //   focus(id) goes to an aircraft and follows it, showPort(record, {pressed}) goes to a vertiport
 //   readPort(id) -> the stored vertiport, groundAt(lon, lat) -> the height of the ground (m)
 //   visit(id) opens the terminal building of a vertiport, visitHeld() -> why not just now, or ''
-//   radar() -> a RiskRadar for the card, camera(workspace) -> an AircraftCameraPanel for it, touch() -> fingers, not a mouse
+//   radar() -> a RiskRadar for the card, touch() -> fingers, not a mouse
 export class OperationsWatch{
   constructor(options){this.weatherReports={};Object.assign(this,options);}
   start(){
@@ -344,14 +344,7 @@ export class OperationsWatch{
   folds(){
     const {t,document}=this;
     return [this.radar&&{id:'radar',label:t('주변 교통','Traffic nearby'),
-      open:body=>{this.scope??=this.radar(body);body.append(this.scope.embed(body));this.lookAround();},close:()=>this.scope?.hide()},
-    this.camera&&{id:'camera',label:t('카메라','Camera'),
-      open:body=>{
-        // The camera's own picture stands in the card: this is all it asks of the window it otherwise lies in.
-        this.eye??=this.camera({manage:root=>{body.append(root);return {minimized:false,shell:body};},reveal(){},release(){}});
-        const entity=this.globe.items?.get('scenario:'+this.chosen?.aircraft)?.entity;
-        if(entity)this.eye.select(entity,{selected:true});
-      },close:()=>this.eye?.select(null)}].filter(Boolean).map(fold=>({...fold,document}));
+      open:body=>{this.scope??=this.radar(body);body.append(this.scope.embed(body));this.lookAround();},close:()=>this.scope?.hide()}].filter(Boolean).map(fold=>({...fold,document}));
   }
   lookAround(){
     const entity=this.globe.items?.get('scenario:'+this.chosen?.aircraft)?.entity;
@@ -369,7 +362,7 @@ export class OperationsWatch{
     if(this.chosen?.aircraft===id)return;
     if(this.expected!==id)this.trail=[];
     this.expected=null;this.nameBack();
-    this.scope?.select(null);this.eye?.select(null);
+    this.scope?.select(null);
     this.chosen={aircraft:id};
     this.side.show('card');this.side.open();
     this.paintSide(Date.now());this.paintBar();
@@ -800,7 +793,7 @@ export class OperationsWatch{
       this.sceneControl.release?.();
     }
     this.weatherDialog?.remove();
-    this.side.destroy();this.scope?.destroy();this.eye?.destroy();
+    this.side.destroy();this.scope?.destroy();
     this.curve.destroy();this.strip.destroy();this.regions.root.remove();this.card.button.remove();this.overview.root.remove();
     this.frame?.bar.set({state:null,tools:[],menu:null});this.frame?.release();
     delete this.document.body.dataset.aamWatch;this.document.body.removeAttribute('data-aam-seat');

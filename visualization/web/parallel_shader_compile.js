@@ -211,12 +211,19 @@ function firstDraws(C, gl, now) {
 //
 // Seven suits a computer with many processors. Where seven take them all, the graphics driver's own compiler, which
 // runs at a low priority, gets none, and the first draw of a finished program waits for it on the thread that puts the
-// frames on the screen. Half of the processors are left free for it.
+// frames on the screen. A quarter of the processors at most: with half of them taken a computer of eight still had none
+// left for the threads that show the pictures, and the screen stood still although the page was idle.
 const MAX_MATERIAL_LINKS = 7;
 function materialLinks(gl, processors) {
   if (!(processors > 0) || !direct3D11(gl)) return MAX_MATERIAL_LINKS;
-  return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 1));
+  return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 2));
 }
+// The ground needs a program for every number of pictures on a tile, with shadows and without: some twenty in the first
+// minute, each of them seconds of work. Asked for all at once they held every core of the computer, and nothing moved on
+// the screen for up to ten seconds although neither the page nor the graphics card had anything to do. Where something
+// already stands in their place they come a few at a time; a tile with nothing under it does not wait for its turn.
+const MAX_GROUND_LINKS = 3;
+const groundLinks = processors => processors > 0 ? Math.max(1, Math.min(MAX_GROUND_LINKS, processors >> 3)) : 2;
 // Several hundred tiles can use one program. Asking ANGLE about it at each
 // draw costs a driver round-trip and can reveal just the last tiles of a row.
 // A new frame gets a fresh answer. Standalone preheating can retry before
@@ -235,14 +242,15 @@ function linkReady(gl,state,entry,frame,drawing=true){
   if(drawing)entry.waitedFrame=frame;
   return false;
 }
-function availableMaterialSlot(state, gl, frame, links) {
-  if (state.materials.size < links) return true;
-  if (Number.isFinite(frame) && state.inspected === frame) return false;
-  state.inspected = frame;
-  for (const entry of state.materials) {
-    if (linkReady(gl,state,entry,frame)) state.materials.delete(entry);
+function availableSlot(state, gl, frame, links, kind) {
+  const entries = state[kind];
+  if (entries.size < links) return true;
+  if (Number.isFinite(frame) && state.inspected[kind] === frame) return false;
+  state.inspected[kind] = frame;
+  for (const entry of entries) {
+    if (linkReady(gl,state,entry,frame)) entries.delete(entry);
   }
-  return state.materials.size < links;
+  return entries.size < links;
 }
 
 export function compileShadersInParallel(C, {now = () => performance.now(), processors = globalThis.navigator?.hardwareConcurrency} = {}) {
@@ -258,20 +266,22 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
     let state = contexts.get(gl);
     if (state === undefined) {
       const ext = gl?.getExtension?.('KHR_parallel_shader_compile') ?? null;
-      state = ext ? {ext, pending: new Map(), retired:new Set(), materials:new Set(), links:materialLinks(gl, processors), deferred:0} : null;
+      state = ext ? {ext, pending: new Map(), retired:new Set(), materials:new Set(), grounds:new Set(), inspected:{}, links:materialLinks(gl, processors), deferred:0} : null;
       contexts.set(gl, state);
     }
     return state;
   };
   // True when Cesium may link now (already linked, background link done, or a
   // program this cannot mirror); false while the background link runs.
-  const ready = (gl, state, shader, consume = true, frame, links = state.links, drawing = true) => {
+  const ready = (gl, state, shader, consume = true, frame, links = state.links, drawing = true, queued = false) => {
     let entry = state.pending.get(shader);
     if (!entry) {
       const vs = shader._vertexShaderText, fs = shader._fragmentShaderText;
       if (typeof vs !== 'string' || typeof fs !== 'string') return true;
       const material=fs.length>26000 && fs.includes('#define LIGHTING_PBR');
-      if (material && !availableMaterialSlot(state,gl,frame,links)) return false;
+      const ground=!material && fs.includes('vec4 aerodtGround(');
+      if (material && !availableSlot(state,gl,frame,links,'materials')) return false;
+      if (ground && queued && !availableSlot(state,gl,frame,groundLinks(processors),'grounds')) return false;
       const vertex = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vertex, vs); gl.compileShader(vertex);
       const fragment = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fragment, fs); gl.compileShader(fragment);
       const program = gl.createProgram();
@@ -283,11 +293,12 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       entry = {program, vertex, fragment, vs, fs, layout:{...locations}, started: now()};
       state.pending.set(shader, entry);
       if (material) state.materials.add(entry);
+      if (ground) state.grounds.add(entry);
       stats.started++;
       return false;
     }
     if (!linkReady(gl,state,entry,frame,drawing)) return false;
-    state.materials.delete(entry);
+    state.materials.delete(entry);state.grounds.delete(entry);
     if (!consume) return true;
     // Either transfer ownership to the Cesium program or release the background copy.
     state.pending.delete(shader);
@@ -358,7 +369,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       const state=stateOf(gl);
       if(!state)return true;
       const again=state.linkedFrame===frame;
-      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined,false)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
+      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined,false,!covered)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
       const began=now();
       ready(gl,state,shader);
       forgetFirstLook(shader);
@@ -390,7 +401,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       let dropped = 0;
       for (const [shader, entry] of state.pending) {
         if (shader._program || shader.isDestroyed?.()) {
-          state.pending.delete(shader); state.materials.delete(entry);
+          state.pending.delete(shader); state.materials.delete(entry); state.grounds.delete(entry);
           // After a cut the old far-city tile can go away mid-link. On ANGLE
           // deleting that program stalls the GPU command queue until the link
           // finishes, even if deleteProgram itself returns immediately. Retain

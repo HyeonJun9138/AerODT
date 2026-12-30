@@ -123,6 +123,11 @@ float aerodtRipples(vec2 water, float pixel) {
        + aerodtNoise(water * vec2(1.0, 0.5) / 0.95 - vec2(t * 0.55, t * 0.07) + 13.7) * 0.33 * aerodtSeen(0.95, pixel)
        + aerodtNoise(water * vec2(1.0, 0.6) / 0.31 - vec2(t * 0.9, -t * 0.11) + 41.3) * 0.21 * aerodtSeen(0.31, pixel);
 }
+// The four sides of a point, and as the fifth the point itself. What a height is asked at in turn: written out for each
+// of them, the heights alone were a half of what the graphics driver takes to get this program ready.
+vec2 aerodtSide(int i) {
+  return i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : i == 3 ? vec2(0.0, -1.0) : vec2(0.0);
+}
 // One colour laid over what is already there.
 vec4 aerodtOver(vec4 under, vec3 color, float alpha) {
   float a = alpha + under.a * (1.0 - alpha);
@@ -198,8 +203,12 @@ czm_material czm_getMaterial(czm_materialInput materialInput)
     // Along and across the wind.
     vec2 water = vec2(dot(ground, windM.xy), dot(ground, vec2(-windM.y, windM.x)));
     float span = max(grain, 0.03);
-    vec2 lean = vec2(aerodtRipples(water + vec2(span, 0.0), grain) - aerodtRipples(water - vec2(span, 0.0), grain),
-                     aerodtRipples(water + vec2(0.0, span), grain) - aerodtRipples(water - vec2(0.0, span), grain)) / (2.0 * span);
+    vec2 lean = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 side = aerodtSide(i);
+      lean += side * aerodtRipples(water + side * span, grain);
+    }
+    lean /= 2.0 * span;
     // Back to east and north; ripples some 5 cm high in a light wind, more in a strong one.
     vec2 tilt = (windM.xy * lean.x + vec2(-windM.y, windM.x) * lean.y) * 0.05 * windM.z;
     vec3 facing = normalize(vec3(-tilt, 1.0));
@@ -230,9 +239,14 @@ czm_material czm_getMaterial(czm_materialInput materialInput)
   if (reach > 0.0) {
     // The lie of the lumps, from their height a little to each side, lit by the scene's sun.
     float span = max(pixel, 0.02);
-    float here = aerodtLumps(ground, pixel);
-    vec2 rise = vec2(aerodtLumps(ground + vec2(span, 0.0), pixel) - aerodtLumps(ground - vec2(span, 0.0), pixel),
-                     aerodtLumps(ground + vec2(0.0, span), pixel) - aerodtLumps(ground - vec2(0.0, span), pixel)) / (2.0 * span);
+    float here = 0.0;
+    vec2 rise = vec2(0.0);
+    for (int i = 0; i < 5; i++) {
+      vec2 side = aerodtSide(i);
+      here = aerodtLumps(ground + side * span, pixel);
+      rise += side * here;
+    }
+    rise /= 2.0 * span;
     vec3 facing = normalize(vec3(-rise * 0.11, 1.0));   // lumps some 11 cm high
     // 0 on level ground. A low sun shades more, but not without limit: the sky lights the far side too.
     float lit = (dot(facing, sun) - sun.z) / (0.35 + 0.65 * sun.z);

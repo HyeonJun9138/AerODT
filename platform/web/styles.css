@@ -501,7 +501,7 @@ body[data-focus]>:not(#globe):not(#clock):not(#attribution):not(#loading):not(.a
 body[data-focus] #attribution{opacity:.5}
 /* The aircraft camera button takes its own row under the three view buttons:
    the label is a full phrase, and three-plus-one in one row squeezed all four. */
-#selection .actions{flex-wrap:wrap}#selection .actions .camera-live{flex:1 0 100%;margin-top:6px;background:var(--adt-color-surface-float);border-color:var(--adt-color-accent);color:var(--adt-color-text-1)}
+#selection .actions{flex-wrap:wrap}
 
 :root{--chrome-surface:var(--adt-color-surface-float);--chrome-border:var(--adt-color-border);--chrome-button:var(--adt-color-surface-raised)}
 #attribution,#camera{background:var(--chrome-surface);color:var(--adt-color-text-1)}

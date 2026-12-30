@@ -115,5 +115,5 @@ body[data-app-sidebar][data-app-surface="map"][data-scenario-console] #selection
 /* View controls above, opt-in auxiliary windows below. */
 #selection .actions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:12px 13px}
 #selection .actions button{grid-column:span 2;min-width:0;min-height:38px;margin:0;white-space:nowrap;font-size:12px}
-#selection .actions .camera-live,#selection .actions .radar-live{grid-column:span 3;margin:0;background:var(--adt-color-surface-float);border-color:var(--adt-color-border-strong);color:var(--adt-color-text-1)}
+#selection .actions .radar-live{grid-column:span 3;margin:0;background:var(--adt-color-surface-float);border-color:var(--adt-color-border-strong);color:var(--adt-color-text-1)}
 #selection .actions button[hidden]{display:none}

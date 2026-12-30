@@ -303,7 +303,7 @@ test('the camera on the aircraft has the world of the map but for the lettering,
   assert.deepEqual(map.layers.filter(name => !layers.includes(name)), ['steady', 'names']);
   assert.deepEqual(numbers, map.numbers);
   const made = /new (NightRoads|StreetTraffic|CitySkyline|CityInfill|SceneAtmosphere|SteadyPicture|FlightExposure|GroundPlaces|Groves|Places|RiverBuses|VWorldImagery|TerrainWater|PlaceLabels)\(/;
-  for (const file of ['visualization/web/globe.js', 'visualization/web/drone_sky.js', 'visualization/web/airframe_camera.js', 'visualization/web/twinning_monitor_map.js',
+  for (const file of ['visualization/web/globe.js', 'visualization/web/drone_sky.js', 'visualization/web/twinning_monitor_map.js',
     'solutions/aam/flight_simulation/ui/drone_scene.js', 'solutions/aam/flight_simulation/ui/drone_buildings.js']) assert.doesNotMatch(read(file), made, file);
   // Both pages take their numbers from the one table, by the same question.
   assert.match(read('visualization/web/globe.js'), /detailFor\(this\.quality,this\.displayResolution,\{hand:this\.handheld\}\)/);

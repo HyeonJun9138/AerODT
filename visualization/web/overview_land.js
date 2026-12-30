@@ -80,8 +80,7 @@ in vec2 v_landAt;
 // other a straight border ran through every city. The sharp one softens towards that place, the soft one is drawn out.
 // dots: metres one of its dots covers; seen: metres a point of the screen covers. A phone has several pixels to a point
 // and photographs fit for points: what is told by pixels there would take their detail for blots.
-vec3 aerodtEven(sampler2D layer,vec2 at,vec3 value,float dots,float seen){
-  vec3 calm=textureLod(layer,at,log2(3.*seen/dots)).rgb;
+vec3 aerodtEven(vec3 value,vec3 calm,float dots,float seen){
   // The tile below the eye has its photograph by one step finer than those beside it, and stood among them as a hard square.
   float near=.15+.28*smoothstep(4.,9.,seen)*(1.-2.*smoothstep(.7,1.6,dots/seen));
   return mix(value,calm,mix(mix(near,.94,smoothstep(10.,25.,seen)),-.3,smoothstep(18.,28.,dots)));

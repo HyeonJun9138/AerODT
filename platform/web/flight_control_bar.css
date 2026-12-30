@@ -27,7 +27,6 @@
   body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])) #camera{bottom:148px}
   body[data-app-sidebar]:has(#map-stage>.flight-strip3:not([hidden])) .stage-credit{bottom:144px}
   body[data-app-sidebar]:has(#map-stage[data-panel=open]>.flight-strip3:not([hidden])) .stage-credit{top:calc(var(--app-topbar-height,52px) + 80px);bottom:auto}
-  body[data-app-sidebar]:has(#map-stage[data-panel=open]>.flight-strip3:not([hidden])):has(.picture-window:not([hidden])) .stage-credit{left:auto;right:8px}
   :is(#map-stage,#studio-shell) .flight-strip3 .flight-strip__end{margin-left:auto}
 }
 /* A very low phone lying on its side: the tools of the map close up. */

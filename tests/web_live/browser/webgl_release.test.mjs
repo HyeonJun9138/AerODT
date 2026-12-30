@@ -46,7 +46,7 @@ test('nothing is done for no widget, no canvas, a lost context, or a missing ext
 test('every secondary widget on the page closes through the release, not a bare destroy',()=>{
   // The map (globe.js) is the one context that must stay; everything else is
   // opened and closed while the page lives and must hand its context back.
-  for(const path of ['visualization/web/airframe_camera.js',
+  for(const path of [
                      'visualization/web/model_preview.js',
                      'visualization/web/twinning_map.js']){
     const source=readFileSync(path,'utf-8');

@@ -311,7 +311,27 @@ test('heavy material links share an in-flight limit across staging and first dra
   assert.equal(linked().length,materials.length+1);
 });
 
-test('on Direct3D 11 no more than half of the processors link materials: the driver needs some for the first draws',()=>{
+test('programs of the ground come a few at a time where something stands in for them, and at once where nothing does',()=>{
+  const started=(processors,run)=>{
+    const {C}=cesium(),gl=glWith(),compiler=compileShadersInParallel(C,{processors});
+    const grounds=Array.from({length:12},(_,i)=>({...shaderProgram(),_fragmentShaderText:'vec4 aerodtGround(vec4 photo) {}'+i}));
+    const count=()=>gl.calls.filter(call=>call[0]==='link').length;
+    run({compiler,gl,grounds,count});compiler.release();
+    return count();
+  };
+  const queue=({compiler,gl,grounds})=>{for(const s of grounds)compiler.warm(gl,s,1);};
+  assert.deepEqual([0,2,4,8,16,32].map(processors=>started(processors,queue)),[2,1,1,1,2,3]);
+  assert.equal(started(16,({compiler,gl,grounds})=>{for(const s of grounds)compiler.prepare(gl,s,1);}),12,'a hole is not left open');
+  assert.equal(started(16,({compiler,gl,grounds})=>{for(const s of grounds)compiler.warm(gl,s,1,0,true);}),12,'behind a loading screen nobody waits');
+  started(32,({compiler,gl,grounds,count})=>{
+    queue({compiler,gl,grounds});
+    gl.done.add(gl.calls.find(call=>call[0]==='link')[1]);
+    for(const s of grounds)compiler.warm(gl,s,2);
+    assert.equal(count(),4,'the next one as soon as one is there');
+  });
+});
+
+test('on Direct3D 11 no more than a quarter of the processors link materials: the driver needs some for the first draws',()=>{
   const started=(renderer,processors)=>{
     const {C}=cesium(),gl=glWith(),known=gl.getExtension;
     gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);
@@ -323,7 +343,7 @@ test('on Direct3D 11 no more than half of the processors link materials: the dri
     return gl.calls.filter(call=>call[0]==='link').length;
   };
   const card='ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)';
-  assert.deepEqual([2,4,8,12,16,32].map(processors=>started(card,processors)),[2,2,4,6,7,7]);
+  assert.deepEqual([2,4,8,12,16,32].map(processors=>started(card,processors)),[2,2,2,3,4,7]);
   assert.equal(started(card,0),7,'a browser that does not say how many');
   assert.equal(started('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)',4),7,'other drivers keep what they had');
 });

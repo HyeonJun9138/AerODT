@@ -101,6 +101,13 @@ void aerodtCorner(vec3 facing) {
 #endif
 `;
 
+// The cases of a choice among the pictures of a tile, for as many as the program at hand has.
+const PICTURES = 31;
+const pictures = read => Array.from({length: PICTURES}, (_, i) => `
+#if TEXTURE_UNITS > ${i}
+    case ${i}: ${read(`u_dayTextures[${i}]`)} break;
+#endif`).join('');
+
 export const GROUND_SURFACE_GLSL = `
 #ifdef APPLY_MATERIAL
 ${DETAIL_GLSL}
@@ -145,64 +152,123 @@ float aerodtRound = 0.;      // how bright the photograph is some 30 m round a p
 float aerodtBlue = 0.;
 vec3 aerodtWide = vec3(0.); // the photograph some ten metres round a place close to the eye
 float aerodtDrawn = 0.;      // drawn by places.js, sharp by itself and in the colours things have
+int aerodtNext = -1, aerodtTop = -1; // the picture at hand, and the uppermost one that is seen here
+// The pictures of a tile can only be named one by one. Every reading of the one that is seen goes through this place in
+// the program, in a loop where there are several: each time it is written out costs the graphics driver a tenth of a second.
+vec3 aerodtPick(vec2 at, float lod) {
+  vec3 value = vec3(0.);
+  switch (aerodtTop) {${pictures(layer => `value = textureLod(${layer}, at, lod).rgb;`)}
+  }
+  return value;
+}
+float aerodtDots() {
+  int size = 0;
+  switch (aerodtTop) {${pictures(layer => `size = textureSize(${layer}, 0).x;`)}
+  }
+  return float(size);
+}
 #ifdef AERODT_NEAR
+void aerodtFour(vec2 p, vec2 q, vec2 r, vec2 s, vec2 lod, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
+  a = b = c = d = vec3(0.);
+  for (int i = 0; i < 4; i++) {
+    vec3 value = aerodtPick(i == 0 ? p : i == 1 ? q : i == 2 ? r : s, i < 2 ? lod.x : lod.y);
+    if (i == 0) a = value; else if (i == 1) b = value; else if (i == 2) c = value; else d = value;
+  }
+}
 // Close to the eye one dot of the photograph covers many pixels, and a kerb is a smear as wide as a car. Where two
 // surfaces meet, the picture is read well inside each of them, and the place between them where one turns into the
 // other becomes a border again: as sharp as a pixel allows, and as ragged as ground is.
-vec3 aerodtEdge(sampler2D layer, vec2 at, vec2 metre, vec3 value, float keen, inout vec3 soft) {
+vec3 aerodtEdge(vec2 at, vec2 metre, vec3 value, float keen, inout vec3 soft) {
   vec2 ragged = vec2(textureGrad(u_grainMap, v_gAt.xy / 3.7, aerodtSlopes.xy / 3.7, aerodtSlopes.zw / 3.7).g, textureGrad(u_grainMap, v_gAt.yx / 4.3, aerodtSlopes.yx / 4.3, aerodtSlopes.wz / 4.3).b) - .5;
   float reach = max(.46, 1.1 / (256. * metre.x));
   at += ragged * metre * reach * 1.1;
   vec2 one = metre * reach;
-  vec3 a = textureLod(layer, at - .5 * one, 0.).rgb, b = textureLod(layer, at + vec2(.5, -.5) * one, 0.).rgb,
-       c = textureLod(layer, at + vec2(-.5, .5) * one, 0.).rgb, d = textureLod(layer, at + .5 * one, 0.).rgb;
+  vec3 a, b, c, d;
+  aerodtFour(at - .5 * one, at + vec2(.5, -.5) * one, at + vec2(-.5, .5) * one, at + .5 * one, vec2(0.), a, b, c, d);
   vec4 light = vec4(dot(a, GROUND_LUMA), dot(b, GROUND_LUMA), dot(c, GROUND_LUMA), dot(d, GROUND_LUMA));
   vec2 rise = vec2(light.y + light.w - light.x - light.z, light.z + light.w - light.x - light.y);
   float steep = length(rise);
   vec2 way = rise / max(steep, 1e-4) * one;
-  vec3 low = textureLod(layer, at - way, .5).rgb, high = textureLod(layer, at + way, .5).rgb, apart = high - low, middle = .25 * (a + b + c + d);
+  vec3 low, high, under, over;
+  aerodtFour(at - way, at + way, at - 2.2 * way, at + 2.2 * way, vec2(.5, 2.), low, high, under, over);
+  vec3 apart = high - low, middle = .25 * (a + b + c + d);
   float wide = clamp(.55 * v_gAt.z / reach, .07, .5), border = smoothstep(.5 - wide, .5 + wide, dot(middle - low, apart) / (dot(apart, apart) + 1e-4));
   // A painted line has no two sides: what is brighter or darker than both stays as it is.
   float here = dot(middle, GROUND_LUMA), most = max(dot(low, GROUND_LUMA), dot(high, GROUND_LUMA)), least = min(dot(low, GROUND_LUMA), dot(high, GROUND_LUMA));
   keen *= smoothstep(.018, .065, steep) * (1. - smoothstep(0., .04, max(here - most, least - here)));
-  soft = mix(soft, mix(textureLod(layer, at - 2.2 * way, 2.).rgb, textureLod(layer, at + 2.2 * way, 2.).rgb, border), keen);
+  soft = mix(soft, mix(under, over, border), keen);
   return mix(value, mix(low, high, border), keen);
 }
 #endif
-vec4 aerodtLayer(sampler2D layer, vec2 at, vec4 value, float share, vec2 scale) {
+// One picture of the tile, as the engine lays it over those under it. Up to a dozen lie on a tile and this is written
+// out for each of them, so it only notes which one is seen: what it is made of is asked of that one alone (aerodtPhoto).
+// With the whole of it written out a dozen times the graphics driver took 4 to 20 s for a program, on every core.
+vec2 aerodtAt = vec2(0.);
+vec3 aerodtPlain = vec3(0.);
+float aerodtShare = 0.;
+vec4 aerodtLayer(vec2 at, vec4 value, float share, vec2 scale) {
   if (value.a > 0. && value.a < .985 && distance(value.rgb, vec3(${vec(PATCH.colour.map(v => v / 255))})) < .006) {
     aerodtPatch = mix(aerodtPatch, value.a / ${(PATCH.most / 255).toFixed(4)}, share);
     return vec4(0.);
   }
-  // The colour of a JPEG is stored in blocks of sixteen pixels, so what a place is must be asked of a softer
-  // picture: asked of the sharp one, lawns came out in squares.
   float covers = value.a * share;
-  if (u_landLook.x > 0. && covers > 0.) {
-    float dots = aerodtLandTile / (256. * scale.x);
-    aerodtBroad = mix(aerodtBroad, textureLod(layer, at, log2(aerodtLandWide / dots)).rgb, covers);
-    value.rgb = aerodtEven(layer, at, value.rgb, dots, aerodtLandSeen);
-  }
+  aerodtShare *= 1. - covers;
+  if (covers >= .5) {aerodtTop = aerodtNext; aerodtAt = at; aerodtPlain = value.rgb; aerodtShare = covers;}
   aerodtScale = mix(aerodtScale, scale.x, covers);
   aerodtCovered = max(aerodtCovered, covers);
-  if (u_landLook.x >= 1.) return value;
-  float drawn = step(400., float(textureSize(layer, 0).x));
-  vec3 soft = textureLod(layer, at, 3.).rgb;
-#ifdef AERODT_NEAR
-  float keen = (1. - aerodtRamp(.11, .32, v_gAt.z)) * u_gNear.x * (1. - drawn);
-  if (keen * covers > .02) value.rgb = aerodtEdge(layer, at, scale / aerodtTile, value.rgb, keen, soft);
-  if (v_gAt.z < .55 && covers > .02) aerodtWide = mix(aerodtWide, textureLod(layer, at, 5.).rgb, covers);
-#endif
-  aerodtSoft = mix(aerodtSoft, soft, covers);
-  aerodtDrawn = mix(aerodtDrawn, drawn, covers);
-  float lights = dot(value.rgb, GROUND_LUMA);
-  if (min(dot(soft, GROUND_LUMA), lights) < .34 || lights > .50) {
-    vec3 far = textureLod(layer, at, 6.).rgb;
-    aerodtRound = mix(aerodtRound, dot(far, GROUND_LUMA), covers); aerodtBlue = mix(aerodtBlue, far.b / (far.r + .01), covers);
-  }
-  aerodtCovered = max(aerodtCovered, covers);
-  aerodtScale = mix(aerodtScale, scale.x, covers);
   aerodtPatch *= 1. - covers;
   return value;
+}
+// What the engine does to the colours of the picture that is seen, once more.
+vec3 aerodtTone(vec3 color) {
+#ifdef APPLY_GAMMA
+  color = pow(color, vec3(u_dayTextureOneOverGamma[aerodtTop]));
+#else
+  color = czm_gammaCorrect(color);
+#endif
+#ifdef APPLY_BRIGHTNESS
+  color *= u_dayTextureBrightness[aerodtTop];
+#endif
+#ifdef APPLY_CONTRAST
+  color = mix(vec3(.5), color, u_dayTextureContrast[aerodtTop]);
+#endif
+#ifdef APPLY_HUE
+  color = czm_hue(color, u_dayTextureHue[aerodtTop]);
+#endif
+#ifdef APPLY_SATURATION
+  color = czm_saturation(color, u_dayTextureSaturation[aerodtTop]);
+#endif
+  return color;
+}
+vec4 aerodtPhoto(vec4 photo) {
+  if (aerodtTop < 0) return photo;
+  vec2 at = aerodtAt;
+  vec3 value = aerodtPlain;
+  if (u_landLook.x > 0.) {
+    float dots = aerodtLandTile / (256. * aerodtScale);
+    vec3 calm = vec3(0.);
+    for (int i = 0; i < 2; i++) {
+      vec3 some = aerodtPick(at, log2((i == 0 ? aerodtLandWide : 3. * aerodtLandSeen) / dots));
+      if (i == 0) aerodtBroad = some; else calm = some;
+    }
+    value = aerodtEven(value, calm, dots, aerodtLandSeen);
+  }
+  if (u_landLook.x < 1.) {
+    // The colour of a JPEG is stored in blocks of sixteen pixels, so what a place is must be asked of a softer
+    // picture: asked of the sharp one, lawns came out in squares.
+    vec3 far = vec3(0.);
+    for (int i = 0; i < 3; i++) {
+      vec3 some = aerodtPick(at, i == 0 ? 3. : i == 1 ? 5. : 6.);
+      if (i == 0) aerodtSoft = some; else if (i == 1) aerodtWide = some; else far = some;
+    }
+    aerodtDrawn = step(400., aerodtDots());
+#ifdef AERODT_NEAR
+    float keen = (1. - aerodtRamp(.11, .32, v_gAt.z)) * u_gNear.x * (1. - aerodtDrawn);
+    if (keen > .02) value = aerodtEdge(at, vec2(aerodtScale) / aerodtTile, value, keen, aerodtSoft);
+#endif
+    aerodtRound = dot(far, GROUND_LUMA); aerodtBlue = far.b / (far.r + .01);
+  }
+  return vec4(photo.rgb + (aerodtTone(value) - aerodtTone(aerodtPlain)) * aerodtShare, photo.a);
 }
 // The balance of photo_tone.js. Its shoulder, an exponential there, is a parabola here: the same within one part in a hundred.
 vec3 aerodtBalance(vec3 photo) {
@@ -441,30 +507,27 @@ export function groundProgram(text, {near = true} = {}) {
   return text
     .replace(pixel.before, () => (near ? '\n#define AERODT_NEAR\n' : '') + GROUND_SURFACE_GLSL + pixel.before)
     .replace(pixel.outside, () => `vec2 aerodtDx = dFdx(tileTextureCoordinates), aerodtDy = dFdy(tileTextureCoordinates);
-    vec2 aerodtAcross = dFdx(v_textureCoordinates.xy), aerodtDown = dFdy(v_textureCoordinates.xy);
 #ifdef APPLY_MATERIAL
-    aerodtRise = fwidth(v_height);
+    aerodtNext++;
 #endif
-    aerodtStride = max(dot(aerodtAcross, aerodtAcross), dot(aerodtDown, aerodtDown));
+    if (textureAlpha <= 0.0) return previousColor;
+    ${pixel.outside}`)
+    .replace(pixel.sample, () => `vec4 value = textureGrad(textureToSample, textureCoordinates, aerodtDx * scale, aerodtDy * scale);
 #ifdef APPLY_MATERIAL
+    value = aerodtLayer(textureCoordinates, value, clamp(textureAlpha, 0.0, 1.0), scale);
+#endif`)
+    .replace(pixel.lay, () => `vec2 aerodtAcross = dFdx(v_textureCoordinates.xy), aerodtDown = dFdy(v_textureCoordinates.xy);
+    aerodtRise = fwidth(v_height);
+    aerodtStride = max(dot(aerodtAcross, aerodtAcross), dot(aerodtDown, aerodtDown));
     aerodtSlopes = vec4(dFdx(v_gAt.xy), dFdy(v_gAt.xy));
     aerodtTile = clamp(sqrt(dot(aerodtSlopes, aerodtSlopes) / max(dot(aerodtAcross, aerodtAcross) + dot(aerodtDown, aerodtDown), 1e-16)), 20.0, 1e6);
-#endif
-#ifdef APPLY_MATERIAL
     vec2 aerodtEast = dFdx(v_landAt), aerodtSouth = dFdy(v_landAt);
     aerodtLandPixel = vec2(length(aerodtEast), length(aerodtSouth));
     aerodtLandTile = max(aerodtLandPixel.x, aerodtLandPixel.y) / sqrt(aerodtStride + 1e-16);
     aerodtLandPixel = vec2(min(aerodtLandPixel.x, aerodtLandPixel.y), max(aerodtLandPixel.x, aerodtLandPixel.y)) + 1e-3;
     aerodtLandSeen = aerodtLandPixel.x * czm_pixelRatio;
     aerodtLandWide = 10. * aerodtLandSeen;
-#endif
-    if (textureAlpha <= 0.0) return previousColor;
-    ${pixel.outside}`)
-    .replace(pixel.sample, () => `vec4 value = textureGrad(textureToSample, textureCoordinates, aerodtDx * scale, aerodtDy * scale);
-#ifdef APPLY_MATERIAL
-    value = aerodtLayer(textureToSample, textureCoordinates, value, clamp(textureAlpha, 0.0, 1.0), scale);
-#endif`)
-    .replace(pixel.lay, () => `color = aerodtGround(color);
+    color = aerodtGround(aerodtPhoto(color));
     ${pixel.lay}`);
 }
 

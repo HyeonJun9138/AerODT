@@ -1166,5 +1166,15 @@
       "The joystick throttle is now the thrust itself: 0% stops the motors, 100% is all they give, and it grows evenly in between.",
       "The aircraft holds its height where thrust equals weight, a different position for each aircraft. Climb and descent have no limit."
     ]
+  },
+  {
+    "ko": [
+      "기체 카메라 기능을 뺐습니다. 기체 정보 카드, 지도 위 작은 창, 비행 화면의 표시 메뉴에서 모두 사라집니다.",
+      "새 버전을 처음 열 때와 처음 가는 곳에서 화면이 멈추던 시간을 크게 줄였습니다. 지면을 그리는 프로그램의 준비가 절반으로 짧아지고, 준비하는 동안에도 화면이 움직입니다."
+    ],
+    "en": [
+      "The aircraft camera is gone: from the aircraft card, the small window over the map and the view menu of the flight screens",
+      "Far shorter stops after an update and at places seen for the first time: the programs that draw the ground take half as long to prepare, and the picture keeps moving meanwhile"
+    ]
   }
 ]

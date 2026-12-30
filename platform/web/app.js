@@ -4,9 +4,6 @@ import {arriveAtManualAircraft} from '../../solutions/aam/integrated_operations/
 import {CockpitEntryScreen} from '../../solutions/aam/integrated_operations/ui/cockpit/cockpit_entry_screen.js';
 import {ManualFlightSession} from '../../solutions/aam/integrated_operations/ui/cockpit/manual_flight_session.js';
 import {createAnalysisReader} from '../../solutions/aam/integrated_operations/ui/analysis/operations_requests.js';
-import {AircraftCameraPanel} from './aircraft_camera_panel.js';
-import {pictureWindow} from './shell/picture_window.js';
-import {AirframeCamera} from '/visualization/airframe_camera.js';
 import {createPanel} from './panel_instances.js';
 import {installWindowLaunchers} from './window_launchers.js';
 import {SelectionWindows} from './selection_windows.js';
@@ -100,8 +97,6 @@ import {RoleBadge} from '../../solutions/aam/integrated_operations/ui/operations
 import {PsuPanel} from '../../solutions/aam/integrated_operations/ui/operations/psu_panel.js';
 import {DecisionPanel} from '../../solutions/aam/integrated_operations/ui/operations/decision_panel.js';
 import {DeckDetail} from '../../solutions/aam/integrated_operations/ui/operations/deck_detail.js';
-import {IntruderInjector} from './intruder_injection.js';
-import {PerceptionTracks} from './camera_perception.js';
 import {ModelLibrary} from './model_library.js';
 import {rotateLayout} from '/visualization/vertiport_paint.js';
 import {facadePlan} from '/visualization/vertiport_shell.js';
@@ -306,12 +301,6 @@ const satelliteWorkspace=new SatelliteWorkspace({document,workspace:windowWorksp
 window.addEventListener('pagehide',()=>satelliteWorkspace.destroy(),{once:true});
 let operationsAnalysis=null;
 let riskRadar=null,riskSelection=null;
-// Obstacles the operator asks for. Held by the shell because the snapshot they
-// are added to is the shell's, and read by the camera panel that launches them.
-const intruders=new IntruderInjector();
-// What the camera's detector has placed in the world: joins the snapshot the
-// same way, so the map and the risk panel list it as perception.
-const perception=new PerceptionTracks();
 function openRiskSettings(){
   if(operationsMap.active)return;
   const panel=workWindows.open('live').controller.panel;
@@ -1220,7 +1209,7 @@ const stakeholderPanel=createPanel(StakeholderPanel,{domainOnly:'uam',document,v
 // boot block below. This binding lives out here with them: a `const` in that
 // block is not in scope for a module-level function, so reaching for it threw
 // and, being called from the render loop, stopped the map.
-let selectionPanel=null,selectionWindows=null,aircraftCamera=null,cameraTarget=null;
+let selectionPanel=null,selectionWindows=null,cameraTarget=null;
 let missionWatch=null,missionId=null,missionTrack=null,missionDetail=null;
 let selectedHoldingBay=null;
 let detailDrawerOpen=false;
@@ -1298,16 +1287,11 @@ const readAnalysis=createAnalysisReader(getJSON);
 // What an aircraft of the running day can unfold, as in 실시간 모니터링: who flies around it, and its camera.
 const dayAround={scope:null,snapshot:null,see(snapshot){this.snapshot=snapshot;if(this.scope?.isOpen!==false)this.scope?.observe(snapshot);}};
 function dayFolds(document){
-  let eye=null;
   const chosen=()=>liveGlobe?.items?.get(liveGlobe.selected)?.entity??null;
   return [{id:'traffic',label:'주변 교통',open:body=>{
     const scope=dayAround.scope??=new RiskRadar({document,getJSON,currentOnly:()=>true});body.append(scope.embed(body));
     if(dayAround.snapshot)scope.observe(dayAround.snapshot);scope.select(chosen());scope.open();
-  },close:()=>dayAround.scope?.hide()},
-  {id:'camera',label:'카메라',open:body=>{
-    const entity=chosen(),workspace={manage:root=>{body.append(root);return {minimized:false,shell:body};},reveal(){},release(){}};
-    eye??=new AircraftCameraPanel({document,workspace,globe:liveGlobe,Camera:AirframeCamera,intruders:null});if(entity)eye.select(entity,{selected:true});
-  },close:()=>eye?.select(null)}];
+  },close:()=>dayAround.scope?.hide()}];
 }
 operationsAnalysis=createPanel(OperationsAnalysis,{document,getJSON:readAnalysis,onRecording:selectAnalysisRecording,isSideVisible:()=>workPanel.openId==='analysis',
   onOpen:()=>{focusMode.set(false);},
@@ -1515,11 +1499,8 @@ try {
     // A window of the card is asked for, never assumed: the strip's '창' and a
     // right-click open one; a plain click leaves the map to the strip.
     if(entity&&reopen)selectionWindows?.open(entity);riskSelection.map(entity,{reopen,selected});
-    // The camera is opened by its own button, not by picking an aircraft. Once
-    // it is open it follows the selection; a deselect closes it as before.
-    cameraTarget=entity;$('camera-live').hidden=!AircraftCameraPanel.supports(entity);
+    cameraTarget=entity;
     $('radar-live').hidden=!RADAR_KINDS.includes(entity?.kind);
-    aircraftCamera?.select(entity,{selected:(reopen||selected)&&Boolean(aircraftCamera.isOpen)});
     if(reopen&&!operationsMap.active){
       // A right-click asks for everything: the drawer opens beside the strip.
       detailDrawerOpen=true;selectionPanel.show(entity);
@@ -1550,8 +1531,6 @@ try {
   document.addEventListener(LANGUAGE_EVENT,refreshAircraftWords);
   window.addEventListener('pagehide',()=>document.removeEventListener(LANGUAGE_EVENT,refreshAircraftWords),{once:true});
   refreshAircraftWords();
-  aircraftCamera=new AircraftCameraPanel({document,workspace:pictureWindow({document,stage:()=>$('map-stage'),storage:localStorage}),globe,Camera:AirframeCamera,intruders,perception});
-  window.addEventListener('pagehide',()=>aircraftCamera.destroy(),{once:true});
   deckWalk=new DeckWalk({globe,window,
     readGround:()=>manualFlight.sample?.ground_handling??null,
     readSample:()=>manualFlight.sample,
@@ -1573,12 +1552,7 @@ try {
     },
     onFocus:id=>operationsFocus.aircraft(id),onFollow:id=>{globe.select(id);globe.focus(true);},
     onCockpit:id=>{if(replayPresentation?.entity?.entity_id===id)globe.cockpit.requestEntry(performance.now(),{single:true});else{globe.select(id);globe.cockpit.requestEntry();}},
-    // The window's own camera button: the same camera, for the aircraft the
-    // window is about. Its entity is the map's copy when it has one, and the
-    // selection's otherwise (a replayed flight is not among the map's items).
-    supportsCamera:entity=>AircraftCameraPanel.supports(entity),
     onRadar:id=>openRiskRadar(id),
-    onCamera:id=>{const entity=globe.items?.get(id)?.entity??(cameraTarget?.entity_id===id?cameraTarget:null);if(AircraftCameraPanel.supports(entity))aircraftCamera?.select(entity,{selected:true});},
     getMission:async entity=>{const id=entity.entity_id;const mission=await operatingApi.aircraft(id);const sensors=id.startsWith('physical:')?await getJSON(`/api/live/uam/${encodeURIComponent(id)}`):null;return {mission,sensors};}});
   window.addEventListener('pagehide',()=>selectionWindows.destroy(),{once:true});
   replayPresentation=new ReplayPresentation({getJSON,nameOf:plan=>flownName(plan,planPanel.run),
@@ -1587,7 +1561,6 @@ try {
       if(!response.ok)throw new Error(`HTTP ${response.status}`);return response.json();
     },
     onDetails:(entity,state,{reopen=false}={})=>{
-      aircraftCamera?.observeReplay(entity);
       // Replay pick/start is a selection, not a request for a detail window.
       if(reopen){
         detailDrawerOpen=false;selectionPanel.show(null);
@@ -1595,7 +1568,6 @@ try {
         followMission(null);
       }
       if(!entity||detailDrawerOpen)selectionPanel.show(entity);if(!entity)detailDrawerOpen=false;
-      if(reopen&&aircraftCamera?.isOpen)aircraftCamera.select(entity,{reopen:true});
       if(entity&&state){
         selectionPanel.text('selected-source',state.sample.manual?'수동 비행 (FastPhysics)':'비행 기록 재생');
         selectionPanel.text('selected-mode',state.sample.mode??'');
@@ -1757,7 +1729,7 @@ try {
       // the snapshot here, before it fans out. The map, the camera's own scene
       // and the risk panel then see one object by the route every other
       // aircraft takes, rather than three descriptions of it.
-      const snapshot=scopeSnapshot(activeDomain==='uam'?perception.inject(intruders.inject(received)):received,activeDomain);
+      const snapshot=scopeSnapshot(received,activeDomain);
       if(activeDomain==='uam'){
         if(!operationsMap.active){predictionPanel.observe(snapshot);livePanel.observe(snapshot);}
         riskRadar.observe(snapshot);dayAround.see(snapshot);workWindows?.observe(snapshot);
@@ -2445,7 +2417,6 @@ try {
           readPort:id=>operatingApi.get(id),showPort:(record,options)=>globe.flyToVertiport(record.layout.frame,undefined,options),
           groundAt,touch:()=>matchMedia('(hover: none) and (pointer: coarse)').matches,
           radar:()=>new RiskRadar({document,getJSON,currentOnly:()=>true}),
-          camera:workspace=>new AircraftCameraPanel({document,workspace,globe,Camera:AirframeCamera,intruders:null}),
           choices:mapSceneChoices,normalize:sceneLook,skyConditions,settings:sceneLookControl.row,
           readLook:()=>sceneLookControl.value,rested:mapRested,
           focus:id=>operationsFocus.aircraft(id),visit:visitTerminal,visitHeld:terminalHeld});
@@ -2724,11 +2695,6 @@ try {
       return {title:'비행 종료',detail:'종료한 비행은 이어서 할 수 없음',action:'비행 종료',cancel:'계속 비행',stay:()=>manualFlight.control('resume')};
     },
     flown:()=>manualFlight.running,touch:()=>matchMedia('(pointer: coarse)').matches,
-    camera:()=>{
-      const entity=flightOnShow();
-      if(!AircraftCameraPanel.supports(entity)||liveGlobe?.cockpit?.active)return null;
-      return {shown:Boolean(aircraftCamera?.isOpen),press:()=>aircraftCamera?.select(aircraftCamera.isOpen?null:entity,{selected:true})};
-    },
     flight:()=>{
       const hand=manualFlight.running,sample=hand?manualFlight.sample:planPanel.sample,plan=manualFlight.twin?manualFlight.plan:planPanel.displayedPlan,{controls}=planPanel;
       return sample&&{plan,sample,hand,name:manualFlight.twin?'':flownName(plan,planPanel.run),recorded:hand?null:planPanel.recorded,duration:controls?.duration,from:hand?0:controls?.from??0,
@@ -2901,9 +2867,6 @@ try {
     if(leaving)globe.cockpit.exit(false,true);
     return replayPresentation?.selected?globe.flyToFlight(globe.flightLayer.sample):globe.focusDetail(false,{departure:leaving});
   };
-  // The aircraft camera, on request: the same window a pick used to open on its
-  // own, now opened for the selected aircraft when the operator asks for it.
-  $('camera-live').onclick=()=>{if(AircraftCameraPanel.supports(cameraTarget))aircraftCamera?.select(cameraTarget,{selected:true});};
   $('radar-live').onclick=()=>openRiskRadar(cameraTarget?.entity_id);
   // Closing the card puts the reading away, not the target: what is being
   // followed stays followed, and the chip by the layer buttons brings it back.

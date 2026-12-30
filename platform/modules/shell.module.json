@@ -79,7 +79,6 @@
     "platform/web/shell/node_loans.js",
     "platform/web/shell/page_bar.js",
     "platform/web/shell/page_frame.js",
-    "platform/web/shell/picture_window.js",
     "platform/web/shell/research_page.js",
     "platform/web/shell/branding/research",
     "platform/web/shell/settings_window.js",

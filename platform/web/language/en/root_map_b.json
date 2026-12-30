@@ -365,7 +365,6 @@
   "배정 시각은 시뮬레이션 시각, 대기 해제와 안전 분리 보장 아님": "Assigned times are simulation times, not a guarantee of hold release or safe separation",
   "ECEF 속력은 위성의 관성계 속력과 다름, 지상 진행 방향과 기수 방위 구분 표시, 임무는 별도 조회 주기로 갱신": "ECEF speed differs from a satellite's inertial speed, ground track and heading are shown separately, mission updates on its own polling cycle",
   "기종별 모델 준비 후 조종석 시야 전환": "Switches to cockpit view once the model for the aircraft type is ready",
-  "이 기체 카메라의 실시간 영상 열기": "Open live video from this aircraft's camera",
   "북쪽 위": "North up",
   "카메라 거리": "Camera distance",
   "축소": "Zoom out",

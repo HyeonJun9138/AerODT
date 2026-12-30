@@ -6,10 +6,9 @@ let nextWindow=0;
 // Independent read-only inspection views; the incoming snapshot remains owned
 // by the runtime. No selected-target state is shared between these controllers.
 export class SelectionWindows {
-  // `supportsCamera` says which objects carry a camera; `onCamera` opens it.
   // Both come from the page, so this window does not have to know the kinds.
-  constructor({document=globalThis.document,C,template,workspace,singleton=false,onFocus=()=>{},onFollow=()=>{},onCockpit=()=>{},onCamera=()=>{},onRadar=()=>{},onDismiss=()=>{},supportsCamera=()=>false,getMission=null}) {
-    Object.assign(this,{document,C,workspace,singleton,onFocus,onFollow,onCockpit,onCamera,onRadar,onDismiss,supportsCamera,getMission});
+  constructor({document=globalThis.document,C,template,workspace,singleton=false,onFocus=()=>{},onFollow=()=>{},onCockpit=()=>{},onRadar=()=>{},onDismiss=()=>{},getMission=null}) {
+    Object.assign(this,{document,C,workspace,singleton,onFocus,onFollow,onCockpit,onRadar,onDismiss,getMission});
     this.template=template.cloneNode(true);this.windows=new Map();this.catalog={assets:[]};
   }
   open(entity) {
@@ -51,12 +50,9 @@ export class SelectionWindows {
     };
     controller.close=({notify=true}={})=>{if(controller.closed)return;controller.silentClose=!notify;if(controller.entry?.close)controller.entry.close();dispose();};
     this.windows.set(id,controller);
-    for(const [key,callback] of [['focus',this.onFocus],['track',this.onFollow],['cockpit-view',this.onCockpit],['camera-live',this.onCamera],['radar-live',this.onRadar]]){
+    for(const [key,callback] of [['focus',this.onFocus],['track',this.onFollow],['cockpit-view',this.onCockpit],['radar-live',this.onRadar]]){
       const button=lookup(key);if(button){button.onclick=()=>callback(controller.entityId);if(key==='cockpit-view')button.disabled=entity.kind!=='uam';
-        // The camera button is cloned hidden with the rest of the template; it
-        // shows for something that carries a camera, exactly as on the page.
-        if(key==='radar-live')button.hidden=!['uam','aircraft','helicopter','drone'].includes(entity.kind);
-        if(key==='camera-live')button.hidden=!this.supportsCamera(entity);}
+        if(key==='radar-live')button.hidden=!['uam','aircraft','helicopter','drone'].includes(entity.kind);}
     }
     const clear=lookup('clear');if(clear){clear.hidden=true;clear.onclick=controller.close;}
     panel.setAssets(this.catalog);panel.show(entity);
