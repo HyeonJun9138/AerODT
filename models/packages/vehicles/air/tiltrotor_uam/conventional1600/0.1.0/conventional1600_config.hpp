@@ -28,6 +28,9 @@ inline void ApplyConventional1600Config(aerodt::engine::runtime::UamRuntimeConfi
   // The wing is carried by the air. Judged by its speed over the ground it would be left on the wing too slow in a wind from behind.
   c.simple_flight.model_based.transition_by_air_speed = true;
   auto& p=c.simple_flight.manual_control;
+  // Manual reversals and rollout after disconnecting automatic guidance.
+  p.wing_roll_response = 1.7;
+  p.wing_pitch_response = 3.;
   p.physical_attitude=true;
   p.collective_slew_per_s=.3;
   p.cruise_reference_speed_mps=55.;

@@ -1042,5 +1042,17 @@
       "Live monitoring shows the map and aircraft first and prepares city effects for close views. The loading screen shows queued tiles and terrain progress.",
       "Releasing a mobile stick sends neutral immediately. Stale stick inputs are dropped when rendering or the connection falls behind."
     ]
+  },
+  {
+    "ko": [
+      "임무 비행에서 고정익을 직접 조종할 때 오래 선회한 뒤에도 반대 방향 입력에 빠르게 반응합니다. 조작을 놓으면 기울기를 줄이고 진행 방향을 유지합니다.",
+      "기종별 상승·하강 응답을 조정하고, 감속 후 하강을 멈출 때 기체가 계속 가속하거나 기수가 과도하게 내려가는 현상을 개선했습니다.",
+      "KP-2A 직접 조종에서 앞 로터가 완전히 전환되면 뒤쪽 양력 로터가 멈춥니다. 수직비행으로 복귀할 때는 순서에 맞춰 다시 회전합니다."
+    ],
+    "en": [
+      "In manual fixed-wing mission flight, reversing a long turn responds faster. Releasing the controls levels the aircraft and holds its course.",
+      "Tuned climb and descent response by aircraft and improved recovery from excessive acceleration or nose-down motion when ending a descent after slowing down.",
+      "In manual KP-2A flight, the rear lift rotors stop at full forward conversion and restart in sequence on the return to vertical flight."
+    ]
   }
 ]

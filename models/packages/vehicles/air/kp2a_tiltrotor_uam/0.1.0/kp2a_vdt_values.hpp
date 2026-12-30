@@ -33,6 +33,9 @@ inline constexpr double kWingTurnMps = 46.8;
 inline constexpr double kTurnAccelerationMps2 = 3.2;
 inline constexpr double kAccelerationMps2 = 1.25;
 inline constexpr double kCruiseMps = 59;
+inline constexpr double kRearRampStartDeg = 27;
+inline constexpr double kRearRestartDelayS = 2;
+inline constexpr double kRearRestartRampS = 1;
 // Drag area (drag coefficient x area, m2) seen by each body face: +x, -x, +y, -y, +z, -z.
 inline constexpr std::array<double, 6> kFaceDragAreaM2{0.2496, 0.9873, 9.5455, 9.5349, 0.0, 0.0};
 // Rotor hubs about the CG, body FRD (m): FL, FR, RL, RR.

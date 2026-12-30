@@ -87,7 +87,7 @@ def fit_line(xs, ys, weights=None):
 
 
 def extract():
-    from models.vdt_kp2 import PACKAGE, definition
+    from models.vdt_kp2 import PACKAGE, REAR_MOTOR_SCHEDULE, definition
     from engine.simulation.vdt_electric import Battery, ElectricDrive
 
     m = definition(VDT_MODEL)
@@ -183,6 +183,7 @@ def extract():
     tilt_rate = p["tilt_rate_deg_s"]
     values = {
         "mass_kg": mass,
+        "rear_motor_schedule": REAR_MOTOR_SCHEDULE,
         "inertia_kg_m2": body_inertia(VDT_MODEL),
         "wing_area_m2": area, "wing_span_m": span, "wing_chord_m": m.chord,
         "wing_station_m": round(span / 4, 4),
@@ -215,6 +216,7 @@ def extract():
         "values": values,
         "derived_from": {
             "mass_kg": "XML mass_balance/emptywt",
+            "rear_motor_schedule": "profiles.json rear_motor_schedule for the hand-flown fixed lift pair",
             "inertia_kg_m2": "JSBSim FGMassBalance J after run_ic (body FRD)",
             "wing_*": "XML metrics wingarea, wingspan, chord; station at a quarter span",
             "lift_*": "CL(alpha, beta=0): a line through the table maximum, least squares from -4 deg up to it",
@@ -274,6 +276,10 @@ def header(values):
                       ("kTurnAccelerationMps2", "turn_acceleration_mps2"), ("kAccelerationMps2", "acceleration_mps2"),
                       ("kCruiseMps", "cruise_mps")):
         scalar(name, v[key])
+    rear = v["rear_motor_schedule"]
+    scalar("kRearRampStartDeg", rear["forward_ramp_start_deg"])
+    scalar("kRearRestartDelayS", rear["reverse_throttle_start_s"])
+    scalar("kRearRestartRampS", rear["reverse_throttle_ramp_s"])
     faces = v["drag_area_m2"]
     lines.append("// Drag area (drag coefficient x area, m2) seen by each body face: +x, -x, +y, -y, +z, -z.")
     lines.append("inline constexpr std::array<double, 6> kFaceDragAreaM2{"

@@ -85,7 +85,8 @@ class FrontTiltrotorController final {
   // authority, and returns the best one found until then, which has it too.
   [[nodiscard]] Trim FindTrim(const contracts::Wrench& request, double roll, double yaw,
       const MixerFeedback& feedback, const SimpleFlightMixer& mixer, bool require_attached_flow,
-      const aerodynamics::AerodynamicEnvironment& environment, bool authority_only = false) const;
+      const aerodynamics::AerodynamicEnvironment& environment, bool authority_only = false,
+      bool prefer_reserve = false) const;
   double mass_;
   foundation::math::Matrix3 inertia_;
   foundation::math::Vector3 gravity_;

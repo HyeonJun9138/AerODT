@@ -11,7 +11,7 @@
 // KP-2A for the operating day (ADR 20261214_kp2a_dynamics_tiers): the front-tiltrotor control law of
 // front_tiltrotor_uam 0.2.0 on the VDT airframe. Every number below is read from kp2a_vdt_values.hpp,
 // which tools/build_kp2a_fleet_package.py writes from the VDT database (vdt_kp2/1.0.0,
-// kp2a_v04). What this file keeps from 0.2.0 unchanged: contact, manual-input policy, controller gains,
+// kp2a_v04). What this file keeps from 0.2.0 unchanged: contact, controller gains,
 // braking response, the control surfaces (aileron and elevator power) and the fuselage face areas (their
 // drag is VDT's). Two simplifications of this fleet tier, each recorded in vdt_extraction.json beside the
 // VDT value it replaces: the rotor hubs at the CG height (VDT: 1.04 m above it) and those control surfaces.
@@ -68,6 +68,8 @@ inline void ApplyKp2aTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& 
   c.simple_flight.fixed_wing_stall_speed_mps = kp2a_vdt::kStallMps;
   c.simple_flight.fixed_wing_forward_speed_mps = kp2a_vdt::kForwardMps;
   c.simple_flight.manual_control.cruise_reference_speed_mps = kp2a_vdt::kCruiseMps;
+  c.simple_flight.manual_control.lift_pair.emplace(kp2a_vdt::kRearRampStartDeg,
+      kp2a_vdt::kRearRestartDelayS, kp2a_vdt::kRearRestartRampS);
   c.simple_flight.model_based.horizontal_acceleration_limit_mps2 = kp2a_vdt::kAccelerationMps2;
   c.minimum_wing_turn_speed_mps = kp2a_vdt::kWingTurnMps;
   // What a corner of its route is planned with. Its wing turns harder; the rest is left for whatever leads it off its line.

@@ -29,6 +29,9 @@ inline void ApplyFrontTiltrotorOperationalConfig(
   c.front_tilt_control.surface_recovery_hold_s = 2.;
   c.contact.physical_impulse_units = true;
   c.simple_flight.manual_control.physical_attitude = true;
+  // Rate of the bank reference for hand flight, relative to route following.
+  c.simple_flight.manual_control.wing_roll_response = 2.2;
+  c.simple_flight.manual_control.wing_pitch_response = 2.6;
   c.simple_flight.manual_control.collective_slew_per_s = .3;
   c.simple_flight.manual_control.cruise_reference_speed_mps = 40;
   c.simple_flight.manual_control.neutral_brake_gain_per_s = .4;

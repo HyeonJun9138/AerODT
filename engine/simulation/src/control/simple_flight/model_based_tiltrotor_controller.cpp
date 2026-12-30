@@ -135,7 +135,6 @@ ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYa
  const auto idle=mixer_.MixBlended(nacelle.matrix,neutral);Meet(now_,q,v);const auto neutral_force=Force(idle,nacelle,now_);
  const auto rotor_direction=q.Rotate({std::sin(tilt),0,-std::cos(tilt)});
  c.throttle=std::clamp((desired_force-neutral_force).Dot(rotor_direction)/total_thrust_n_,0.,1.);
- const double wn=tuning.hover_attitude_frequency_radps*(1-actual_blend)+tuning.wing_attitude_frequency_radps*actual_blend;
  const Vector3 omega=s.angular_velocity_body_radps;
  Vector3 reference_rate{};
  if(has_last_trim_){
@@ -145,7 +144,19 @@ ModelBasedTiltrotorOutput ModelBasedTiltrotorController::Update(const VelocityYa
   reference_rate={rd-yd*std::sin(angles.y),pd*std::cos(angles.x)+yd*std::sin(angles.x)*std::cos(angles.y),-pd*std::sin(angles.x)+yd*std::cos(angles.x)*std::cos(angles.y)};
  }
  last_trim_angles_={roll,pitch,yaw};has_last_trim_=true;
- const Vector3 alpha{wn*wn*Wrap(roll-angles.x)+2*tuning.damping_ratio*wn*(reference_rate.x-omega.x),wn*wn*Wrap(pitch-angles.y)+2*tuning.damping_ratio*wn*(reference_rate.y-omega.y),tuning.yaw_frequency_radps*tuning.yaw_frequency_radps*Wrap(yaw-angles.z)+2*tuning.damping_ratio*tuning.yaw_frequency_radps*(reference_rate.z-omega.z)};
+ // Only the wing part of the response changes for a manual goal. Use
+ // measured conversion so a mode switch does not step the gains.
+ const auto frequency = [&](double response) {
+   return tuning.hover_attitude_frequency_radps * (1 - actual_blend) +
+          tuning.wing_attitude_frequency_radps * response * actual_blend;
+ };
+ const auto& pilot = parameters_.manual_control;
+ const double roll_wn = frequency(goal.manual_wing == ManualWingControl::turn ? pilot.wing_roll_response : 1.);
+ const double pitch_wn = frequency(goal.manual_wing != ManualWingControl::none ? pilot.wing_pitch_response : 1.);
+ const Vector3 alpha{
+     roll_wn*roll_wn*Wrap(roll-angles.x)+2*tuning.damping_ratio*roll_wn*(reference_rate.x-omega.x),
+     pitch_wn*pitch_wn*Wrap(pitch-angles.y)+2*tuning.damping_ratio*pitch_wn*(reference_rate.y-omega.y),
+     tuning.yaw_frequency_radps*tuning.yaw_frequency_radps*Wrap(yaw-angles.z)+2*tuning.damping_ratio*tuning.yaw_frequency_radps*(reference_rate.z-omega.z)};
  const Vector3 torque=model_.inertia*alpha+omega.Cross(model_.inertia*omega);
  c=AllocateTorque(c,nacelle,now_,torque);
  if(!force_error){const auto u=lift_at(collective);Meet(here_,Quaternion::FromRollPitchYaw(roll,pitch,yaw),v);force_error=desired_force-Force(u,nacelle,here_);}

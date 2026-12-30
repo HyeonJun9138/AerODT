@@ -17,6 +17,7 @@
     "foundation"
   ],
   "owns": [
+    "docs/adr/20261231_manual_wing_control.md",
     "engine/runtime/include",
     "engine/runtime/src",
     "engine/runtime/vdt_kp2.py",

@@ -14,6 +14,10 @@ flight on the rotors, is the same to the last bit.
 
 And since 30 December 2026 the stick is followed within .18 s and no longer within .45 s (docs/adr/20261230_hand_flight_clock.md):
 every flight with roll, pitch or yaw goes another way than the reference from the first such step on.
+
+Since 31 December 2026 hand-flown wing control uses a bounded course-relative demand, model-specific
+response and the KP-2A lift motor schedule (docs/adr/20261231_manual_wing_control.md). The wire
+format and the legacy manual aircraft are unchanged.
 """
 import math
 import os

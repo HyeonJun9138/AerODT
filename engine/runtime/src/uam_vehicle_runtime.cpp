@@ -302,6 +302,7 @@ void UamVehicleRuntime::AdvanceVelocityGoalInto(
   PrepareControllerPath(ControllerPath::velocity);
   if (front_tilt_controller_) {
     auto feedback = ActuatorFeedback();
+    feedback.fixed_lift_limit = goal.fixed_lift_limit;
     auto out = front_tilt_controller_->Update(goal, FixedWingAllowed(fixed_wing_requested), state, feedback, config_.step, mixer_);
     front_tilt_diagnostics_ = out;
     return FinishTickInto(result, out.controls, out.transition, state, std::move(sensors), std::move(feedback));

@@ -44,6 +44,7 @@ inline void ApplyJobyTiltrotorConfig(aerodt::engine::runtime::UamRuntimeConfig& 
   config.simple_flight.fixed_wing_stall_speed_mps = 36;
   config.simple_flight.fixed_wing_forward_speed_mps = 46;
   config.simple_flight.manual_control.cruise_reference_speed_mps = 46;
+  config.simple_flight.manual_control.wing_roll_response = 1.9;
   config.simple_flight.model_based.horizontal_acceleration_limit_mps2 = 2.2;
 
   auto rotor = config.rotors.front().parameters;

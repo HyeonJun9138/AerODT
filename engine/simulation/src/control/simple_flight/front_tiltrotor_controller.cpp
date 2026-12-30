@@ -92,7 +92,7 @@ ControlAxes FrontTiltrotorController::UpdateAttitude(const AttitudeThrottleGoal&
 FrontTiltrotorController::Trim FrontTiltrotorController::FindTrim(
     const contracts::Wrench& request, double roll, double yaw,
     const MixerFeedback& measured, const SimpleFlightMixer& mixer, bool require_attached_flow,
-    const aerodynamics::AerodynamicEnvironment& environment, bool authority_only) const {
+    const aerodynamics::AerodynamicEnvironment& environment, bool authority_only, bool prefer_reserve) const {
   Trim best;
   const auto& model = mixer.Geometry().Model();
   const double detached_penalty = transition_.reserve_aware_trim ? 1e12 : 1000.;
@@ -142,7 +142,7 @@ FrontTiltrotorController::Trim FrontTiltrotorController::FindTrim(
       // Once commanded fully forward, rank feasible trims by normalized
       // wrench error and peak deflection. A near-zero error at the end of
       // aileron travel leaves no pitch reserve for the next bank change.
-      const double effort = tilt_command_rad_ >= transition_.maximum_tilt_rad
+      const double effort = prefer_reserve || tilt_command_rad_ >= transition_.maximum_tilt_rad
           ? surface_use * surface_use : 0.;
       return error<=1 && found.solver_converged
           ? (shortfall<=0 ? error + effort : 10+shortfall*10+error)
@@ -350,7 +350,13 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     target_tilt = std::min(transition_.maximum_tilt_rad, transition_.rotor_supported_turn_tilt_rad * fraction);
   }
   const double scheduled_tilt = target_tilt;
-  if (requested && target_tilt < tilt_command_rad_ && transition_.speed_hysteresis_mps > 0) {
+  // The speed dead band holds the nacelles forward in level flight. In a
+  // hand-flown descent after a speed reduction it can leave too little lift
+  // to arrest the descent. Follow the normal airspeed schedule through the
+  // manoeuvre, still subject to the same trim and actuator limits.
+  const bool changing_height = goal.manual_wing != ManualWingControl::none &&
+      std::max(std::abs(goal.velocity_ned_mps.z), std::abs(v.z)) > .2;
+  if (requested && !changing_height && target_tilt < tilt_command_rad_ && transition_.speed_hysteresis_mps > 0) {
     const double reverse_schedule = std::min(transition_.maximum_tilt_rad, (std::numbers::pi/2) * std::clamp(
         (std::min(forward_airspeed, desired_speed) + transition_.speed_hysteresis_mps - transition_.transition_start_speed_mps) /
         (transition_.full_tilt_speed_mps - transition_.transition_start_speed_mps), 0., 1.));
@@ -450,7 +456,11 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     // when this measured geometry cannot preserve lift and pitch authority.
     acceleration_fraction_ = 1;
     turn_kept_.reset();
-    trim_ = FindTrim(make_request(acceleration_fraction_), roll, yaw, feedback, mixer, !rotor_borne, model.environment);
+    // When flying a bank well into conversion, leave room for a reversal
+    // even if the current cruise speed does not require exactly 90 degrees.
+    const bool prefer_reserve = goal.manual_wing == ManualWingControl::turn && actual_min > transition_.reserve_recovery_tilt_rad;
+    trim_ = FindTrim(make_request(acceleration_fraction_), roll, yaw, feedback, mixer, !rotor_borne, model.environment,
+                     false, prefer_reserve);
     const auto relative = v-model.environment.wind_velocity_ned_mps;
     const bool transition_geometry = actual_max > 0.01 ||
         std::hypot(relative.x,relative.y) > transition_.transition_start_speed_mps;
@@ -466,17 +476,40 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
         along += std::max(too_fast, 0.) + kBrakingMarginMps2;
         const Vector3 kept = with_speed_change(along);
         turning =
-            FindTrim({.force_ned_n = (kept - gravity_) * mass_}, roll, yaw, feedback, mixer, !rotor_borne, model.environment);
+            FindTrim({.force_ned_n = (kept - gravity_) * mass_}, roll, yaw, feedback, mixer, !rotor_borne, model.environment,
+                     false, prefer_reserve);
         if (has_authority(turning)) {
           trim_ = turning;
           turn_kept_ = kept;
         }
       }
     }
+    // Partially tilted rotors can need a little forward acceleration to
+    // free enough pitch authority for the bank. The requested wrench may
+    // balance exactly at a surface stop: there is no residual to guide the
+    // braking correction above. Try bounded longitudinal relief first,
+    // without scaling the pilot's lateral demand or relaxing any trim gate.
+    if (goal.manual_wing == ManualWingControl::turn && transition_geometry && !turn_kept_ && !has_authority(trim_) &&
+        actual_max < transition_.maximum_tilt_rad - 1e-6) {
+      const double along = acceleration.x * ahead.x + acceleration.y * ahead.y;
+      for (const double share : {0., .125, .25, .5, 1.}) {
+        const double trial = tuning.horizontal_acceleration_limit_mps2 * share;
+        if (trial <= along) continue;
+        const Vector3 kept = with_speed_change(trial);
+        auto turning = FindTrim({.force_ned_n = (kept - gravity_) * mass_}, roll, yaw, feedback, mixer,
+                                !rotor_borne, model.environment, false, prefer_reserve);
+        if (has_authority(turning)) {
+          trim_ = std::move(turning);
+          turn_kept_ = kept;
+          break;
+        }
+      }
+    }
     const Trim as_wanted = trim_;
     for (int attempt = 0; attempt < 8 && transition_geometry && !turn_kept_ && !has_authority(trim_); ++attempt) {
       acceleration_fraction_ *= 0.5;
-      trim_ = FindTrim(make_request(acceleration_fraction_), roll * acceleration_fraction_, yaw, feedback, mixer, !rotor_borne, model.environment);
+      trim_ = FindTrim(make_request(acceleration_fraction_), roll * acceleration_fraction_, yaw, feedback, mixer, !rotor_borne,
+                       model.environment, false, prefer_reserve);
     }
     // On the rotors, with the nose across the wind, the fin alone can use up the surfaces. Then the reserve does not come back
     // when the acceleration is given up, and an aircraft that gives it up all the same drifts on like that for good.
@@ -524,15 +557,23 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
   // 40 ms made a branch change into a sustained rate kick in the inner loop.
   // The reference has both velocity and acceleration bounds; physical state
   // and actuator integration are unchanged.
-  const auto shape = [&](double target, double& position, double& rate) {
-    const double frequency = transition_.reference_frequency_radps;
+  const auto shape = [&](double target, double& position, double& rate, double response) {
+    const double frequency = transition_.reference_frequency_radps * response;
     const double acceleration = Limit(frequency*frequency*Wrap(target-position)-2*frequency*rate,
-                                      transition_.reference_acceleration_radps2);
-    rate = Limit(rate+acceleration*dt, transition_.reference_rate_radps);
+                                      transition_.reference_acceleration_radps2 * response * response);
+    rate = Limit(rate+acceleration*dt, transition_.reference_rate_radps * response);
     position += rate*dt;
   };
-  shape(trim_.angles.x,last_reference_.x,reference_rate_.x);
-  shape(trim_.angles.y,last_reference_.y,reference_rate_.y);
+  // When ending a descent on the wing, pitch must catch up with the trim
+  // before the elevator runs out of travel trying to supply the lift.
+  // Ramp the response with the descent. Leave the actuator limits alone.
+  const double descent = goal.manual_wing != ManualWingControl::none &&
+      actual_min > transition_.reserve_recovery_tilt_rad ? std::clamp(v.z, 0., 1.) : 0.;
+  const double pitch_response = 1. + descent * (control_.manual_control.wing_pitch_response - 1.);
+  const double roll_response = goal.manual_wing == ManualWingControl::turn && forward_airspeed >= transition_.attached_flow_speed_mps
+      ? control_.manual_control.wing_roll_response : 1.;
+  shape(trim_.angles.x,last_reference_.x,reference_rate_.x,roll_response);
+  shape(trim_.angles.y,last_reference_.y,reference_rate_.y,pitch_response);
   auto request =
       turn_kept_ ? contracts::Wrench{.force_ned_n = (*turn_kept_ - gravity_) * mass_} : make_request(acceleration_fraction_);
   const bool attitude_ready = std::abs(Wrap(trim_.angles.x - angles.x)) < transition_.maximum_attitude_error_rad &&
@@ -568,7 +609,10 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
   const bool proceed = tilt_permitted_ && attitude_ready && lift_ready &&
       std::abs(goal.velocity_ned_mps.z - v.z) < transition_.maximum_vertical_speed_error_mps;
   if (proceed) tilt_command_rad_ += Limit(target_tilt - tilt_command_rad_, transition_.tilt_rate_radps * dt);
-  const double wn = tuning.hover_attitude_frequency_radps;
+  // Match the heading loop to the faster change of bank. Scale the
+  // attitude stiffness (wn squared) by the same factor, not its square,
+  // so the mixer retains pitch authority through a reversal.
+  const double wn = tuning.hover_attitude_frequency_radps * std::sqrt(roll_response);
   const auto omega = state.angular_velocity_body_radps;
   const Vector3 body_reference{
     reference_rate_.x - reference_rate_.z * std::sin(angles.y),
@@ -576,7 +620,8 @@ FrontTiltrotorOutput FrontTiltrotorController::Update(const VelocityYawAngleGoal
     -reference_rate_.y * std::sin(angles.x) + reference_rate_.z * std::cos(angles.x) * std::cos(angles.y)};
   request.torque_body_nm = TrackAttitude(inertia_,
       {last_reference_.x-angles.x, last_reference_.y-angles.y, yaw-angles.z},
-      body_reference, omega, wn, tuning.yaw_frequency_radps, tuning.damping_ratio);
+      body_reference, omega, wn, tuning.yaw_frequency_radps * roll_response, tuning.damping_ratio,
+      std::max(1., pitch_response / std::sqrt(roll_response)));
   if (actual_min > 85 * std::numbers::pi/180 && requested) mode_ = FlightMode::fixed_wing;
   if (actual_max < 75 * std::numbers::pi/180) mode_ = FlightMode::multirotor;
   double headroom = 1;

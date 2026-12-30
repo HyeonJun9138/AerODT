@@ -75,6 +75,7 @@ WrenchMixer::WrenchMixer(WrenchMixerModel model) : model_(std::move(model)) {
     ++quadrants[(p.x > 0 ? 0 : 2) + (p.y > 0 ? 1 : 0)];
     if ((every || p.x > 0) != tilted.contains(i))
       throw std::invalid_argument("Front/rear rotor and tilt references disagree.");
+    if (!tilted.contains(i)) lift_rotors_.push_back(i);
   }
   for (std::size_t i = 0; i < 4; ++i)
     if (quadrants[i] != (octo ? 2 : joby && i < 2 ? 2 : 1))
@@ -208,6 +209,17 @@ void WrenchMixer::AllocateCompact(const compact::Condition& condition, const con
   out.residual.torque_body_nm = requested.torque_body_nm - out.predicted.torque_body_nm;
 }
 
+// Apply the same availability to trim, residual estimates and the final
+// allocation. A stopped lift motor cannot supply even the normal idle thrust.
+void WrenchMixer::LimitLiftRotors(double limit, std::span<double> lower, std::span<double> upper) const {
+  if (limit == 1.) return;
+  if (!(limit >= 0. && limit <= 1.)) throw std::invalid_argument("Invalid lift rotor availability.");
+  for (const auto i : lift_rotors_) {
+    upper[i] = std::min(upper[i], limit);
+    lower[i] = std::min(lower[i], upper[i]);
+  }
+}
+
 WrenchMixer::TrimSweep::TrimSweep(const WrenchMixer& mixer, const contracts::Wrench& request, const MixerFeedback& measured,
                                   const aerodynamics::AerodynamicEnvironment& environment, const Units& units)
     : mixer_(mixer), request_(request), environment_(environment), units_(units), compact_(mixer.IsCompact(request, measured, environment)),
@@ -216,6 +228,8 @@ WrenchMixer::TrimSweep::TrimSweep(const WrenchMixer& mixer, const contracts::Wre
     throw std::invalid_argument("Invalid trim rotor count.");
   const double density_ratio = environment_.air_density_kgpm3 / 1.225;
   if (compact_) {
+    bounds_ = mixer_.bounds_;
+    mixer_.LimitLiftRotors(measured.fixed_lift_limit, bounds_.lower, bounds_.upper);
     nacelles_ = compact::Nacelles(mixer_.geometry_, measured.rotor_rotations, density_ratio);
     request_scaled_ = compact::Scaled(request_, mixer_.geometry_);
     relative_velocity_ned_ = measured.velocity_ned_mps - environment_.wind_velocity_ned_mps;
@@ -241,14 +255,14 @@ WrenchMixer::TrimSweep::View WrenchMixer::TrimSweep::LookAt(const foundation::ma
 
 void WrenchMixer::TrimSweep::Judge(View& view, const compact::Miss& miss) const {
   view.least_residual_squared = std::max(view.least_residual_squared,
-      miss.LeastResidualSquared(mixer_.geometry_, mixer_.bounds_, view.glimpse, units_.force_n, units_.moment_nm));
+      miss.LeastResidualSquared(mixer_.geometry_, bounds_, view.glimpse, units_.force_n, units_.moment_nm));
 }
 
 void WrenchMixer::TrimSweep::At(const foundation::math::Quaternion& attitude, WrenchAllocation& result) {
   if (compact_) {
     if (!attitude.IsFinite()) throw std::invalid_argument("Invalid allocation feedback dimensions.");
     const compact::Condition condition(mixer_.geometry_, nacelles_, relative_velocity_ned_, moving_, environment_, attitude, foundation::math::UnitRotation(attitude));
-    return mixer_.AllocateCompact(condition, request_, request_scaled_, 0., mixer_.bounds_, true, result);
+    return mixer_.AllocateCompact(condition, request_, request_scaled_, 0., bounds_, true, result);
   }
   feedback_.body_to_ned = attitude;
   mixer_.AllocateInto(request_, feedback_, 0., false, environment_, full_power_, result);
@@ -261,7 +275,7 @@ bool WrenchMixer::TrimSweep::At(const View& view, WrenchAllocation& result) {
   }
   const auto& airframe = mixer_.geometry_;
   const compact::Condition condition(airframe, nacelles_, relative_velocity_ned_, moving_, environment_, view.attitude, view.body_to_ned);
-  mixer_.AllocateCompact(condition, request_, request_scaled_, 0., mixer_.bounds_, false, result);
+  mixer_.AllocateCompact(condition, request_, request_scaled_, 0., bounds_, false, result);
   if (!judges_) return false;
   const auto force = result.residual.force_ned_n, moment = result.residual.torque_body_nm;
   const double residual_squared = std::max(force.NormSquared() / (units_.force_n * units_.force_n), moment.NormSquared() / (units_.moment_nm * units_.moment_nm));
@@ -273,9 +287,9 @@ bool WrenchMixer::TrimSweep::At(const View& view, WrenchAllocation& result) {
   const double vertical = airframe.vertical_priority * airframe.vertical_priority;
   auto force_body = condition.NedToBody().Of({force.x, force.y, force.z * vertical}) / (airframe.force_scale * airframe.force_scale),
        torque_body = moment / (airframe.moment_scale * airframe.moment_scale);
-  compact::DropDamping(airframe, nacelles_, mixer_.bounds_, view.glimpse, result.commands, force_body, torque_body);
-  const compact::Miss miss(airframe, nacelles_, mixer_.bounds_, force_body, torque_body);
-  telling_ = miss.LeastResidualSquared(airframe, mixer_.bounds_, view.glimpse, units_.force_n, units_.moment_nm) > .1 * residual_squared;
+  compact::DropDamping(airframe, nacelles_, bounds_, view.glimpse, result.commands, force_body, torque_body);
+  const compact::Miss miss(airframe, nacelles_, bounds_, force_body, torque_body);
+  telling_ = miss.LeastResidualSquared(airframe, bounds_, view.glimpse, units_.force_n, units_.moment_nm) > .1 * residual_squared;
   if (telling_) misses_[missed_++ % misses_.size()] = miss;
   return telling_;
 }
@@ -290,6 +304,7 @@ WrenchAllocation WrenchMixer::Allocate(const contracts::Wrench& requested,
   const auto& environment = model_.environment;
   if (tilt >= 0 && tilt <= 1 && IsCompact(requested, feedback, environment)) {
     auto bounds = bounds_;
+    LimitLiftRotors(feedback.fixed_lift_limit, bounds.lower, bounds.upper);
     if (rotor_cutoff) std::fill_n(bounds.lower, geometry_.rotors, 0.0), std::fill_n(bounds.upper, geometry_.rotors, 0.0);
     const compact::Nacelles nacelles(geometry_, feedback.rotor_rotations, environment.air_density_kgpm3 / 1.225);
     const compact::Condition condition(geometry_, nacelles, feedback.velocity_ned_mps - environment.wind_velocity_ned_mps,
@@ -328,6 +343,7 @@ void WrenchMixer::AllocateInto(const contracts::Wrench& requested, const MixerFe
     lower.push_back(rotor_cutoff ? 0.0 : lim.minimum_rotor_output);
     upper.push_back(rotor_cutoff ? 0.0 : lim.maximum_rotor_output);
   }
+  LimitLiftRotors(feedback.fixed_lift_limit, lower, upper);
   for (const auto& s : model_.surfaces) {
     indices.push_back(s.command_index);
     lower.push_back(lim.minimum_control_output); upper.push_back(lim.maximum_control_output);

@@ -51,6 +51,7 @@ struct MixerFeedback {
   foundation::math::Vector3 velocity_ned_mps;
   std::vector<foundation::math::Quaternion> rotor_rotations;
   std::vector<double> surface_angles_rad;
+  double fixed_lift_limit{1.0};
 };
 struct WrenchAllocation {
   std::vector<double> commands;
@@ -103,6 +104,7 @@ class WrenchMixer final {
     const aerodynamics::AerodynamicEnvironment environment_;
     const Units units_;
     bool compact_{}, judges_{};
+    compact::Bounds bounds_;
     compact::Nacelles nacelles_;
     compact::Six request_scaled_{};
     foundation::math::Vector3 relative_velocity_ned_{};
@@ -130,12 +132,14 @@ class WrenchMixer final {
   [[nodiscard]] bool IsCompact(const contracts::Wrench& requested, const MixerFeedback& feedback,
                                const aerodynamics::AerodynamicEnvironment& environment) const;
  private:
+  void LimitLiftRotors(double limit, std::span<double> lower, std::span<double> upper) const;
   void AllocateInto(const contracts::Wrench& requested, const MixerFeedback& feedback,
                     double tilt, bool rotor_cutoff, const aerodynamics::AerodynamicEnvironment& environment,
                     std::span<const actuation::RotorOutput> full_power, WrenchAllocation& out) const;
   void AllocateCompact(const compact::Condition& condition, const contracts::Wrench& requested, const compact::Six& requested_scaled,
                        double tilt, const compact::Bounds& bounds, bool marks, WrenchAllocation& out) const;
   WrenchMixerModel model_;
+  std::vector<std::size_t> lift_rotors_;
   std::vector<actuation::RotorActuator> rotors_;
   std::vector<aerodynamics::CheckedSurface> surfaces_;
   compact::Geometry geometry_;

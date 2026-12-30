@@ -190,6 +190,33 @@ void CheckCompactAllocation(const WrenchMixerModel& model, bool right_angles) {
   };
   Require(judges(5.) == right_angles && !judges(-5.) && !judges(0.) && !judges(std::numeric_limits<double>::quiet_NaN()),
           "a sweep knows whether it can judge");
+  // A fixed lift motor may be limited below normal idle. Apply the same
+  // limit in the fast path, the general path and both trim searches. A
+  // tilting rear propulsor (e.g. Joby) must remain available throughout.
+  compact.SetEnvironment(model.environment);
+  general.SetEnvironment(model.environment);
+  const aerodt::engine::contracts::Wrench lift{.force_ned_n = {0., 0., -model.force_scale_n}};
+  const auto unbounded = compact.Allocate(lift, level, 0.);
+  for (const double limit : {0., .005, .24, 1.}) {
+    level.fixed_lift_limit = limit;
+    const auto actual = compact.Allocate(lift, level, 0.);
+    const auto expected = general.Allocate(lift, level, 0.);
+    Require(SameCommands(actual.commands, expected.commands), "same availability in the general allocator");
+    WrenchAllocation trimmed;
+    WrenchMixer::TrimSweep(compact, lift, level).At(level.body_to_ned, trimmed);
+    Require(SameCommands(trimmed.commands, actual.commands), "trim respects the lift limit");
+    WrenchMixer::TrimSweep(general, lift, level).At(level.body_to_ned, trimmed);
+    Require(SameCommands(trimmed.commands, expected.commands), "general trim respects the lift limit");
+    for (std::size_t i = 0; i < model.rotors.size(); ++i) {
+      const bool tilted = std::any_of(model.tilts.begin(), model.tilts.end(),
+                                      [i](const auto& hinge) { return hinge.rotor_index == i; });
+      const double command = actual.commands[model.rotors[i].command_index];
+      Require(tilted ? command >= model.limits.minimum_rotor_output : command <= limit,
+              "only non-tilting rotors can stop below idle");
+    }
+    if (limit == 1. || model.tilts.size() == model.rotors.size())
+      Require(SameCommands(unbounded.commands, actual.commands), "normal allocation remains unchanged");
+  }
 }
 // A package may also name an upward direction that leans forward. The angle of the flow at such a surface jumps where the
 // air comes from straight ahead, so that no least residual can be told.

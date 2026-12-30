@@ -22,6 +22,8 @@ struct VelocityYawRateGoalNed {
   double yaw_rate_body_radps{};
 };
 
+enum class ManualWingControl { none, hold_course, turn };
+
 struct VelocityYawAngleGoalNed {
   foundation::math::Vector3 velocity_ned_mps{};
   double yaw_angle_ned_rad{};
@@ -30,6 +32,10 @@ struct VelocityYawAngleGoalNed {
   bool allow_rotor_tilt_assist{false};
   // A slow fly-through corner still needs forward thrust; a hold or final reversal does not.
   bool rotor_supported_turn{false};
+  // Course hold after centring the stick is still hand-flown.
+  ManualWingControl manual_wing{ManualWingControl::none};
+  // Normalized output available from non-tilting lift motors.
+  double fixed_lift_limit{1.0};
 };
 
 }  // namespace aerodt::engine::simulation::control::simple_flight

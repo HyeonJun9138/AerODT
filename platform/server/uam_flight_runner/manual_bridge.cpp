@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "aerodt/engine/runtime/uam_vehicle_runtime.hpp"
@@ -16,6 +18,7 @@
 #endif
 using namespace aerodt::engine;
 namespace {
+using simulation::control::simple_flight::ManualWingControl;
 constexpr double pi=3.141592653589793,dt=.004;
 thread_local std::string failure;
 struct Manual {
@@ -30,8 +33,10 @@ struct Manual {
  ActuatorTelemetry actuators;
  static constexpr double goal_lead=5;       // m/s, a little more than the goal is ahead while the aircraft brakes as asked (4.3)
  static constexpr double hand_back_speed=7; // m/s, with which some travel is still asked for; in 12 m/s of wind the stick can fly it
- bool wing_assist{},allocates{};
- double wing_heading{},wing_speed{};
+ bool wing_assist{},allocates{},turning{};
+ double wing_heading{},wing_speed{},nose_heading{},rollout_s{};
+ double minimum_tilt_deg{};
+ std::optional<double> lift_restart_s;
  simulation::control::simple_flight::ManualVerticalController vertical_controller;
  // Manual cruise convenience: capture altitude only with a centred pitch
  // stick. The controller commands elevator/attitude, never edits motion.
@@ -61,6 +66,15 @@ struct Manual {
   auto c=runtime::LoadAeroDTAirTaxiRuntimeConfig();
   c.flight_weather = weather;
   ApplySelectedVehicleConfig(c);
+  const auto& pilot = c.simple_flight.manual_control;
+  for (double gain : {pilot.wing_roll_response, pilot.wing_pitch_response,
+                      c.simple_flight.model_based.horizontal_velocity_gain_per_s})
+   if (!std::isfinite(gain) || gain <= 0.) throw std::invalid_argument("Invalid manual wing response");
+  if (const auto& lift = pilot.lift_pair; lift &&
+      (!(lift->forward_ramp_start_deg >= 0. && lift->forward_ramp_start_deg < 90.) ||
+       !(lift->reverse_throttle_start_s >= 0.) || !std::isfinite(lift->reverse_throttle_start_s) ||
+       !(lift->reverse_throttle_ramp_s > 0.) || !std::isfinite(lift->reverse_throttle_ramp_s)))
+   throw std::invalid_argument("Invalid lift pair schedule");
   c.sensors.sampled=false;c.front_tilt_control.report_wing_lift=false;c.report_rotor_vectors=false; // no output of this library holds them
   operating_speed=c.simple_flight.manual_control.cruise_reference_speed_mps;
   c.simple_flight.model_based.transition_by_air_speed=true; // a hand leaves for the wing when the air carries it
@@ -71,6 +85,65 @@ struct Manual {
   if (weather) vertical_thrust *= weather->AtHeight(0).air_density_kgpm3 / 1.225;
   if(vertical_thrust>0)hover_collective=c.fast_physics.mass_kg*c.fast_physics.gravity_ned_mps2.Norm()/vertical_thrust;
   vehicle=std::make_unique<runtime::UamVehicleRuntime>(std::move(c));origin=vehicle->State().position_ned_m.z;}
+ // A turn on the wing requests lateral acceleration. Integrating the pedal
+ // rate into an absolute heading accumulated turns the aircraft could not
+ // fly, eventually asking the transition controller to brake and tilt back.
+ // TrackVelocity sees gain * (wanted - current) in the direction across
+ // the track. Give it just that much lead, relative to the track flown now.
+ double manual_cross_speed(double yaw, double north, double east, double roll) {
+  const auto& cfg = vehicle->Config();
+  const auto& tuning = cfg.simple_flight.model_based;
+  const double speed = std::hypot(north, east);
+  const double bank = std::tan(stick_roll * .12) * cfg.fast_physics.gravity_ned_mps2.Norm();
+  const double limit = cfg.turn_lateral_acceleration_mps2 > 0 ? cfg.turn_lateral_acceleration_mps2 :
+      tuning.horizontal_acceleration_limit_mps2;
+  const double lateral = std::clamp(bank + stick_yaw * limit, -limit, limit);
+  const bool active = std::abs(lateral) > .01 * limit;
+  if (!active && !turning) return 0.;
+  // A pilot can take over in the middle of an automatic turn. Capture
+  // the course on rollout, otherwise the hold banks back towards the
+  // course flown at the instant the pilot took over.
+  if (!turning) nose_heading = yaw;
+  // A steady wind can require nonzero bank even on a straight track.
+  // Do not keep recapturing the drift while waiting for perfect wings level.
+  rollout_s = active ? 0. : rollout_s + dt;
+  turning = active || (speed >= 15. && rollout_s < 2. && std::abs(roll) > .01);
+  // At very low speed a track is undefined. Steer the nose until forward
+  // motion establishes a course, including on the way back to the hover.
+  const double share = std::clamp((speed - 6.) / 9., 0., 1.);
+  const double course = std::atan2(east, north);
+  if (share == 1.) {
+   wing_heading = course;
+   nose_heading = yaw;
+  } else {
+   const double rate = stick_yaw * .21 + bank / 15.;
+   const double error = std::remainder(nose_heading - yaw, 2*pi);
+   nose_heading = std::remainder(yaw + std::clamp(error + rate * dt, -.15, .15), 2*pi);
+   wing_heading = nose_heading + share * std::remainder(course - nose_heading, 2*pi);
+  }
+  // Add a perpendicular component. Rotating the entire speed vector
+  // would also command braking in every turn.
+  return active ? share * lateral / tuning.horizontal_velocity_gain_per_s : 0.;
+ }
+ // The measured slower hinge governs conversion. Only a fully stopped
+ // lift pair has to wait for its restart on the way back to the hover.
+ double lift_available(bool requested) {
+  const auto& schedule = vehicle->Config().simple_flight.manual_control.lift_pair;
+  if (!schedule) return 1.;
+  if (requested) {
+   if (minimum_tilt_deg >= 90. - 1e-6) {
+    lift_restart_s = 0.;
+    return 0.;
+   }
+   lift_restart_s.reset();
+   return std::clamp((90. - minimum_tilt_deg) / (90. - schedule->forward_ramp_start_deg), 0., 1.);
+  }
+  if (!lift_restart_s) return 1.;
+  const double fraction = (*lift_restart_s - schedule->reverse_throttle_start_s) / schedule->reverse_throttle_ramp_s;
+  if (fraction >= 1.) lift_restart_s.reset();
+  else *lift_restart_s += dt;
+  return std::clamp(fraction, 0., 1.);
+ }
  void advance(const double* input,int steps){
   if(failed)throw std::runtime_error("reset required");
   for(int n=0;n<steps;n++){
@@ -149,7 +222,7 @@ struct Manual {
     if(taxi)return vehicle->AdvanceGroundAssist(-input[2]*3.0,input[1]*3.0,input[4]*.21,origin+plane,collective);
     if(!manual.physical_attitude)return vehicle->Advance(controls,ground.Observe(s));
     const double yaw=std::atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));
-    if(requested&&!wing_assist){wing_assist=true;hold_down=s.position_ned_m.z;wing_heading=yaw;wing_speed=std::hypot(v.x,v.y);}
+    if(requested&&!wing_assist){wing_assist=true;turning=false;hold_down=s.position_ned_m.z;wing_heading=yaw;wing_speed=std::hypot(v.x,v.y);}
     if(input[0]==0&&!guided)wing_assist=false; // Zero remains explicit motor cutoff.
     if(wing_assist){
      // Reuse H2's force-balanced transition/cruise controller. The pilot
@@ -161,14 +234,17 @@ struct Manual {
      // is asked for: with 10 m/s of way left and wind from the side an AMVLab could not hold that heading, refused every attitude
      // that would brake and flew on. In 31 of 264 ways back it had not stopped after two minutes.
      if(!requested&&allocates)wing_speed=std::max(wing_speed,std::hypot(v.x,v.y)-goal_lead);
-     if(guided){wing_heading=guidance_heading;hold_down=guidance_down;}
-     else wing_heading=std::remainder(wing_heading+dt*(stick_yaw*.21+
-       std::tan(stick_roll*.12)*cfg.fast_physics.gravity_ned_mps2.Norm()/std::max(15.,std::hypot(v.x,v.y))),2*pi);
+     if(guided){wing_heading=guidance_heading;hold_down=guidance_down;turning=true;nose_heading=yaw;rollout_s=0.;}
+     const double across = guided ? 0. : manual_cross_speed(yaw, v.x, v.y, roll);
+     const double north = std::cos(wing_heading), east = std::sin(wing_heading);
      double down_speed=std::clamp((hold_down-s.position_ned_m.z)*.35,-2.,2.);
      if(!guided&&std::abs(stick_pitch)>.035){down_speed=-stick_pitch*4;hold_down=s.position_ned_m.z;}
      simulation::control::simple_flight::VelocityYawAngleGoalNed goal{
-      .velocity_ned_mps={wing_speed*std::cos(wing_heading),wing_speed*std::sin(wing_heading),down_speed},
-      .yaw_angle_ned_rad=wing_heading};
+      .velocity_ned_mps={wing_speed*north - across*east, wing_speed*east + across*north, down_speed},
+      .yaw_angle_ned_rad=wing_heading,
+      .manual_wing=!requested || guided ? ManualWingControl::none :
+          (turning ? ManualWingControl::turn : ManualWingControl::hold_course),
+      .fixed_lift_limit=lift_available(requested)};
      auto result=vehicle->AdvanceVelocityGoal(goal,requested,ground.Observe(s));
      collective=result.controller_output.throttle;tilt=result.controller_output.tilt;
      allocates=bool(result.allocation);
@@ -201,6 +277,11 @@ struct Manual {
    for(const auto&r:tick.rotors)rotor+=r.value.rotating_speed_radps;
    if(!tick.rotors.empty())rotor/=tick.rotors.size();
    actual_tilt=MeanTiltMagnitudeRad(tick)*180/pi;
+   if (manual.lift_pair) {
+    minimum_tilt_deg=actual_tilt;
+    for (const auto& hinge : tick.tilts)
+     minimum_tilt_deg=std::min(minimum_tilt_deg, std::abs(hinge.value.angle_rad)*180/pi);
+   }
    const auto&next=vehicle->State();if(!next.position_ned_m.IsFinite()||!next.linear_velocity_ned_mps.IsFinite()||next.linear_velocity_ned_mps.Norm()>150){failed=true;throw std::runtime_error("manual flight outside simulation envelope");}
   }
  }

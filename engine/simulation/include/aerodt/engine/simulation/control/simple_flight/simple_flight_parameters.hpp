@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -43,6 +44,12 @@ struct ManualVerticalParameters {
   double maximum_collective{0.35};
 };
 
+struct LiftPairSchedule {
+  double forward_ramp_start_deg;
+  double reverse_throttle_start_s;
+  double reverse_throttle_ramp_s;
+};
+
 struct ManualControlParameters {
   // Disabled for the preserved 10 kg manual bridge.
   bool physical_attitude{};
@@ -50,6 +57,9 @@ struct ManualControlParameters {
   double cruise_reference_speed_mps{80.0};
   double neutral_brake_gain_per_s{};
   double maximum_brake_angle_rad{};
+  double wing_roll_response{1.0};
+  double wing_pitch_response{1.0};
+  std::optional<LiftPairSchedule> lift_pair;
 };
 
 // Physical-unit guidance settings; opt-in controller only, legacy gains untouched.
