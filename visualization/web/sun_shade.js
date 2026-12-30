@@ -278,12 +278,20 @@ export class SunShade {
   // The level frame the pictures lie in: x towards the sun along the ground, y to its left, and up.
   aim(toLight, up) {
     const {C, scene} = this, c3 = C.Cartesian3, eye = scene.camera.positionWC, old = this.frame;
-    if (old && c3.distance(eye, old.origin) < this.reach && c3.angleBetween(toLight, old.sun) < SUN_MOVED) return;
-    const place = scene.camera.positionCartographic, ground = scene.globe?.getHeight?.(place);
-    const origin = c3.fromRadians(place.longitude, place.latitude, Number.isFinite(ground) ? Math.round(ground) : 40, undefined, new c3());
+    const place = scene.camera.positionCartographic;
+    if (old && c3.angleBetween(toLight, old.sun) < SUN_MOVED) {
+      if (c3.distance(eye, old.origin) < this.reach) return;
+      // Reach is distance along the land. A portrait overview can be
+      // >50 km above a 24 km frame even when the camera never moves.
+      const below = c3.fromRadians(place.longitude, place.latitude, old.height, undefined, this.below ??= new c3());
+      if (c3.distance(below, old.origin) < this.reach) return;
+    }
+    const ground = scene.globe?.getHeight?.(place);
+    const height = Number.isFinite(ground) ? Math.round(ground) : 40;
+    const origin = c3.fromRadians(place.longitude, place.latitude, height, undefined, new c3());
     const high = c3.clone(up, new c3()), y = c3.normalize(c3.cross(high, toLight, new c3()), new c3()), x = c3.cross(y, high, new c3());
     const rise = c3.dot(toLight, high);
-    this.frame = {origin, x, y, up: high, sun: c3.clone(toLight, new c3()), tangent: Math.max(.05, rise / Math.sqrt(Math.max(1e-6, 1 - rise * rise)))};
+    this.frame = {origin, height, x, y, up: high, sun: c3.clone(toLight, new c3()), tangent: Math.max(.05, rise / Math.sqrt(Math.max(1e-6, 1 - rise * rise)))};
     this.job = null; this.lookedAt = -Infinity;
   }
   // A world place in the frame: metres along x and y, and height.

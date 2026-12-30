@@ -62,6 +62,8 @@ export function stickPosition(x, y, radius) {
   return {x:x*gain, y:y*gain};
 }
 
+const MAX_SAMPLE_AGE_MS=180;
+
 export class TouchSticks {
   constructor({document, target=document.defaultView, onChange, canMove=()=>true, label}) {
     this.target=target;
@@ -92,7 +94,7 @@ export class TouchSticks {
         pad.cy=box.top+box.height/2;
         pad.radius=Math.min(box.width,box.height)*.36;
         disc.setAttribute('data-held','true');
-        this.move(pad,e);
+        this.move(pad,e,true);
       };
       disc.onpointermove=e=>{
         if (pad.id!==e.pointerId) return;
@@ -106,6 +108,10 @@ export class TouchSticks {
       return pad;
     });
     this.reset=()=>this.cancel();
+    this.finish=e=>{
+      const pad=this.pads.find(item=>item.id!==null && item.id===e.pointerId);
+      if (pad) this.release(pad);
+    };
     this.visibility=()=>{if (document.hidden) this.cancel();};
     this.events=['blur','pagehide','resize','orientationchange'];
     this.mark(...HOVER_MARKS);
@@ -148,11 +154,31 @@ export class TouchSticks {
     if (!value) this.cancel();
     const listen=value?'addEventListener':'removeEventListener';
     for (const event of this.events) this.target?.[listen]?.(event,this.reset);
+    for (const event of ['pointerup','pointercancel']) this.target?.[listen]?.(event,this.finish,true);
     this.document[listen]?.('visibilitychange',this.visibility);
     for (const {disc} of this.pads) disc.setAttribute('aria-disabled',String(!value));
   }
 
-  move(pad,e) {
+  move(pad,e,start=false) {
+    // Do not replay a drag queued behind a slow frame. Releases are always
+    // accepted, including a capture lost outside the disc or behind a menu.
+    const clock=this.target?.performance;
+    const at=e.timeStamp>1e12 ? e.timeStamp-clock?.timeOrigin : e.timeStamp;
+    if (clock && Number.isFinite(at) && clock.now()-at>MAX_SAMPLE_AGE_MS) {
+      // A late first press may still be held without another move. Keep
+      // only its latest position, never a replay of the drag.
+      if (start) {
+        const pending=pad.pending={clientX:e.clientX,clientY:e.clientY};
+        this.whenResponsive(()=>pad.pending===pending,()=>{
+          if (pad.disc.hasPointerCapture?.(pad.id)) this.move(pad,pending);
+          else this.release(pad);
+        });
+      } else if (pad.pending) {
+        pad.pending.clientX=e.clientX;pad.pending.clientY=e.clientY;
+      }
+      return;
+    }
+    pad.pending=null;
     const {x,y}=stickPosition(e.clientX-pad.cx,pad.cy-e.clientY,pad.radius);
     if (pad.x===x && pad.y===y) return;
     pad.x=x;pad.y=y;
@@ -165,18 +191,58 @@ export class TouchSticks {
     if (pad.id===null) return;
     const id=pad.id;
     pad.id=null;
+    pad.pending=null;
     pad.x=pad.y=0;
     this.caption(pad);
     pad.disc.removeAttribute('data-held');
     pad.thumb.style.transform='';
     if (pad.disc.hasPointerCapture?.(id)) pad.disc.releasePointerCapture(id);
-    if (notify) this.emit();
+    if (!notify) return;
+    if (this.pads.some(item=>item.id!==null) && !this.confirm()) this.onChange(null);
+    else this.emit();
   }
 
   emit() {
+    this.resumeCheck=null;
+    this.confirmedAt=this.target?.performance?.now();
     const [left,right]=this.pads;
     this.onChange(left.id===null && right.id===null ? null :
       {lx:left.x,ly:left.y,rx:right.x,ry:right.y});
+  }
+
+  // A delayed timer and several animation frames can precede pointerup.
+  // Keep a timed-out stick neutral for a full interval of responsive frames.
+  // Fresh physical movement and releases still take effect immediately.
+  confirm() {
+    if (this.resumeCheck) return false;
+    if (!this.pads.some(pad=>pad.id!==null)) return true;
+    const now=this.target?.performance?.now();
+    if (now-this.confirmedAt>=MAX_SAMPLE_AGE_MS) {
+      const check=this.resumeCheck={};
+      this.whenResponsive(()=>this.resumeCheck===check,()=>{
+        for (const pad of this.pads) {
+          if (pad.id!==null && !pad.disc.hasPointerCapture?.(pad.id)) this.release(pad,false);
+        }
+        this.emit();
+      });
+      return false;
+    }
+    this.confirmedAt=now;
+    return true;
+  }
+
+  whenResponsive(current,resume) {
+    let since=this.target.performance.now(),last=since;
+    const check=()=>{
+      if (!current()) return;
+      if (!this.enabled || !this.canMove() || this.document.hidden) {this.cancel();return;}
+      const frame=this.target.performance.now();
+      if (frame-last>=MAX_SAMPLE_AGE_MS) since=frame;
+      last=frame;
+      if (frame-since<MAX_SAMPLE_AGE_MS) this.target.requestAnimationFrame(check);
+      else resume();
+    };
+    this.target.requestAnimationFrame?.(check);
   }
 
   cancel() {

@@ -617,10 +617,7 @@ export class SceneAtmosphere {
       const fragmentShader=atmosphereShader({groundDepth:ground,...options}),prep=prepareAirProgram(this.C,this.scene,fragmentShader);
       return prep&&{...prep,fragmentShader,key,since:this.now()};
     };
-    // A computer that meets the whole air of a city for the first time works on it for half a minute (29 to 45 s
-    // measured 2026-12-30; about a second from the browser's own store). The sky and the haze alone take it half a
-    // second: they stand in, the map opens with them, and the whole takes over once it is there. From far above they
-    // are all there is to draw.
+    // Creating the two commands does not start the driver. chooseProgram starts a link on first use.
     if(this.streets)this.plain=program(`plain ${key}`,{above:true});
     const whole=program(key,{streets:Boolean(this.streets)});
     // Back to the way the ground was read before the last request was ready: it is on the screen still.
@@ -639,9 +636,13 @@ export class SceneAtmosphere {
   chooseProgram(height){
     const {plain,pendingProgram:pending}=this,ready=program=>Boolean(program&&(program.ready||=program.warm()));
     const high=this.high=Boolean(plain)&&height>PLAIN_ABOVE_M[this.high?0:1];
-    if(ready(pending)){
+    // On D3D11 a cold city program can keep frame destruction waiting for 30 s,
+    // even with parallel compilation. An overview uses only the sky and haze.
+    // Keep the close-up program idle there, including during a 2D map opening.
+    const overview=high||Boolean(plain&&this.scene.mode!==undefined&&this.scene.mode!==this.C.SceneMode?.SCENE3D);
+    if(!overview&&ready(pending)){
       // It is taken between two frames: this one is being drawn.
-      if(!high&&this.stage&&this.beforeWhole&&!pending.held){
+      if(this.stage&&this.beforeWhole&&!pending.held){
         if(pending.held===undefined){
           pending.held=false;
           globalThis.setTimeout(()=>{
@@ -651,12 +652,14 @@ export class SceneAtmosphere {
         }
       }else{this.whole=pending;this.pendingProgram=null;}
     }
-    if(this.pendingProgram||plain&&!plain.ready)this.scene.requestRender?.();
-    const next=high||!this.stage&&this.pendingProgram&&this.now()-pending.since>STAND_IN_MS?plain:this.whole;
-    if(next&&next.key!==this.stageKey&&ready(next))this.install(next);
+    const next=overview||!this.stage&&this.pendingProgram&&this.now()-pending.since>STAND_IN_MS?plain:this.whole;
+    const changing=next&&next.key!==this.stageKey;
+    if(changing&&ready(next))this.install(next);
+    if((!overview&&this.pendingProgram)||(changing&&!next.ready))this.scene.requestRender?.();
   }
   // Only the plain one is on screen: no street, no wave, no wall is drawn here.
   get plainShown(){return Boolean(this.stage&&this.plain&&this.stageKey===this.plain.key);}
+  get preparingCity(){return Boolean(this.pendingProgram&&!this.high&&this.plainShown&&this.stage.enabled);}
   install({key,fragmentShader}){
     const stages=this.scene.postProcessStages,v=this.values,above=key===this.plain?.key;
     this.handed=Boolean(this.stage);

@@ -10,8 +10,10 @@ const repo=path=>new URL(`../../../${path}`,import.meta.url);
 test('the scenario page is wired into the shell under 운용 설계',()=>{
   const app=readFileSync(web('app.js'),'utf8'),language=readFileSync(web('shell/home_language.js'),'utf8');
   const tasks=readFileSync(web('domains/workspace_tasks.js'),'utf8');
-  assert.ok(app.includes(`odt_scenario:()=>import('../../solutions/satellite/verification/ui/odt/scenario/odt_scenario_studio.js')`),'loader');
-  assert.ok(app.includes('odt_scenario:host=>pageModules.odt_scenario()\n      .then(({OdtScenarioStudio})=>new OdtScenarioStudio({document,window,host}).start())'),'page');
+  const studies=readFileSync(web('shell/study_pages.js'),'utf8');
+  assert.ok(app.includes('...studyModules')&&app.includes('...studyPages'));
+  assert.ok(studies.includes(`odt_scenario: () => import('../../../solutions/satellite/verification/ui/odt/scenario/odt_scenario_studio.js')`),'loader');
+  assert.ok(studies.includes('odt_scenario: host => studyModules.odt_scenario().then(({OdtScenarioStudio}) => new OdtScenarioStudio({document,window,host}).start())'),'page');
   assert.match(tasks,/odt_scenario:\['space_design','운용 시나리오',/);
   assert.ok(language.includes(`'satellite/orbit_sim/scenario': [`),'English name');
 });

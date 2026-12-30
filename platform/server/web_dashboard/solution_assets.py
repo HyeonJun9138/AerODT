@@ -9,6 +9,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import RedirectResponse
 
 from communication.web.script_addresses import ScriptAddresses
+from communication.web.script_bundles import ScriptBundle
 from communication.web.visual_static import RevalidatedStaticFiles
 
 
@@ -85,7 +86,8 @@ def mount_solution_assets(app, root, cache_bytes):
     # excludes profiles, Python models and private server data.
     directories = {route.current[1:]: root / route.current[1:] for route in routes if not route.file}
     files = {route.current[1:]: root / route.current[1:] for route in routes if route.file}
-    web_files = RevalidatedStaticFiles(directory=web, check_dir=False, cache_bytes=cache_bytes,
+    bundle = ScriptBundle.load(root / "data/workspace/build/web_modules/public")
+    web_files = RevalidatedStaticFiles(directory=web, check_dir=False, cache_bytes=cache_bytes, bundle=bundle,
                                        mounted_directories=directories, mounted_files=files)
     app.mount("/static", LegacySolutionAssets(web_files, routes), name="static")
     # CSS assets and worker imports use filesystem-relative paths. Main-realm
@@ -93,7 +95,12 @@ def mount_solution_assets(app, root, cache_bytes):
     app.mount("/platform/web", LegacySolutionAssets(web_files, routes), name="web_resources")
     app.mount("/solutions", SolutionAssets(web_files, routes), name="solution_resources")
     # /static comes first: it is the address the import map gives the files of /platform/web.
-    return ScriptAddresses(
+    scripts = ScriptAddresses(
         {"/static": web, "/platform/web": web, "/visualization": root / "visualization/web",
          "/communication": root / "communication/browser", **{route.current: root / route.current[1:] for route in routes if not route.file}},
-        {route.current: root / route.current[1:] for route in routes if route.file})
+        {route.current: root / route.current[1:] for route in routes if route.file}, bundle=bundle)
+    if bundle:
+        # Read each version once at startup, before concurrent first visits.
+        # Later requests still check for edits and missing chunks.
+        scripts.addresses()
+    return scripts

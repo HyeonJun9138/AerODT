@@ -29,6 +29,112 @@ test('ground keyboard commands transmit without invoking the render loop',()=>{
  session.inFlight--;input.key({code:'ArrowUp'},false);session.sendControls();
  assert.equal(sent.length,5);assert.equal(sent[4].pitch,0);
 });
+function touchTransport(){
+ const input=new ManualFlightInput({target:null});
+ input.setSource('screen');input.start();
+ const sent=[],session=Object.create(ManualFlightSession.prototype);
+ Object.assign(session,{panel:{input,tick:dt=>input.update(dt)},transport:1,
+  socket:{readyState:1,bufferedAmount:0,send:s=>sent.push(JSON.parse(s))},
+  lastControl:performance.now()-50,lastSend:0,lastAck:performance.now(),inFlight:0,sequence:0});
+ return {input,session,sent};
+}
+test('a congested touch socket samples the latest motion and leaves room for an immediate release',()=>{
+ const {input,session,sent}=touchTransport();
+ input.setStick(.25,0);session.sendKey();
+ const first=input.stick.x;
+ session.socket.bufferedAmount=140;
+ for(const x of [.4,.6,.8]){input.setStick(x,0);session.sendControls();}
+ const last=input.stick.x;
+ assert.ok(last>first&&first>0);
+ assert.deepEqual(sent.map(c=>c.roll),[first],'periodic moves cannot fill the outgoing queue');
+ assert.equal(session.inFlight,1);
+ session.socket.bufferedAmount=0;session.sendControls();
+ assert.deepEqual(sent.map(c=>c.roll),[first,last]);
+ session.socket.bufferedAmount=120;
+ input.setStick(0,0);session.sendKey();
+ assert.deepEqual(sent.map(c=>c.roll),[first,last,0]);
+ assert.deepEqual(sent.map(c=>c.sequence),[1,2,3]);
+ session.sendControls();assert.equal(sent.length,3);
+ session.socket.bufferedAmount=0;session.sendControls();
+ assert.equal(sent[3].roll,0);assert.equal(session.inFlight,4);
+ input.destroy();
+});
+
+test('a burst of unanswered idle samples still leaves room for a complete touch gesture',()=>{
+ const {input,session,sent}=touchTransport();
+ for(let i=0;i<8;i++)session.sendControls();
+ assert.equal(session.inFlight,4);
+ input.setLift(.5);session.sendKey();
+ assert.equal(session.keyWaits,false,'the press was not held back by idle messages');
+ assert.equal(session.inFlight,5);
+ session.sendControls();session.sendControls();
+ input.setLift(0);session.sendKey();
+ assert.equal(session.inFlight,6);
+ assert.equal(session.keyWaits,false);
+ input.setLift(.8);session.sendKey();input.setLift(0);session.sendKey();
+ assert.deepEqual(sent.map(s=>s.sequence),[1,2,3,4,5,6]);
+ input.destroy();
+});
+
+test('a lost touch confirmation can send neutral from a timer even behind pending bytes',()=>{
+ const {input,session,sent}=touchTransport();
+ input.setStick(-.7,0);session.sendKey();
+ session.sendControls();session.sendControls();
+ session.socket.bufferedAmount=145;
+ // A sampled timeout has no pointerup to trigger sendKey.
+ input.setStick(0,0);session.sendControls();
+ assert.ok(sent[2].roll<0);
+ assert.equal(sent[3]?.roll,0);
+ input.destroy();
+});
+
+test('delayed replies cannot make a held touch consume the last slot needed by a release',()=>{
+ const {input,session,sent}=touchTransport();
+ input.setStick(.5,0);session.sendKey();
+ for(let i=0;i<9;i++)session.sendControls();
+ assert.equal(session.inFlight,4,'normal traffic uses the original four slots');
+ input.setStick(0,0);session.sendKey();
+ assert.equal(sent.length,5);
+ assert.equal(sent[4].roll,0);
+ assert.equal(session.keyWaits,false);
+ session.sendControls();assert.equal(sent.length,5);
+ input.destroy();
+});
+
+test('both thumbs can lift independently while all replies are delayed',()=>{
+ for(const leftFirst of [false,true]){
+  const {input,session,sent}=touchTransport();
+  input.setStick(.5,0);input.setYaw(-.5);session.sendKey();
+  const roll=sent[0].roll,yaw=sent[0].yaw;
+  assert.ok(roll>0&&yaw<0);
+  for(let i=0;i<8;i++)session.sendControls();
+  if(leftFirst)input.setYaw(0);else input.setStick(0,0);
+  session.sendKey();
+  session.sendControls();
+  input.setYaw(0);input.setStick(0,0);session.sendKey();
+  assert.equal(session.inFlight,6);
+  assert.deepEqual(sent.slice(4).map(s=>[s.roll,s.yaw]),[leftFirst?[roll,0]:[0,yaw],[0,0]]);
+  assert.equal(session.keyWaits,false);
+  input.destroy();
+ }
+});
+
+test('a 200 ms round trip still sustains the 20 Hz clock with one or both sticks held',()=>{
+ for(const count of [0,1,2]){
+  const {input,session,sent}=touchTransport();
+  if(count)input.setStick(.4,0);
+  if(count===2)input.setYaw(.3);
+  session.controlDue=50;
+  for(let t=50;t<=1000;t+=50){
+   if(t>200)session.inFlight--; // one reply per tick after four periods
+   session.sendDueControls(t);
+   assert.equal(sent.length,t/50);
+   assert.ok(session.inFlight<=4);
+  }
+  input.destroy();
+ }
+});
+
 test('render and timer service a single 20 Hz control clock without replaying missed commands',()=>{
  const session=Object.create(ManualFlightSession.prototype),times=[];
  let now=0;

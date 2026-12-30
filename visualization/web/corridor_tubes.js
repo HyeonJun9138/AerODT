@@ -290,6 +290,12 @@ function narrowing({index, length, lines}) {
   return begin;
 }
 
+// Two corners can coincide at an inside seam. Keep the winding while
+// omitting those faces, without a temporary collection per triangle.
+function triangle(indices, a, b, c) {
+  if (a !== b && a !== c && b !== c) indices.push(a, b, c);
+}
+
 // `roads` are {from, to, places, width, nose}: the two ends as {longitude, latitude, height}, the places they stand for (null
 // for an end that is none: the corridor just ends there), the width in metres, and for one that grows narrow towards `to`
 // what it ends with there, {half, rise, melt} in metres. Answers one mesh per road, {positions, normals (east, north, up),
@@ -312,7 +318,15 @@ export function corridorTubes(roads) {
       const wide = Number.isFinite(narrow) ? heightProfile((1 - way) * length / (length - narrow)) : 1, of = (all, end) => (wide < 1 ? end + (all - end) * wide : all);
       const half = of(full, nose?.half), rise = of(riseOf(full), nose?.rise);
       // How much of a corridor to a vertiport is there. Where it runs inside another one it is as whole as that.
-      const there = (px, py) => Math.max(heightProfile((1 - way) * length / nose.melt), ...whole.map(other => heightProfile((other.widest - distance(other, px, py)) / JOINS_M + 1)));
+      const fade = nose ? heightProfile((1 - way) * length / nose.melt) : 1;
+      const there = (px, py) => {
+        let value = fade;
+        for (const other of whole) {
+          if (value === 1) break;
+          value = Math.max(value, heightProfile((other.widest - distance(other, px, py)) / JOINS_M + 1));
+        }
+        return value;
+      };
       // From the right edge over the top to the left one, and the same below: at the corridor's own edge both have one corner.
       const over = [...line.end ? [[0, rise, 0, 1, 0]] : tubeSide(half, rise, Math.min(half, right.far)).reverse().map(([s, up, out, high, lean]) => [-s, up, -out, high, -lean]), ...tubeSide(half, rise, Math.min(half, left.far))];
       const row = [];
@@ -326,10 +340,12 @@ export function corridorTubes(roads) {
       // Two rows in one place are where a neighbour begins or ends: a wall between them would stand across the way.
       if (before && t - before.t > NEAR_M) for (const side of [0, 1]) for (let k = 1; k < over.length; k++) {
         if (over[k][0] === over[k - 1][0] && before.over[k][0] === before.over[k - 1][0]) continue;
-        const [a, b] = [before.row[side][k - 1], before.row[side][k]], [c, d] = [row[side][k - 1], row[side][k]];
+        const a = before.row[side][k - 1], b = before.row[side][k], c = row[side][k - 1], d = row[side][k];
         // Seen from outside its corners run counter-clockwise. On a round end left is outwards, and the way goes round it.
-        for (const corners of (side === 1) !== Boolean(line.end) ? [[a, b, c], [b, d, c]] : [[a, c, b], [b, c, d]]) {
-          if (new Set(corners).size === 3) indices.push(...corners);
+        if ((side === 1) !== Boolean(line.end)) {
+          triangle(indices, a, b, c); triangle(indices, b, d, c);
+        } else {
+          triangle(indices, a, c, b); triangle(indices, b, c, d);
         }
       }
       before = {t, row, over};

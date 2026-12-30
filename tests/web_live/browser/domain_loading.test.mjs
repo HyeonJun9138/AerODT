@@ -41,6 +41,40 @@ function stage(){
   return node;
 }
 const progressOf=node=>Number.parseFloat(node.style.getPropertyValue('--arrival-progress'));
+
+test('one studio can report partial work, never goes back or completes before its first view',async()=>{
+  const time=clock(),node=stage();
+  node.style.setProperty('--arrival-progress','60%');
+  let report,finish;
+  const ready=holdDomainLoading({stage:node,tasks:[{label:'Page',run:tell=>new Promise(resolve=>{report=tell;finish=resolve;})}],...time});
+  await time.advance(2200);
+  report(.5,'Model');await time.advance(100);
+  assert.equal(progressOf(node),80);
+  const bar=node.querySelector('.domain-arrival__progress');
+  assert.equal(bar.getAttribute('role'),'progressbar');
+  assert.equal(bar.getAttribute('aria-valuenow'),'80');
+  assert.equal(statusOf(node),'Model');
+  report(.2);report(NaN);await time.advance(100);assert.equal(progressOf(node),80);
+  report(1);await time.advance(100);assert.ok(progressOf(node)<100);
+  finish();await time.advance(120);assert.equal((await ready).complete,true);
+  assert.equal(bar.getAttribute('aria-valuenow'),'100');
+  report(.7,'Late');assert.equal(statusOf(node),DOMAIN_LOADING_WORDS.ko.ready);
+});
+
+test('a rejected first view does not announce success and pagehide releases a pending hold',async()=>{
+  const time=clock(),node=stage(),events=new Map();
+  const ready=holdDomainLoading({stage:node,tasks:[{label:'Model',run:async()=>{throw Error('offline');}}],...time});
+  await time.advance(2100);assert.equal((await ready).complete,false);
+  assert.ok(progressOf(node)<100);assert.notEqual(statusOf(node),DOMAIN_LOADING_WORDS.ko.ready);
+  node.ownerDocument={defaultView:{
+    addEventListener(type,fn){events.set(type,fn);},removeEventListener(type){events.delete(type);},
+  }};
+  let ended;
+  const wait=holdDomainLoading({stage:node,tasks:[{label:'Map',run:()=>new Promise(()=>{})}],...time}).then(v=>{ended=v;});
+  await time.advance(200);events.get('pagehide')();await settle();
+  assert.equal(ended?.complete,false);assert.equal(time.timers.length,0);assert.equal(events.size,0);
+  await wait;
+});
 const statusOf=node=>node.querySelector('.domain-arrival__status').textContent;
 
 test('a domain prepares the pages its ready modes open, and its own data',async()=>{

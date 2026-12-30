@@ -8,7 +8,7 @@ const neutral = {forward: 0, right: 0, climb: 0, yaw: 0};
 const pullUp = {type: 'input', input: {...neutral, climb: 1}};
 const release = {type: 'input', input: neutral};
 
-function flightWorker() {
+function flightWorker(options={}) {
   let elapsed = 0, timerId = 0, socket;
   const timers = new Map(), wire = [], events = [];
   const scope = {
@@ -34,7 +34,7 @@ function flightWorker() {
   }
   bindVdtPilotWorker(scope, Socket);
   const post = data => scope.onmessage({data});
-  post({type: 'connect', url: 'ws://localhost/test-flight'});
+  post({type: 'connect', url: 'ws://localhost/test-flight',...options});
   socket.readyState = Socket.OPEN;
   socket.onopen({});
   function advance(ms) {
@@ -52,6 +52,70 @@ function flightWorker() {
     send: (packet, issuedAt = origin + elapsed) =>
       post({type: 'send', data: JSON.stringify(packet), issuedAt})};
 }
+
+test('touch expires during a busy frame and a late heartbeat cannot restart the old gesture', () => {
+  const f=flightWorker();
+  const send=(touch,issuedAt=f.now(),packet=pullUp)=>f.post({type:'send',data:JSON.stringify(packet),touch,issuedAt});
+  send(1);
+  for(let i=0;i<10;i++){f.advance(70);send(1);}
+  assert.deepEqual(f.wire.at(-1).packet,pullUp,'a held finger continues while the page answers');
+  const mark=f.now();
+  f.advance(820);
+  assert.deepEqual(f.wire.at(-1).packet,release);
+  assert.ok(origin+f.wire.at(-1).at-mark<=200);
+  const n=f.wire.length;
+  send(1);send(2,mark);
+  f.advance(200);
+  assert.equal(f.wire.length,n,'old input and an expired movement cannot become live again');
+  send(3);
+  assert.deepEqual(f.wire.at(-1).packet,pullUp);
+  send(undefined,f.now(),release);
+  assert.deepEqual(f.wire.at(-1).packet,release);
+});
+
+test('a congested uplink keeps only the latest touch vector and never queues it behind release', () => {
+  const f=flightWorker();
+  const push=(touch,right)=>f.post({type:'send',data:JSON.stringify({type:'input',input:{...neutral,right}}),touch,issuedAt:f.now()});
+  push(1,.1);
+  f.socket.bufferedAmount=70;
+  for (let n=2;n<=9;n++){f.advance(8);push(n,n/10);}
+  f.advance(40);
+  assert.deepEqual(f.wire.map(row=>row.packet.input.right),[.1]);
+  f.socket.bufferedAmount=0;
+  f.advance(17);
+  assert.deepEqual(f.wire.map(row=>row.packet.input.right),[.1,.9]);
+  f.socket.bufferedAmount=60;
+  push(10,-1);f.advance(25);
+  f.send(release);
+  assert.deepEqual(f.wire.at(-1).packet,release);
+  f.socket.bufferedAmount=0;f.advance(400);
+  assert.deepEqual(f.wire.map(row=>row.packet.input.right),[.1,.9,0]);
+});
+
+test('a touch that expires before the socket drains cannot start after it clears',()=>{
+  const f=flightWorker();
+  f.socket.bufferedAmount=1;
+  f.post({type:'send',data:JSON.stringify(pullUp),touch:1,issuedAt:f.now()});
+  f.advance(200);
+  f.socket.bufferedAmount=0;
+  f.advance(200);
+  assert.deepEqual(f.wire.map(row=>row.packet),[release]);
+});
+
+test('touch-capable drone flights keep the same keyboard sampling while protecting fingers', () => {
+  const f=flightWorker({repeatKeys:false});
+  f.send(pullUp);f.advance(400);
+  assert.equal(f.wire.length,1);
+  f.post({type:'send',data:JSON.stringify(pullUp),touch:2,issuedAt:f.now()});
+  f.advance(210);
+  assert.deepEqual(f.wire.at(-1).packet,release);
+  f.post({type:'send',data:JSON.stringify(pullUp),touch:3,issuedAt:f.now()});
+  f.send({...pullUp,input:{...neutral,right:1}});
+  const count=f.wire.length;
+  f.advance(250);
+  assert.equal(f.wire.length,count);
+  assert.equal(f.wire.at(-1).packet.input.right,1);
+});
 
 test('worker holds R through a 2.6 second render stall without repeating adjacent actions', () => {
   const f = flightWorker();
@@ -151,6 +215,9 @@ test('a late close or state frame from the old worker stays isolated from the re
   one.deliver({type: 'open'});
   old.send(JSON.stringify(pullUp));
   assert.equal(one.sent.at(-1).issuedAt, origin + 55);
+  old.send(JSON.stringify(pullUp),7);
+  assert.equal(one.sent.at(-1).touch,7);
+  assert.deepEqual(JSON.parse(one.sent.at(-1).data),pullUp,'touch revision stays local to the browser');
   old.close();
   const next = new VdtFlightSocket(window, url);
   const two = workers[1];
@@ -158,7 +225,7 @@ test('a late close or state frame from the old worker stays isolated from the re
   old.onmessage = event => observed.push(['old', event.data]);
   next.onmessage = event => observed.push(['new', event.data]);
   two.deliver({type: 'open'});
-  assert.deepEqual(two.sent, [{type: 'connect', url: url.href}]);
+  assert.deepEqual(two.sent, [{type: 'connect', url: url.href, repeatKeys:true}]);
   one.deliver({type: 'message', data: 'old frame'});
   one.deliver({type: 'close'});
   two.deliver({type: 'message', data: 'new frame'});

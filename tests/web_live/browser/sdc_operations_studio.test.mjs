@@ -365,6 +365,7 @@ test('importing and constructing do nothing; the page reads once a second while 
   await settle();
   assert.deepEqual([asked.length,timers.length,loads.length,host.children.length],[0,0,0,0]);
   assert.equal(await s.start(),s);
+  assert.equal(typeof s.firstView?.then,'function','keep the globe covered while its scene opens');
   assert.equal(host.children.length,1);assert.equal(s.root.className,'vs-root so-root');
   assert.deepEqual([timers.length,timers[0].ms],[1,0]);
   await run();
@@ -594,12 +595,14 @@ test('the scene is opened only while the page is up, and given back when it is l
   const bare=page({answers:{'/api/sdc':status()},cesium:false});
   await bare.s.start();await bare.run();
   assert.equal(bare.loads.length,0);assert.match(bare.s.live.sceneState.textContent,/지도 엔진/);assert.equal(bare.s.homeButton.hidden,true);
+  assert.equal(await bare.s.firstView,false);
   assert.equal(bare.s.live.runState.textContent,'실행 중');
   bare.s.destroy();
   const broken=page({answers:{'/api/sdc':status()}});
   broken.s.loadScene=async()=>{throw new Error('404');};
   await broken.s.start();await broken.settle();
   assert.match(broken.s.live.sceneState.textContent,/열기 실패/);
+  assert.equal(await broken.s.firstView,false);
   broken.s.destroy();
 });
 

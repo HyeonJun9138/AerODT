@@ -1,3 +1,24 @@
+// What the browser says of a request that got no answer is English and technical: this is what a person reads instead.
+const noAnswer=()=>Object.assign(new Error('응답 지연, 다시 시도 필요'),{name:'TimeoutError'});
+export const unanswered=error=>error?.name==='TimeoutError'?noAnswer():error instanceof TypeError?Object.assign(new Error('서버 연결 끊김, 다시 시도 필요'),{cause:error}):error;
+export async function getJSON(url,{signal,method='GET',headers,body,timeoutMs=12000}={}) {
+  const controller=new AbortController(),abort=()=>controller.abort(signal?.reason);
+  const timer=setTimeout(()=>controller.abort(noAnswer()),timeoutMs);
+  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+  try {
+    const response=await fetch(url,{signal:controller.signal,cache:'no-store',method,headers,body}).catch(error=>{throw unanswered(error);});
+    if(!response.ok)throw Object.assign(new Error(`HTTP ${response.status}`),{status:response.status});
+    return await response.json();
+  } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+
+export async function sendJSON(method,url,body,headers={},timeoutMs=12000) {
+  const response=await fetch(url,{method,headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs)}).catch(error=>{throw unanswered(error);});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw Object.assign(new Error(data?.message || `HTTP ${response.status}`),{data,status:response.status});
+  return data;
+}
+
 // Start independent network work together. Each optional response settles on
 // its own; a missing catalogue must not discard a valid live snapshot.
 export function startStartupResources({loadEngine,loadJSON,signal}) {
@@ -27,8 +48,9 @@ function prepareCanvasCheck(scope) {
 
 // One owner for script callbacks, timeout and abort. Late load/error callbacks
 // from an abandoned navigation cannot restart an already failed boot.
+export const CESIUM_ASSETS='https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/';
 export function loadStartupEngine({document,scope=globalThis,signal,
-  baseUrl='https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/',
+  baseUrl=CESIUM_ASSETS,
   timeoutMs=30000,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   if(signal?.aborted)return Promise.reject(new Error('화면 준비 취소'));
   scope.CESIUM_BASE_URL=baseUrl;
@@ -59,6 +81,8 @@ export function loadStartupStylesheet({document,signal,
   url='https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css',
   timeoutMs=30000,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   if(signal?.aborted)return Promise.reject(new Error('화면 준비 취소'));
+  // An independent 3D studio may already have applied these widgets.
+  if(Array.from(document.styleSheets??[]).some(sheet=>sheet.href===url&&!sheet.disabled))return Promise.resolve();
   return new Promise((resolve,reject)=>{
     const link=document.createElement('link');
     let settled=false,timer=null;

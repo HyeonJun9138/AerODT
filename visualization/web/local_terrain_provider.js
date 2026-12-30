@@ -202,7 +202,7 @@ export class LocalTerrainProvider {
       }
     };
   }
-  async samplePointHeights(positions) {
+  async samplePointHeights(positions,isCovered=()=>false) {
     const complete=points=>this.C.sampleTerrainMostDetailed(this.pointSampler,points);
     if(!this.fetchCells||!this.C.HeightmapTerrainData?.prototype?.interpolateHeight)return complete(positions);
     const batches=new Set(),entries=positions.map(position=>({position}));
@@ -218,7 +218,7 @@ export class LocalTerrainProvider {
           if(this.cellPack===pack)this.cellPack=null;
           const batch=Array.from(pack.slots.values());
           return new Promise(done=>{
-            this.cellQueue.push({batch,done});
+            this.cellQueue.push({batch,done,isCovered});
             this.drainCells();
           });
         });
@@ -239,7 +239,9 @@ export class LocalTerrainProvider {
     return positions;
   }
   drainCells() {
-    while(this.activeCells<2&&this.cellQueue.length){
+    // Four small (at most 2 KiB) reads while placing the initial decks.
+    // Once uncovered, leave the other slots to imagery and panning again.
+    while(this.cellQueue.length&&this.activeCells<(this.cellQueue[0].isCovered()?4:2)){
       const {batch,done}=this.cellQueue.shift();
       if(!this.fetchCells){done();continue;}
       this.activeCells++;

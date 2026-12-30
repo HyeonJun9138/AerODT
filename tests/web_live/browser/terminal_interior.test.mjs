@@ -5,7 +5,7 @@ import {CORNER_BYTES, readTerminalKit} from '../../../visualization/web/terminal
 import {Directions} from '../../../visualization/web/terminal_walk/directions.js';
 import {Inspector, floorOf as walkFloor, distance, along} from '../../../visualization/web/terminal_walk/floor.js';
 import {labelPositions} from '../../../visualization/web/terminal_walk/map.js';
-import {FloorContacts, assemble, choose, concourse, floorMap, interiorBlocks, interiorPlacements, ringGap, signCell} from '../../../visualization/web/terminal_interior.js';
+import {FloorContacts, assemble, choose, concourse, floorMap, interiorBlocks, interiorPlacements, ringGap, signCell, staticFloor, roomView} from '../../../visualization/web/terminal_interior.js';
 
 // The storey under a deck, put together from the modelled parts. The plan is the server's; what can go wrong here is a
 // part standing in a wall or in another part's way, a sign nobody wrote, or a floor that costs more than it may.
@@ -74,6 +74,32 @@ test('what a walker cannot pass stays clear of the benches, the lanes and the wa
   assert.deepEqual(interiorBlocks({}), []);
 });
 
+test('assembly reports completed parts and a closed hall stops at the next yield', async () => {
+  const plan = interiorPlacements(floorOf()), steps = [];
+  let time = 0, closed = false;
+  const opts = {slice: 80, now: () => ++time, rest: async () => {}, cancelled: () => closed,
+    onProgress: (n, total) => steps.push([n, total])};
+  assert.ok((await assemble(kit, plan, opts)).solid);
+  assert.deepEqual(steps[0], [81, plan.items.length]);
+  assert.deepEqual(steps.at(-1), [plan.items.length, plan.items.length]);
+  assert.ok(steps.every(([n], i) => !i || n > steps[i-1][0]));
+  steps.length = 0;
+  const stopped = await assemble(kit, plan, {...opts, rest: async () => {closed = true;}});
+  assert.equal(stopped, null);
+  assert.deepEqual(steps, [[81, plan.items.length]]);
+});
+
+test('only the last static floor per scene is reused, and only while its occluders match', () => {
+  const scene = {}, plan = interiorPlacements(floorOf()), other = {};
+  const first = staticFloor(scene, plan);
+  assert.equal(staticFloor(scene, {...interiorPlacements(floorOf()), signs: []}) === first, true);
+  assert.equal(staticFloor(other, plan) === first, false);
+  const edited = {...plan, solids: [...plan.solids, rect(11, 11, 3, 3)]};
+  const updated = staticFloor(scene, edited);
+  assert.ok(first.data.some((value, i) => value !== updated.data[i]));
+  assert.equal(staticFloor(scene, plan) === first, false);
+});
+
 test('the whole floor is two draws, with near parts in full and far ones lighter', async () => {
   const plan = interiorPlacements(floorOf()), made = await assemble(kit, plan, {rest: () => Promise.resolve()});
   assert.deepEqual(Object.keys(made).sort(), ['clear', 'solid']);
@@ -91,6 +117,46 @@ test('the whole floor is two draws, with near parts in full and far ones lighter
   assert.ok(middle < made.solid.faces.length / 3, 'not everything in full at once');
   assert.ok(middle > corner, 'the hall is where the parts are');
   assert.ok(middle < 200000, `${middle} triangles from the hall`);
+});
+
+test('the view discards parts behind the visitor without missing the edges during short steps or turns', async () => {
+  const made = await assemble(kit, interiorPlacements(floorOf()), {rest: async () => {}});
+  // Local (x,y,z) is world (z,x,y), translated far from the origin.
+  const matrix = [0,1,0,0, 0,0,1,0, 1,0,0,0, 6e6,7e5,4e5,1];
+  const start = {x:0, y:0, z:1.5}, step = {x:2.8,y:0,z:1.7};
+  function look(eye, angle, pitch=0) {
+    const direction=[Math.sin(angle)*Math.cos(pitch),Math.cos(angle)*Math.cos(pitch),Math.sin(pitch)];
+    const right=[Math.cos(angle),-Math.sin(angle),0],up=[-Math.sin(angle)*Math.sin(pitch),-Math.cos(angle)*Math.sin(pitch),Math.cos(pitch)];
+    const normals=[right,right,up,up].map((v,i)=>v.map((a,j)=>(direction[j]+(i%2?-a:a))*Math.SQRT1_2));
+    const positionWC={x:6e6+eye.z,y:7e5+eye.x,z:4e5+eye.y};
+    const planes=normals.map(([y,z,x])=>({x,y,z,w:-x*positionWC.x-y*positionWC.y-z*positionWC.z}));
+    return {camera:{positionWC}, cullingVolume:{planes}, normals};
+  }
+  const front=roomView(start,look(start,0),matrix);
+  assert.equal(roomView(step,look(step,.12),matrix,front),front);
+  assert.notEqual(roomView(start,look(start,.4),matrix,front),front);
+  const aside={x:3.2,y:0,z:1.5};
+  assert.notEqual(roomView(aside,look(aside,0),matrix,front),front);
+  assert.equal(roomView(start,{},matrix,front).planes,null);
+  const flat=look(start,0);
+  flat.cullingVolume.planes[0].w+=6;
+  assert.equal(roomView(start,flat,matrix,front).planes,null);
+  for (const part of Object.values(made)) {
+    const all=new Uint32Array(part.faces.length), out=new Uint32Array(part.faces.length);
+    const total=choose(part,0,0,all);
+    for (const [yaw,tilt] of [[0,0],[Math.PI,-.1],[.8,.65],[-.89,-.7]]) {
+      const view=roomView(start,look(start,yaw,tilt),matrix);
+      const count=choose(part,0,0,out,1,view);
+      assert.ok(count < total, 'at least one part was culled');
+      const selected=new Set(out.subarray(0,count)), next=look(step,yaw+.12,tilt);
+      assert.equal(roomView(step,next,matrix,view),view);
+      for (const i of new Set(all.subarray(0,total))) {
+        if (selected.has(i)) continue;
+        const x=part.place[i*6]-step.x,y=part.place[i*6+1]-step.y,z=part.place[i*6+2]-step.z;
+        assert.ok(next.normals.some(([a,b,c])=>a*x+b*y+c*z < 0), 'a visible vertex would have been lost');
+      }
+    }
+  }
 });
 
 test('the picture of the floor knows the inside from the outside and the daylight by the glass', () => {

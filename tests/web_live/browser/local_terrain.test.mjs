@@ -13,6 +13,25 @@ function world() {return {calls:0,tilingScheme:{tileXYToRectangle:()=>rect,ellip
   getLevelMaximumGeometricError:()=>10,
   requestTileGeometry(){this.calls++;return Promise.resolve({interpolateHeight:()=>20});}};}
 
+test('the first deck survey waits for both the world and local providers, but can fall back if offline',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const g=Object.create(LiveGlobe.prototype);
+  let worldReady,localReady,finished=false;
+  g.terrain={pending:new Promise(ok=>worldReady=ok)};
+  const ready=g.waitForDeckTerrain(1200).then(()=>{finished=true;});
+  g.openingGround=new Promise(ok=>localReady=ok);
+  worldReady();await Promise.resolve();
+  assert.equal(finished,false);
+  localReady();await ready;
+  assert.equal(finished,true);
+  g.terrain.pending=new Promise(()=>{});
+  const delayed=g.waitForDeckTerrain(1200);
+  t.mock.timers.tick(1200);
+  await delayed;
+  g.terrainFlat=true;
+  await g.waitForDeckTerrain();
+});
+
 test('a route batch shares raw terrain samples but never another caller’s fallback, provider or completed read',async()=>{
   const pending=[],requests=[];
   const provider={availability:{},pointSampler:{}};
@@ -378,6 +397,26 @@ test('a feathered cell and a missing height retain the old world blend, order an
   assert.deepEqual(fallback[0].points,[.2,.7]);
 });
 
+test('covered deck placement can pipeline four small DEM reads and backs off when the map is shown',async()=>{
+  const batches=[],releases=[];
+  let active=0;
+  const {g,fallback}=cellSampler(a=>new Promise(res=>{
+    batches.push(a);active++;releases.push(()=>{active--;res(plane(a));});
+  }));
+  const points=Array.from({length:512},(_,i)=>({longitude:i%64/64,latitude:Math.floor(i/64)/64}));
+  g.covers=1;
+  const task=g.groundHeights(points);
+  await new Promise(setImmediate);
+  assert.equal(active,4);assert.equal(batches.length,4);
+  g.covers=0;
+  releases.pop()();releases.pop()();await new Promise(setImmediate);
+  assert.equal(active,2);
+  while(releases.length){releases.pop()();await new Promise(setImmediate);assert.ok(active<=2);}
+  assert.equal(batches.length,8);
+  assert.ok(batches.every(a=>a.length===64));
+  assert.deepEqual(await task,points.map(p=>64*p.longitude+64*(1-p.latitude)*65));
+  assert.equal(fallback.length,0);
+});
 test('independent surveys share at most two small cell transfers and keep the full terrain request separate',async()=>{
   const batches=[],releases=[];
   let active=0,max=0;

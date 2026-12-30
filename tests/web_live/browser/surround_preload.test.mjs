@@ -216,7 +216,10 @@ test('flight controls wait for pad readiness even when settings are visible earl
   const prepare = scene.slice(scene.indexOf('async prepare({signal, feed, onProgress'), scene.indexOf('selectModel(model) {'));
   assert.ok(prepare.length > 800);
   // Water reflections can arrive after the required ground, buildings and look round.
-  assert.match(prepare, /const picture = finalView && \(!this\.vertiports \|\| this\.vertiports\.facilitiesReady\(feed\)\) &&\s+viewers\.every\(\(viewer, i\) => groundIn\(viewer\.scene\.globe\) && this\.buildings\[i\]\.settled\);/);
+  assert.match(prepare, /facilities: !this\.vertiports \|\| this\.vertiports\.facilitiesReady\(feed\)/);
+  assert.match(prepare, /buildings: viewers\.every\(\(_, i\) => this\.buildings\[i\]\.settled\)/);
+  assert.match(prepare, /terrain: viewers\.every\(viewer => groundIn\(viewer\.scene\.globe\)\)/);
+  assert.match(prepare, /const picture = finalView && detail\.facilities && detail\.terrain && detail\.buildings/);
   for (const index of [0,1]) assert.ok(scene.includes('this.vertiports?.drawFacilities(' + index + ', time)'));
   // Of the look round, the part at the angle in use (`ready`); the rest goes on behind the flight.
   assert.match(prepare, /const round = this\.view !== 'ground' \|\| this\.surround\.ready;/);

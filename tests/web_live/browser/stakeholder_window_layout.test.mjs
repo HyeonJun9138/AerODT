@@ -89,7 +89,8 @@ test('an embedded role fills its workspace instead of taking the floating positi
 test('the window stylesheet is read after the panel ones, so a tie still falls its way', () => {
   const links = [...index.matchAll(/href="\/static\/([^"?]+)/g)].map(m => m[1]);
   assert.ok(links.indexOf('styles.css') >= 0 && links.indexOf('window_workspace.css') > links.indexOf('styles.css'),
-    'styles.css (which imports the panel sheets) comes first: ' + JSON.stringify(links.slice(0, 13)));
-  assert.match(read('styles.css'), /@import url\("\.\/stakeholder_workspace\.css/);
-  assert.match(read('styles.css'), /@import url\("\.\/vertiport_panel\.css/);
+    'styles.css comes before the workspace: ' + JSON.stringify(links.slice(0, 13)));
+  for(const name of ['stakeholder_workspace.css','vertiport_panel.css']){
+    assert.ok(links.indexOf(name)>=0&&links.indexOf(name)<links.indexOf('styles.css'),name);
+  }
 });

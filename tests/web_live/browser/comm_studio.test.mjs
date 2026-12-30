@@ -47,6 +47,20 @@ function setup(overrides={},more={}){
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
 const opened=async(...args)=>{const made=setup(...args);await made.studio.start();await settle();return made;};
 
+test('the communication studio reports the area and first calculation on one loading screen',async()=>{
+  const {studio,frame}=setup(),progress=[];
+  frame.loadProgress=value=>progress.push(value);
+  await studio.start();studio.destroy();
+  assert.ok(progress.length>=2);
+  assert.ok(progress.every((v,i)=>v>0&&v<1&&(!i||v>progress[i-1])));
+  const error=setup({options:async()=>{throw Error('not available');}});
+  error.frame.loadProgress=()=>assert.fail('the catalog failed');
+  await error.studio.start();error.studio.destroy();
+  const code=readFileSync(new URL('../../../solutions/aam/integrated_operations/ui/comm_studio/entry.js',import.meta.url),'utf8');
+  assert.match(code,/await shell\.open\(solution,\s*mode,\s*\{\s*covered:\s*true/);
+  assert.ok(code.indexOf('await shell.open(')<code.indexOf('loading.close('));
+});
+
 test('terrain map has equal east/north distance scale, north-first edges and reversible placement',()=>{
   const frame=mapFrame(area.bounds,780,360);
   const a=frame.xy([127,37.01]),b=frame.xy([127.02,37]);

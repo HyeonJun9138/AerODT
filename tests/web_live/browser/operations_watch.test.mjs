@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {fakeDocument} from './fake_dom.mjs';
 import {SCENE_WEATHER,lookParameters,sceneLook} from '../../../visualization/web/scene_look.js';
 import {watchSnapshot,watchSchedule,watchSky,watchStart,watchDeck,aircraftState} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
 import {hourLook,OperationsWatch} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js';
 import {cityLabelPosition} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_overview.js';
 import {phaseWord} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_words.js';
-import {minutesLeft} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_side.js';
+import {minutesLeft,WatchSide} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_side.js';
 import {busiestHour,softCurve} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/day_strip.js';
 import {departureBoard,flightProgress,portBoard} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_schedule.js';
 import {WatchClock,WatchSlices,clockText,projectTrack,trafficAt,parkedAt,totalsAt,regionalDay}
@@ -27,6 +28,66 @@ test('the watch bar explains a long view change until the map opens, while a los
   assert.equal(watch.clockLabel(),'Loading map');
   watch.globe.watchPreparation='';watch.clock.live=false;
   assert.equal(watch.clockLabel(),'Replay');
+});
+
+test('the watch bar keeps view progress, reconnect and the idle clock distinct',()=>{
+  const globe={watchPreparation:'watch-aircraft',watchProgress:.5};
+  const watch=new OperationsWatch({clock:{live:true},document:fakeDocument,globe,t:(ko,en)=>en});
+  watch.buildBar();watch.stateTime.toggleAttribute=()=>{};watch.paintState();
+  const line=watch.stateNode.querySelector('[role=progressbar]');
+  assert.equal(line.hidden,false);
+  assert.equal(line.getAttribute('aria-label'),'Loading aircraft');
+  assert.equal(line.getAttribute('aria-valuenow'),'50');
+  globe.watchPreparation='watch-surroundings';
+  watch.paintState();assert.equal(line.getAttribute('aria-label'),'Loading surroundings');
+  globe.watchTiles=31;
+  globe.sceneAtmosphere={preparingCity:true};
+  watch.paintState();assert.equal(watch.stateChip.textContent,'31 tiles loaded');
+  watch.t=ko=>ko;
+  assert.equal(watch.clockLabel(),'타일 31개 수신');
+  watch.t=(ko,en)=>en;
+  watch.waiting='lost';watch.paintState();
+  assert.equal(line.getAttribute('aria-label'),'Reconnecting');
+  assert.equal(line.getAttribute('aria-valuenow'),null);
+  watch.waiting='';globe.watchPreparation='';watch.paintState();
+  assert.equal(line.hidden,false);
+  assert.equal(line.getAttribute('aria-label'),'Preparing city effects');
+  assert.equal(line.getAttribute('aria-valuenow'),null);
+  assert.equal(watch.stateChip.dataset.tone,'ok','the phone keeps showing the live clock');
+  watch.t=ko=>ko;watch.paintState();
+  assert.equal(line.getAttribute('aria-label'),'도시 효과 준비 중');
+  globe.sceneAtmosphere.preparingCity=false;
+  watch.t=(ko,en)=>en;watch.paintState();
+  assert.equal(line.hidden,true);
+  assert.equal(watch.stateChip.textContent,'Live');
+  assert.equal(watch.stateNode.title,'Korea Standard Time');
+  const title=watch.stateNode.title;
+  Object.defineProperty(watch.stateNode,'title',{get:()=>title,set(){assert.fail('an unchanged clock needs no title write');}});
+  watch.paintState();
+});
+
+test('refreshing a fleet keeps the button being touched, updates rows and removes old flights',()=>{
+  const fleetList=fakeDocument.createElement('div'),picked=[];
+  const side=Object.assign(Object.create(WatchSide.prototype),{document:fakeDocument,query:{value:''},
+    fleetList,stamps:{},onAircraft:id=>picked.push(id),say:(ko,en)=>en,english:true});
+  const aircraft=id=>({flight:{id:'F'+id,aircraft:id,origin:'a',destination:'b',planned_landing:600},phase:'cruise'});
+  const a=aircraft('A'),b=aircraft('B'),rows=[a,b];
+  const show=(time=0)=>side.paintFleet({area:{ports:{a:{name:'Start'},b:{name:'End'}}},rows,parked:[],time,chosen:'A'});
+  show();
+  const [first,second]=fleetList.children;
+  b.phase='landing';show(60);
+  assert.equal(fleetList.children[0],first);
+  assert.equal(fleetList.children[1],second);
+  assert.match(first.textContent,/9 min/);
+  assert.match(second.textContent,/Land/i);
+  first.onclick();assert.deepEqual(picked,['A']);
+  rows.shift();show(120);
+  assert.equal(fleetList.children.length,1);
+  assert.equal(fleetList.firstChild,second);
+  side.query.value='no such aircraft';show(180);
+  assert.equal(fleetList.querySelector('button'),null);
+  side.query.value='';show(180);
+  assert.ok(fleetList.querySelector('button'));
 });
 
 test('country labels keep the map controls clear only where their heights overlap',()=>{

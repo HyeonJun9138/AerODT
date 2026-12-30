@@ -251,7 +251,11 @@ test('an address can name a mode, and the route studio is wired as OpsSim\'s sec
   assert.equal(formatRoute({view:'workspace',domain:'uam',solution:'design_analysis',item:'routes'}),'#/uam/design_analysis/routes');
   assert.deepEqual(parseRoute('#/uam/design_analysis/<script>'),{view:'workspace',domain:'uam',solution:'design_analysis'});
   const app=read('platform/web/app.js'),html=read('platform/web/index.html');
-  assert.match(app,/routes:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/route_studio\/route_studio\.js/);assert.match(app,/routes:host=>pageModules\.routes\(\)/);
+  const pages=read('platform/web/shell/study_pages.js');
+  assert.ok(pages.includes("routes: () => import('../../../solutions/aam/integrated_operations/ui/route_studio/route_studio.js')"));
+  assert.match(pages,/routes: host => studyModules\.routes\(\).*new RouteStudio\(/);
+  assert.ok(app.includes('...studyModules')&&app.includes('...studyPages'));
+  assert.ok(read('platform/web/shell/studio_entry.js').includes('pages: studies ? studyPages'));
   assert.match(html,/route_studio\/route_studio\.css/);
   const studio=read('solutions/aam/integrated_operations/ui/route_studio/route_studio.js');
   assert.doesNotMatch(studio,/localStorage|sessionStorage|setInterval/);

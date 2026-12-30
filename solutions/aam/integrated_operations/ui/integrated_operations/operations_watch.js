@@ -1,6 +1,7 @@
 import {observedWeather,sceneLookSetting,weatherDialog} from '../../../../../platform/web/scene_look_settings.js';
 import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
+import {updateLoadingLine} from '../../../../../platform/web/loading.js';
 import {aircraftState,watchSnapshot,watchSchedule,watchDeck,watchSky,watchStart,hourLight,watchSurfaces} from './watch_projection.js';
 import {skyReadout,weatherReadout} from '../../../../../platform/web/shell/weather_card.js';
 import {nearestWeather,weatherSymbol} from '../../../../../platform/web/vertiport_operations.js';
@@ -275,7 +276,8 @@ export class OperationsWatch{
     // While the map is being recorded: how long, and a press ends it.
     this.filmChip=buildElement(document,'button',{type:'button',class:'adt-chip watch-film',title:t('녹화 종료','Stop recording'),hidden:'',
       onclick:()=>{this.views?.film();this.barStamp='';}});this.filmChip.dataset.tone='danger';
-    this.stateNode=buildElement(document,'span',{class:'watch-state'},this.filmChip,this.stateChip,this.stateTime);
+    this.loadLine=buildElement(document,'span',{class:'adt-loader__bar adt-loader__bar--compact',role:'progressbar',hidden:''});
+    this.stateNode=buildElement(document,'span',{class:'watch-state'},this.filmChip,this.stateChip,this.stateTime,this.loadLine);
     if(!frame)return;
     frame.title(t('실시간 모니터링','Live monitoring'));frame.back(null);frame.note(null);
     frame.bar.set({doc:null,views:null,primary:null,state:this.stateNode,menu:()=>moreRows({say:t,help:()=>this.openHelp(),rows:[{icon:'sun',label:t('날씨와 시간','Weather and time'),press:()=>this.openWeather()}]})});
@@ -324,12 +326,18 @@ export class OperationsWatch{
     const word=this.clockLabel(),tone=this.globe?.watchPreparation?'idle':live?'ok':past&&!this.waiting?'caution':'idle';
     if(this.stateChip.dataset.tone!==tone)this.stateChip.dataset.tone=tone;
     updateReadout(this.stateChip,word);
+    const loading=this.waiting||!this.clock||this.globe?.watchPreparation;
+    // A driver may still be linking the close-up effects while flight and the
+    // clock are live. Keep the time visible and use only its thin activity bar.
+    const detail=!loading&&this.globe?.sceneAtmosphere?.preparingCity?t('도시 효과 준비 중','Preparing city effects'):'';
+    const title=detail||t('한국 표준시','Korea Standard Time');
+    if(this.stateNode.title!==title)this.stateNode.title=title;
+    updateLoadingLine(this.loadLine,loading?word:detail,this.waiting||!this.clock||!loading?null:this.globe?.watchProgress);
     updateReadout(this.stateTime,Number.isFinite(this.time)?clockText(this.time):'');
     this.stateTime.toggleAttribute('data-past',Boolean(past));
     const filmed=this.views?.filmed?.()||'';
     if(this.filmChip.hidden!==!filmed)this.filmChip.hidden=!filmed;
     if(filmed)updateReadout(this.filmChip,t('녹화 ','Rec ')+filmed);
-    if(!this.stateNode.title)this.stateNode.title=t('한국 표준시','Korea Standard Time');
   }
 
   // ---- What was chosen: an aircraft or a vertiport --------------------------------------------------------------------
@@ -544,6 +552,10 @@ export class OperationsWatch{
     if(this.waiting||!this.clock)return this.waiting==='lost'?t('재연결 중','Reconnecting'):!this.clock?t('연결 중','Connecting'):
       t('항적 불러오는 중','Loading tracks');
     if(this.globe?.watchPreparation==='watch-aircraft')return t('기체 준비 중','Loading aircraft');
+    if(this.globe?.watchPreparation==='watch-surroundings'){
+      const n=this.globe.watchTiles;
+      return n>0?t(`타일 ${n}개 수신`,n===1?'1 tile loaded':`${n} tiles loaded`):t('주변 지도 불러오는 중','Loading surroundings');
+    }
     if(this.globe?.watchPreparation==='watch-map')return t('지도 준비 중','Loading map');
     return this.clock?.live?t('실시간','Live'):this.planned?t('예정','Planned'):t('다시 보기','Replay');
   }

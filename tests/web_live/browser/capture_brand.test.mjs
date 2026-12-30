@@ -97,6 +97,21 @@ test('a recording is worth the pixels it is made of, between a floor and a ceili
   assert.ok(MAX_BITRATE * 120 / 8 / 1e6 < 400);
 });
 
+test('starting the renderer uses the page mark and only downloads the spare when needed', async () => {
+  const {ViewCapture} = await import('../../../visualization/web/view_capture.js');
+  const mark = {complete: true, naturalWidth: 1520}, extra = [];
+  const document = {querySelector: () => mark, createElement: () => {const image = {}; extra.push(image); return image;}};
+  const ready = new ViewCapture({document});
+  assert.equal(extra.length, 0);
+  assert.equal(ready.mark, mark);
+  mark.complete = false;
+  const missing = new ViewCapture({document});
+  assert.equal(extra[0].src, MARK_URL);
+  extra[0].onload();
+  await Promise.resolve();
+  assert.equal(missing.mark, extra[0]);
+});
+
 test('the mark on the page is the one used, and a page without one still gets it', async () => {
   const ready = {complete: true, naturalWidth: 1520, naturalHeight: 508};
   assert.equal(shownMark({querySelector: () => ready}), ready);

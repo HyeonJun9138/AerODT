@@ -276,11 +276,13 @@ export class CommStudio {
     try {
       this.options=await this.api.options(signal);
       if(signal.aborted) {this.options=null;return this;}
+      this.host.studioFrame?.loadProgress?.(.25);
       const ready=(this.options.areas??[]).filter(a=>a.available!==false);
       const first=ready.find(a=>a.bounds&&covers(a.bounds,START.bounds))??ready.find(a=>isYeouido(a.id))??(this.api.prepareView?null:ready[0]);
       const area=first?await this.api.area(first.id,signal):null;
       if(signal.aborted){this.options=null;return this;}
       this.takeArea(area);
+      this.host.studioFrame?.loadProgress?.(.6);
       this.newStudy();
       void this.refreshStudies();
     } catch(error) {
@@ -446,6 +448,7 @@ export class CommStudio {
       const area=await this.areaFor(this.target(),signal);
       if(!current())return;
       if(!area)throw Error('지형 자료 없음');
+      this.host.studioFrame?.loadProgress?.(.8);
       if(this.area!==area) {
         this.takeArea(area);this.previous=this.comparison=this.gridKey=null;this.fine=null;
       }

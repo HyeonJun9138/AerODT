@@ -78,13 +78,19 @@ export class ModelGalleryStudio{
   h(tag,props={},...children){return buildElement(this.document,tag,props,...children);}
   phone(){return Boolean(this.window?.matchMedia?.(PHONE)?.matches);}
   async start(){
+    // Download the renderer alongside the style sheet and catalogue. Observe
+    // a rejection immediately and let boot show the normal retry action.
+    const parts=Promise.resolve().then(()=>this.runtime());
+    parts.catch(()=>{});
     await this.style(this.document);
     this.build();
+    this.frame?.loadProgress?.(.15);
     await this.loadIndex();
+    this.frame?.loadProgress?.(.3);
     this.activate();
     void this.loadPorts();
     // The Cinema card waits for this initial model. Subsequent choices use the in-scene status.
-    this.firstView=this.boot();
+    this.firstView=this.boot(parts);
     return this;
   }
 
@@ -388,7 +394,11 @@ export class ModelGalleryStudio{
       if(look!==this.settings.look)this.settings={...this.settings,...lookSettings(look)};
     }
     this.stage.set(this.settings);
-    const status=share=>this.setStatus(`${name} 여는 중`,{progress:share});
+    const status=share=>{
+      this.setStatus(`${name} 여는 중`,{progress:share});
+      if(this.booting&&Number.isFinite(share))this.frame?.loadProgress?.(.5+.4*Math.min(1,share),
+        this.frame.loadingWords?.model);
+    };
     status(0);this.paint();
     try{
       // the figures people walk aboard as: the library's own passengers
@@ -404,6 +414,7 @@ export class ModelGalleryStudio{
     }catch(error){
       if(this.asset!==asset||this.variant!==variant)return;
       this.setStatus(`${name} 수신 실패`,{tone:'danger',action:['다시 시도',()=>void this.select(asset.id,variant.id)]});
+      return false;
     }
   }
   // A flight film is made of what flies; a design of the operator's own once it is ready to fly.
@@ -457,12 +468,13 @@ export class ModelGalleryStudio{
   }
 
   // ---- the stage ----
-  async boot(){
+  async boot(partsReady){
     if(this.stage||this.booting)return;
     this.booting=true;this.setStatus('화면 준비 중');
     try{
-      const parts=await this.runtime();
+      const parts=await (partsReady??this.runtime());
       if(!this.root)return;
+      this.frame?.loadProgress?.(.4);
       this.stage=await this.makeStage({parts,host:this.scene,window:this.window,document:this.document,handheld:this.handheld});
       this.stage.guidesEnabled=this.save.guides;
       this.stage.onGuide=(lock,immediate)=>this.showGuide(lock,immediate);
@@ -477,9 +489,11 @@ export class ModelGalleryStudio{
       this.measure();
       if(this.active)this.stage.start();
       this.setStatus();
-      if(this.asset)await this.select(this.asset.id,this.variant?.id);
+      if(this.asset)return await this.select(this.asset.id,this.variant?.id);
+      return false;
     }catch(error){
       this.setStatus('화면 준비 실패',{tone:'danger',action:['다시 시도',()=>void this.boot()]});
+      return false;
     }finally{this.booting=false;}
   }
   // The view's size, and how much of it the panel and the strip cover. On a phone the panel is a sheet at the foot: the

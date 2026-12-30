@@ -1,4 +1,5 @@
 import {buildElement} from './dom_builder.js';
+import {updateLoadingLine} from './loading.js';
 
 // Feedback only. The map keeps rendering and neither input nor replay pauses.
 export class DestinationLoading {
@@ -6,10 +7,11 @@ export class DestinationLoading {
     const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
     this.title=el('strong',{text:'주변 기체 준비 중'});
     this.detail=el('span',{class:'destination-loading-detail'});
+    this.line=el('span',{class:'adt-loader__bar adt-loader__bar--compact',role:'progressbar',hidden:''});
     this.root=el('div',{class:'destination-loading','aria-hidden':'true'},
       el('div',{class:'destination-loading-card',role:'status','aria-live':'polite'},
         el('i',{class:'destination-loading-spinner','aria-hidden':'true'}),
-        el('div',{},this.title,this.detail)));
+        el('div',{},this.title,this.detail)),this.line);
     host.append(this.root);
   }
   update({phase,ready=0,total=0}) {
@@ -31,6 +33,7 @@ export class DestinationLoading {
       else this.root.style.setProperty('--models-ready',share*100+'%');
       this.root.setAttribute('data-counted',String(share!==null));
     }
+    updateLoadingLine(this.line,title,share);
     if(!active)return;
     if(this.phase!==phase){this.phase=phase;this.title.textContent=title;}
     if(this.detail.textContent!==text)this.detail.textContent=text;

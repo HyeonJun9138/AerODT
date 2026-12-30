@@ -39,6 +39,13 @@ export class LoadingScreen {
     const message=loadingWord(words);
     if(!this.disposed && this.root.dataset.phase==='loading' && this.status.textContent!==message)this.status.textContent=message;
   }
+  // A slow workspace can open after the fade. The hidden cover still says
+  // 'leaving', so neither visibility nor phase alone identifies the first visit.
+  takeShare() {
+    if(this.disposed || this.transferred || this.root.dataset.phase!=='leaving')return 0;
+    this.transferred=true;
+    return this.shown/100;
+  }
   cancel() {
     this.generation++;
     if(this.frame!==null)this.cancelFrame(this.frame);

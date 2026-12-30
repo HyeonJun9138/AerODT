@@ -63,7 +63,7 @@ export class AppSidebar {
     if (this.root) return this;
     const d = this.document, h = (...rest) => buildElement(d, ...rest);
     const logo = (kind, file) => h('img', {class: `adt-nav__logo adt-nav__logo--${kind}`, src: `/static/branding/${file}`, alt: 'AerODT'});
-    this.brand = h('button', {type: 'button', class: 'adt-nav__brand', onclick: () => this.leave(this.onHome)}, logo('light', 'aerodt.png'), logo('dark', 'aerodt-on-dark.png'));
+    this.brand = h('button', {type: 'button', class: 'adt-nav__brand', onclick: () => this.leave(this.onHome)}, logo('light', 'aerodt-1520.webp'), logo('dark', 'aerodt-on-dark-1520.webp'));
     this.foldButton = h('button', {type: 'button', class: 'adt-nav__fold', 'aria-keyshortcuts': 'Control+\\', onclick: () => this.toggle()}, this.icon('sidebar'));
     this.switchButton = h('button', {type: 'button', class: 'adt-nav__switch', 'aria-haspopup': 'menu', onclick: () => this.openSwitch()});
     this.searchLabel = h('span', {class: 'adt-nav__label'});

@@ -160,7 +160,7 @@ test('panels anchored to the left clear the rail', () => {
   assert.match(css, /--left-offset:var\(--rail-width\)/, 'the shell offset starts at the rail width');
   assert.match(css, /#selection\{[^}]*left:calc\(var\(--left-offset\)/);
   const inspection=readFileSync(new URL('selection_panel.css',web),'utf8');
-  assert.match(css, /@import url\("\.\/selection_panel\.css(?:\?[^"]+)?"\)/);
+  assert.match(readFileSync(new URL('index.html',web),'utf8'), /href="\/static\/selection_panel\.css(?:\?[^"]+)?"/);
   assert.match(inspection, /#selection\[aria-label\]\{[^}]*translateX\(calc\(-100% - var\(--left-offset\)/);
 });
 

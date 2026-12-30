@@ -170,6 +170,49 @@ test('sixteen bits hold the heights to half a metre',()=>{
   assert.equal(read(half(1e9)),65504);
 });
 
+test('watch overview reuses the terrain frame at phone altitude, and resets for a new city or sun',()=>{
+  class V {
+    constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}
+    static fromRadians(lon,lat,h,world,out){return Object.assign(out,{x:lon*6371000,y:lat*6371000,z:h});}
+    static clone(v,out){return Object.assign(out,v);}
+    static distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);}
+    static dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
+    static angleBetween(a,b){return Math.abs(a.x-b.x);}
+    static cross(a,b,out){return Object.assign(out,{x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});}
+    static normalize(v,out){return this.clone(v,out);}
+  }
+  const camera={positionWC:new V(0,0,53470),positionCartographic:{longitude:0,latitude:0,height:53470}};
+  const shade=new SunShade({Cartesian3:V,Cartesian4:class{},Matrix4:class{}},{camera},{reach:24000});
+  const sun=new V(.8,0,.6),up=new V(0,0,1);
+  shade.aim(sun,up);
+  const seoul=shade.frame;
+  shade.aim(sun,up);
+  assert.equal(shade.frame,seoul,'a stationary camera cannot restart 65,536 terrain samples every frame');
+  camera.positionCartographic.height=camera.positionWC.z=91000;
+  camera.positionWC.x=4000;camera.positionCartographic.longitude=4000/6371000;
+  shade.aim(sun,up);
+  assert.equal(shade.frame,seoul);
+  camera.positionWC.x=300000;camera.positionCartographic.longitude=300000/6371000;
+  shade.aim(sun,up);
+  const ulsan=shade.frame;
+  assert.notEqual(ulsan,seoul);
+  shade.aim(new V(.6,0,.8),up);
+  assert.notEqual(shade.frame,ulsan);
+});
+
+test('unavailable hill tiles back off instead of rebuilding the height grid every frame and recover',async()=>{
+  const C={Matrix4:class{},Cartesian3:{angleBetween:()=>0},Cartographic:{fromCartesian:()=>({longitude:2.2,latitude:.65,height:40})}};
+  const frame={origin:{},x:{x:1,y:0,z:0},y:{x:0,y:1,z:0},tangent:.2};
+  let ready=false,now=0;
+  const scene={globe:{terrainProvider:{metadata:{},requestTileGeometry:async()=>ready?{_width:2,_height:2,_buffer:[1,2,3,4]}:null}}};
+  const hills=new HillShade(C,scene,{span:8,metres:140,level:11},{now:()=>now});
+  const tick=()=>hills.update(frame,[0,0,55000],[1,0],1,32);
+  tick();await new Promise(done=>setTimeout(done,10));
+  now=40;tick();assert.equal(hills.job,null);
+  ready=true;now=30000;tick();await new Promise(done=>setTimeout(done,12));
+  assert.equal(tick(),true);assert.ok(hills.front);hills.clear();
+});
+
 test('without the packaged terrain, or when none of it comes, the hills throw no shadow',async()=>{
   const C={Matrix4:class{},Cartesian3:{angleBetween:()=>0},Cartographic:{fromCartesian:()=>({longitude:2.2,latitude:.65,height:40})}};
   const x={x:1,y:0,z:0},frame={origin:{},x,y:{x:0,y:1,z:0},up:{x:0,y:0,z:1},sun:{},tangent:.12},scene={globe:{terrainProvider:{}},requestRender(){}};

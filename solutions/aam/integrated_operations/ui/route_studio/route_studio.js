@@ -94,10 +94,15 @@ export class RouteStudio extends DesignPage{
   async start(){
     this.activate();
     try{
+      const land=this.loadBackdrop(),frame=this.host.studioFrame;
       this.options=await this.api.options();this.traffic=clone(this.options.traffic);
-      const last=this.lastDocument,land=this.loadBackdrop();
+      if(this.disposed)return this;
+      frame?.loadProgress?.(.35,frame.loadingWords?.pages);
+      const last=this.lastDocument;
       if(last)await this.openStudy(last);
-      if(!this.disposed&&!this.network.vertiports.length&&!this.studyId){this.say('');this.load(starterNetwork());}
+      if(this.disposed)return this;
+      if(!this.network.vertiports.length&&!this.studyId){this.say('');this.load(starterNetwork());}
+      frame?.loadProgress?.(.7,frame.loadingWords?.map);
       // The cover goes when the land lies under the routes; a slow answer does not hold it.
       await this.soon(land);
     }catch(error){this.fail('열기 실패',error);}

@@ -395,6 +395,16 @@ export function floorMap(plan, size = MAP) {
   return {data, size, low, span};
 }
 
+// One CPU image per viewer. Daylight intensity, signs, doors and contact shadows stay live.
+const lastFloor = new WeakMap();
+export function staticFloor(scene, plan) {
+  const key = JSON.stringify([plan.ring, plan.solids, plan.shops]), last = lastFloor.get(scene);
+  if (last?.key === key) return last.map;
+  const map = floorMap(plan);
+  lastFloor.set(scene, {key, map});
+  return map;
+}
+
 // Signs: 512 by 64 cells on one picture beside the departures board, whatever their shape on the wall.
 const ATLAS_W = 2048, ATLAS_H = 1024, SIGN_W = 512, SIGN_H = 64;
 const BOARD_AT = [0, 0, BOARD_W, BOARD_H];
@@ -451,18 +461,21 @@ function tally(kit, items) {
  * Answers {solid, clear}, each with `corners` (bytes), `faces` and `pieces`: [x, y, radius, reach, gone, near first,
  * near count, far first, far count] for each part.
  */
-export async function assemble(kit, plan, {rest = () => new Promise(done => setTimeout(done)), slice = 6, now = () => performance.now()} = {}) {
+export async function assemble(kit, plan, {rest = () => new Promise(done => setTimeout(done)), slice = 6,
+  now = () => performance.now(), cancelled, onProgress} = {}) {
   const need = tally(kit, plan.items), made = {};
   const shell = shellParts(plan);
   need.solid[0] += shell.corners.length; need.solid[1] += shell.faces.length;
   for (const kind of ['solid', 'clear']) {
     const corners = new ArrayBuffer(need[kind][0] * CORNER_BYTES);
     made[kind] = {corners, place: new Float32Array(corners), signed: new Int8Array(corners), byte: new Uint8Array(corners),
-      short: new Uint16Array(corners), faces: new Uint32Array(need[kind][1]), pieces: [], at: 0, first: 0};
+      short: new Uint16Array(corners), faces: new Uint32Array(need[kind][1]), pieces: [], at: 0, first: 0, low: 0, high: 0};
   }
   const copy = (item, part, kind) => {
     const from = part?.[kind], into = made[kind];
     if (!from) return [0, 0];
+    into.low = Math.min(into.low, part.low[1]);
+    into.high = Math.max(into.high, part.high[1]);
     const [fx, fy] = item.face, rx = -fy, ry = fx, wide = item.wide ?? 1, [ex, ey] = item.at;
     const cell = item.board ? BOARD_AT : item.sign !== undefined ? signCell(item.sign) : null;
     for (let k = 0; k < from.count; k++) {
@@ -489,17 +502,24 @@ export async function assemble(kit, plan, {rest = () => new Promise(done => setT
     into.at += from.count; into.first += from.faceCount;
     return [first, from.faceCount];
   };
-  let until = now() + slice;
+  let until = now() + slice, count = 0;
   for (const item of plan.items) {
     const near = kit.modules.get(item.part), far = kit.modules.get(`${item.part}__far`);
-    const radius = Math.hypot(Math.max(-near.low[0], near.high[0]) * (item.wide ?? 1), Math.max(-near.low[2], near.high[2]));
+    const other = far ?? near;
+    const radius = Math.hypot(Math.max(-near.low[0], near.high[0], -other.low[0], other.high[0]) * (item.wide ?? 1),
+      Math.max(-near.low[2], near.high[2], -other.low[2], other.high[2]));
     for (const kind of ['solid', 'clear']) {
       const a = copy(item, near, kind), b = copy(item, far, kind);
       const plain = far ? b : a;
       if (a[1] || b[1]) made[kind].pieces.push(item.at[0], item.at[1], radius, item.plain ? -1e6 : item.plainBeyond ?? REACH[item.part] ?? NEAR_M,
         GONE_M[item.part] ?? 1e6, a[0], a[1], plain[0], plain[1]);
     }
-    if (now() > until) {await rest(); until = now() + slice;}
+    if (++count === plan.items.length || now() > until) {
+      onProgress?.(count, plan.items.length);
+      await rest();
+      if (cancelled?.()) return null;
+      until = now() + slice;
+    }
   }
   // The floor, the ceiling and the edges of both, always drawn.
   const into = made.solid, first = into.first;
@@ -515,13 +535,48 @@ export async function assemble(kit, plan, {rest = () => new Promise(done => setT
   return made;
 }
 
+// Keep the two index buffers across short steps and small turns. A perspective
+// side plane passes through the eye. For other projections keep distance LOD alone.
+const STEP_M = 3, TURN = .14;
+export function roomView(eye, frame, matrix, previous) {
+  const at = frame.camera?.positionWC, sides = frame.cullingVolume?.planes;
+  let perspective = !!at && sides?.length >= 4;
+  let same = previous && Math.hypot(eye.x-previous.x, eye.y-previous.y, eye.z-previous.z) <= STEP_M;
+  for (let i = 0; perspective && i < 4; i++) {
+    const p = sides[i], before = previous?.planes?.[i];
+    perspective = p && Math.abs(p.x*at.x + p.y*at.y + p.z*at.z + p.w) < .02 &&
+      Math.abs(p.x*p.x + p.y*p.y + p.z*p.z - 1) < .0001;
+    if (perspective && (!before || Math.hypot(before.x-p.x, before.y-p.y, before.z-p.z) > TURN)) same = false;
+  }
+  if (same && !!previous.planes === !!perspective) return previous;
+  const planes = perspective ? sides.slice(0,4).map(({x,y,z}) => {
+    const dotColumn = i => x*matrix[i] + y*matrix[i+1] + z*matrix[i+2];
+    return {x,y,z,east:dotColumn(0),north:dotColumn(4),up:dotColumn(8)};
+  }) : null;
+  return {x:eye.x, y:eye.y, z:eye.z, planes};
+}
+
+function outsideView({planes,z}, dx, dy, radius, range, part) {
+  // Bound every point of either mesh, plus a sliding door's travel. Even
+  // between index updates a changed plane can move by STEP_M + TURN * distance.
+  const bottom = part.low - z, top = part.high - z;
+  const reach = radius + .55;
+  const margin = reach + STEP_M + .03 + TURN * (range + reach + Math.max(Math.abs(bottom), Math.abs(top)));
+  for (const p of planes) {
+    if (dx*p.east + dy*p.north + (p.up > 0 ? top : bottom)*p.up < -margin) return true;
+  }
+  return false;
+}
+
 /** The indices to draw for somebody standing at (x, y); answers how many. */
-export function choose(made, x, y, out, scale = 1) {
+export function choose(made, x, y, out, scale = 1, view) {
   let count = 0;
   const {pieces, faces} = made;
   for (let k = 0; k < pieces.length; k += 9) {
-    const away = Math.hypot(pieces[k] - x, pieces[k + 1] - y) - pieces[k + 2];
+    const dx = pieces[k]-x, dy = pieces[k+1]-y, radius = pieces[k+2], range = Math.hypot(dx, dy);
+    const away = range - radius;
     if (away > pieces[k + 4] * scale) continue;
+    if (view?.planes && outsideView(view, dx, dy, radius, range, made)) continue;
     const j = away < pieces[k + 3] * scale ? k + 5 : k + 7, first = pieces[j], many = pieces[j + 1];
     out.set(faces.subarray(first, first + many), count);
     count += many;
@@ -754,9 +809,13 @@ export class TerminalInterior {
   }
   async prepare(kit) {
     try {
-      const made = await assemble(kit, this.plan);
-      if (this.gone) return;
-      this.map = floorMap(this.plan);
+      // Kit decoded. Reserve the last part for the floor and the first draw.
+      this.progress = .1;
+      const made = await assemble(kit, this.plan, {cancelled: () => this.gone,
+        onProgress: (count, total) => {this.progress = .1 + .8 * count / total;}});
+      if (this.gone || !made) return;
+      this.map = staticFloor(this.scene, this.plan);
+      this.progress = .95;
       this.made = made;
       this.scene.requestRender?.();
     } catch (error) {this.failed = true; console.warn('Terminal interior unavailable', error);}
@@ -838,11 +897,12 @@ export class TerminalInterior {
       }
       if (this.fresh) {this.atlas.copyFrom({source: this.canvas}); this.atlas.generateMipmap(); this.fresh = false;}
       const eye = this.C.Matrix4.multiplyByPoint(this.toLocal, frameState.camera.positionWC, this.eye ??= new this.C.Cartesian3());
-      if (!this.stood || Math.hypot(eye.x - this.stood[0], eye.y - this.stood[1]) > 3) {
-        this.stood = [eye.x, eye.y];
+      const view = roomView(eye, frameState, this.modelMatrix, this.stood);
+      if (view !== this.stood) {
+        this.stood = view;
         for (const {command, part, faces} of this.commands) {
-          command.count = choose(part, eye.x, eye.y, part.chosen, this.near);
-          faces.copyFromArrayView(part.chosen.subarray(0, command.count), 0);
+          command.count = choose(part, eye.x, eye.y, part.chosen, this.near, view);
+          if (command.count) faces.copyFromArrayView(part.chosen.subarray(0, command.count), 0);
         }
       }
     } catch (error) {this.failed = true; console.warn('Terminal interior not drawn', error); return;}

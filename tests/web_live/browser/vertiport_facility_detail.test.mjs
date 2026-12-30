@@ -26,6 +26,43 @@ function fixture() {
 }
 const flush=async()=>{await Promise.resolve();await Promise.resolve();};
 
+test('a nearby deck waits for the view, preserving edge pieces and the cockpit lens on a turn',async()=>{
+  const {detail,models,descriptor}=fixture();
+  let side=1;
+  detail.C={...C,SceneMode:{SCENE3D:3}};
+  detail.scene.mode=3;
+  detail.scene.camera={directionWC:point(1),upWC:{x:0,y:0,z:1},frustum:{
+    computeCullingVolume:()=>({planes:[{x:side,y:0,z:0,w:0}]})}};
+  const here=descriptor('in',65),behind=descriptor('back',-39),edge=descriptor('edge',-2);
+  for(const d of [here,behind,edge])d.standIn=true;
+  detail.setPort('VP001',[here,behind,edge]);
+  const step=async frame=>{detail.tick({cameraPosition:point(0),frame,now:frame*100});await flush();};
+  await step(1);assert.equal(detail.pendingVisible,2,'the object crossing the edge still counts');
+  await step(2);
+  assert.deepEqual(models.map(m=>m.id),[edge.id,here.id]);
+  await step(3);for(const m of models)m.ready=m.texturesReady=true;
+  await step(4);assert.equal(detail.pendingVisible,0);
+  assert.equal(behind.fallback.show,true);
+  side=-1;await step(5);assert.equal(detail.pendingVisible,1);
+  assert.equal(models[2].id,behind.id);assert.equal(behind.fallback.show,true);
+  side=1;await step(6);assert.equal(detail.pendingVisible,0,'a pending out-of-view model cannot hold the cover');
+  assert.equal(models[2].show,true);assert.equal(behind.fallback.show,true);
+  detail.noteLens(point(-38),675);await step(7);assert.equal(detail.pendingVisible,1);
+  models[2].ready=models[2].texturesReady=true;await step(8);assert.equal(behind.fallback.show,false);
+  assert.equal(models.length,3,'the hidden model was retained for the lens');
+  detail.destroy();
+});
+
+test('a flat camera or missing planes cannot discard facilities by their 3D coordinates',async()=>{
+  const {detail,descriptor,models}=fixture();
+  detail.C={...C,SceneMode:{SCENE3D:3}};
+  detail.scene.mode=2;
+  detail.scene.camera={frustum:{computeCullingVolume:()=>assert.fail('not in world coordinates')}};
+  detail.setPort('VP001',[descriptor('back',-40)]);
+  detail.tick({cameraPosition:point(0),now:1,frame:1});await flush();
+  assert.equal(models.length,1);assert.equal(detail.pendingVisible,1);detail.destroy();
+});
+
 test('cold decks cost one bound check and a lens can still wake their nearest facility',async()=>{
   const {detail,models,descriptor}=fixture();
   const ds=Array.from({length:32},(_,i)=>descriptor(String(i),12000+i));

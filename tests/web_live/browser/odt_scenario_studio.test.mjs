@@ -152,6 +152,7 @@ test('importing and constructing touch nothing', async () => {
 test('start builds the root, three panels, eleven rows in two groups, the chosen one opened, and the bar chip', async () => {
   const {s, host, settle} = page({frame:true});
   assert.equal(await s.start(), s);
+  assert.equal(typeof s.firstView?.then,'function','keep the cover through the first scenario scene');
   await settle();
   assert.equal(host.children.length, 1);
   const root = s.root;
@@ -324,6 +325,7 @@ test('without the engine the page says so and keeps a story of its own', async (
 test('a scene that cannot be opened is said so and no stage is made', async () => {
   const thrown = page({loadScene: async () => {throw new Error('404');}});
   await thrown.s.start(); await thrown.settle();
+  assert.equal(await thrown.s.firstView,false);
   assert.equal(thrown.s.live.sceneState.textContent, '운용 시나리오 열기 실패');
   assert.deepEqual([thrown.s.scene, thrown.s.stage, thrown.s.root.getAttribute('data-narrow')], [null, null, '']);
   thrown.s.live.next.click();

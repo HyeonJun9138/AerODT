@@ -93,9 +93,12 @@ export async function startWorkspace(win) {
   // simulation command until the server confirms the isolated instance.
   const response = await win.fetch('/api/health', {headers:{[HEADER]:slot}, cache:'no-store'});
   if (!response.ok || response.headers.get(HEADER) !== slot) {
-    const message = response.status === 503 ? '새 시뮬레이션을 열 수 없습니다. 잠시 후 다시 시도해 주세요.'
-      : response.status === 403 ? '쿠키를 허용하고 새로고침해 주세요.'
-      : '개별 시뮬레이션을 연결하려면 AeroDT 서버를 다시 실행해 주세요.';
+    const say = (ko, en) => win.document?.documentElement?.lang === 'en' ? en : ko;
+    const message = response.status === 503
+      ? say('새 시뮬레이션을 열 수 없습니다. 잠시 후 다시 시도해 주세요.', 'Cannot open a new simulation. Please try again shortly.')
+      : response.status === 403
+        ? say('쿠키를 허용하고 새로고침해 주세요.', 'Allow cookies and reload the page.')
+        : say('개별 시뮬레이션을 연결하려면 AerODT 서버를 다시 실행해 주세요.', 'Restart the AerODT server to connect to an individual simulation.');
     throw Object.assign(new Error(message), {name:'WorkspaceConnectionError'});
   }
   const developer = response.headers.get('X-AeroDT-Developer') === 'local';

@@ -29,6 +29,13 @@ test('the page puts the choice in force before the application is asked for',()=
 test('the loading bar never stands perfectly still',()=>{
   const css=read('loading.css'),base=read('design_system/base.css');
   const reduced=css.slice(css.lastIndexOf('@media(prefers-reduced-motion:reduce)'));
-  assert.match(reduced,/\.operations-loading-bar:not\(\[aria-valuenow\]\)::after\{animation:adt-loader-breathe/,'still, but breathing');
+  for(const bar of ['#loading-progress','.domain-arrival__progress','.operations-loading-bar']){
+    const opacityOnly=reduced.split('animation:adt-loader-breathe')[0].split('{').at(-2);
+    assert.ok(opacityOnly?.includes(bar)&&opacityOnly.includes('aria-valuenow')&&opacityOnly.includes('::after'),bar);
+  }
+  assert.match(reduced,/animation:adt-loader-breathe/,'still, but breathing');
+  const known=css.match(/[^{}]*\[aria-valuenow\][^{}]*100[^{}]*::after\s*\{[^{}]*animation:adt-loader-breathe[^{}]*\}/)?.[0]??'';
+  for(const key of ['#loading-progress','.operations-loading-bar','.domain-arrival__progress','.adt-loader__bar'])assert.ok(known.includes(key),key);
+  assert.doesNotMatch(known,/width:|transform:|translate:/,'long steps keep their measured length');
   assert.match(base,/@keyframes adt-loader-breathe\{from\{opacity:[^}]+\}to\{opacity:1\}\}/,'without moving: only its opacity');
 });

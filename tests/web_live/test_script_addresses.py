@@ -1,5 +1,6 @@
 """Scripts under addresses that name their content: kept for good, and never an old one."""
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -40,6 +41,95 @@ def _ask(files, work):
     asyncio.run(run())
 
 
+def _built_page(tmp_path):
+    from server.web_dashboard.solution_assets import mount_solution_assets
+    web = _folder(tmp_path / "platform")
+    (web / "solution_asset_paths.json").write_text("[]")
+    folder = tmp_path / "data/workspace/build/web_modules/public"
+    folder.mkdir(parents=True)
+    (folder / "app-a1b2c3d4.js").write_text("import './part-B_h7T9g3.js';" + "/* packed */" * 25000)
+    (folder / "part-B_h7T9g3.js").write_text("export const n = 1;")
+    (folder / "unpublished.js").write_text("hidden")
+    manifest = {
+        "format": 1, "entries": {"/static/app.js": "app-a1b2c3d4.js"},
+        "sources": {"/static/" + name: hashlib.sha256((web / name).read_bytes()).hexdigest()
+                    for name in ("app.js", "shell/notice.js")},
+        "files": {name: hashlib.sha256((folder / name).read_bytes()).hexdigest()
+                  for name in ("app-a1b2c3d4.js", "part-B_h7T9g3.js")},
+    }
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    app = FastAPI()
+    return app, mount_solution_assets(app, tmp_path, 2 << 20), folder, web, manifest
+
+
+def test_ready_bundles_cover_aliases_and_preloads_but_only_publish_the_listed_js(tmp_path):
+    app, scripts, folder, _, _ = _built_page(tmp_path)
+    page = scripts.page(PAGE)
+    entry = "/static/bundles/app-a1b2c3d4.js"
+    assert _map(page)["/static/app.js"] == _map(page)["/platform/web/app.js"] == entry
+    assert f'<link rel="modulepreload" href="{entry}">' in page
+    assert _map(page)["/static/shell/notice.js"].startswith("/static/shell/notice.js?h=")
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            for name in ("app-a1b2c3d4.js", "part-B_h7T9g3.js"):
+                answer = await client.get("/static/bundles/" + name, headers={"Accept-Encoding": "gzip"})
+                assert answer.status_code == 200 and answer.headers["cache-control"] == KEPT
+                assert answer.content == (folder / name).read_bytes()
+                if name.startswith("app"):
+                    assert answer.headers["content-encoding"] == "gzip"
+            for name in ("manifest.json", "unpublished.js", "part-legacy.js"):
+                assert (await client.get("/static/bundles/" + name)).status_code == 404
+    asyncio.run(run())
+
+
+def test_bundle_and_source_addresses_share_a_single_read_of_each_file_version(tmp_path, monkeypatch):
+    import builtins
+    read = []
+    original = builtins.open
+    def counting(path, *args, **kwargs):
+        if isinstance(path, (str, os.PathLike)) and Path(path).name in ("app.js", "notice.js"):
+            read.append(Path(path).name)
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(builtins, "open", counting)
+    _, scripts, _, web, _ = _built_page(tmp_path)
+    assert sorted(read) == ["app.js", "notice.js"], "the first visitor need not wait for the initial scan"
+    assert "/static/bundles/" in scripts.page(PAGE)
+    scripts.page(PAGE)
+    assert sorted(read) == ["app.js", "notice.js"]
+    (web / "shell/notice.js").write_text("export const n = 2027;")
+    assert "/static/bundles/" not in scripts.page(PAGE)
+    assert "/static/bundles/" not in scripts.page(PAGE)
+    assert sorted(read) == ["app.js", "notice.js", "notice.js"]
+
+
+def test_edits_or_missing_chunks_revert_the_entire_page_to_source_modules(tmp_path):
+    _, scripts, folder, web, _ = _built_page(tmp_path)
+    original = scripts.page(PAGE)
+    assert "/static/bundles/" in original
+    code = web / "shell/notice.js"
+    before = code.read_bytes()
+    code.write_text("export const n = 2027;")
+    assert "/static/bundles/" not in scripts.page(PAGE)
+    code.write_bytes(before)
+    assert scripts.page(PAGE) == original
+    chunk = folder / "part-B_h7T9g3.js"
+    chunk.write_text("changed")
+    assert "/static/bundles/" not in scripts.page(PAGE)
+    chunk.unlink()
+    assert "/static/bundles/" not in scripts.page(PAGE)
+
+
+def test_broken_or_out_of_scope_build_never_blocks_startup(tmp_path):
+    from server.web_dashboard.solution_assets import mount_solution_assets
+    _, _, folder, _, manifest = _built_page(tmp_path)
+    for data in ("bad", "[]", "{}", json.dumps({**manifest, "sources": []}),
+                 json.dumps({**manifest, "files": {**manifest["files"], "../unsafe.js": "a"}}),
+                 json.dumps({**manifest, "entries": {"/static/app.js": "unpublished.js"}})):
+        (folder / "manifest.json").write_text(data)
+        scripts = mount_solution_assets(FastAPI(), tmp_path, 1 << 20)
+        assert _map(scripts.page(PAGE))["/static/app.js"].startswith("/static/app.js?h=")
+
+
 def test_the_page_names_every_script_by_its_content_and_both_its_addresses_lead_to_one(tmp_path):
     web = _folder(tmp_path)
     addresses = ScriptAddresses({"/static": web, "/platform/web": web, "/missing": tmp_path / "nowhere"})
@@ -55,8 +145,46 @@ def test_the_page_names_every_script_by_its_content_and_both_its_addresses_lead_
     # The browser does not look a tag's own address up in the map.
     assert f'<link rel="modulepreload" href="{app}">' in page
     assert f'<script type="module" id="entry" src="{entries["/static/shell/notice.js"]}"></script>' in page
-    assert '<link rel="stylesheet" href="/static/app.css?v=1">' in page and '<script src="/static/plain.js">' in page
+    assert re.search(r'<link rel="stylesheet" href="/static/app\.css\?h=[0-9a-f]{12}">', page)
+    assert '<script src="/static/plain.js">' in page
     assert addresses.page("<p>no map</p>") == "<p>no map</p>"
+
+
+def test_only_linked_local_styles_are_kept_and_edits_change_their_address(tmp_path):
+    web = _folder(tmp_path)
+    remote = '<link rel="stylesheet" href="https://test/app.css">'
+    unknown = '<link rel="stylesheet" href="/static/app.css?theme=dark">'
+    missing = '<link rel="stylesheet" href="/static/missing.css">'
+    html = PAGE + remote + unknown + missing + '<link rel="stylesheet" href="/static/app.css" data-home-style>'
+    addresses = ScriptAddresses({"/static": web})
+    page = addresses.page(html)
+    assert remote in page and unknown in page and missing in page
+    links = re.findall(r'href="(/static/app\.css\?h=[0-9a-f]{12})"', page)
+    assert len(links) == 2 and len(set(links)) == 1
+    assert all('.css' not in key for key in _map(page))
+
+    async def work(client):
+        first = await client.get(links[0])
+        assert first.text == 'a{}' and first.headers['cache-control'] == KEPT
+        (web / 'app.css').write_text('a{color:red}')
+        updated = addresses.page(html)
+        assert links[0] not in updated
+        assert (await client.get(links[0])).headers['cache-control'] == 'no-cache'
+        new = re.search(r'href="(/static/app\.css\?h=[0-9a-f]{12})"', updated)[1]
+        second = await client.get(new)
+        assert second.text == 'a{color:red}' and second.headers['cache-control'] == KEPT
+    _ask(RevalidatedStaticFiles(directory=web, cache_bytes=10_000), work)
+
+
+def test_aliases_share_one_scan_and_one_file_check_per_page(tmp_path, monkeypatch):
+    web = _folder(tmp_path)
+    inspected, mark = [], ScriptAddresses._mark
+    def track(path):
+        inspected.append(path)
+        return mark(path)
+    monkeypatch.setattr(ScriptAddresses, '_mark', staticmethod(track))
+    ScriptAddresses({'/static': web, '/platform/web': web}).page(PAGE)
+    assert len(inspected) == len(set(inspected)) == 3
 
 
 def test_only_a_changed_script_gets_another_address(tmp_path):

@@ -1,7 +1,7 @@
 import {workspaceUrl} from '../../../../../platform/web/shell/simulation_workspace.js';
 import {ManualFlightPanel} from './manual_flight_panel.js';
 import {ManualFlightDisplay} from './manual_flight_display.js';
-// How many commands may be unanswered at once. With one, a reply that arrived
+// How many regular samples may be unanswered at once. With one, a reply that arrived
 // just after a tick cost the whole next tick, so the gap the server steps by
 // doubled and a turn came in lumps; at a 60 ms round trip the effective control
 // rate fell from 20 Hz to about 12. Four keeps the cadence over a line that takes
@@ -9,6 +9,9 @@ import {ManualFlightDisplay} from './manual_flight_display.js';
 // client filling the socket. With two the flight ran at three quarters of real time
 // there: the server steps by what one message may carry (manual_routes.py).
 const COMMANDS_IN_FLIGHT=4;
+// A held sample never uses these two slots. They fit the two independent
+// thumb releases, or one press and its release behind four idle samples.
+const TOUCH_EDGE_LIMIT=COMMANDS_IN_FLIGHT+2;
 const CONTROL_MS=50;
 // The socket has to be kept alive from a worker, not from the page's own timer.
 // While the tab is hidden the panel suspends input on purpose and only
@@ -244,7 +247,7 @@ export class ManualFlightSession {
      if(message.plan)this.plan=message.plan;
      ready=true;this.running=true;clearTimeout(timeout);this.run_id=message.run_id;this.display.reset(message.sample,performance.now());this.displayed=message.sample;this.onSample(message.sample);this.onTelemetry(message.sample);this.panel.open();this.panel.input.active=false;this.panel.setStatus('preparing','조종석 준비 중');
      Promise.resolve().then(()=>this.onReady()).then(()=>{if(generation!==this.generation)return;this.preparing=false;this.cancelStart=null;this.resume();resolve(message);}).catch(error=>{if(generation!==this.generation)return;reject(error);this.notify(error.message);this.stop();});
-     this.last=performance.now();this.lastSend=0;this.sequence=0;this.inFlight=0;
+     this.last=performance.now();this.lastSend=0;this.sequence=0;this.inFlight=0;this.sentSticks=0;
      this.lastAck=this.lastControl=this.last;
      this.controlDue=this.lastControl+CONTROL_MS;
      this.transport=setInterval(()=>this.sendDueControls(),CONTROL_MS);
@@ -335,7 +338,8 @@ export class ManualFlightSession {
  // steps by the time between two messages whenever they come. With the answers still out it goes with the next one that is in.
  sendKey(){
   this.keyWaits=true;
-  if(this.transport==null||this.socket?.readyState!==1||this.preparing||this.inFlight>=COMMANDS_IN_FLIGHT)return;
+  const limit=this.panel.input.source==='screen'?TOUCH_EDGE_LIMIT:COMMANDS_IN_FLIGHT;
+  if(this.transport==null||this.socket?.readyState!==1||this.preparing||this.inFlight>=limit)return;
   const now=performance.now();
   this.controlDue=now;this.sendDueControls(now);
  }
@@ -354,7 +358,24 @@ export class ManualFlightSession {
    if(this.display?.latest?.ground_handling?.locked&&command){this.panel.input.keys.clear();this.panel.input.setThrottle(0);this.panel.releaseStick();this.panel.input.setYaw(0);command={...command,throttle:0,roll:0,pitch:0,yaw:0,flight_mode:'multirotor'};}
    this.lastCommand=command;
   if(!command&&this.socket?.readyState===1&&now-(this.lastHeartbeat??0)>1000){this.lastHeartbeat=now;this.socket.send(JSON.stringify({type:'keepalive'}));}
-  if(command&&this.inFlight<COMMANDS_IN_FLIGHT&&this.socket?.readyState===1){this.inFlight++;this.lastSend=now;this.keyWaits=false;this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));}
+  if(!command||this.socket?.readyState!==1)return;
+  if(command.input_source==='screen'){
+   const right=Boolean(command.roll||command.pitch);
+   const left=Boolean(command.yaw||this.panel.input.lift);
+   const sticks=Number(right)+Number(left);
+   // A timeout can release a stick on a timer, without a pointer event.
+   const previous=this.sentSticks??0,released=sticks<previous;
+   if(!this.keyWaits&&!released&&this.inFlight>0&&this.socket.bufferedAmount>0)return;
+   const firstPress=this.keyWaits&&previous===0&&sticks===1;
+   const limit=released||firstPress ? TOUCH_EDGE_LIMIT-sticks : COMMANDS_IN_FLIGHT;
+   if(this.inFlight>=limit)return;
+   this.sentSticks=sticks;
+  }else{
+   if(this.inFlight>=COMMANDS_IN_FLIGHT)return;
+   this.sentSticks=0;
+  }
+  this.inFlight++;this.lastSend=now;this.keyWaits=false;
+  this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));
  }
  resume(){if(this.preparing)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
  // Intentional pause and temporary back-pressure must not share a recovery policy.

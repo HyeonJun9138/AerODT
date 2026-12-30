@@ -619,6 +619,45 @@ test('a pixel shared by a roof edge or a wire and the sky gets its share of each
  air.destroy();
 });
 
+test('a high overview and a flat map do not start the city link until a close 3D view needs it',()=>{
+  const {air,C,scene,ticks,stages,advance}=fixture({height:53000});
+  air.streets={stageUniforms:()=>({})};
+  const links=[],released=[],warm=[];
+  let cityReady=false;
+  scene.context={_gl:{getExtension:()=>({})},createViewportQuadCommand(source){
+    const city=source.sources[0].includes('#define CITY_NIGHT\n');
+    const shaderProgram={city,destroy(){released.push(city);}};
+    links.push(city);return {shaderProgram};
+  }};
+  C.ShaderSource=class {constructor(options){Object.assign(this,options);}};
+  C.DrawCommand=class {};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(gl,shader){
+    warm.push(shader.city);return !shader.city||cityReady;
+  }};
+  scene.frameState={frameNumber:1};
+  air.apply({style:'realistic',time:'noon'},'high');
+  assert.deepEqual(warm,[false],'link only what the first overview displays');
+  assert.equal(air.plainShown,true);assert.equal(air.bare,false);
+  assert.equal(air.preparingCity,false);
+  advance(5000);
+  const renders=scene.renders;
+  for(let i=0;i<4;i++)air.chooseProgram(53000);
+  assert.equal(scene.renders,renders,'a dormant link does not request frames');
+  scene.mode=2;scene.camera.positionCartographic.height=400;ticks[0]();
+  assert.deepEqual(warm,[false]);assert.equal(air.preparingCity,false);
+  scene.mode=3;ticks[0]();
+  assert.deepEqual(warm,[false,true]);assert.equal(air.plainShown,true);
+  assert.equal(air.preparingCity,true);
+  cityReady=true;ticks[0]();
+  assert.equal(air.plainShown,false);assert.equal(air.preparingCity,false);
+  assert.match(stages[0].fragmentShader,/#define CITY_NIGHT\n/);
+  scene.camera.positionCartographic.height=53000;ticks[0]();
+  scene.camera.positionCartographic.height=400;ticks[0]();
+  assert.deepEqual(links,[false,true],'the linked pair is reused');
+  assert.deepEqual(warm,[false,true,true]);
+  air.destroy();assert.deepEqual(released.sort(),[false,true]);
+});
+
 test('the city air pass links off the draw path and no later look or grade asks for another',()=>{
   const {air,C,scene,ticks,stages}=fixture();
   air.streets={stageUniforms:()=>({})};

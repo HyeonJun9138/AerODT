@@ -149,7 +149,7 @@ body[data-aam-watch] #globe canvas{touch-action:none}
 /* The weather of now, in the corner the panel leaves free. */
 #watch-weather{position:absolute;z-index:4;top:12px;right:12px}
 [data-panel=open]>#watch-weather{right:calc(var(--adt-panel-width) + 24px)}
-.watch-state{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium)}
+.watch-state{position:relative;display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium)}
 .watch-state time{min-width:62px}
 .watch-state time[data-past]{color:var(--adt-color-status-caution)}
 #watch-strip .day-strip__day{flex:1;width:clamp(110px,30vw,440px);min-width:0;height:46px}

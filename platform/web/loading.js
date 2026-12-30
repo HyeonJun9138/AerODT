@@ -11,3 +11,19 @@ export function smoothProgress(shown,target,dtMs) {
 }
 // A line of the loading screens says what is on its way in a word or two; the moving line above it says that it goes on.
 export const loadingWord=text=>String(text??'').replace(/(?:…|\.{3})$/,'');
+
+// Non-blocking status under the clock. The bar borrows no space from the
+// controls. No value means that we are still waiting for a measurable step.
+export function updateLoadingLine(line,label,share=null) {
+  if(line.hidden!==!label)line.hidden=!label;
+  const value=label&&Number.isFinite(share)?String(Math.round(Math.max(0,Math.min(1,share))*1000)/10):null;
+  if(label&&line.getAttribute('aria-label')!==label)line.setAttribute('aria-label',label);
+  if(line.getAttribute('aria-valuenow')===value)return;
+  if(value===null){
+    line.removeAttribute('aria-valuenow');
+    line.style.removeProperty('--loading-progress');
+  }else{
+    line.setAttribute('aria-valuenow',value);
+    line.style.setProperty('--loading-progress',value+'%');
+  }
+}

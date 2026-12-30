@@ -1,5 +1,6 @@
 // Camera-relative space sets. All distances and light intensities are for
 // cinematography. The satellite's orbital state and the Cesium clock are not used.
+import {CESIUM_ASSETS} from '../../../../platform/web/startup_resources.js';
 export const SPACE_REGIONS={
   korea:['한반도',127.6,36.5],mediterranean:['지중해',15,38],america:['북미',-89,39],
   pacific:['태평양',-153,18],arctic:['북극권',20,68],sahara:['사하라',14,24],
@@ -262,7 +263,8 @@ export class SpaceSet{
   }
   async load(key,signal){
     const {T,limit,manifest}=this;
-    const path=key==='moonMap'?this.stage.window.Cesium?.buildModuleUrl?.('Assets/Textures/moonSmall.jpg'):
+    const moon='Assets/Textures/moonSmall.jpg';
+    const path=key==='moonMap'?(this.stage.window.Cesium?.buildModuleUrl?.(moon)??CESIUM_ASSETS+moon):
       root+({stars:manifest.sky.faces.negativeY,nightMap:manifest.lights.image,cloudMap:manifest.clouds.image})[key];
     if(!path)return;
     const width=key==='stars'?Math.min(limit,manifest.sky.size):limit;

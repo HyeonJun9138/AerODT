@@ -26,7 +26,9 @@ test('bottom chrome shares one opaque colour and all provider credits live in th
  assert.match(html,/<details class="attribution-details"><summary><img class="attribution-ion" src="[^"]+\/Assets\/Images\/ion-credit\.png" alt="Cesium ion"[^>]*><span>출처<\/span><\/summary><div class="attribution-popover"><div id="map-credits"/);
  assert.doesNotMatch(html,/Data attribution/,'no English word for it');
  // The logo is the one the engine the page loads ships, so a newer engine asks for this line too.
- const engine=readFileSync(new URL('startup_resources.js',web),'utf8').match(/baseUrl='([^']+)'/)?.[1];
+ const resources=readFileSync(new URL('startup_resources.js',web),'utf8');
+ assert.match(resources,/baseUrl=CESIUM_ASSETS/);
+ const engine=resources.match(/const CESIUM_ASSETS='([^']+)'/)?.[1];
  assert.ok(engine&&html.includes(`<img class="attribution-ion" src="${engine}Assets/Images/ion-credit.png"`),engine);
  // The city boundaries' sources are UAM's alone (app.js hides another domain's [data-domain-only]); the maker's mark is
  // the list's last line, not on the scene.

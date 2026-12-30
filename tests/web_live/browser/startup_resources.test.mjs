@@ -106,6 +106,16 @@ function stylesheetHarness({aborted=false,appendError}={}){
   return {link,controller,start,timeout:()=>timer(),state:()=>({cleared,appended,removed,created})};
 }
 
+test('the map reuses the satellite studio widget sheet only when it is already applied',async()=>{
+  const url='https://example.org/widgets.css';
+  const document={styleSheets:[{href:url,disabled:false}],createElement(){throw new Error('unexpected link');}};
+  await loadStartupStylesheet({document,url});
+  document.styleSheets[0].disabled=true;
+  await assert.rejects(loadStartupStylesheet({document,url}),/unexpected link/);
+  document.styleSheets=[{href:url+'?other',disabled:false}];
+  await assert.rejects(loadStartupStylesheet({document,url}),/unexpected link/);
+});
+
 test('stylesheet success retains applied CSS and releases callbacks, timeout and abort listener',async()=>{
   const h=stylesheetHarness(),pending=h.start();
   assert.equal(h.link.rel,'stylesheet');

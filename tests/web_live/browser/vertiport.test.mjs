@@ -787,6 +787,26 @@ test('showing again does not duplicate, a slow sample cannot resurrect a removed
   assert.equal(entities.values.length, 0);
 });
 
+test('placement progress counts resolved decks, including reused ones, never bare markers or missing layouts', async () => {
+  const pending=[], seen=[];
+  const layer=new VertiportLayer(C,viewerWith(new Entities()),layerOptions({
+    groundHeights:points=>new Promise(resolve=>pending.push(()=>resolve(points.map(()=>3))))
+  }));
+  const records=[record,{...record,id:'vp-2'},{id:'empty'}];
+  const report=(ready,total)=>seen.push([ready,total]);
+  const first=layer.show(records,report);
+  assert.deepEqual(seen,[]);
+  pending[1]();await new Promise(setImmediate);
+  assert.deepEqual(seen,[[1,2]]);
+  pending[0]();await first;
+  assert.deepEqual(seen,[[1,2],[2,2]]);
+  seen.length=0;
+  await layer.show(records,report);
+  assert.deepEqual(seen,[[1,2],[2,2]]);
+  assert.equal(pending.length,2);
+  layer.destroy();
+});
+
 test('a design edit at a known position shows at once and is corrected only if the ground sample disagrees', async () => {
   const entities = new Entities();
   const pending = [];

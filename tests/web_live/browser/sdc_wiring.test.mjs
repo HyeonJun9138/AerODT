@@ -9,6 +9,8 @@ const web=name=>browserResourceFile('/static/'+name);
 const app=readFileSync(web('app.js'),'utf8'),language=readFileSync(web('shell/home_language.js'),'utf8');
 
 test('each mode of the satellite solutions opens its own page, and the hybrid mode is the operations page told so',()=>{
+  const studies=readFileSync(web('shell/study_pages.js'),'utf8');
+  assert.ok(app.includes('...studyModules')&&app.includes('...studyPages'));
   const pages=[['orbit_design','orbit_design/ui/orbit_design_studio.js','OrbitDesignStudio',''],
     ['sdc_operations','verification/ui/sdc/operations/sdc_operations_studio.js','SdcOperationsStudio',''],
     ['sdc_hybrid','verification/ui/sdc/operations/sdc_operations_studio.js','SdcOperationsStudio',',hybrid:true'],
@@ -17,9 +19,13 @@ test('each mode of the satellite solutions opens its own page, and the hybrid mo
     const source = new URL(`../../../solutions/satellite/${file}`,import.meta.url);
     assert.ok(existsSync(source),file);
     // Each page is made from its loader, which the domain's loading screen also uses (app.js pageModules).
-    assert.ok(app.includes(`${key}:()=>import('../../solutions/satellite/${file}')`),`${key} loader`);
-    const line=`${key}:host=>pageModules.${key}()\n      .then(({${name}})=>new ${name}({document,window,host${extra}}).start())`;
-    assert.ok(app.includes(line),key);
+    const integrated=key==='sdc_hybrid'||key==='sdc_sync';
+    const code=(integrated?app:studies).replace(/\s+/g,'');
+    const location=(integrated?'../../':'../../../')+'solutions/satellite/'+file;
+    assert.ok(code.includes(`${key}:()=>import('${location}')`),`${key} loader`);
+    const loaders=integrated?'pageModules':'studyModules';
+    assert.ok(code.includes(`${key}:host=>${loaders}.${key}().then(({${name}})=>new${name}({document,window,host${extra}}).start())`),key);
+    if(integrated)assert.ok(!studies.includes(key),'hardware stays on the full host');
     assert.match(readFileSync(source,'utf8'),new RegExp(`export class ${name}\\b`));
   }
 });

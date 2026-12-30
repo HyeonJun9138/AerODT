@@ -41,6 +41,43 @@ test('two analogue sticks change aircraft axes together and centre immediately w
   assert.equal(timers.size,0);
 });
 
+test('only new finger input advances the touch revision, not keepalives or keyboard presses',()=>{
+  const {keyboard:k,advance}=pilotKeyboard();
+  const stamps=[];
+  k.send=(_,stamp)=>stamps.push(stamp);
+  k.setSticks({lx:0,ly:.35,rx:0,ry:0});
+  advance(145);
+  assert.deepEqual(stamps,[1,1,1]);
+  k.setSticks({lx:0,ly:.35,rx:.7,ry:0});
+  k.setSticks({lx:0,ly:0,rx:.7,ry:0});
+  k.setSticks(null);
+  k.press('KeyW');
+  assert.deepEqual(stamps.slice(3),[2,3,undefined,undefined]);
+});
+
+test('a frame can confirm held sticks ahead of a delayed timer, but a stale timer cannot replay a move',()=>{
+  let now=0,confirmed=true;
+  const window={performance:{now:()=>now},clearTimeout(){},setTimeout(){}};
+  const sent=[];
+  const k=new FlightKeyboard(window,input=>sent.push(input),{confirmTouch:()=>confirmed});
+  k.setSticks({lx:.4,ly:0,rx:.6,ry:0});
+  now=105;k.flushDueSticks();
+  assert.equal(sent.length,2);
+  k.setSticks({lx:.4,ly:0,rx:.8,ry:0});
+  now+=830;confirmed=false;k.flushDueSticks();
+  assert.deepEqual(sent.at(-1),{forward:0,right:0,climb:0,yaw:0});
+  assert.equal(sent.length,3);
+});
+
+test('reversing a stick beats a scheduled sample and cancels its previous direction',()=>{
+  const {keyboard:k,axes,advance}=pilotKeyboard();
+  k.setSticks({lx:.4,ly:0,rx:.6,ry:0});
+  k.setSticks({lx:.5,ly:0,rx:.8,ry:0});
+  k.setSticks({lx:.5,ly:0,rx:-.7,ry:0});
+  assert.equal(axes().right,-.7);
+  advance(40);assert.equal(axes().right,-.7);
+});
+
 test('starting the other hand does not wait behind a pending stick move or a slow frame',()=>{
   for (const firstLeft of [true,false]) {
     const {keyboard:k,axes,advance,sent,timers}=pilotKeyboard({family:'multirotor'});

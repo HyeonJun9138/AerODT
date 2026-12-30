@@ -210,8 +210,8 @@ export class DroneStudio {
     Object.assign(this, {document, window, host, family, prepared, onConfigure});
     this.language = readHomeLanguage(window.localStorage);
     this.panel = {};
-    this.keyboard = new FlightKeyboard(window, input => {if (this.scene) this.scene.stick = input; this.send({type: 'input', input});},
-      {family});
+    this.keyboard = new FlightKeyboard(window, (input,touch) => {if (this.scene) this.scene.stick = input; this.send({type: 'input', input},touch);},
+      {family,confirmTouch:()=>this.sticks?.confirm()});
     // The aircraft is drawn by the flight's own clock, not by when its reports arrive (flight_timeline.js).
     this.timeline = new FlightTimeline();
     this.modelId = prepared?.setup.model ?? (this.family === 'vdt' ? 'kp2a_v04' : initialModel?.modelId ?? initialModel ?? (this.conventional ? 'kp2_mini' : 'camera'));
@@ -1564,8 +1564,9 @@ export class DroneStudio {
     const endpoint = new this.window.URL(this.prepared?.flightUrl ?? FLIGHT, this.window.location.href);
     workspaceUrl(endpoint, this.window);
     endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = this.socket = this.family === 'vdt' ? openVdtFlightSocket(this.window, endpoint) :
-      new this.window.WebSocket(endpoint);
+    const vdt = this.family === 'vdt';
+    const socket = this.socket = vdt || this.touchMode || this.window.navigator?.maxTouchPoints > 0
+      ? openVdtFlightSocket(this.window, endpoint, {repeatKeys:vdt}) : new this.window.WebSocket(endpoint);
     this.paintReadiness();
     // Twenty-five looks a second apart, not one long wait: a page that was busy with its picture has not heard yet.
     let looks=25;
@@ -1730,8 +1731,10 @@ export class DroneStudio {
     }, 2500);
   }
 
-  send(packet) {
-    if (this.socket?.readyState === this.window.WebSocket.OPEN) this.socket.send(JSON.stringify(packet));
+  send(packet, touch) {
+    if (this.socket?.readyState !== this.window.WebSocket.OPEN) return;
+    if (this.socket.worker) this.socket.send(JSON.stringify(packet),touch);
+    else this.socket.send(JSON.stringify(packet));
   }
 
   action(action, value) {

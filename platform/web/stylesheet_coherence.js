@@ -12,7 +12,12 @@ export function ensureShellStyles(document,urls=SHELL_STYLES){
     const desired=new URL(url,base);
     const existing=[...document.querySelectorAll('head link[rel="stylesheet"]')]
       .find(link=>new URL(link.getAttribute('href'),base).pathname===desired.pathname);
-    if(existing?.getAttribute('href')===url)return Promise.resolve();
+    // The server rewrites current sheets to the hash of the bytes it serves.
+    // Restoring the old revision hint would fetch the entire tree a second time.
+    if(existing){
+      const linked=new URL(existing.getAttribute('href'),base);
+      if(linked.href===desired.href||linked.origin===desired.origin&&/^\?h=[a-f0-9]{12}$/.test(linked.search))return Promise.resolve();
+    }
     const link=existing??document.createElement('link');
     if(!existing){link.rel='stylesheet';document.head.append(link);}
     return new Promise((resolve,reject)=>{

@@ -148,7 +148,8 @@ const HAND_MODES={multirotor:'수직 비행',transition:'전환 중',fixed_wing:
 export class FlightLayer {
   // `chargerCabinet(connection)` answers where a charging station stands (VertiportLayer.chargerCabinet).
   constructor(C, viewer, {assets = () => null, onWarning = () => {}, deferLabelLayout = false, chargerCabinet = () => null,
-    clock = () => (globalThis.performance?.now?.() ?? Date.now())} = {}) {
+    watchBytes, clock = () => (globalThis.performance?.now?.() ?? Date.now())} = {}) {
+    this.watchBytes=watchBytes;
     this.C = C; this.entities = viewer.entities; this.scene = viewer.scene;
     this.plateHost=handheld()?viewer.container??null:null;
     this.assets = assets; this.onWarning = onWarning;this.turnaround=new ManualTurnaround(C,viewer,{assets,warning:onWarning});
@@ -213,6 +214,7 @@ export class FlightLayer {
     // A prior plan's asynchronous model may still resolve after this reset.
     // Give the next plan its own load slot without letting that result attach.
     this.modelLoadGeneration++;
+    this.modelTransfer?.abort();this.modelTransfer=null;
     this.modelLoading = false;
     this.turnaround?.clear();this.cable?.destroy();
     this.carrier?.destroy();this.carrier=null;this.carrierPose=null;this.carrierFrame=null;
@@ -234,9 +236,9 @@ export class FlightLayer {
     this.modelFailed = false;
   }
   // The asset that draws this aircraft, from the catalogue the page loaded.
-  asset() {
-    const wanted = this.plan?.aircraft?.asset_id;
-    const personal=this.plan?.aircraft?.electric_visual;
+  asset(plan=this.plan) {
+    const wanted = plan?.aircraft?.asset_id;
+    const personal=plan?.aircraft?.electric_visual;
     if(personal?.id===wanted && /^lab_[0-9a-f]{24}$/.test(wanted)){
       const uri='/api/v1/flight-lab/models/'+wanted+'.glb';
       if(personal.model_url!==uri)return null;
@@ -289,6 +291,45 @@ export class FlightLayer {
     unit.update(pose,this.markerPosition,this.gearSpec,this.model?.scale??1,this.carrierFrame,
       this.plan.aircraft.asset_id,this.sample.time_s);
   }
+  watchModel(listener) {
+    this.onTransfer=listener;
+    return ()=>{if(this.onTransfer===listener)this.onTransfer=null;};
+  }
+  async readModel(plan,asset,matrix,signal) {
+    // The full cabin can take longer than a fleet exterior on the same
+    // connection. Give it the first-frame deadline and release it on exit.
+    const stop=this.onTransfer&&this.watchBytes?.(asset.uri,this.onTransfer);
+    try{
+      return await loadVisualModel(this.C,asset,{aerodtFlight:{kind:'vehicle',plan:plan.vehicle?.id}},
+        matrix,60000,visualModelScale(this.assets(plan.aircraft?.asset_id),{flight:true}),
+        {signal,scene:this.scene,rotors:asset.rotors});
+    }finally{stop?.();}
+  }
+  // Only the approved plan's rig. Parsing may overlap the flight calculation,
+  // but the scene owns no new primitive until the resolved pose exists.
+  prepareModel(plan,profiles) {
+    this.preparedModel?.release();
+    const controller=new AbortController();
+    const entry={assetId:plan.aircraft?.asset_id,vehicle:plan.vehicle?.id,controller};
+    // Cockpit metadata can change both the file and its version. Starting
+    // against the provisional URI would download the whole rig twice.
+    const begin=()=>{
+      if(this.preparedModel!==entry)return;
+      const asset=this.asset(plan);
+      if(!asset?.uri)return;
+      entry.uri=asset.uri;
+      entry.pending=this.readModel(plan,asset,this.C.Matrix4?.IDENTITY,controller.signal).catch(()=>null);
+    };
+    entry.release=()=>{
+      if(this.preparedModel!==entry)return;
+      this.preparedModel=null;
+      controller.abort();
+      entry.pending?.then(model=>model?.destroy());
+    };
+    this.preparedModel=entry;
+    if(profiles)profiles.then(begin,begin);else begin();
+    return entry.release;
+  }
   async loadModel() {
     const asset = this.asset();
     if (!asset?.uri || this.model || this.modelLoading || this.modelFailed || !this.sample) return;
@@ -296,18 +337,28 @@ export class FlightLayer {
     const loadingPlan = this.plan;
     const loadingGeneration = this.modelLoadGeneration;
     try {
-      const model = await loadVisualModel(this.C, asset, {aerodtFlight: {kind: 'vehicle', plan: this.plan?.vehicle?.id}},
-        this.matrixFor(this.sample),undefined,
-        visualModelScale(this.assets(this.plan?.aircraft?.asset_id),{flight:true}),{scene:this.scene,rotors:asset.rotors});
+      const entry=this.preparedModel;
+      const match=entry&&entry.uri===asset.uri&&entry.assetId===loadingPlan.aircraft?.asset_id&&entry.vehicle===loadingPlan.vehicle?.id;
+      const controller=this.modelTransfer=match?entry.controller:new AbortController();
+      let model;
+      if(match){
+        this.preparedModel=null;
+        model=await entry.pending;
+        if(!model&&(this.plan!==loadingPlan||this.modelLoadGeneration!==loadingGeneration))return;
+      }else entry?.release();
+      model??=await this.readModel(loadingPlan,asset,this.matrixFor(this.sample),controller.signal);
       if (!this.plan || this.plan !== loadingPlan || this.modelLoadGeneration !== loadingGeneration) {
         model.destroy(); return;
       }
       model.show = this.visible&&this.display?.aircraft!==false;
       model.modelMatrix=this.matrixFor(this.sample);
       this.model = this.models.add(model);
+      this.materialProgress=null;
       this.modelPartsPending=stageAirframe(this.C,this.scene,model,()=>{
         if(this.model===model)this.modelPartsPending=false;
-      },{transparentParts:()=>this.rotors?.stagingSweeps()});
+      },{transparentParts:()=>this.rotors?.stagingSweeps(),onMaterials:(ready,total)=>{
+        if(this.model===model)this.materialProgress={ready,total};
+      }});
       this.modelTexturesReady=model.ready===true||model.incrementallyLoadTextures===false||!model.texturesReadyEvent;
       model.texturesReadyEvent?.addEventListener(()=>{
         if(this.model===model){this.modelTexturesReady=true;this.scene.requestRender?.();}
@@ -335,7 +386,7 @@ export class FlightLayer {
       this.modelFailed = true;
       this.onWarning('비행체 3D 모델 불러오기 실패, 위치 점으로 표시');
     } finally {
-      if (this.modelLoadGeneration === loadingGeneration) this.modelLoading = false;
+      if (this.modelLoadGeneration === loadingGeneration) {this.modelLoading = false;this.modelTransfer=null;}
     }
   }
   // The plan to draw, or null to take it off the map. Returns how many legs
@@ -641,10 +692,10 @@ export class FlightLayer {
   // A resolved glTF promise precedes GPU preparation. Only a rendered frame
   // of this plan may unlock the transport, even if two flights use one GLB.
   // As long as a model may wait for its programs (entity_scene.js): on a slow computer they are most of the time.
-  waitForFrame({signal,timeout=60000}={}){
+  waitForFrame({signal,timeout=60000,onProgress}={}){
     const generation=this.modelLoadGeneration;
     return new Promise((resolve,reject)=>{
-      let remove,timer;
+      let remove,timer,reported,lastMaterials;
       const finish=error=>{
         remove?.();clearTimeout(timer);signal?.removeEventListener('abort',cancel);
         if(error)reject(error);else resolve();
@@ -656,7 +707,14 @@ export class FlightLayer {
       remove=this.scene.postRender.addEventListener(()=>{
         if(generation!==this.modelLoadGeneration||!this.plan){cancel();return;}
         if(this.modelFailed){finish(Error('기체 모델 불러오기 실패'));return;}
-        if(!this.sample||!this.model?.ready||this.modelPartsPending||this.modelTexturesReady===false)return;
+        if(!this.sample||!this.model)return;
+        const step=!this.model.ready||this.modelTexturesReady===false?'mesh':this.modelPartsPending?'materials':'aircraft';
+        const materials=step==='materials'?this.materialProgress:undefined;
+        if(step!==reported||lastMaterials!==materials){
+          reported=step;lastMaterials=materials;
+          onProgress?.(step,materials);
+        }
+        if(step!=='aircraft')return;
         finish();
       });
       this.scene.requestRender?.();
@@ -693,6 +751,7 @@ export class FlightLayer {
       this.updateCabin();
   }
   destroy() {
+    this.preparedModel?.release();
     this.removeLabelFrame?.(); this.removeLabelFrame=null;
     this.clear(); this.plan = null;
     this.names?.destroy();this.names=null;

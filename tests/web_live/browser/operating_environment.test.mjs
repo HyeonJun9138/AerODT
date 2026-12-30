@@ -12,6 +12,25 @@ test('reported ports/routes replace the displayed environment and return to save
   view.close();source='physical';await view.refresh();assert.equal(calls.length,4);
 });
 
+test('environment transfer overlaps activation but only an active map can place decks or report them',async()=>{
+  for(const fails of [false,true]){
+    let activate,reject;
+    const ready=new Promise((resolve,fail)=>{activate=resolve;reject=fail;});
+    const calls=[], globe={showVertiports(ports,tell){calls.push('deck');tell(1,ports.length);},
+      showRoutes(){calls.push('routes');}};
+    const view=new OperatingEnvironment({globe:()=>globe,read:async()=>{
+      calls.push('read');return {revision:'day',vertiports:[{}],network:{}};
+    }});
+    const opening=view.refresh({ready,onPlaced:(n,total)=>calls.push([n,total])});
+    assert.equal(view.refresh(),opening);
+    await Promise.resolve();
+    assert.deepEqual(calls,['read']);
+    if(fails)reject(new Error('map closed'));else activate();
+    assert.equal(await opening,!fails);
+    assert.deepEqual(calls,fails?['read']:['read','deck',[1,1],'routes']);
+  }
+});
+
 test('closing during a slow environment read does not redraw the map',async()=>{
   let resolve;const calls=[];
   const view=new OperatingEnvironment({globe:()=>({showVertiports:p=>calls.push(p)}),

@@ -16,8 +16,8 @@ export class ViewCapture {
     this.document = document; this.window = window; this.recorder = null;
     // A spare copy of the mark, for a picture taken before the page's own has loaded or from a page that shows none.
     // Never awaited by a capture: one without the mark is still a capture.
-    this.mark = null;
-    void loadMark(document).then(mark => {this.mark ??= mark;});
+    this.mark = shownMark(document);
+    if (!this.mark) void loadMark(document).then(mark => {this.mark ??= mark;});
   }
 
   // `draw` draws the scene into `source`, now. The answer is a canvas at the size the scene is drawn.

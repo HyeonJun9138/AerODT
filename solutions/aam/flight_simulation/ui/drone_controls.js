@@ -42,11 +42,13 @@ const KEEPALIVE_MS = 70;
 const STICK_INTERVAL_MS = 20;
 
 export class FlightKeyboard {
-  constructor(window, send, {family = 'vdt', onChange = () => {}} = {}) {
+  constructor(window, send, {family = 'vdt', onChange = () => {}, confirmTouch} = {}) {
     this.window = window;
     this.send = send;
     this.onChange = onChange;
+    this.confirmTouch = confirmTouch;
     this.axes = PROFILES[family];
+    this.touchRevision = 0;
     // A physical key and several fingers may all hold the same control.
     this.keys = new Map();
     this.held = flightAxes(this.keys, this.axes);
@@ -108,14 +110,15 @@ export class FlightKeyboard {
   // moves can arrive together just before a long Cesium frame.
   setSticks(value) {
     const old = this.sticks;
+    if (value) this.touchRevision++;
     this.sticks = value;
-    const centred = !value || old && Object.keys(old).some(axis => old[axis] && !value[axis]);
+    const stoppedOrReversed = !value || old && Object.keys(old).some(axis => old[axis] && old[axis]*value[axis]<=0);
     const started = old && value && ((!old.lx && !old.ly && (value.lx || value.ly)) ||
       (!old.rx && !old.ry && (value.rx || value.ry)));
     const paired = value && (value.lx || value.ly) && (value.rx || value.ry);
     const due = this.lastSentAt + STICK_INTERVAL_MS;
     const wait = due - this.window.performance.now();
-    if (old && !centred && !started && (paired || wait > 0)) {
+    if (old && !stoppedOrReversed && !started && (paired || wait > 0)) {
       // Pointer moves for the two hands arrive separately before a frame.
       // Keep the latest pair and one timer as a fallback if there is no draw.
       if (this.stickDue !== undefined) return;
@@ -126,13 +129,17 @@ export class FlightKeyboard {
   }
 
   flushDueSticks() {
-    if (this.stickDue !== undefined && this.window.performance.now() >= this.stickDue) this.flush();
+    if (!this.sticks) return;
+    if (this.stickDue === undefined && !Object.values(this.lastSent).some(Boolean)) return;
+    const due = this.stickDue ?? (this.lastSentAt + KEEPALIVE_MS);
+    if (this.window.performance.now() >= due) this.flush();
   }
 
   flush() {
     this.stickDue = undefined;
     this.window.clearTimeout(this.timer);
     const now = this.window.performance.now();
+    if (this.sticks && this.confirmTouch?.() === false) this.sticks = null;
     const held = flightAxes(this.keys, this.axes);
     const input = {...held};
     let next = Infinity;
@@ -172,7 +179,7 @@ export class FlightKeyboard {
     if (changed || active && now - this.lastSentAt >= KEEPALIVE_MS) {
       this.lastSent = input;
       this.lastSentAt = now;
-      this.send(input);
+      this.send(input, this.sticks ? this.touchRevision : undefined);
     }
     // Keep the held controls alive even if neither Cesium view is drawing.
     if (active) next = Math.min(next, this.lastSentAt + KEEPALIVE_MS);

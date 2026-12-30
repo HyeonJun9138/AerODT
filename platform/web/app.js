@@ -58,6 +58,8 @@ import {StageRail} from './shell/stage_rail.js';
 import {iconNode} from './shell/icons.js';
 import {PlannedPages} from './shell/planned_page.js';
 import {StudioShell} from './shell/studio_shell.js';
+import {missionInputs,missionScene,flightNetwork,planOptions} from './shell/mission_start.js';
+import {takeStudio,studyModules,studyPages} from './shell/study_pages.js';
 import {AppSidebar} from './shell/app_sidebar.js';
 import {changesAtOnce, fadeView, viewCue, viewVeil} from './shell/view_change.js';
 import {skyReadout, weatherReadout} from './shell/weather_card.js';
@@ -65,7 +67,7 @@ import {MapRest,firstMapView,markWorkspace} from './shell/map_rest.js';
 import {HomeTransitions,arrivalStage,morph,rememberArrival} from './shell/home_transitions.js';
 import {DOMAIN_LOADING_WORDS,domainTasks,holdDomainLoading} from './shell/domain_loading.js';
 import {loadSolutions,moduleLabeller} from './shell/solution_client.js';
-import {go,parseRoute,formatRoute,writeRoute,beginStep,followHistory,setNavigator,requiresSharedGlobe,recoverPageOnReturn} from './shell/route.js';
+import {go,parseRoute,formatRoute,writeRoute,beginStep,followHistory,setNavigator,requiresSharedGlobe,opensOperationsMap,recoverPageOnReturn} from './shell/route.js';
 import {WorkspaceLoading} from './shell/workspace_loading.js';
 import {pageBack,RESEARCH,directoryTasks,isolateScheduledTraffic,workspaceTasks,workspaceLabel,researchTask,researchTasks} from './domains/workspace_tasks.js';
 import {leaveAgreed} from './shell/leave_guard.js';
@@ -77,7 +79,7 @@ import {SatelliteWorkspace,earthView} from '../../solutions/satellite/operations
 import {SatelliteMapTools} from '../../solutions/satellite/operations/ui/satellite_map_tools.js';
 import {SatelliteMapBar} from '../../solutions/satellite/operations/ui/map_bar.js';
 import {preloadSpaceAssets} from '../../solutions/satellite/operations/ui/space_preload.js';
-import {startStartupResources,loadStartupEngine,loadStartupStylesheet} from './startup_resources.js';
+import {getJSON,sendJSON,unanswered,startStartupResources,loadStartupEngine,loadStartupStylesheet} from './startup_resources.js';
 import {SelectionPanel} from './selection_panel.js';
 import {toggleStageOnly} from './shell/stage_only.js';
 import {NoticeFeed,formatUtcClock,formatKstClock} from './hud.js';
@@ -128,7 +130,8 @@ import {displayQualitySetting} from './display_settings.js';
 import {lookWords,sceneLookSetting,weatherDialog} from './scene_look_settings.js';
 import {viewSettingsOf} from './view_settings.js';
 import {buildingRows,offerViewSettings,openViewSettings} from './view_settings_window.js';
-import {SCENE_STYLES,QUALITY_CHOICES,qualityGrade,SCENE_TIMES,SCENE_WEATHER,SCENE_SEASONS,DEFAULT_SCENE_LOOK,sceneLook,departureSample,lookStation,skyConditions} from '/visualization/scene_look.js';
+import * as sceneSettings from '/visualization/scene_look.js';
+const {qualityGrade,SCENE_WEATHER,DEFAULT_SCENE_LOOK,sceneLook,departureSample,lookStation,skyConditions}=sceneSettings;
 import {settleGrade} from '/visualization/detail_grades.js';
 import {flightWeatherSetting} from '../../solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js';
 import {performanceSettings} from './performance_settings.js';
@@ -145,7 +148,8 @@ import {startWorkspace, workspaceUrl} from './shell/simulation_workspace.js';
 
 await startWorkspace(window);
 const $ = id => document.getElementById(id);
-recoverPageOnReturn(window);
+const firstStudio=takeStudio();
+if(!firstStudio)recoverPageOnReturn(window);
 // The top bar mirrors the rail, so give both the shared glyphs before the first render.
 for(const slot of document.querySelectorAll('svg[data-shell-icon]')){
   slot.replaceWith(iconNode(document,slot.dataset.shellIcon,{className:'icon',size:18}));
@@ -155,8 +159,8 @@ for(const slot of document.querySelectorAll('svg[data-shell-icon]')){
 // One set of sound settings for the page (shell/sound/sound_settings.js): the interface, the map, the drone field
 // and the studios all read it, and the sidebar's 소리 row changes it in every domain.
 const soundSettings=soundSettingsOf(document);
-const interfaceSound=new InterfaceSound({document,window,cues:soundCues,settings:soundSettings}).start();
-window.addEventListener('pagehide',()=>interfaceSound.destroy(),{once:true});
+const interfaceSound=firstStudio?.sound??new InterfaceSound({document,window,cues:soundCues,settings:soundSettings}).start();
+if(!firstStudio)window.addEventListener('pagehide',()=>interfaceSound.destroy(),{once:true});
 const notices=new NoticeFeed();
 function notify(channel,status,message) {
   if(!notices.update(channel,status,message))return;
@@ -240,13 +244,21 @@ function connectionStatus(status,message) {
   workWindows?.setTransport(status);
 }
 const startRoute=parseRoute(location.hash);
-const deferGlobe=!requiresSharedGlobe(startRoute);
-const phases = new LoadingPhases(deferGlobe?['library','imagery','assets','snapshot']:
-  ['library','imagery','terrain','globe','assets','snapshot','display'],{library:15,imagery:15,terrain:15,globe:15,assets:10,snapshot:20,display:10});
+const deferGlobe=!requiresSharedGlobe(startRoute)||opensOperationsMap(startRoute)||!!firstStudio?.destination;
+const firstMap=firstStudio?.destination??startRoute;
+const operationsBoot=opensOperationsMap(firstMap);
+const watchBoot=operationsBoot&&firstMap.item==='operations_watch';
+const spaceBoot=firstMap.domain==='satellite'&&requiresSharedGlobe(firstMap);
+const flightLaunch=firstStudio&&!firstStudio.destination;
+const bootShare=operationsBoot||flightLaunch ? .3 : 1;
+const phases = new LoadingPhases(deferGlobe?['workspace','library','assets','snapshot','catalog']:
+  ['workspace','library','imagery','terrain','globe','assets','snapshot','display','catalog'],
+  {workspace:10,library:15,imagery:15,terrain:15,globe:15,assets:10,snapshot:20,display:10,catalog:10});
+phases.complete('workspace');
 const startupController=new AbortController();
 const loadingScreen=new LoadingScreen({root:$('loading'),progress:$('loading-progress'),status:$('loading-step'),retry:$('retry')});
 // How home moves; on a page opened for a change of domain it carries the arrival from the first paint.
-const homeTransitions=new HomeTransitions({document});
+const homeTransitions=new HomeTransitions({document,bootShare:operationsBoot ? 1 : .6});
 // The two sheets home is drawn with are asked for now: the loading screen leaves only once they are here.
 const homeStyle=Promise.all([loadHomeStyle(document),homeTransitions.prepare()]);
 // Aircraft are requested for the area on screen, not the whole globe.
@@ -254,8 +266,9 @@ const viewReporter=new ViewReporter({send:postView()});
 let shownProgress=0,lastProgress=performance.now(),bootFinished=false,progressFrame;
 function paintProgress(now) {
   if(bootFinished)return;
-  shownProgress=smoothProgress(shownProgress,phases.percent,now-lastProgress);lastProgress=now;
-  loadingScreen.paint(shownProgress,phases.percent);
+  const target=bootShare*phases.percent;
+  shownProgress=smoothProgress(shownProgress,target,now-lastProgress);lastProgress=now;
+  loadingScreen.paint(shownProgress,target);
   if(!bootFinished)progressFrame=requestAnimationFrame(paintProgress);
 }
 progressFrame=requestAnimationFrame(paintProgress);
@@ -265,23 +278,10 @@ function warning(message) {notify('warning',message,message);}
 function loadCesium() {
   return startupResources.engine;
 }
-// What the browser says of a request that got no answer is English and technical: this is what a person reads instead.
-const noAnswer=()=>Object.assign(new Error('응답 지연, 다시 시도 필요'),{name:'TimeoutError'});
-const unanswered=error=>error?.name==='TimeoutError'?noAnswer():error instanceof TypeError?Object.assign(new Error('서버 연결 끊김, 다시 시도 필요'),{cause:error}):error;
-async function getJSON(url,{signal,method='GET',headers,body,timeoutMs=12000}={}) {
-  const controller=new AbortController(),abort=()=>controller.abort(signal?.reason);
-  const timer=setTimeout(()=>controller.abort(noAnswer()),timeoutMs);
-  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
-  try {
-    const response=await fetch(url,{signal:controller.signal,cache:'no-store',method,headers,body}).catch(error=>{throw unanswered(error);});
-    if(!response.ok)throw Object.assign(new Error(`HTTP ${response.status}`),{status:response.status});
-    return await response.json();
-  } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
-}
 // Engine, catalogue and first state overlap with each other and shell setup.
 // The home screen's catalogue is asked for alongside everything else at startup.
 const requestSolutions=()=>loadSolutions(url=>getJSON(url,{signal:startupController.signal}),{signal:startupController.signal});
-const solutionCatalog=requestSolutions();
+const solutionCatalog=firstStudio?.solutions?Promise.resolve(firstStudio.solutions):requestSolutions();
 solutionCatalog.catch(()=>{});
 const startupResources=startStartupResources({signal:startupController.signal,loadJSON:getJSON,
   loadEngine:options=>Promise.all([loadStartupEngine({document,...options}),loadStartupStylesheet({document,...options})])});
@@ -334,12 +334,6 @@ function openRiskRadar(id){
   }
   riskSelection.open(entity);
 }
-async function sendJSON(method,url,body,headers={},timeoutMs=12000) {
-  const response=await fetch(url,{method,headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs)}).catch(error=>{throw unanswered(error);});
-  const data=await response.json().catch(()=>null);
-  if(!response.ok)throw Object.assign(new Error(data?.message || `HTTP ${response.status}`),{data,status:response.status});
-  return data;
-}
 const getOperatingJSON=url=>readOperating(getJSON,url);
 let operatingEnvironment=null;
 const simulationApi={
@@ -364,7 +358,7 @@ const simulationApi={
     if(!response.ok && response.status!==404)throw new Error(`HTTP ${response.status}`);},
 };
 const routeApi={
-  network:()=>getJSON('/api/simulation/routes'),
+  network:flightNetwork,
   options:()=>getJSON('/api/simulation/routes/options'),
   place:(latitude,longitude,options)=>getJSON(`/api/simulation/routes/place?latitude=${encodeURIComponent(latitude.toFixed(6))}&longitude=${encodeURIComponent(longitude.toFixed(6))}`,options),
   createNode:definition=>sendJSON('POST','/api/simulation/routes/nodes',definition),
@@ -452,7 +446,7 @@ const routePanel=createPanel(RoutePanel,{api:routeApi,prefetchPlaceNames:false,n
 let flightWeather=null;
 const departure=()=>flightWeather?.departure()??{};
 const planApi={
-  options:()=>getJSON('/api/simulation/plans/options'),
+  options:planOptions,
   prepare:definition=>sendJSON('POST','/api/simulation/plans',definition),
   // Flying is the Digital Layer's; the run it produces is the Data Layer's.
   // The page asks for one and reads its states back — the same shape a live
@@ -1023,12 +1017,9 @@ let planPanel=createPanel(PlanPanel,{api:planApi,setTimer:step=>pictures.request
   },
   requireTerrain:true,
   // A record shown again on the open map has no cover over it, a flight started from its page does (flightOnMap).
-  waitForScene:async({signal})=>{
-    const globe=liveGlobe,flight=globe.flightLayer,generation=flight.modelLoadGeneration,cover=mapForFlight?1:0;
-    globe.coverMap(cover);
-    try{await flight.waitForFrame({signal});}finally{globe.coverMap(-cover);}
-    await globe.waitForActiveView({signal,inView:!mapForFlight,isCurrent:()=>globe===liveGlobe&&flight.plan&&
-      generation===flight.modelLoadGeneration});
+  waitForScene:async({signal,onStage})=>{
+    const globe=liveGlobe;
+    await globe.waitForFlightView({signal,inView:!mapForFlight,isCurrent:()=>globe===liveGlobe,onStage});
   },
   deckTop:id=>liveGlobe?.deckTopOf(id) ?? null});
 window.addEventListener('pagehide',()=>planPanel.destroy(),{once:true});
@@ -1389,7 +1380,7 @@ const performanceControls=performanceSettings({profile:performanceProfile});
 flightWeather=flightWeatherSetting({document,presets:SCENE_WEATHER,validate:departureSample,conditions:skyConditions,
   onMotion:moving=>liveGlobe?.sceneAtmosphere?.setMotion(moving),
   onChange:()=>{}});
-const mapSceneChoices={style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER,season:SCENE_SEASONS,quality:QUALITY_CHOICES};
+const flightScene=missionScene(sceneSettings),mapSceneChoices=flightScene.choices;
 const sceneLookControl=sceneLookSetting({document,extension:flightWeather,choices:mapSceneChoices,
   normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK});
 // What the map has to set, in the one settings window (view_settings_window.js): how the scene is drawn sits with the
@@ -1453,7 +1444,7 @@ $('theme-toggle').onclick=()=>{toggleTheme();paintThemeToggle();};
 document.addEventListener('aerodt-theme',paintThemeToggle);paintThemeToggle();
 try {
   await loadCesium();
-  const {CockpitView}=await cockpitSeat;report('library','3D 지도 준비 중…');
+  const {CockpitView}=await cockpitSeat;report('library',deferGlobe?'작업 화면 준비 중':'3D 지도 준비 중…');
   // The page shows the engine and provider credits once, in #map-credits. The
   // inspection widget renders a local model only, so its duplicate goes to a sink.
   selectionPanel=new SelectionPanel(globalThis.Cesium,{creditContainer:$('preview-credits'),
@@ -1470,7 +1461,7 @@ try {
     lookup:async(point,signal)=>(await routeApi.place(point.latitude,point.longitude,{signal})).name,
     loadCities:()=>loadCityBoundaries({signal:startupController.signal})});
   window.addEventListener('pagehide',()=>editorLocationHint.destroy(),{once:true});
-  const globe=new LiveGlobe(globalThis.Cesium,'globe',{reducedMotion,onHover:(entity,pointer,airspace)=>selectionPanel.hover(entity,pointer,airspace),opening:browserDisplay.opening,
+  const globe=new LiveGlobe(globalThis.Cesium,'globe',{reducedMotion,resting:deferGlobe,onHover:(entity,pointer,airspace)=>selectionPanel.hover(entity,pointer,airspace),opening:browserDisplay.opening,
     loadFlightTrack:id=>operationsWatch?operationsWatch.track(id):defaultFlightTrack(id),
     loadTrajectory:id=>operationsWatch?null:defaultTrajectory(id),
     onEditorPointer:(point,pointer)=>editorLocationHint.update(point,pointer),
@@ -1541,6 +1532,12 @@ try {
   window.addEventListener('pagehide',()=>{selectionPanel.destroy();globe.destroy();},{once:true});
   liveGlobe=globe;
   globe.pictures=pictures;
+  // Choose the camera and the sky before the first frame requests local
+  // terrain and city imagery. Satellite monitoring starts above Earth.
+  if(spaceBoot)earthView(globe);
+  // On a direct operations link start metadata while the cover still owns
+  // the map. Studios and the home page never pay for this request.
+  if(operationsBoot)globe.terrain?.start();
   globe.vertiportLayer?.keepNamesClear?.(()=>overTheMap(document,globe.viewer.canvas));
   // Canvas captions are outside the text-node translator. A language switch
   // can finish loading its phrasebook after a second switch or a page exit.
@@ -1670,7 +1667,7 @@ try {
     look=operationsWatch?.look??hourLook?.(look)??look;
     applyGrade(look.quality);
     nameWeather(look);
-    const drawn=activeDomain==='satellite'?{...look,style:'space'}:look;
+    const drawn=(!activeDomain&&spaceBoot)||activeDomain==='satellite'?{...look,style:'space'}:look;
     globe.setSceneLook(drawn,sceneTier());
     // The Han and the lakes under a UAM flight are given a water's surface; it needs the look's sky.
     globe.setTerrainWater(activeDomain==='uam'&&drawn.style==='realistic');
@@ -1739,9 +1736,12 @@ try {
     });
   }
   globe.viewer.scene.renderError.addEventListener((_scene,error)=>{warning(`렌더링 중단: ${error.message}`);bootFinished=true;phases.fail('globe',error.message);loadingScreen.fail('지구 렌더링 실패',phases.percent);});
-  loadingScreen.setStatus('지도 영상 불러오는 중…');
-  await globe.imagery();
-  if(globe.imageryStatus==='ready')report('imagery','지형 데이터 준비 중');
+  const prepareImagery=firstMapView(()=>globe.imagery());
+  if(!deferGlobe){
+    loadingScreen.setStatus('지도 영상 불러오는 중…');
+    await prepareImagery();
+    if(globe.imageryStatus==='ready')report('imagery','지형 데이터 준비 중');
+  }
   loadingScreen.setStatus('서버 연결과 3D 모델 확인 중…');
   let lastReceived=0,sourceKey='';
   function textIfChanged(element,value){if(element.textContent!==value)element.textContent=value;}
@@ -1816,9 +1816,11 @@ try {
   // studio owns its renderer and calibration, and a covered phone map
   // releases its tiles when it rests. Do not charge either to the home page.
   const ensureSharedMap=firstMapView(async()=>{
+    await prepareImagery();
     if(!deferGlobe)loadingScreen.setStatus('지도 그리는 중…');
-    // Handheld browsers compile each program as it is first drawn.
-    if(!handheld()&&!window.aerodtSoftware)await globe.warmUpShaders();
+    // The watch starts over the region. A sweep down to a deck would
+    // displace the overview tiles while their programs are being linked.
+    if(!handheld()&&!window.aerodtSoftware&&startRoute.domain!=='satellite'&&!watchBoot)await globe.warmUpShaders();
     if(startupController.signal.aborted)throw new Error('화면 준비 취소');
     if(!window.aerodtSoftware){
       if(!deferGlobe)loadingScreen.setStatus('화면 품질 최적화 중');
@@ -1828,7 +1830,7 @@ try {
     if(!deferGlobe)report('display','이 PC의 화면 해상도 맞춤 완료');
     // Calibration may resize the buffer. Check that final view under its
     // cover. AAM opening from home has its own check with the fleet below.
-    if(deferGlobe&&operationsMap.active)return;
+    if(deferGlobe&&operationsMap.active)return globe.waitForDeckTerrain();
     await globe.waitForInitialView({signal:startupController.signal,onStatus:(message,state)=>{
       if(deferGlobe)return;
       if(state.terrain==='ready')phases.complete('terrain');
@@ -1843,17 +1845,16 @@ try {
     phases.fail('globe',error.message);
     warning(error.message);
   }
-  bootFinished=true;
   // The home screen and the studios cover the whole map. While one is up and nothing is
   // being prepared behind it, the map is not drawn, its live stream is held and the UAM
   // polling and sound behind it wait (shell/map_rest.js). Taking the cover away wakes it.
-  const mapRest=new MapRest({apply:rested=>{
+  const mapRest=new MapRest({initiallyCovered:deferGlobe,apply:rested=>{
     mapRested=rested;markWorkspace(document,rested);
     operationsWatch?.setResting(rested);
     if(scenarioControl.isOpen)dayPage?.mark(scenarioControl.status);
     if(rested)probe?.idle({mapOnly:true});
     globe.setResting(rested);client.setPaused(document.hidden||rested);
-    if(!rested)lastReceived=Date.now();
+    if(!rested){lastReceived=Date.now();client.start();}
     watchWhileVisible();entitySound?.setResting?.(rested);
   }});
   const coverWatch=new MutationObserver(()=>{
@@ -1883,6 +1884,7 @@ try {
   // lights, place names, stars), the scene choice shared with every satellite page.
   let spaceSettings=null,satelliteBar=null;
   window.addEventListener('pagehide',()=>spaceSettings?.destroy(),{once:true});
+  let flightProfiles;
   const activateDomain=async id=>{
     // The map is drawn behind the cover while the domain is prepared; another domain's
     // studios are let go, not kept waiting (shell/map_rest.js, shell/studio_shell.js).
@@ -1890,13 +1892,14 @@ try {
     try{
     studioShell.releaseOtherDomains(id);
     coverDomain();
+    if(id==='uam'&&results[0].status==='fulfilled'){
+      flightProfiles??=loadCockpitProfiles(results[0].value,
+        url=>getJSON(url,{signal:startupController.signal,timeoutMs:2500}));
+      globe.entityScene.prepareFlightAssets(flightProfiles);
+    }
     try{await ensureSharedMap();}
     catch(error){hideDomainReveal();throw error;}
     activeDomain=id;document.body.dataset.domain=id;
-    if(id==='uam'&&results[0].status==='fulfilled'){
-      globe.entityScene.prepareFlightAssets(loadCockpitProfiles(results[0].value,
-        url=>getJSON(url,{signal:startupController.signal,timeoutMs:2500})));
-    }
     client.setUrl(liveUrl(id));
     const uam=id==='uam',profile=DOMAINS[id];
     $('reset').setAttribute('aria-label','전체 보기');
@@ -2082,27 +2085,23 @@ try {
     }
   };
   let highFidelityCover;
+  const firstFlightShare=()=>flightLaunch?loadingScreen.takeShare():0;
   // Each page's code by what it opens. The studios are made from these, and a domain's loading
   // screen loads them ahead (shell/domain_loading.js): the same addresses, fetched once.
   const pageModules={
     flight_plan:()=>import('../../solutions/aam/flight_simulation/ui/mission/mission_page.js'),
     flight_records:()=>import('../../solutions/aam/integrated_operations/ui/planning/records_page.js'),
     operations_watch:()=>import('../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js'),
-    vertiport:()=>import('../../solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js'),
-    routes:()=>import('../../solutions/aam/integrated_operations/ui/route_studio/route_studio.js'),
+    ...studyModules,
     infrastructure:()=>import('../../solutions/aam/integrated_operations/ui/comm_studio/comm_studio.js'),
-    psu:()=>import('../../solutions/aam/integrated_operations/ui/psu_lab/psu_lab.js'),
     link_test:()=>import('../../solutions/aam/integrated_operations/ui/live_twinning/link_test_studio.js'),
     vehicle_monitor:()=>import('../../solutions/aam/integrated_operations/ui/live_twinning/vehicle_monitor_studio.js'),
     operational_twin:()=>import('../../solutions/aam/integrated_operations/ui/operational_twin/operational_twin_studio.js'),
     landing_assist:()=>import('../../solutions/aam/integrated_operations/ui/landing_assist/landing_assist_studio.js'),
     live_sources:()=>import('../../solutions/aam/integrated_operations/ui/live_twinning/live_sources_studio.js'),
-    orbit_design:()=>import('../../solutions/satellite/orbit_design/ui/orbit_design_studio.js'),
-    sdc_operations:()=>import('../../solutions/satellite/verification/ui/sdc/operations/sdc_operations_studio.js'),
     sdc_hybrid:()=>import('../../solutions/satellite/verification/ui/sdc/operations/sdc_operations_studio.js'),
     sdc_sync:()=>import('../../solutions/satellite/verification/ui/sdc/sync/sdc_sync_studio.js'),
     isdc_concept:()=>import('../../solutions/satellite/verification/ui/isdc_concept/concept_sheet_studio.js'),
-    odt_scenario:()=>import('../../solutions/satellite/verification/ui/odt/scenario/odt_scenario_studio.js'),
     drone_flight:()=>import('../../solutions/aam/flight_simulation/ui/drone_studio.js'),
     drone_reality_view:()=>import('../../solutions/aam/flight_simulation/ui/reality_view/studio.js'),
     vehicle_vdt:()=>import('../../solutions/aam/aircraft_analysis/ui/vehicle_vdt/flight_sim_studio.js'),
@@ -2110,41 +2109,30 @@ try {
     flight_lab:()=>import('../../solutions/aam/aircraft_analysis/ui/studio.js'),
     flight_design:()=>import('../../solutions/aam/aircraft_design/ui/designer.js'),
     // Library: every 3D model this installation keeps, on a lit stage (user request 2026-11-25).
-    model_gallery:()=>import('../../solutions/cinema/studio/ui/model_gallery_studio.js')
+    model_gallery:()=>import('../../solutions/cinema/studio/ui/entry.js')
   };
-  // The aircraft a planned flight is made for, own designs included.
-  const planAircraft=async(signal,options=planApi.options())=>{
-    const {plannedAircraft}=await import('../../solutions/aam/integrated_operations/ui/planning/single_flight_aircraft.js');
-    return plannedAircraft(await options,home.language);
+  const flightInputs=()=>missionInputs(()=>home.catalog??requestSolutions(),home.language,flightScene);
+  const missionActions={
+    busy:()=>dayOpen(),onReturn:()=>returnToDay(),
+    startFree:({solution,item,panel},choice)=>go(formatRoute({view:'workspace',domain:solution.domain,solution:solution.id,item:item.id,panel:panel??undefined}),choice),
+    startPlan:(request,aircraft)=>startPlannedFlight(request,{aircraft}),
   };
-  // Every aircraft and place a flight can be made of.
-  const flightChoices=async signal=>(await import('../../solutions/aam/flight_simulation/ui/flight_choices.js'))
-    .loadFlightChoices(directoryTasks(home.catalog??await requestSolutions(),'drone',home.language),home.language,signal);
-  const studioShell=new StudioShell({document,root:$('studio-shell'),directory:$('home'),
+  const mountStudio=options=>firstStudio?firstStudio.shell.configure(options):new StudioShell(options);
+  const studioShell=mountStudio({document,root:$('studio-shell'),directory:$('home'),
     pages:{
       // Every flight is made on 임무 생성 and flown elsewhere: in a flight room without a destination, on the map with one.
       // What a planned flight recorded is read on a page and played on the map.
       flight_plan:(host,item,initialModel)=>pageModules.flight_plan()
       .then(({MissionPage})=>new MissionPage({document,window,host,language:home.language,
-        choice:initialModel,busy:dayOpen,onReturn:returnToDay,
-        service:{choices:flightChoices,aircraft:planAircraft,options:()=>planApi.options(),
-          preview:request=>sendJSON('POST','/api/simulation/plans/preview',request),network:()=>routeApi.network(),
-          scene:{choices:mapSceneChoices,normalize:sceneLook,defaults:DEFAULT_SCENE_LOOK}},
-        startFree:({solution,item,panel},choice)=>go(formatRoute({view:'workspace',domain:solution.domain,solution:solution.id,item:item.id,panel:panel??undefined}),choice),
-        startPlan:(request,aircraft)=>startPlannedFlight(request,{aircraft})}).start()),
+        choice:initialModel,service:flightInputs(),...missionActions}).start()),
       flight_records:host=>Promise.all([pageModules.flight_records(),import('../../solutions/aam/flight_simulation/ui/mission/flight_log.js')])
       .then(([{RecordsPage},{flightLog,forgetFlight}])=>new RecordsPage({document,window,host,language:home.language,busy:dayOpen,onReturn:returnToDay,
         service:{runs:signal=>planApi.runs(signal),states:id=>planApi.states(id),options:()=>planApi.options(),place:interiorText,
-          flights:()=>flightLog(window),forget:flight=>forgetFlight(flight,window),remove:id=>planApi.remove(id),choices:flightChoices},
+          flights:()=>flightLog(window),forget:flight=>forgetFlight(flight,window),remove:id=>planApi.remove(id),choices:flightInputs().choices},
         onReplay:(run,shown)=>startReplay(run,shown),onFly:mission=>go(FIRST_PAGE.aam,mission),onPlan:()=>openFlightPage('flight_plan')}).start()),
-      vertiport:host=>pageModules.vertiport()
-      .then(({VertiportStudio})=>new VertiportStudio({document,window,host}).start()),
-      routes:host=>pageModules.routes()
-      .then(({RouteStudio})=>new RouteStudio({document,window,host}).start()),
+      ...studyPages,
       infrastructure:host=>pageModules.infrastructure()
       .then(({CommStudio})=>new CommStudio({document,window,host}).start()),
-      psu:host=>pageModules.psu()
-      .then(({PsuLab})=>new PsuLab({document,window,host}).start()),
       link_test:host=>pageModules.link_test()
       .then(({LinkTestStudio})=>new LinkTestStudio({document,window,host}).start()),
       vehicle_monitor:host=>pageModules.vehicle_monitor()
@@ -2160,18 +2148,12 @@ try {
       landing_assist:host=>pageModules.landing_assist()
       .then(({LandingAssistStudio})=>new LandingAssistStudio({document,window,host}).start()),
       // Satellite domain: the SDC verification environment (ADR 20261119_sdc_verification_twin).
-      orbit_design:host=>pageModules.orbit_design()
-      .then(({OrbitDesignStudio})=>new OrbitDesignStudio({document,window,host}).start()),
-      sdc_operations:host=>pageModules.sdc_operations()
-      .then(({SdcOperationsStudio})=>new SdcOperationsStudio({document,window,host}).start()),
       sdc_hybrid:host=>pageModules.sdc_hybrid()
       .then(({SdcOperationsStudio})=>new SdcOperationsStudio({document,window,host,hybrid:true}).start()),
       sdc_sync:host=>pageModules.sdc_sync()
       .then(({SdcSyncStudio})=>new SdcSyncStudio({document,window,host}).start()),
       isdc_concept:host=>pageModules.isdc_concept()
       .then(({ConceptSheetStudio})=>new ConceptSheetStudio({document,window,host}).start()),
-      odt_scenario:host=>pageModules.odt_scenario()
-      .then(({OdtScenarioStudio})=>new OdtScenarioStudio({document,window,host}).start()),
       drone_flight:(host,item,initialModel)=>pageModules.drone_flight()
       .then(({DroneStudio})=>new DroneStudio({document,window,host,initialModel}).start()),
       drone_reality_view:host=>pageModules.drone_reality_view()
@@ -2185,6 +2167,7 @@ try {
             if(operationsLoading.open)return;
             const language=home.language;
             highFidelityCover=covers.open('vdt',{language,modelUrl,portrait,cancel,visual,
+              initialShare:firstFlightShare(),
               title:language==='en'?'Flight simulation':'비행 시뮬레이션',
               label:language==='en'?'Checking aircraft setup…':'기체 설정 확인 중…'});
           },
@@ -2207,11 +2190,7 @@ try {
       .then(({FlightDesigner})=>new FlightDesigner({document,window,host,language:home.language}).start()),
       // Cinema reads the same vertiport list as the flight planner. Opening it never starts a flight.
       model_gallery:(host,item)=>pageModules.model_gallery()
-      .then(({ModelGalleryStudio})=>new ModelGalleryStudio({document,window,host,groups:item?.groups,handheld:handheld(),
-        sidebar:{fill:node=>appSidebar?.fill(node),close:()=>appSidebar?.closeDrawer()},
-        listDesigns:()=>getJSON('/api/v1/flight-lab/designs'),
-        listPorts:simulationApi.list,flightOptions:planApi.options,
-        previewPlan:body=>sendJSON('POST','/api/simulation/plans/preview',body)}).start())},
+      .then(({openGallery})=>openGallery({document,window,host,item,sidebar:appSidebar}))},
     // A phone or tablet browser closes a page that holds several studios' scenes at once: there, only the one in hand stays.
     keep:handheld()?HANDHELD.keptStudios:Infinity,
     sidebar:()=>appSidebar,
@@ -2246,6 +2225,7 @@ try {
     const language=home.language;
     const back=()=>{studioShell.close();goAbove(solution,item);};
     const cover=covers.open('drone',{language,modelUrl:initialModel?.modelUrl,
+      initialShare:firstFlightShare(),
       runway:item.opens==='drone_conventional',
       title:workspaceLabel(language,solution,item),cancel:back,
       label:language==='en'?'Loading the aircraft and terrain…':'기체와 지형 불러오는 중…'});
@@ -2315,25 +2295,31 @@ try {
   let mapOpening=null,hearMap=()=>{};
   // The first view of the map has half a minute before a room says that it does not come. A flight that was started waits
   // longer: with a cold browser on a slow computer it stands there after more than that, and its cover has the way back.
-  const readyMap=(domain,hear=()=>{},firstViewMs=30000)=>{
+  const readyMap=(domain,hear=()=>{},{firstViewMs=30000,finalOverview=false}={})=>{
     hearMap=hear;
     return mapOpening??=(async()=>{
       const release=mapRest.hold();
       try{
         setOperationsTools(true);stopWatch();focusMode.set(false);showOnlyOperationTool();
-        if(!entered){
-          globe.reset(true);
-          await activateDomain(domain);
-        }
-        hearMap('routes');
-        if(!await operatingEnvironment.refresh())throw new Error(home.words.environmentError);
+        const ready=(async()=>{
+          if(!entered){
+            globe.reset(true);
+            await activateDomain(domain);
+          }
+          hearMap('routes');
+        })();
+        const environment=operatingEnvironment.refresh({ready,onPlaced:(ready,total)=>hearMap('decks',{ready,total})});
+        await ready;
+        if(!await environment)throw new Error(home.words.environmentError);
         hearMap('map');
         if(!entered){
           if(operatingEnvironment.prepareEditors(simulationPanel,routePanel))countSavedPorts(simulationPanel.records);
           else void simulationPanel.refresh().then(()=>routePanel.refresh());
-          await globe.waitForInitialView({signal:startupController.signal,stableMs:200,includeFleet:true,timeoutMs:firstViewMs,onStatus:(_,state)=>hearMap('map',state)});
+          // The watch sets its own regional camera and adds its aircraft just
+          // below. Check the first view there, after both are in place.
+          if(!finalOverview)await globe.waitForInitialView({signal:startupController.signal,stableMs:200,includeFleet:true,timeoutMs:firstViewMs,onStatus:(_,state)=>hearMap('map',state)});
         // A returning operator may be following a flight. Keep that camera running.
-        }else await globe.waitForActiveView({signal:startupController.signal,includeFleet:true,onStatus:(_,state)=>hearMap('map',state)});
+        }else if(!finalOverview)await globe.waitForActiveView({signal:startupController.signal,includeFleet:true,onStatus:(_,state)=>hearMap('map',state)});
       }finally{mapOpening=null;release();}
     })();
   };
@@ -2362,7 +2348,7 @@ try {
     return item?openMode(solution,item):goHome();
   };
   let kp2Mission=null;
-  const openMode=async(solution,item,initialModel,panel,covered=false)=>{
+  const openMode=async(solution,item,initialModel,panel,covered=false,onProgress)=>{
     const part=partOf(solution,item);
     if(researchTask(solution,item)&&!researchOpen()&&!await requestResearch(document,home.language)){
       // Without the number the page before stays. An address opened by itself has none: home then.
@@ -2395,13 +2381,13 @@ try {
       // 임무 생성 with what another page hands it (an aircraft, a place). A page kept from before takes the new choice.
       if(item.opens==='flight_plan'){
         const kept=studioShell.opened.get(item.opens)?.studio;
-        return studioShell.open(solution,item,{initialModel,covered,onReady:page=>{if(kept&&page===kept&&initialModel)page.choose(initialModel);}});
+        return studioShell.open(solution,item,{initialModel,covered,onProgress,onReady:page=>{if(kept&&page===kept&&initialModel)page.choose(initialModel);}});
       }
       // 결과 분석 at the satellite home: the constellation run, open on that tab.
       if(item.opens==='sdc_operations'&&panel==='verification'){
         return studioShell.open(solution,item,{onReady:studio=>studio.showResults()});
       }
-      return studioShell.open(solution,item,{initialModel,panel,covered});
+      return studioShell.open(solution,item,{initialModel,panel,covered,onProgress});
     }
     // What the map's window opens with. The address of the map alone keeps opening the map alone.
     const monitoring=item.opens==='operations_watch',ride=panel==='ride';
@@ -2424,6 +2410,7 @@ try {
     const asked=ride?'ride':shown??null;
     const task=workspaceTasks(home.catalog,part,language).find(row=>row.panel===asked&&row.item===item);
     const cover=covers.open('operations',{language,title:task?.label??workspaceLabel(language,solution,item,shown),
+      initialShare:operationsBoot?loadingScreen.takeShare():0,
       label:language==='en'?'Checking flight settings…':'운항 설정 확인 중…'});
     cover.mapStage('setup');
     if($('loading').dataset.phase==='leaving')$('loading').hidden=true;
@@ -2445,8 +2432,8 @@ try {
     watchDay?.catch(()=>{});
     try{
       studioShell.close();
-      await readyMap(solution.domain,(stage,state)=>cover.mapStage(stage,state));
-      cover.mapStage('ready');
+      await readyMap(solution.domain,(stage,state)=>cover.mapStage(stage,state),{finalOverview:monitoring});
+      if(!monitoring)cover.mapStage('drawn');
       if(monitoring){
         const {OperationsWatch}=await pageModules.operations_watch();
         await planPanel.setReplayVisible(false);
@@ -2470,7 +2457,10 @@ try {
       // The window stands before the view is worked out beside it, and comes up with the map, not after it.
       if(panel)opened=openOperationsPanel(panel,{ride});
       // The picture the cover uncovers.
-      if(region)await globe.stageOpening({show:opening&&!reducedMotion,signal:startupController.signal});
+      if(region)await globe.stageOpening({show:opening&&!reducedMotion,signal:startupController.signal,
+        requireReady:opening&&monitoring,onStatus:monitoring?(_,state)=>cover.mapStage('map',state):undefined});
+      if(monitoring)cover.mapStage('drawn');
+      cover.mapStage('ready');
       // Heard arriving as its cover is taken away.
       if(entered||!uamEntry)soundCue('trn.enter');
       revealWorkspace(solution.domain);
@@ -2522,20 +2512,23 @@ try {
     if(activeDomain!==solution.domain)await activateDomain(solution.domain);
     studioShell.close();applySolution(solution);revealWorkspace(solution.domain);
   };
-  const openPlace=({solution,item,panel},handed,covered=false)=>item?openMode(solution,item,handed,panel,covered):openSolutionMap(solution);
+  const openPlace=({solution,item,panel},handed,covered=false,onProgress)=>item?openMode(solution,item,handed,panel,covered,onProgress):openSolutionMap(solution);
   // A first page made ready under the card it was opened from, two seconds at the least (shell/domain_loading.js).
   const standPlace=async(stage,place,{since,expanded,handed}={})=>{
     const id=solutionAt(place),{words,tasks}=domainLoadingTasks(id);
     let failure=null;
     studioShell.releaseOtherDomains(partOf(place.solution,place.item));
-    tasks.push({label:id==='cinema'?words.engine:words.pages,run:async()=>{
+    tasks.push({label:id==='cinema'?words.engine:words.pages,run:async progress=>{
       await expanded;
+      progress(.2);
       try{
-        const studio=await openPlace(place,handed,true);
-        if(!studio?.firstView)return;
-        await studio.firstView;
+        const studio=await openPlace(place,handed,true,(share,label)=>progress(.2+.7*share,label));
+        if(!studio?.firstView)return studio!==null;
+        const shown=await studio.firstView;
+        if(shown===false)return false;
+        progress(.9,words.view);
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      }catch(error){failure=error;}
+      }catch(error){failure=error;throw error;}
     }});
     await holdDomainLoading({stage,tasks,since,words,patienceMs:30000});
     if(failure){writeRoute({view:'home'});throw failure;}
@@ -2545,7 +2538,8 @@ try {
     onRetry:()=>void openStart(),
     running:()=>{
       const work=workBehind();
-      return work&&{id:solutionAt(work),text:partOf(work.solution,work.item)==='cinema'?'':workspaceLabel(home.language,work.solution,work.item,work.panel)};
+      // Home paints during construction. A studio may already be behind it.
+      return work&&{id:solutionAt(work),text:partOf(work.solution,work.item)==='cinema'?'':workspaceLabel(studioShell.language,work.solution,work.item,work.panel)};
     },
     resume:()=>{addressBelow();document.title=titleBelow;},
     reopen:id=>{const place=readPlace(parseRoute(FIRST_PAGE[id]));return place&&elsewhere(place)?addressOf(place):null;},
@@ -2569,11 +2563,13 @@ try {
     let cancelled=false,letGo;
     const stopped=new Promise(resolve=>{letGo=resolve;});
     const cover=covers.open('plan',{language,manual,replay,title,label:language==='en'?(replay?'Reading the flight record…':'Checking the flight plan…'):(replay?'비행 기록 불러오는 중…':'비행 계획 확인 중…'),
+      initialShare:firstFlightShare(),
       cancel:()=>{cancelled=true;owner.clearFlight();letGo();}});
     if(preview)cover.preview(preview);
     const releaseMap=mapRest.hold();
     // The plan's heights wait for the map (planPanel's groundHeights); the calculation does not.
-    const opening=readyMap('uam',(stage,state)=>cover.mapProgress(stage,state),180000).then(()=>{
+    const opening=readyMap('uam',(stage,state)=>cover.mapProgress(stage,state),{firstViewMs:180000}).then(()=>{
+      cover.mapProgress('drawn');
       hideDomainReveal();
       if(cancelled)return;
       operationsPanel='single';document.body.dataset.operationsPanel='single';
@@ -2581,8 +2577,16 @@ try {
     });
     mapForFlight=opening;
     opening.catch(()=>hideDomainReveal());
+    const stopProgress=liveGlobe?.flightLayer?.watchModel(state=>cover.modelProgress(state));
+    let releaseModel;
     try{
-      const flying=Promise.resolve(work(owner,stage=>{if(!cancelled)cover.planStage(stage);})).then(()=>opening);
+      const flying=Promise.resolve(work(owner,(stage,state)=>{
+        if(cancelled||!cover.active)return;
+        if(!releaseModel&&!replay&&(stage==='fly'||stage==='terrain')&&owner.prepared?.plan){
+          releaseModel=liveGlobe?.flightLayer?.prepareModel(owner.prepared.plan,flightProfiles);
+        }
+        cover.planStage(stage,state);
+      })).then(()=>opening);
       flying.catch(()=>{});
       await Promise.race([flying,stopped]);
       if(cancelled)return false;
@@ -2608,7 +2612,7 @@ try {
     }catch(error){
       if(cancelled||error?.cancelled)return false;
       throw error;
-    }finally{mapForFlight=null;cover.close();releaseMap();}
+    }finally{mapForFlight=null;cover.close();stopProgress?.();releaseModel?.();releaseMap();}
   };
   const startPlannedFlight=(request,{aircraft}={})=>{
     if(request?.visual_asset_id&&aircraft?.name)singleFlightNames.set(request.visual_asset_id,aircraft.name);
@@ -2671,8 +2675,10 @@ try {
   $('domain-badge').onclick=()=>void go('#/home');
   // The workspace sidebar (2026-11-23, user request): one sidebar for every studio and map workspace,
   // the domain's solutions and studios as rows, and on a map the rail's own tools under the workspace's row.
+  firstStudio?.detach();
   appSidebar=new AppSidebar({document,window,catalog:()=>home.catalog,rail:document.querySelector('#rail .rail-nav'),
     onLeave:()=>soundCue('trn.leave')}).mount();
+  if(firstStudio)appSidebar.show({surface:'studio',solution:studioShell.solution,item:studioShell.item});
   window.addEventListener('pagehide',()=>appSidebar.destroy(),{once:true});
   // 다중 운용 and 운항 결과.
   dayPage=new DayPage({document,window,frame:name=>appSidebar.topbar.frame(name),plan:dayPlan,control:scenarioControl,strip:scenarioStrip,progress:schedulingProgress,
@@ -2737,7 +2743,12 @@ try {
   // The work page is laid out beside whichever of the two is on screen.
   mainWorkspace.rail={getBoundingClientRect:()=>(appSidebar.shown?appSidebar.root:$('rail')).getBoundingClientRect()};
   // An address naming a solution is an explicit choice: go straight there.
+  loadingScreen.setStatus(home.language==='en'?'Checking available solutions':'솔루션 목록 확인 중');
   await home.load();
+  if(home.catalog)phases.complete('catalog');
+  else phases.fail('catalog',home.words.catalogError);
+  bootFinished=true;
+  cancelAnimationFrame(progressFrame);
   // The one way to another page (shell/route.js go): from a page's own button, and from the browser's back and forward.
   const openAddress=async(route,handed)=>{
     const place=readPlace(route),below=workBehind();
@@ -2759,6 +2770,7 @@ try {
   };
   setNavigator(openAddress);
   followHistory(openAddress);
+  let resuming=firstStudio;
   const openStart=async()=>{
     const route=parseRoute(location.hash);
     // An address of before says the new one from here on.
@@ -2767,6 +2779,17 @@ try {
     const lab=carriedResearch(window.history),place=home.catalog?readPlace(lab&&route.view==='home'?parseRoute(RESEARCH):route):null;
     if(home.isOpen)home.close();
     hideDomainReveal();
+    if(resuming){
+      resuming=null;
+      if(firstStudio.destination){firstStudio.resolve(openAddress);return;}
+      const page=studioShell.opened.get('flight_plan')?.studio;
+      if(page&&place?.item?.opens==='flight_plan'&&studioShell.current==='flight_plan'){
+        Object.assign(page,missionActions);
+        firstStudio.resolve(missionActions);
+        return;
+      }
+      firstStudio.reject(new Error('임무 화면 변경'));
+    }
     if(!place){await homeTransitions.arrive(goHome);return;}
     const handed=takeHanded(sessionStorage,addressOf(place))??(route.aircraft?{modelId:route.aircraft}:place.item?.opens==='flight_plan'?wantedPick(window)??undefined:undefined);
     // Arriving for a change of solution, the card's picture stays until the first page of it is there. A page with a
@@ -2781,9 +2804,11 @@ try {
     homeTransitions.dropStage();
     try{await openPlace(place,handed);}catch(error){writeRoute({view:'home'});home.fail(error.message);}
   };
-  loadingScreen.finish(phases.percent,phases.ready?'시작 준비 완료':'일부 연결 실패, 제한 모드로 시작',
-    {reducedMotion,holdMs:homeTransitions.arriving?0:undefined,until:homeStyle,onLeave:()=>void openStart()});
-  client.start();
+  const nextStep=flightLaunch?(home.language==='en'?'Preparing flight view':'비행 화면 준비 중'):
+    operationsBoot?(home.language==='en'?'Preparing operations':'운항 화면 준비 중'):'시작 준비 완료';
+  loadingScreen.finish(bootShare*phases.percent,phases.ready?nextStep:'일부 연결 실패, 제한 모드로 시작',
+    {reducedMotion,holdMs:homeTransitions.arriving||operationsBoot||firstStudio?0:undefined,until:homeStyle,onLeave:()=>void openStart()});
+  if(!mapRested)client.start();
   $('sunlight').onclick=()=>{
     const enabled=$('sunlight').getAttribute('aria-pressed')!=='true';
     applySun(enabled);browserDisplay.setToggle('sunlight',enabled);
@@ -2921,5 +2946,6 @@ try {
   document.addEventListener('visibilitychange',pauseTransport);pauseTransport();
   window.addEventListener('pagehide',()=>{clearInterval(interval);document.removeEventListener('visibilitychange',pauseTransport);document.removeEventListener('keydown',escape);},{once:true});
 } catch(error) {
+  firstStudio?.reject(error);
   bootFinished=true;phases.fail('globe',error.message);loadingScreen.fail(error.message,phases.percent);
 }

@@ -35,6 +35,18 @@ test('visible percent uses the same whole completed percentage as accessible pro
   assert.equal(progress.attributes['data-percent'],'100');
 });
 
+test('a partial launch hands its progress to the first workspace only, even if its cover opens after the fade',()=>{
+  for(const late of [false,true]){
+    const {screen,root,advance,reach}=setup();
+    screen.finish(30,'Opening flight',{holdMs:0});
+    assert.equal(screen.takeShare(),0);
+    reach('leaving');
+    if(late){advance(500);assert.equal(root.hidden,true);}
+    assert.equal(screen.takeShare(),.3);
+    assert.equal(screen.takeShare(),0,'cancelling and trying again must start a fresh bar');
+  }
+});
+
 test('repeated completion cannot restart the fade or entry flight',()=>{
   const {screen,root,advance,reach}=setup();let entries=0;
   const options={onLeave:()=>{entries++;}};
@@ -220,7 +232,17 @@ test('the loading line shows work that is done, in one flat colour, the same in 
   const css=readFileSync(new URL('../../../platform/web/loading.css',import.meta.url),'utf8');
   assert.match(css,/width:var\(--loading-progress,var\(--arrival-progress,0%\)\)/);
   assert.doesNotMatch(css,/gradient\(|#[0-9a-f]{3,8}\b(?!["')])/i,'one colour, from the tokens');
-  for(const rule of css.matchAll(/#loading-progress[^{]*\{([^}]+)\}/g))assert.doesNotMatch(rule[1],/animation:[^;]*infinite/);
+  // An unknown graph may move while there is no count. A measured step must hold its actual width.
+  for(const [,selectors,body] of css.matchAll(/([^{}]*#loading-progress[^{}]*)\{([^}]+)\}/g)){
+    if(!/animation:[^;]*infinite/.test(body))continue;
+    assert.match(selectors,/#loading\[data-phase=loading\] #loading-progress/);
+    if(/animation:adt-loader-breathe/.test(body)&&selectors.includes('[aria-valuenow]:not(')){
+      assert.match(selectors,/\[aria-valuenow\]:not\(\[aria-valuenow="0"\],\[aria-valuenow="100"\]\)::after\s*$/);
+      assert.match(body,/^\s*animation:adt-loader-breathe [^;]+;?\s*$/,'only opacity may change between measured steps');
+      continue;
+    }
+    assert.match(selectors,/\):is\(:not\(\[aria-valuenow\]\),\[aria-valuenow="0"\]\)::after\s*$/);
+  }
   // Name, line and word are each written once for all four.
   for(const part of [['.domain-arrival__name','#operations-loading-title','.adt-loader__label'],
     ['#loading-progress','.domain-arrival__progress','.operations-loading-bar','.adt-loader__bar'],

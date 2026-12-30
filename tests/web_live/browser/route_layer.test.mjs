@@ -789,6 +789,42 @@ test('an operations cover can stage a bounded set of glyphs, with original dista
  assert.equal(layer.waitingLabels.size,before);assert.equal(layer.openingLabels,0);
  layer.clear();assert.equal(layer.waitingLabels.size,0);
 });
+test('an opening warms nearby route names once per drawing, with a smaller mobile budget',()=>{
+ for(const handheld of [false,true]){
+  const {layer,scene}=setup(),eye=scene.camera={positionWC:{x:0,y:0,z:125000}};
+  const names=Array.from({length:700},(_,i)=>layer.add(layer.label({x:(700-i)*100,y:0,z:0},'B'+i,{far:18000})));
+  layer.prepareOpeningLabels({handheld});
+  const total=layer.openingLabels;
+  assert.ok(total>0&&total<=(handheld?64:128));
+  layer.prepareLabels();
+  assert.ok(names.at(-1).label.show&&!names[0].label.show,'warm the names closest to view first');
+  const left=layer.openingLabels;
+  layer.prepareOpeningLabels({handheld});assert.equal(layer.openingLabels,left,'already under way');
+  for(let i=0;i<10&&layer.openingLabels;i++)layer.prepareLabels();
+  layer.prepareOpeningLabels({handheld});assert.equal(layer.openingLabels,0,'second stability wait');
+  assert.equal(layer.waitingLabels.size,700-total);
+  eye.positionWC={x:70000,y:0,z:100};
+  layer.prepareLabels();assert.equal(names[0].label.show,true,'a distant name still comes into reach');
+  layer.clear();
+  layer.add(layer.label({x:0,y:0,z:0},'other',{far:18000}));
+  layer.prepareOpeningLabels({handheld});assert.equal(layer.openingLabels,1,'new network');
+ }
+});
+test('the watch overview never waits for label glyphs clipped well before the camera',()=>{
+ const {layer,scene}=setup();
+ scene.camera={positionWC:{x:0,y:0,z:125000}};
+ const far=layer.add(layer.label({x:0,y:0,z:0},'far',{far:18000}));
+ const near=layer.add(layer.label({x:0,y:0,z:0},'near',{far:54000}));
+ scene.camera.positionWC={x:0,y:0,z:53000};
+ layer.prepareOpeningLabels({inReach:true,handheld:true});
+ assert.equal(layer.openingLabels,1);
+ layer.prepareLabels();
+ assert.ok(near.label.show&&!far.label.show);
+ scene.camera.positionWC={x:0,y:0,z:13000};
+ layer.prepareLabels();
+ assert.ok(far.label.show,'a zoom should still reveal the remaining names');
+ layer.clear();
+});
 test('switching from an overview to flat view hands label distances back to the renderer',()=>{
  const {layer,scene}=setup();layer.C={...C,SceneMode:{SCENE3D:3,SCENE2D:2}};
  scene.mode=3;scene.camera={positionWC:{x:0,y:0,z:96000}};

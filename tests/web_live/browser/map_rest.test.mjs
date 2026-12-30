@@ -24,6 +24,22 @@ function clock(){
     advance(ms){now+=ms;for(const [key,timer] of [...timers])if(timer.at<=now){timers.delete(key);timer.fn();}},pending:()=>timers.size};
 }
 
+test('a studio starting over an unused globe keeps it idle until the first request for the map',()=>{
+  const time=clock(),calls=[];
+  const rest=new MapRest({initiallyCovered:true,apply:value=>calls.push(value),...time});
+  rest.setCovered(true);
+  assert.deepEqual(calls,[true]);
+  assert.equal(time.pending(),0);
+  const done=rest.hold();
+  assert.deepEqual(calls,[true,false]);
+  rest.setCovered(false);done();
+  time.advance(MAP_REST_DELAY_MS*2);
+  assert.deepEqual(calls,[true,false]);
+  rest.setCovered(true);
+  time.advance(MAP_REST_DELAY_MS);
+  assert.deepEqual(calls,[true,false,true]);
+});
+
 test('a covered map rests after a short delay and wakes at once',()=>{
   const time=clock(),calls=[];
   const rest=new MapRest({apply:value=>calls.push(value),...time});

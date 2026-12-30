@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {shareGeometryWorkers} from '../../../visualization/web/geometry_workers.js';
 
 function engine(){
@@ -60,6 +61,24 @@ test('leave terrain, B3DM, custom workers, throttled tasks and a failed render a
   assert.equal(C.TaskProcessor.prototype.scheduleTask,submit);
   assert.deepEqual(calls.slice(-6).map(c=>c.lane),[8,40,41,42,16,17]);
   release();
+});
+
+test('the two city flight views reuse geometry processors and release them separately',async()=>{
+  const source=readFileSync(new URL('../../../solutions/aam/flight_simulation/ui/drone_scene.js',import.meta.url),'utf8');
+  const setup=source.slice(source.indexOf('this.lightingLinks ='),source.indexOf('this.lightingLinks.push'));
+  assert.match(setup,/shareGeometryWorkers\(C,scene,undefined,HAND\?2:undefined\)/);
+  assert.match(setup,/releaseGeometry\(\)/);
+  const {C,scene,used,batch,work}=engine(),feed={render:scene.render};
+  const release=shareGeometryWorkers(C,scene,undefined,2);
+  const releaseFeed=shareGeometryWorkers(C,feed,undefined,2);
+  for(const view of [scene,feed]){
+    assert.deepEqual(await Promise.all(view.render(batch)),work);
+    assert.equal(used.size,2);
+  }
+  releaseFeed();
+  scene.render(batch);assert.equal(used.size,2);
+  release();
+  scene.render(batch);assert.equal(used.size,31);
 });
 
 test('unsupported builds preserve the native scheduler and render property',()=>{

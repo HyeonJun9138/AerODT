@@ -73,7 +73,8 @@ export class HillShade {
       this.scene.requestRender?.();
       return true;
     }
-    if (wanted > 0 && !same && !this.made && !(this.job && this.job.frame === frame)) this.start(frame, goal);
+    if (wanted > 0 && !same && !this.made && this.job?.frame !== frame &&
+        (this.missing?.frame !== frame || this.now() >= this.missing.retryAt)) this.start(frame, goal);
     if (this.job) this.scene.requestRender?.();
     return false;
   }
@@ -83,12 +84,16 @@ export class HillShade {
     this.heights(job).then(heights => {
       if (this.job !== job || this.gone) return;
       this.job = null;
+      // A missing region must not consume a grid pass on every render.
+      this.missing = heights ? null : {frame, retryAt: this.now() + 10000};
       if (!heights) return;
       const field = hillField(heights, this.span, this.metres, frame.tangent), texels = new Uint16Array(field.length);
       for (let i = 0; i < field.length; i++) texels[i] = half(field[i]);
       this.made = {frame, middle, texels, matrix: new this.C.Matrix4()};
       this.scene.requestRender?.();
-    }).catch(() => {if (this.job === job) this.job = null;});   // the hills are then lit as before
+    }).catch(() => {
+      if (this.job === job) { this.job = null; this.missing = {frame, retryAt: this.now() + 10000}; }
+    });
   }
 
   // The ground's heights at the steps, in the level frame: the Earth falls away from it.
@@ -126,7 +131,9 @@ export class HillShade {
   tile(key) {
     if (!this.tiles.has(key)) {
       if (this.tiles.size > 90) this.tiles.delete(this.tiles.keys().next().value);
-      this.tiles.set(key, new Promise(done => {this.waiting.push({key, done, tries: 0}); this.drain();}));
+      const loading = new Promise(done => {this.waiting.push({key, done, tries: 0}); this.drain();});
+      this.tiles.set(key, loading);
+      loading.then(value => {if (!value && this.tiles.get(key) === loading) this.tiles.delete(key);});
     }
     return this.tiles.get(key);
   }
@@ -150,7 +157,7 @@ export class HillShade {
     }
   }
   clear() {
-    this.gone = true; this.job = this.made = this.front = null; this.presence = 0;
+    this.gone = true; this.job = this.made = this.front = this.missing = null; this.presence = 0;
     clearTimeout(this.later); for (const ask of this.waiting.splice(0)) ask.done(null);
     this.tiles.clear();
   }

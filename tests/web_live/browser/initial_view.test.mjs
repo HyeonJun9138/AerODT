@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {aircraftReady,pendingView,waitForInitialView} from '../../../visualization/web/initial_view.js';
+import {aircraftReady,groundProgress,pendingView,waitForInitialView} from '../../../visualization/web/initial_view.js';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
 import {VertiportWorld} from '../../../visualization/web/vertiport_world.js';
 import {recoverImageryTiles} from '../../../visualization/web/visual_asset_loader.js';
@@ -68,6 +68,32 @@ function setup(options={}){
   return {scene,state,messages,promise,controller,frame(ms=200){time+=ms;scene.postRender.emit();},timeout(){expire?.();},get timer(){return expire;},
     visibility,hide(){visible=false;visibility.emit();},show(){visible=true;visibility.emit();},elapse(ms){time+=ms;},get requests(){return requests;}};
 }
+test('a long building wait reports actual arrivals at most twice a second and still needs a stable frame',async()=>{
+  const counts=[],s=setup({onStatus:(_,state)=>counts.push(state.tiles)});
+  s.state.pending='buildings';s.state.tiles=2;s.frame();
+  s.state.tiles=9;s.frame(16);s.frame(600);s.frame(700);
+  assert.deepEqual(counts,[2,9]);
+  s.state.pending=null;s.state.tiles=0;s.frame();s.frame();s.frame(500);
+  await s.promise;assert.deepEqual(counts,[2,9,0]);
+});
+
+test('the opening view distinguishes queued terrain, coverage and detail still being drawn',async()=>{
+  const surface={_tilesToRender:new Array(20),_tileLoadQueueMedium:new Array(3),_tileLoadQueueHigh:[{}]};
+  const map={viewer:{scene:{globe:{_surface:surface}}},globeTileRetention:{late:()=>12,bare:()=>5}};
+  assert.deepEqual(groundProgress(map),{total:20,queued:4,ready:8,covered:false});
+  surface._tileLoadQueueHigh.length=surface._tileLoadQueueMedium.length=0;
+  map.globeTileRetention.bare=()=>0;
+  const ground=groundProgress(map);
+  assert.deepEqual(ground,{total:20,queued:0,ready:8,covered:true});
+  assert.equal(groundProgress({viewer:{scene:{globe:{}}}}),undefined);
+  const heard=[],s=setup({onStatus:(_,state)=>heard.push(state.ground?.ready)});
+  Object.assign(s.state,{tilesLoaded:false,ground});
+  s.frame();ground.ready=10;s.frame(16);s.frame(620);s.frame(800);
+  assert.deepEqual(heard,[8,10]);
+  s.state.tilesLoaded=true;delete s.state.ground;s.frame();s.frame();s.frame(540);
+  await s.promise;
+});
+
 test('provider readiness alone is not enough; require stable rendered view',async()=>{
   const s=setup();let done=false;s.promise.then(()=>done=true);
   s.state.terrain='loading';s.frame();s.frame(1000);await Promise.resolve();assert.equal(done,false);
@@ -145,9 +171,44 @@ test('the long frames of a covered map are for a view behind a cover, not for on
   // A record opened or shown again from the map's own window has nothing over it; a flight started from its page has.
   const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
   const scene=app.slice(app.indexOf('waitForScene:async'),app.indexOf('deckTop:id=>'));
-  assert.match(scene,/globe\.waitForActiveView\(\{signal,inView:!mapForFlight,/);
+  assert.match(scene,/globe\.waitForFlightView\(\{signal,inView:!mapForFlight,/);
   assert.match(app,/mapForFlight=opening;[\s\S]*finally\{mapForFlight=null;cover\.close\(\);/);
 });
+test('flight view starts aircraft and surroundings together and keeps the cover until both have answered',async()=>{
+  for(const finishFirst of ['aircraft','map','failure','close','replace']){
+    const stage={},seen=[],controller=new AbortController();
+    const hold=(id,{signal})=>new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+      stage[id]={resolve,reject,signal};
+    });
+    const flight={plan:{},modelLoadGeneration:1,waitForFrame:options=>hold('aircraft',options)};
+    const globe=Object.assign(Object.create(LiveGlobe.prototype),{
+      flightLayer:flight,coverMap:delta=>seen.push(delta),waitForActiveView:options=>hold('map',options),
+    });
+    const pending=globe.waitForFlightView({signal:controller.signal,inView:false});
+    assert.ok(stage.aircraft&&stage.map,'neither wait follows a previous timeout');
+    assert.deepEqual(seen,[1]);
+    if(finishFirst==='failure'){
+      stage.aircraft.reject(Error('no model'));
+      await assert.rejects(pending,/no model/);
+      assert.ok(stage.map.signal.aborted);
+    }else if(finishFirst==='close'){
+      controller.abort();
+      await assert.rejects(pending,{name:'AbortError'});
+      assert.ok(stage.map.signal.aborted&&stage.aircraft.signal.aborted);
+    }else{
+      stage[finishFirst==='map'?'map':'aircraft'].resolve();
+      await Promise.resolve();await Promise.resolve();
+      assert.deepEqual(seen,[1]);
+      if(finishFirst==='replace')flight.modelLoadGeneration++;
+      stage[finishFirst==='map'?'aircraft':'map'].resolve();
+      if(finishFirst==='replace')await assert.rejects(pending,{name:'AbortError'});
+      else await pending;
+    }
+    assert.deepEqual(seen,[1,-1]);
+  }
+});
+
 test('one late picture neither holds the first view nor takes the photo layer away',async()=>{
   const queue=[],terrain={READY:6},hidden=[];
   const provider={errorEvent:{addEventListener:()=>()=>{}},requestImage:()=>new Promise(()=>{})};
@@ -173,6 +234,27 @@ test('boot waits for view readiness before marking globe ready, without timeout-
   assert.match(app,/await globe\.waitForInitialView\(/);
   assert.ok(app.indexOf('await globe.waitForInitialView(')<app.indexOf("report('globe'"));
   assert.doesNotMatch(app,/else \{warning\('일부 지구 영상 타일/);
+});
+
+test('watch startup checks the final camera once, reports real tiles and preserves the first-view timeout',async()=>{
+  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+  assert.match(app,/finalOverview:monitoring/);
+  assert.match(app,/if\(!finalOverview\)await globe\.waitForInitialView/);
+  const raf=globalThis.requestAnimationFrame,observed=[],status=()=>{};
+  globalThis.requestAnimationFrame=fn=>queueMicrotask(fn);
+  try{
+    const camera=Object.assign(Object.create(LiveGlobe.prototype),{
+      reset(){observed.push('reset');},is2D:()=>false,opening:{stage(){observed.push('stage');}},
+      waitForInitialView:async o=>{observed.push(o);throw new DOMException('slow','TimeoutError');},
+      groundDrawn:()=>true
+    });
+    await assert.rejects(camera.stageOpening({requireReady:true,onStatus:status}),{name:'TimeoutError'});
+    assert.equal(observed.length,3);
+    assert.deepEqual(observed.slice(0,2),['reset','stage']);
+    assert.equal(observed[2].onStatus,status);
+    assert.equal(observed[2].timeoutMs,30000);
+    assert.equal(observed[2].includeFleet,true);
+  }finally{if(raf)globalThis.requestAnimationFrame=raf;else delete globalThis.requestAnimationFrame;}
 });
 
 test('cached views keep requesting frames until stable in explicit rendering mode',async()=>{

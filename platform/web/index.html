@@ -6,11 +6,30 @@
 <!-- three.js for Library / 3D 모델: the version the asset tools check models with. Fetched only when that page opens. -->
 <script type="importmap">{"imports":{"/platform/web/":"/static/","three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","mp4-muxer":"https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.mjs"}}</script>
 <link rel="stylesheet" href="/static/design_system/tokens.css?v=20261123-unify-1">
+<template id="map-panel-styles">
+<link rel="stylesheet" href="/static/destination_loading.css">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/planning/design_report.css">
+<link rel="stylesheet" href="/static/operations_analysis.css?v=20260929-uam-gui-repair-1">
+<link rel="stylesheet" href="/static/flight_control_bar.css">
+<link rel="stylesheet" href="/static/vertiport_panel.css?v=20260913-info">
+<link rel="stylesheet" href="/static/psu_panel.css?v=20261217-psu-region">
+<link rel="stylesheet" href="/static/decision_panel.css">
+<link rel="stylesheet" href="/static/scenario_control.css">
+<link rel="stylesheet" href="/static/display_settings.css">
+<link rel="stylesheet" href="/static/selection_panel.css?v=20260911-stable-readouts">
+<link rel="stylesheet" href="/static/stakeholder_workspace.css?v=20260929-uam-gui-repair-1">
+<link rel="stylesheet" href="/static/simulation.css?v=20261119-tools">
+</template>
 <link rel="stylesheet" href="/static/styles.css?v=20261119-surfaces">
 <link rel="stylesheet" href="/static/design_system/base.css?v=20261123-unify-1">
 <link rel="stylesheet" href="/static/design_system/parts.css">
 <link rel="stylesheet" href="/static/design_system/studio.css?v=20261123-unify-1">
 <link rel="stylesheet" href="/static/design_system/panels.css?v=20261123-unify-1">
+<template id="home-preloads">
+<link rel="modulepreload" href="/static/shell/home_entry.js">
+<link rel="stylesheet" href="/static/shell/home.css" data-home-style>
+<link rel="stylesheet" href="/static/shell/home_transitions.css" data-home-transitions-style>
+</template>
 <template id="globe-preloads"><link rel="preconnect" href="https://cesium.com">
 <link rel="preconnect" href="https://services.arcgisonline.com" crossorigin>
 <link rel="modulepreload" href="/static/app.js">
@@ -18,7 +37,19 @@
 <link rel="preload" as="style" href="https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css">
 </template>
 <script>
-if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
+if((!location.hash||/^#\/(?:home\/?)?$/.test(location.hash))&&!globalThis.history?.state?.research&&!globalThis.aerodtRenderSlot){
+  document.documentElement.dataset.startStudio='home';
+  document.head.append(document.getElementById('home-preloads').content);
+}else if(/^#\/(?:library\/)?cinema(?:\/viewer)?\/?$/.test(location.hash)&&!globalThis.aerodtRenderSlot){
+  document.documentElement.dataset.startStudio='cinema';
+  document.head.append(document.getElementById('home-preloads').content);
+}else if(/^#\/uam\/flight_map\/plan\/?$/.test(location.hash)&&!globalThis.aerodtRenderSlot&&!globalThis.history?.state?.research){
+  document.documentElement.dataset.startStudio='mission';
+}else if(/^#\/uam\/design_analysis\/(?:vertiport|routes|psu)\/?$/.test(location.hash)&&!globalThis.aerodtRenderSlot&&!globalThis.history?.state?.research){
+  document.documentElement.dataset.startStudio='studies';
+}else if(/^#\/satellite\/orbit_sim\/(?:orbit|scenario|operations)\/?$/.test(location.hash)&&!globalThis.aerodtRenderSlot&&!globalThis.history?.state?.research){
+  document.documentElement.dataset.startStudio='orbit';
+}else if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   document.documentElement.dataset.startStudio='comm';
 }else if(/^#\/(?:uam\/)?(?:flight_lab\/(?:tunnel|thrust)|flight_design(?:\/(?:shape|model|control|check))?)\/?$/.test(location.hash)){
   document.documentElement.dataset.startStudio='flight_lab';
@@ -37,6 +68,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f9fb"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a242d">
 <link rel="preload" as="image" href="/static/branding/aerodt-1520.webp" type="image/webp" fetchpriority="high">
 <link rel="stylesheet" href="/static/loading.css?v=20261213-rotors">
+<template id="workspace-styles">
 <link rel="stylesheet" href="/static/live_twinning_panel.css?v=20260911-light-flow">
 <link rel="stylesheet" href="/static/twinning_test_panel.css?v=20260914">
 <link rel="stylesheet" href="/static/risk_radar.css?v=20260914-wheel">
@@ -45,8 +77,8 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/physical_uam.css?v=20260911-list-scroll-v2">
 <link rel="stylesheet" href="/static/sensor_calibration.css?v=20260913-known-bias">
 <link rel="stylesheet" href="/static/cockpit_panel.css?v=20261226-settings">
-<link rel="stylesheet" href="/static/window_workspace.css?v=20260929-uam-gui-repair-1">
-<link rel="stylesheet" href="/static/main_workspace.css?v=20261123-sheet-1">
+<link rel="stylesheet" href="/static/window_workspace.css?v=20260929-uam-gui-repair-1" data-studio="all">
+<link rel="stylesheet" href="/static/main_workspace.css?v=20261123-sheet-1" data-studio="all">
 <link rel="stylesheet" href="/static/day_page.css">
 <link rel="stylesheet" href="/static/selection_windows.css?v=20260916-actions">
 <!-- Hide a template's own window, never a live window containing a nested template. -->
@@ -56,18 +88,42 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <link rel="stylesheet" href="/static/shell/touch_sticks.css">
 <link rel="stylesheet" href="/static/flight_views.css">
 <link rel="stylesheet" href="/static/joystick_setup_panel.css?v=20260917-joystick">
-<link rel="stylesheet" href="/static/cockpit_entry.css?v=20261226-cover"><link rel="stylesheet" href="/static/domains/domain_shell.css?v=20261118-shell-1">
-<link rel="stylesheet" href="/static/shell/shell.css?v=20261213-rotors">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/integrated_operations/workspace_tools.css?v=20261123-sidebar-1">
-<link rel="stylesheet" href="/static/shell/app_sidebar.css?v=20261212-screen-1">
-<link rel="stylesheet" href="/static/shell/frame.css">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css?v=20261118-replay-1">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/design_page.css?v=20261230-page-1">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/planning/map_cards.css?v=20261230-cards-1">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/route_studio.css?v=20261118-traffic-1">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/traffic_editor.css?v=20261118-traffic-1">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/comm_studio/comm_studio.css">
-<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/psu_lab/psu_lab.css?v=20261118-psu-5">
+<link rel="stylesheet" href="/static/cockpit_entry.css?v=20261226-cover"><link rel="stylesheet" href="/static/domains/domain_shell.css?v=20261118-shell-1" data-studio="all">
+<link rel="stylesheet" href="/static/shell/shell.css?v=20261213-rotors" data-studio="all">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/integrated_operations/workspace_tools.css?v=20261123-sidebar-1" data-studio="all">
+<link rel="stylesheet" href="/static/shell/app_sidebar.css?v=20261212-screen-1" data-studio="all">
+<link rel="stylesheet" href="/static/shell/frame.css" data-studio="all">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.css?v=20261118-replay-1" data-studio="studies">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/vertiport_studio/design_page.css?v=20261230-page-1" data-studio="studies">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/planning/map_cards.css?v=20261230-cards-1" data-studio="studies">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/route_studio.css?v=20261118-traffic-1" data-studio="studies">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/route_studio/traffic_editor.css?v=20261118-traffic-1" data-studio="studies">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/comm_studio/comm_studio.css" data-studio="comm">
+<link rel="stylesheet" href="/solutions/aam/integrated_operations/ui/psu_lab/psu_lab.css?v=20261118-psu-5" data-studio="studies">
+</template>
+<script>
+const currentStudio=document.documentElement.dataset.startStudio;
+if(!currentStudio){
+  const panels=document.getElementById('map-panel-styles');
+  panels.after(panels.content);
+}
+if(['mission','studies','orbit'].includes(currentStudio)){
+  // Keep the other sheets in place for the first flight, in their original order.
+  const styles=document.getElementById('workspace-styles').content;
+  for(const link of styles.querySelectorAll('link:not([data-studio="all"])')){
+    if(link.dataset.studio===currentStudio)continue;
+    link.removeAttribute('rel');
+    link.dataset.flightStyle='';
+  }
+  document.head.append(styles);
+}else if(currentStudio!=='home'){
+  const styles=document.getElementById('workspace-styles').content;
+  if(currentStudio)for(const link of styles.querySelectorAll('link')){
+    if(link.dataset.studio!=='all'&&link.dataset.studio!==currentStudio)link.remove();
+  }
+  document.head.append(styles);
+}
+</script>
 </head><body data-domain="unselected">
 <button id="domain-badge" class="glass" hidden type="button" title="솔루션 선택 화면으로 돌아가기"></button>
 <main id="globe" tabindex="-1" aria-label="위성 및 항공기 실시간 지구"></main>
@@ -171,7 +227,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 <section id="loading" aria-label="AeroDT 준비" aria-busy="true" data-phase="loading">
   <div class="loading-content">
     <h1 id="loading-title"><picture class="loading-logo-light"><source srcset="/static/branding/aerodt-1520.webp" type="image/webp"><img id="loading-logo" class="loading-logo" src="/static/branding/aerodt.png" alt="AERODT" width="1520" height="508" fetchpriority="high" decoding="async"></picture><picture class="loading-logo-dark"><source srcset="/static/branding/aerodt-on-dark-1520.webp" type="image/webp"><img id="loading-logo-dark" class="loading-logo" src="/static/branding/aerodt-on-dark.png" alt="" aria-hidden="true" width="1520" height="508" fetchpriority="high" decoding="async"></picture></h1>
-    <div id="loading-progress" role="progressbar" aria-label="시작 준비 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="loading-step"></div>
+    <div id="loading-progress" role="progressbar" aria-label="시작 준비 진행률" aria-valuemin="0" aria-valuemax="100" aria-describedby="loading-step"></div>
     <p id="loading-step" role="status" aria-live="polite">첫 화면 준비 중</p>
     <div class="loading-actions"><button id="retry" class="adt-btn adt-btn--primary" hidden>다시 시도</button></div>
   </div>
@@ -192,13 +248,19 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   var note=null;
   try{var kept=sessionStorage.getItem('aerodt.home.arrival.v1');sessionStorage.removeItem('aerodt.home.arrival.v1');note=JSON.parse(kept||'null');}catch(error){note=null;}
   var age=note&&typeof note==='object'?Date.now()-note.at:-1;
+  var english=false;
+  try{english=localStorage.getItem('aerodt.home.language.v1')==='en';}catch(error){}
+  var step=document.getElementById('loading-step'),bar=document.getElementById('loading-progress');
+  if(english&&step&&bar){
+    document.documentElement.lang='en';
+    step.textContent='Preparing the first view';
+    bar.setAttribute('aria-label','Startup progress');
+  }
   // A bookmark opens the lab without loading the map or its home dialog. Show its
   // aircraft from the first paint as well, using the same cover until the first frame.
   var lab=document.documentElement.dataset.designRoom?'flight_design':'flight_lab';
   if(document.documentElement.dataset.startStudio==='flight_lab'&&
       !(age>=0&&age<30000&&note.domain===lab)){
-    var english=false;
-    try{english=localStorage.getItem('aerodt.home.language.v1')==='en';}catch(error){}
     var thrust=/\/thrust\/?$/.test(location.hash);
     note=lab==='flight_design'?{at:Date.now(),domain:lab,label:english?'Design':'설계',
       art:'/solutions/aam/aircraft_design/ui/plan.svg',tone:'#1878bb'}:{at:Date.now(),domain:'flight_lab',
@@ -219,6 +281,7 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
   var name=document.createElement('span');name.className='domain-arrival__name';name.textContent=label;
   var progress=document.createElement('span');progress.className='domain-arrival__progress';
   var status=document.createElement('span');status.className='domain-arrival__status';
+  status.textContent=english?'Loading the workspace':'작업 화면 불러오는 중';
   stage.appendChild(image);stage.appendChild(name);stage.appendChild(progress);stage.appendChild(status);
   var loading=document.getElementById('loading');
   if(loading&&loading.parentNode)loading.parentNode.insertBefore(stage,loading.nextSibling);
@@ -254,8 +317,8 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
    would wipe in from the top; the group waits for a whole bitmap instead. This
    has to run as soon as the markup is parsed, because loading it as a module
    would hold the screen blank for as long as the module chain takes, which on
-   a busy server is longer than the image itself. loading.css holds the group
-   and reveals it after four seconds if this never runs. */
+   a busy server is longer than the image itself. loading.css releases the
+   progress line first if decoding stalls. */
 (function(){
   // Two marks: the original for a light ground, the dark-ground one for dark.
   // Wait for the one this theme shows; reveal both with the text.
@@ -281,25 +344,69 @@ if(location.hash.replace(/\/$/,'')==='#/uam/design_analysis/infrastructure'){
 // Keep the already painted loader useful even when its dependency graph fails.
 // A stalled response is different from a failed response: offer retry without
 // declaring failure, so a late successful download can still finish normally.
-const moduleTimer=setTimeout(()=>{
-  const root=document.getElementById('loading'),progress=document.getElementById('loading-progress');
-  if(root?.dataset.phase!=='loading'||Number(progress?.getAttribute('aria-valuenow'))>0)return;
-  const status=document.getElementById('loading-step'),retry=document.getElementById('retry');
-  document.querySelector?.('.domain-arrival[data-arrival-page]')?.remove();
-  if(status)status.textContent='연결 지연, 대기 또는 다시 시도';
-  if(retry){retry.hidden=false;retry.onclick=()=>location.reload();}
-},30000);
-const entry=document.documentElement?.dataset.startStudio==='flight_lab'
+function watchModules(buffered){
+  let lastStep=0,moduleTimer=setTimeout(checkStartup,30000),files=0,lastFiles=0,downloads;
+  function stopCounting(){downloads?.disconnect();downloads=null;}
+  // A first visit may still be fetching imports before the loading module
+  // itself is available. Only count finished files. The total is unknown.
+  if(typeof PerformanceObserver==='function'&&location.origin){
+    const root=document.getElementById('loading'),bar=document.getElementById('loading-progress');
+    const status=document.getElementById('loading-step'),arrival=document.querySelector?.('.domain-arrival__status');
+    let next=buffered?1000:(globalThis.performance?.now?.()??0)+750;
+    try{
+      downloads=new PerformanceObserver(list=>{
+        if(!downloads||root?.dataset.phase!=='loading'||root.hidden||root.dataset.awaitingInput||
+           bar?.getAttribute('aria-valuenow')!==null&&bar?.getAttribute('aria-valuenow')!=='0')return stopCounting();
+        let at=0;
+        for(const item of list.getEntries()){
+          if(!item.name.startsWith(location.origin+'/')||!(/\.js(?:\?|$)/.test(item.name))||
+             !item.decodedBodySize||item.responseStatus>=400)continue;
+          files++;at=Math.max(at,item.responseEnd);
+        }
+        if(at<next)return;
+        next=at+750;
+        const text=document.documentElement.lang==='en'?'Loaded '+files+(files===1?' file':' files'):'화면 파일 '+files+'개 수신';
+        if(status)status.textContent=text;
+        if(arrival)arrival.textContent=text;
+      });
+      downloads.observe({type:'resource',buffered});
+    }catch{stopCounting();}
+  }
+  function checkStartup(){
+    const root=document.getElementById('loading'),progress=document.getElementById('loading-progress');
+    if(root?.dataset.phase!=='loading'||root.hidden)return stopCounting();
+    const current=Number(progress?.getAttribute('aria-valuenow'))||0;
+    if(root.dataset.awaitingInput||current!==lastStep||files!==lastFiles){
+      lastStep=current;lastFiles=files;moduleTimer=setTimeout(checkStartup,30000);return;
+    }
+    stopCounting();
+    const status=document.getElementById('loading-step'),retry=document.getElementById('retry');
+    document.querySelector?.('.domain-arrival[data-arrival-page]')?.remove();
+    const english=document.documentElement?.lang==='en';
+    if(status)status.textContent=english?'Connection delayed. Wait or retry.':'연결 지연, 대기 또는 다시 시도';
+    if(retry){if(english)retry.textContent='Retry';retry.hidden=false;retry.onclick=()=>location.reload();}
+  }
+  return ()=>{stopCounting();clearTimeout(moduleTimer);};
+}
+const finishModules=watchModules(true);
+const entry=['mission','studies','orbit'].includes(document.documentElement?.dataset.startStudio)
+  ? '/static/shell/studio_entry.js' : ['home','cinema'].includes(document.documentElement?.dataset.startStudio)
+  ? '/static/shell/home_entry.js' : document.documentElement?.dataset.startStudio==='flight_lab'
   ? '/solutions/aam/aircraft_analysis/ui/entry.js' : document.documentElement?.dataset.startStudio==='comm'
   ? '/solutions/aam/integrated_operations/ui/comm_studio/entry.js' : '/static/app.js';
-import(entry).then(()=>clearTimeout(moduleTimer),error=>{
-  clearTimeout(moduleTimer);
+import(entry).then(page=>{
+  finishModules();
+  page?.watchWorkspaceStart?.(()=>watchModules(false));
+},error=>{
+  finishModules();
   console.error('AeroDT startup failed',error);
   document.querySelector?.('.domain-arrival[data-arrival-page]')?.remove();
   const root=document.getElementById('loading'),status=document.getElementById('loading-step'),retry=document.getElementById('retry');
   if(root){root.hidden=false;root.dataset.phase='error';root.setAttribute('aria-busy','false');}
-  if(status)status.textContent=error?.name==='WorkspaceConnectionError'?error.message:'화면 구성 요소 수신 실패, 연결 확인 후 다시 시도';
-  if(retry){retry.hidden=false;retry.onclick=()=>location.reload();}
+  const english=document.documentElement?.lang==='en';
+  if(status)status.textContent=error?.name==='WorkspaceConnectionError'?error.message:
+    english?'Could not load the screen. Check your connection and retry.':'화면 구성 요소 수신 실패, 연결 확인 후 다시 시도';
+  if(retry){if(english)retry.textContent='Retry';retry.hidden=false;retry.onclick=()=>location.reload();}
 });
 </script></body></html>
 

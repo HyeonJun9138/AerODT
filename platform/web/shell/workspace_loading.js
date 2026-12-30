@@ -49,8 +49,39 @@ function aircraftView(dialog, art, runway, active) {
   };
 }
 
+// The first launch downloads the map code before its dialog exists.
+// Keep the same aircraft and title above the line during that download.
+export function flightHeader(heading, {title, preview, modelUrl, runway}) {
+  const doc = heading.ownerDocument;
+  const art = doc.createElement('span'), name = doc.createElement('span');
+  art.className = 'loading-flight-art';
+  name.className = 'loading-flight-name';
+  name.textContent = title;
+  heading.dataset.flight = 'true';
+  heading.replaceChildren(art, name);
+  let active = true;
+  const view = aircraftView(heading, art, runway, () => active);
+  view.preview(preview, modelUrl);
+  return () => { active = false; view.stop(); };
+}
+
 // How long the cover of the map takes to dissolve (loading.css), and the moment after which nothing of it is left.
 const DISSOLVED_MS = 440;
+
+// Completed checks, not elapsed seconds. Provider attachment, tiles on screen
+// and the last model/label are separate events. Tiles may queue again later.
+function mapSteps(stage, state) {
+  if (stage === 'routes') return 1;
+  if (stage === 'decks') return 1 + state.ready / state.total;
+  if (stage === 'drawn') return 7;
+  if (stage !== 'map') return 0;
+  const imagery = state?.imagery === 'ready', terrain = state?.terrain === 'ready';
+  const tiles = Boolean(state?.tilesLoaded);
+  const ground = state?.ground;
+  const drawing = !tiles && ground?.total > 0
+    ? (1 + Number(ground.queued === 0) + Number(ground.covered)) / 4 : 0;
+  return 2 + Number(imagery) + Number(terrain) + Number(tiles) + drawing + Number(tiles && imagery && terrain && !state.pending);
+}
 
 // The map, piloted flights and automatic tests share a cover. Each opening
 // owns its callbacks, so an aborted flight cannot repaint the one after it.
@@ -71,7 +102,7 @@ export class WorkspaceLoading {
   // `kind`: 'operations' (the map), 'drone' and 'vdt' (a flight room), 'plan' (a planned flight stood on the map:
   // its plan, its flight and the map, `manual` when the pilot is seated instead of the flight being computed,
   // `replay` when a record is read).
-  open(kind, {title, label, language = 'ko', portrait, modelUrl, cancel, runway = false, schedule = false, manual = false, replay = false}) {
+  open(kind, {title, label, language = 'ko', portrait, modelUrl, cancel, runway = false, schedule = false, manual = false, replay = false, initialShare = 0}) {
     const {dialog, cancel: button} = this, covers = this;
     if (dialog.open) throw new Error('A workspace is already opening');
     this.gone?.();
@@ -91,19 +122,40 @@ export class WorkspaceLoading {
     find('#operations-loading-title').textContent = title;
     status.textContent = loadingWord(label);
     bar.removeAttribute('aria-valuenow');
+    bar.style.setProperty('--loading-progress', '0%');
     button.hidden = !cancel;
     button.textContent = english ? 'Cancel' : '취소';
-    let last = 0, planAt = 0;
+    let last = 0, planAt = 0, mapAt = 0, received = 0, modelShare = 0;
+    const start = Number.isFinite(initialShare) ? Math.min(.99, Math.max(0, initialShare)) : 0;
+    // On a single flight the map and flight record are prepared in parallel.
+    // Reserve the last check for the scene's own signal, including on replay.
+    // A large aircraft file can take as long as several map steps. A cache
+    // hit has no transfer events and earns its share when the mesh arrives.
+    const planShare = () => (mapAt + planAt + 4 * modelShare) / ((replay ? 14 : 15) + (manual ? 0 : 3));
     // What the map is still waiting for, in words.
     const mapWords = state => {
+      if (state?.total > 0) {
+        if (state.ready === state.total) return ['항로 배치 중', 'Placing routes'];
+        const count = `${state.ready} / ${state.total}`;
+        return [`버티포트 배치 중 ${count}`, `Placing vertiports ${count}`];
+      }
       if (state?.imagery && state.imagery !== 'ready') return ['지도 영상 불러오는 중', 'Loading map imagery'];
       if (state?.terrain && state.terrain !== 'ready') return ['지형 불러오는 중', 'Loading terrain'];
       if (state?.pending === 'preparing') return ['기체 모델 준비 중', 'Preparing aircraft models'];
       if (state?.pending === 'facilities') return ['버티포트 시설 준비 중', 'Preparing vertiport facilities'];
-      if (state?.pending === 'buildings') return ['주변 건물 준비 중', 'Preparing nearby buildings'];
+      if (state?.pending === 'buildings') return state.tiles > 0
+        ? [`건물 타일 ${state.tiles}개 수신`, state.tiles === 1 ? '1 building tile loaded' : `${state.tiles} building tiles loaded`]
+        : ['주변 건물 준비 중', 'Preparing nearby buildings'];
       if (state?.pending === 'lights') return ['야간 불빛 준비 중', 'Preparing city lights'];
       if (state?.pending === 'routes') return ['항로 이름표 준비 중', 'Preparing route labels'];
       if (state?.tilesLoaded) return ['지도 화면 확인 중', 'Checking the map view'];
+      const ground = state?.ground;
+      if (ground?.queued > 0) return [`지도 타일 대기 ${ground.queued}개`,
+        ground.queued === 1 ? '1 map tile queued' : `${ground.queued} map tiles queued`];
+      if (ground?.total > 0) {
+        const count = `${ground.ready} / ${ground.total}`;
+        return [`지형 그리는 중 ${count}`, `Drawing terrain ${count}`];
+      }
       return ['주변 지도 불러오는 중', 'Loading the local map'];
     };
     const ticket = {
@@ -128,21 +180,23 @@ export class WorkspaceLoading {
       },
       destination({phase,ready,total}) {
         if (!schedule || !this.active || failed) return;
-        if (phase === 'preparing' && total) {
-          this.progress(null, `${english ? 'Aircraft models' : '기체 모델'} ${ready} / ${total}`);
+        if (phase === 'preparing' && total > 0 && Number.isFinite(total) && Number.isFinite(ready)) {
+          const share = Math.max(0, Math.min(1, ready / total));
+          this.progress((1 + share) / 8, `${english ? 'Aircraft models' : '기체 모델'} ${ready} / ${total}`);
         } else if (phase === 'buildings' || phase === 'facilities') {
           this.mapStage('map', {pending:phase});
         } else if (phase === 'ready') {
-          this.progress(null, english ? 'Checking the map view' : '지도 화면 확인 중');
+          this.progress(2 / 8, english ? 'Checking the map view' : '지도 화면 확인 중');
         }
       },
       mapStage(stage, state) {
         if (kind !== 'operations' || !this.active || failed) return;
-        // The work in each step varies by network and scene: the word says which it is, the line only that it moves.
         const messages = {
           setup: ['운항 설정 확인 중', 'Checking flight settings'],
           routes: ['버티포트와 항로 불러오는 중', 'Loading vertiports and routes'],
+          decks: mapWords(state),
           map: mapWords(state),
+          drawn: ['운항 화면 준비 중', 'Preparing the operations view'],
           ready: ['화면 여는 중', 'Opening the workspace'],
         };
         if (schedule) {
@@ -153,16 +207,33 @@ export class WorkspaceLoading {
         if (!text) return;
         if (schedule && stage === 'routes' && state?.pending === 'preparing')
           text = ['기체 모델 준비 중', 'Preparing aircraft models'];
-        this.progress(null, text[english ? 1 : 0]);
+        const done = stage === 'ready';
+        this.progress(done ? 1 : mapSteps(stage, state) / 8, text[english ? 1 : 0], done);
+      },
+      modelProgress({loaded, total}) {
+        if (kind !== 'plan' || !this.active || failed || modelShare >= 1 || !Number.isFinite(loaded) || loaded <= received) return;
+        const mb = Math.floor(loaded / 1e6), known = Number.isFinite(total) && total >= loaded;
+        if (mb === Math.floor(received / 1e6) && !(known && loaded === total)) return;
+        received = loaded;
+        if (known) modelShare = loaded / total;
+        let word;
+        if (planAt >= (replay ? 2 : 3)) {
+          const volume = mb + (known ? ' / ' + Math.ceil(total / 1e6) : '') + ' MB';
+          word = modelShare === 1 ? (english ? 'Placing the aircraft model' : '기체 모델 배치 중')
+            : (english ? 'Loading aircraft ' : '기체 수신 중 ') + volume;
+        }
+        this.progress(planShare(), word);
       },
       // A planned flight: 'plan' (saved), 'fly' or 'record' (computed, or read back; 'wait' while the server computes
       // another one), 'terrain' and 'scene' (stood on the map), 'ready'. How long the flight takes to compute is not known.
-      planStage(stage) {
+      planStage(stage, state) {
         if (kind !== 'plan' || !this.active || failed) return;
-        const current = (replay ? {plan: 0, fly: 0, record: 0, terrain: 1, scene: 2, ready: 3}
-          : {plan: 0, fly: 1, wait: 1, record: 1, terrain: 2, scene: 2, ready: 3})[stage];
+        const current = (replay ? {plan: 0, fly: 0, record: 0, terrain: 1, scene: 2, mesh: 3, materials: 4, aircraft: 5, ready: 6}
+          : {plan: 0, fly: 1, wait: 1, record: 1, terrain: 2, scene: 3, mesh: 4, materials: 5, aircraft: 6, ready: 7})[stage];
         if (current === undefined) return;
-        planAt = current;
+        if (current >= (replay ? 3 : 4)) modelShare = 1;
+        const programs = stage === 'materials' && state?.total > 0 && state.ready >= 0 && state.ready <= state.total;
+        planAt = Math.max(planAt, current + (programs ? state.ready / state.total : 0));
         const text = {
           plan: ['비행 계획 확인 중', 'Checking the flight plan'],
           fly: ['비행 계산 중', 'Computing the flight'],
@@ -171,32 +242,44 @@ export class WorkspaceLoading {
           terrain: ['지형 높이 확인 중', 'Checking terrain heights'],
           scene: manual ? ['기체 배치와 조종석 준비 중', 'Placing the aircraft and the cockpit']
             : ['기체와 주변 장면 준비 중', 'Preparing the aircraft and the scene'],
+          mesh: ['기체 모델 배치 중', 'Placing the aircraft model'],
+          materials: ['기체 재질 준비 중', 'Preparing aircraft materials'],
+          aircraft: mapWords(state),
           ready: ['비행 화면 여는 중', 'Opening the flight view'],
         }[stage];
-        this.progress(null, text[english ? 1 : 0]);
+        const done = stage === 'ready';
+        const count = programs ? ' ' + state.ready + ' / ' + state.total
+          : stage === 'materials' && state?.ready > 0 ? ' ' + state.ready + (english ? ' ready' : '개 완료') : '';
+        this.progress(done ? 1 : planShare(), text[english ? 1 : 0] + count, done);
       },
       // The map is made ready beside the calculation. While that still runs its own words stay; afterwards the
       // cover says what the map is waiting for.
       mapProgress(stage, state) {
-        if (kind !== 'plan' || !this.active || failed || planAt < (replay ? 1 : 2) || stage !== 'map') return;
-        this.progress(null, mapWords(state)[english ? 1 : 0]);
+        if (kind !== 'plan' || !this.active || failed) return;
+        mapAt = Math.max(mapAt, mapSteps(stage, state));
+        const showMap = planAt >= (replay ? 1 : 2) && (stage === 'map' || stage === 'decks');
+        this.progress(planShare(), showMap ? mapWords(state)[english ? 1 : 0] : null);
       },
       flightProgress(share, ready) {
         if (!this.active || failed) return;
         if (!ready) return this.progress(share);
         if (ready.slowFrames && !dialog.dataset.slowFrames) dialog.dataset.slowFrames = 'true';
+        const counts = ready.tiles > 0 ? (english ? 'Building tiles ready ' + ready.tiles : '건물 타일 ' + ready.tiles + '개 준비 완료') : null;
         const message = !ready.aircraft ? (english ? 'Loading aircraft' : '기체 불러오는 중')
           : !ready.site ? (english ? 'Preparing the takeoff area' : '이륙장 준비 중')
+          : !ready.map && ready.pending === 'buildings' ? counts || mapWords(ready)[english ? 1 : 0]
+          : !ready.map && ready.pending === 'facilities' ? mapWords(ready)[english ? 1 : 0]
+          : !ready.map && ready.pending === 'surround' ? (english ? 'Preparing the panorama' : '주변 시야 준비 중')
           : !ready.map ? (english ? 'Loading nearby terrain' : '주변 지형 불러오는 중')
           : (english ? 'Opening the flight view' : '비행 화면 여는 중');
         this.progress(share, message);
       },
-      progress(share, message) {
-        if (!this.active || failed) return;
+      progress(share, message, done = false) {
+        if (!this.active || failed || last === 100) return;
         const word = message && loadingWord(message);
         if (word && status.textContent !== word) status.textContent = word;
         if (!Number.isFinite(share)) return;
-        const value = Math.min(99, Math.round(share * 100));
+        const value = done ? 100 : Math.min(99, Math.round((start + (1 - start) * share) * 100));
         if (value <= last) return;
         last = value;
         bar.setAttribute('aria-valuenow', String(value));
@@ -234,6 +317,7 @@ export class WorkspaceLoading {
     };
     button.onclick = back;
     dialog.showModal();
+    if (start > 0) ticket.progress(0);
     const view = aircraftView(dialog, art, runway, () => ticket.active && !failed);
     if (modelUrl) ticket.preview(null, modelUrl);
     // The original canvas stays in the model editor. A missing portrait

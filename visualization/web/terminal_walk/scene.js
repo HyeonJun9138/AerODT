@@ -46,7 +46,9 @@ export class VisitorScene {
       this.toWorld=C.Transforms.eastNorthUpToFixedFrame(C.Cartesian3.fromDegrees(frame.longitude,frame.latitude,top));
     }
     const room=layer.terminals.rooms.get(id);
-    this.status=room?.ready?'ready':room?.held?.room?.failed||performance.now()-this.started>9000?'basic':'loading';
+    const held=room?.held;
+    this.status=room?.ready?'ready':held?.failed||held?.room?.failed||performance.now()-this.started>9000?'basic':'loading';
+    this.progress=room?.ready?1:held?.room?.progress;
     const [x,y]=user.at;
     const elevation=EYE-(user.level?0:floor.t.floor_drop_m);
     if(Number.isFinite(camera.frustum.fov)){

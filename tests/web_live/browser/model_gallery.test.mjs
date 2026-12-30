@@ -32,6 +32,30 @@ test('Cinema hands the shell a first view that settles with the first model',asy
   assert.deepEqual(events,['render','KP2','loaded','shown']);
 });
 
+test('Cinema overlaps its engine and index and exposes the first model transfer to the visible cover',async()=>{
+  const index=Promise.withResolvers(),model=Promise.withResolvers(),progress=[];
+  let started=0,download;
+  const studio=Object.assign(Object.create(ModelGalleryStudio.prototype),{
+    style(){},build(){this.root={};this.frame={loadProgress:n=>progress.push(n)};},
+    async loadIndex(){await index.promise;this.asset={id:'demo',group:'aircraft',variants:[{id:'main',uri:'demo.glb'}]};this.index={assets:[this.asset]};},
+    activate(){this.active=true;},loadPorts(){},
+    runtime:async()=>{started++;return {};},makeStage:async()=>({set(){},setTheme(){},start(){},
+      load(asset,variant,tell){download=tell;return model.promise;}}),
+    window:{},document:{},save:{},measure(){},setStatus(){},settings:{},sound:{setModel(){}},
+    list:{set(){}},panel:{setModel(){}},paint(){},keep(){},credit(){},states(){},previewPort(){},
+  });
+  const opening=studio.start();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(started,1,'a slow catalogue must not serialize the renderer');
+  index.resolve();await opening;await new Promise(resolve=>setImmediate(resolve));
+  download(.25);const quarter=progress.at(-1);
+  download(.75);const three=progress.at(-1);
+  assert.ok(quarter>0&&three>quarter&&three<1);
+  download(1);assert.ok(progress.at(-1)<1,'a download is not a decoded scene');
+  model.resolve({clips:[]});await studio.firstView;
+  assert.equal(started,1);
+});
+
 test('space sets keep stars, the Earth and the Moon on separate texture budgets',()=>{
   assert.deepEqual(Object.keys(SPACE_LOOKS),['earth_day','earth_night','sunrise','aurora','blue_planet','moonrise','galaxy']);
   for(const [id,look] of Object.entries(SPACE_LOOKS)){
@@ -220,11 +244,18 @@ test("Cinema combines all active model collections and replaces their directory 
   for(const s of previous)assert.deepEqual(solutionsOf(catalog,s.home_domain),[]);
   assert.deepEqual(cinemaCatalog({solutions:previous}).solutions,previous);
   const app=read('platform/web/app.js');
-  assert.match(app,/model_gallery:\(\)=>import\('\.\.\/\.\.\/solutions\/cinema\/studio\/ui\/model_gallery_studio\.js'\)/);
+  assert.match(app,/model_gallery:\(\)=>import\('\.\.\/\.\.\/solutions\/cinema\/studio\/ui\/entry\.js'\)/);
   assert.match(app,/model_gallery:\(host,item\)=>pageModules\.model_gallery\(\)/);
   // The page tells the studio when it runs in a phone or tablet browser: the stage then keeps a handheld budget.
   // (Matched up to there: what else the page hands the studio is that work's own to say.)
-  assert.match(app,/new ModelGalleryStudio\(\{document,window,host,groups:item\?\.groups,handheld:handheld\(\)[,}]/);
+  const entry=read('solutions/cinema/studio/ui/entry.js');
+  assert.match(app,/openGallery\(\{document,/);
+  assert.match(read('platform/web/shell/home_entry.js'),/openGallery\(\{document,/);
+  assert.match(entry,/new ModelGalleryStudio\(\{document,window,host,groups:item\?\.groups,handheld:handheld\(\)[,}]/);
+  for(const api of ['flight-lab/designs','simulation/vertiports','simulation/plans/options','simulation/plans/preview']){
+    assert.ok(entry.includes(api),api);
+  }
+  assert.doesNotMatch(entry,/simulation\/runs|startWorkspace\(|startFlight\(/);
   const html=read('platform/web/index.html');
   const map=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
   assert.match(map.three,/three@0\.180\.0\/build\/three\.module\.js$/);assert.match(map['three/addons/'],/three@0\.180\.0\/examples\/jsm\/$/);

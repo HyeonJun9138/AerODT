@@ -29,7 +29,10 @@ export class WalkHud {
     dialog.setAttribute('aria-label',name+', '+t('실내 보기','Walk inside'));
     this.look=el('div','tw-sight');
     this.shade=el('div','tw-shade');
-    this.loading=el('div','tw-word tw-loading',t('실내 준비 중','Preparing the interior'));
+    const preparing=t('실내 준비 중','Preparing the interior');
+    this.loadLine=el('progress');
+    this.loadLine.setAttribute('aria-label',preparing);
+    this.loading=el('div','tw-word tw-loading tw-progress',preparing,this.loadLine);
     this.loading.setAttribute('role','status');
     dialog.append(this.look,this.shade,this.loading,this.buildBar(name),this.buildGuide(),this.buildCard(),this.buildMap(),this.buildKeys(),this.buildStick());
     this.buildStrip();
@@ -248,6 +251,10 @@ export class WalkHud {
   update(user,reading,scene,now) {
     const {t,floor,feed}=this,ride=user.ride,action=user.action();
     show(this.loading,scene.status==='loading');
+    if(!this.loading.hidden){
+      if(Number.isFinite(scene.progress))this.loadLine.value=scene.progress;
+      else this.loadLine.removeAttribute('value');
+    }
     const transition=ride?.lift?(ride.kind==='up'?.84:.31):0;
     const shade=transition?Math.min(1,Math.max(0,1.3-Math.abs(ride.progress-transition)*9)):0;
     this.shade.style.opacity=String(this.loading.hidden?shade:1);

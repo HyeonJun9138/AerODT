@@ -17,6 +17,7 @@ $python = ".\data\workspace\environment\web_venv\Scripts\python.exe"
 |---|---|
 | `build_calculation.py` | 프로그램이 불러오는 C++ 계산 빌드. 하나만 또는 전부([C++ 계산](../docs/architecture/native_calculations.md)) |
 | `build_native.py` | CMake로 비행 모델과 C++ 시험까지 전체 빌드 |
+| `build_web_modules.mjs` | 첫 접속 때 브라우저가 요청하는 화면 파일 묶기 |
 | `generated_sources.py` | 기체 제원에서 만드는 C++ 소스. `build_calculation.py`가 부른다 |
 | `make_case_folding_table.py`, `make_unicode_tables.py` | `foundation/src/text`의 유니코드 표 생성 |
 | `export_solution.py` | 솔루션이나 모듈 하나에 필요한 파일만 묶기([솔루션 레지스트리](../docs/architecture/solution_registry.md)) |
@@ -25,6 +26,20 @@ $python = ".\data\workspace\environment\web_venv\Scripts\python.exe"
 | `server_watch_icons/make_icons.py` | 바탕화면의 서버 켜기, 끄기 아이콘 생성. Pillow가 필요하다 |
 | `credentials.ps1` | 이 컴퓨터의 인증키 상태 보기와 가져오기 |
 | `write_development_log.ps1` | 개발 기록에 한 줄 추가 |
+
+### 웹 화면 파일 준비
+
+첫 접속이 잦은 서버는 배포할 소스에서 다음 명령을 실행한다. Windows에서 저장소 루트를 기준으로 한다.
+첫 명령은 빌드 도구를 설치할 때 한 번만 필요하다. 웹 소스를 변경하면 두 번째 명령으로 다시 빌드한다.
+
+```powershell
+npm.cmd install --prefix data/workspace/build/web_modules --ignore-scripts --no-audit --no-fund --no-save --no-package-lock rollup@4.59.0
+node tools/build_web_modules.mjs
+```
+
+배포에는 `data/workspace/build/web_modules/public`의 이번 `manifest.json`과 그 안의 `files`에 적힌 파일만 함께 둔다.
+서버는 시작할 때 목록을 읽고, 페이지를 열 때 원본과 맞는지 확인한다. 원본이 달라졌거나 필요한 파일이 빠졌으면
+기존 모듈 주소를 사용한다. 빌드 도구와 Node.js는 실행 서버에 필요 없다. 변경된 빌드는 다음 정상 시작부터 적용된다.
 
 ## 지형과 지도 자료
 

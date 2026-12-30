@@ -104,6 +104,58 @@ test('a reduced-motion monitor still waits for its scene and softens sound, with
   assert.equal(g.viewSoundGain(g.watchOpenedAt+550),.5);
 });
 
+test('a monitored view counts actual model and terrain checks and resets on a different destination',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe;
+  g.is2D=()=>false;g.groundStands=()=>false;
+  const plane={entity:{entity_id:'a'},loading:true};
+  g.items.set('a',plane);g.holdWatchView(plane);
+  t.mock.timers.tick(1000);p.frame();
+  assert.equal(g.watchProgress,null);
+  plane.loading=false;plane.model={ready:true};p.frame();
+  const partial=g.watchProgress;
+  assert.ok(partial>0&&partial<1);
+  g.groundStands=()=>true;p.frame();
+  assert.ok(g.watchProgress>partial&&g.watchProgress<1);
+  g.groundStands=()=>false;p.frame();
+  assert.ok(g.watchProgress>partial);
+  g.holdWatchView();
+  assert.equal(g.watchProgress,null);
+  g.takeOver();assert.equal(g.watchProgress,null);
+});
+
+test('a slow city can finish after the aircraft is usable without holding the camera or the clock',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=100;t.mock.method(performance,'now',()=>now);
+  const p=page(),g=p.globe,plane={entity:{entity_id:'a'},model:{ready:true},modelPartsPending:true};
+  Object.assign(g,{is2D:()=>false,groundStands:()=>false,groundDrawn:()=>true,selected:'a'});
+  const city=g.buildingStreamingDiagnostics={loaded:267};
+  g.items.set('a',plane);
+  const pick=()=>{
+    g.holdWatchView(plane);now+=900;t.mock.timers.tick(900);p.frame();
+    assert.equal(g.watchTiles,0,'a new selection never starts with the previous city count');
+    assert.ok(g.watchProgress>0&&g.watchProgress<1,'file available, no stable terrain yet');
+    plane.modelPartsPending=false;now+=1300;p.frame();
+    assert.equal(g.heldPicture,null);assert.equal(p.watchers(),0);
+    assert.equal(g.watchPreparation,'watch-surroundings');
+  };
+  pick();
+  g.groundStands=()=>true;g.vworld3d={enabled:true,near:true,tileset:{show:true,tilesLoaded:false}};
+  city.loaded+=16;
+  now+=300;g.updateWatchDetail();assert.equal(g.watchPreparation,'watch-surroundings');
+  assert.equal(g.watchTiles,16);
+  city.loaded+=3;
+  now+=180;g.updateWatchDetail();assert.equal(g.watchTiles,16,'do not change the clock on every frame');
+  now+=500;g.updateWatchDetail();assert.equal(g.watchTiles,19);
+  g.vworld3d.tileset.tilesLoaded=true;
+  now+=300;g.updateWatchDetail();assert.equal(g.watchPreparation,'');
+  assert.equal(g.watchTiles,0);
+  g.groundStands=()=>false;
+  pick();g.takeOver();assert.equal(g.watchPreparation,'');
+  pick();now+=11000;g.updateWatchDetail();assert.equal(g.watchPreparation,'');
+  pick();g.endWatchView();assert.equal(g.watchPreparation,'');
+});
+
 test('a second watch pick replaces the first wait, a hand takes over and a lost renderer cannot strand a cover', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   const p=page(),g=p.globe;

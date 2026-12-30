@@ -87,6 +87,35 @@ export class OrbitScene{
       if(generation===this.generation){this.close();this.onStatus('error');}
     }
   }
+  // The widget exists before its first Earth image. Wait for the layer to
+  // attach and two drawn frames with no tiles outstanding. Missing imagery
+  // must never lock out the editor or a scenario's controls.
+  waitForEarth(maxMs=2800){
+    const scene=this.widget?.scene;
+    if(!scene?.postRender?.addEventListener)return Promise.resolve(false);
+    return new Promise(resolve=>{
+      let ended=false,remove,drawn=false;
+      const finish=ready=>{
+        if(ended)return;
+        ended=true;clearTimeout(timer);remove?.();
+        const i=this.cleanups.indexOf(cancel);
+        if(i>=0)this.cleanups.splice(i,1);
+        resolve(ready);
+      };
+      const cancel=()=>finish(false),timer=setTimeout(cancel,maxMs);
+      this.cleanups.push(cancel);
+      Promise.resolve(this.space?.manifestReady).then(()=>{
+        if(ended)return;
+        if(this.widget?.scene!==scene)return cancel();
+        remove=scene.postRender.addEventListener(()=>{
+          if(!scene.globe?.tilesLoaded){drawn=false;return;}
+          if(drawn)return finish(true);
+          drawn=true;scene.requestRender();
+        });
+        scene.requestRender();
+      }).catch(cancel);
+    });
+  }
   pickAt(position){
     const scene=this.widget.scene;
     const id=pickedId(scene.drillPick(position,8));

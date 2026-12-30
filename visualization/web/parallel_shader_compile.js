@@ -720,14 +720,14 @@ function collectParts(model,update,frame,transparentParts){
 
 // Stage the whole airframe in the main context. The low-detail exterior or glyph
 // remains visible until all material programs for this view can draw together.
-export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs,aside=false}={}){
+export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs,aside=false,onMaterials}={}){
   const compiler=C?.DrawCommand?.prototype.aerodtParallelCompile,gl=scene?.context?._gl;
   if(!compiler?.warm||!gl?.getExtension?.('KHR_parallel_shader_compile')||typeof model.update!=='function')return false;
   const update=model.update,programs=new Set();
   // Not where a person waits for it in front of a loading screen: nothing moves there, and it lifts the sooner. Nobody waits
   // for an aircraft that is only kept ready (`aside`).
   const trial=!(spendMs>0)&&C.VERSION?.startsWith?.('1.143.')&&gl.fenceSync&&direct3D11(gl)?firstDraws(C,gl,now):null;
-  let firstFrame,through=0,visible=false,receivers=false,primed;
+  let firstFrame,through=0,visible=false,receivers=false,primed,lastReady,lastTotal;
   model.update=function(frame){
     const list=frame.commandList,start=list.length;
     const staging=frame.passes.render&&!frame.passes.pick&&this.ready&&
@@ -758,6 +758,8 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       if(sunlight||scene.shadowMap?.enabled)deferSun(C,frame,start);
     }
     programs.clear();
+    const covered=scene.aerodtCovered===true;
+    const buildMs=covered&&!visible&&!aside?9:5;
     let next=false,admitted=0;
     for(let i=start;i<list.length;i++){
       let draw=list[i];
@@ -765,7 +767,7 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       // Revisit the whole prefix on every pass. Model commands may be
       // replaced when the light or camera changes, even mid-load.
       if(i-start>=through){
-        if(admitted&&(admitted>=32||now()-at>=5)){next=true;break;}
+        if(admitted&&(admitted>=32||now()-at>=buildMs)){next=true;break;}
         through=i-start+1;
         admitted++;
       }
@@ -793,8 +795,19 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       programs.add(draw.shaderProgram);
     }
     if(!programs.size)return;
-    let ready=!next;
-    for(const program of programs)if(!compiler.warm(gl,program,frame.frameNumber,spendMs,spendMs>0||scene.aerodtCovered===true))ready=false;
+    // Share a short reflection budget across the context while a loading
+    // cover hides the first pose. Restore normal pacing as soon as it lifts,
+    // including for a late shadow pass or an aircraft staged in reserve.
+    const budget=spendMs??(covered&&!visible&&!aside?6:0);
+    let readyCount=0;
+    for(const program of programs)if(compiler.warm(gl,program,frame.frameNumber,budget,budget>0||covered))readyCount++;
+    let ready=!next&&readyCount===programs.size;
+    // During discovery the count is real but its denominator is not
+    // known yet. Batch those updates while keeping the bar at this step.
+    if(onMaterials&&!visible&&(next?readyCount>=(lastReady??0)+4:lastReady!==readyCount||lastTotal!==programs.size)){
+      lastReady=readyCount;lastTotal=next?undefined:programs.size;
+      onMaterials(readyCount,lastTotal);
+    }
     if(!ready)trial?.linked(visible,compiler.translating(gl,frame.frameNumber));
     const tries=ready&&trial&&dual&&(aside||!scene.aerodtCovered)?trial.next(frame,start,visible):null;
     if(tries)ready=false;

@@ -8,14 +8,15 @@
 // longer than the patience does not hold the screen: it carries on behind, and what needs it
 // waits for it there as it would have without this.
 import {partOf} from './home_domain.js';
+import {paintArrival} from './home_transitions.js';
 
 export const DOMAIN_LOADING_MS=2000;
 export const DOMAIN_LOADING_PATIENCE_MS=8000;
 const PAINT_MS=100;
 
 export const DOMAIN_LOADING_WORDS=Object.freeze({
-  ko:Object.freeze({pages:'작업 화면 불러오는 중',map:'지도 자료 준비 중',space:'지구와 별 영상 준비 중',engine:'3D 엔진 준비 중',wait:'준비 중',ready:'준비 완료'}),
-  en:Object.freeze({pages:'Loading the work screens',map:'Preparing map data',space:'Preparing the Earth and sky',engine:'Preparing the 3D engine',wait:'Preparing',ready:'Ready'}),
+  ko:Object.freeze({pages:'작업 화면 불러오는 중',map:'지도 자료 준비 중',space:'지구와 별 영상 준비 중',engine:'3D 엔진 준비 중',model:'3D 모델 불러오는 중',view:'첫 화면 그리는 중',wait:'준비 중',ready:'준비 완료'}),
+  en:Object.freeze({pages:'Loading the work screens',map:'Preparing map data',space:'Preparing the Earth and sky',engine:'Preparing the 3D engine',model:'Loading the 3D model',view:'Drawing the first view',wait:'Preparing',ready:'Ready'}),
 });
 
 // The solutions that can be opened: ready, or ready but for the link to their hardware (as
@@ -38,7 +39,10 @@ export function domainModes(catalog,domain){
 export function domainTasks(domain,{catalog,modules={},extras={},words=DOMAIN_LOADING_WORDS.ko}={}){
   const loaders=domainModes(catalog,domain).map(key=>modules[key]).filter(load=>typeof load==='function');
   const tasks=[];
-  if(loaders.length)tasks.push({label:words.pages,run:()=>Promise.allSettled(loaders.map(load=>load()))});
+  if(loaders.length)tasks.push({label:words.pages,run:report=>{
+    let done=0;
+    return Promise.allSettled(loaders.map(async load=>{await load();report?.(++done/loaders.length);}));
+  }});
   for(const [key,run] of Object.entries(extras?.[domain]??{}))
     if(typeof run==='function')tasks.push({label:words[key]??key,run});
   return tasks;
@@ -55,7 +59,9 @@ function shownProgress(stage){
 export function holdDomainLoading({stage,tasks=[],since,minimumMs=DOMAIN_LOADING_MS,patienceMs=DOMAIN_LOADING_PATIENCE_MS,
   words=DOMAIN_LOADING_WORDS.ko,now=()=>Date.now(),setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),
   clearTimer=id=>globalThis.clearTimeout(id)}={}){
-  const started=Number.isFinite(since)?since:now(),floor=shownProgress(stage),total=tasks.length,pending=new Set(tasks);
+  const started=Number.isFinite(since)?since:now(),floor=shownProgress(stage),total=tasks.length;
+  const pending=new Map(tasks.map(task=>[task,{label:task.label,share:0}]));
+  let completed=0,finished=false;
   const status=stage?.querySelector?.('.domain-arrival__status');
   // The decorative arrival becomes a live status only once a preparation owns it.
   stage?.removeAttribute?.('aria-hidden');
@@ -64,23 +70,43 @@ export function holdDomainLoading({stage,tasks=[],since,minimumMs=DOMAIN_LOADING
   // The status names the work in hand; once it is all done it keeps the last of it until the
   // screen gives way, and only then says it is ready, so the words never run ahead of the line.
   const paint=(fraction,final=false)=>{
-    stage?.style?.setProperty?.('--arrival-progress',`${Math.round((floor+(1-floor)*fraction)*1000)/10}%`);
+    paintArrival(stage,final?100:Math.min(99.9,(floor+(1-floor)*fraction)*100));
     const next=pending.values().next().value;
     const text=next?next.label:final?words.ready:(status?.textContent||words.wait);
     if(status&&status.textContent!==text)status.textContent=text;
   };
-  const progress=()=>Math.min(minimumMs>0?Math.min(1,(now()-started)/minimumMs):1,total?(total-pending.size)/total:1);
-  for(const task of tasks)Promise.resolve().then(()=>task.run()).catch(()=>{}).finally(()=>pending.delete(task));
+  const progress=()=>{
+    let done=completed;
+    for(const item of pending.values())done+=item.share;
+    return Math.min(minimumMs>0?Math.max(0,(now()-started)/minimumMs):1,total?done/total:1);
+  };
+  for(const [task,item] of pending){
+    const report=(share,label)=>{
+      if(finished||!pending.has(task)||!Number.isFinite(share)||share<item.share)return;
+      item.share=Math.min(.99,share);
+      if(label)item.label=label;
+    };
+    Promise.resolve().then(()=>task.run(report)).then(result=>{completed+=result===false?item.share:1;},()=>{
+      // Keep work already done, but never turn a rejected task into a ready screen.
+      completed+=item.share;
+    }).finally(()=>pending.delete(task));
+  }
   return new Promise(resolve=>{
     let timer=null;
     const view=stage?.ownerDocument?.defaultView;
-    const cancel=()=>{if(timer!==null)clearTimer(timer);};
+    const end=(complete,elapsed)=>{
+      finished=true;
+      if(timer!==null)clearTimer(timer);
+      view?.removeEventListener?.('pagehide',cancel);
+      resolve({complete,elapsed});
+    };
+    const cancel=()=>end(false,now()-started);
     const tick=()=>{
       timer=null;
       const elapsed=now()-started,done=pending.size===0;
       if((done&&elapsed>=minimumMs)||elapsed>=Math.max(minimumMs,patienceMs)){
-        view?.removeEventListener?.('pagehide',cancel);
-        paint(done?1:progress(),true);resolve({complete:done,elapsed});return;
+        const complete=done&&completed===total;
+        paint(complete?1:progress(),complete);end(complete,elapsed);return;
       }
       paint(progress());
       timer=setTimer(tick,PAINT_MS);

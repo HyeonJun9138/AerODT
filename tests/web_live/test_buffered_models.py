@@ -20,6 +20,8 @@ def test_model_encodings_revalidation_head_and_changed_file(tmp_path):
             response=await client.get('/flight.glb',headers={'Accept-Encoding':'gzip'})
             assert response.content==payload
             assert response.headers['content-encoding']=='gzip'
+            # Three's file loader counts decoded chunks. The wire length is shorter.
+            assert int(response.headers['x-file-size'])==len(payload)
             assert int(response.headers['content-length'])==len(gzip.compress(payload,compresslevel=3,mtime=0))
             etag=response.headers['etag']
             assert (await client.get('/flight.glb',headers={'If-None-Match':etag})).status_code==304

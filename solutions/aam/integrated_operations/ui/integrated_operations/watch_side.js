@@ -27,7 +27,7 @@ export class WatchSide{
     const el=this.el=(tag,props,...children)=>buildElement(document,tag,props,...children);
     this.panel=sidePanel(document,stage,{id:'watch-panel',title:say('운항','Traffic'),value:'now',open,
       tabs:[{id:'now',label:say('현황','Overview')},{id:'fleet',label:say('기체','Aircraft')},{id:'plan',label:say('시간표','Timetable')}],
-      onTab:id=>{this.tab=id;this.lateFirst=false;this.stamps.fleet='';this.show(id);onView(id);},onToggle:on=>onOpen(on)});
+      onTab:id=>{this.tab=id;this.lateFirst=false;this.show(id);onView(id);},onToggle:on=>onOpen(on)});
     this.panel.root.setAttribute('data-map-cover','');
     // The way back stands where the name of the panel stands, and says that name.
     this.back=button(document,{label:say('기체 목록','Aircraft list'),icon:'back',kind:'bare',title:say('목록으로','Back to the lists'),press:()=>{this.show(this.tab);onBack();}});
@@ -64,7 +64,7 @@ export class WatchSide{
     this.numbers={departed:number(say('출발','Departed'),say('편','')),arrived:number(say('도착','Arrived'),say('편','')),
       late:number(say('지연','Late'),say('편',''))};
     // Those late now, first in the list of aircraft.
-    const late=this.numbers.late,box=el('button',{type:'button',class:'adt-num ops-late',onclick:()=>{this.lateFirst=true;this.query.set('');this.stamps.fleet='';this.tab='fleet';this.show('fleet');this.repaint?.();}},...late.root.childNodes);
+    const late=this.numbers.late,box=el('button',{type:'button',class:'adt-num ops-late',onclick:()=>{this.lateFirst=true;this.query.set('');this.tab='fleet';this.show('fleet');this.repaint?.();}},...late.root.childNodes);
     late.root=box;
     this.stages=STAGES.map(([id,,ko,en])=>{
       const value=el('b'),bar=el('i');
@@ -128,7 +128,7 @@ export class WatchSide{
 
   // ---- 기체
   buildFleet(){
-    this.query=searchField(this.document,{label:this.say('편명, 기체, 버티포트','Flight, aircraft, vertiport'),onInput:()=>{this.stamps.fleet='';this.paintedAt=-Infinity;this.repaint?.();}});
+    this.query=searchField(this.document,{label:this.say('편명, 기체, 버티포트','Flight, aircraft, vertiport'),onInput:()=>{this.paintedAt=-Infinity;this.repaint?.();}});
     this.fleetList=this.el('div',{class:'ops-list'});
     return this.el('div',{class:'ops-page'},this.query.root,this.fleetList);
   }
@@ -140,23 +140,40 @@ export class WatchSide{
       this.lateFirst&&lateMinutes(row.flight)?this.say('지연 ','Late ')+lateMinutes(row.flight)+this.say('분',' min'):row.phase==='gate_in'?'':minutesLeft(row.flight,time)+this.say('분',' min'));
     // Among the late ones each says what was planned and why it is not so.
     const whys=list.map(row=>this.lateFirst&&row.phase!=='parked'?whyLate(row.flight):'');
-    const stamp=chosen+this.lateFirst+'|'+list.map((row,index)=>row.flight.id+row.phase+(row.chargeState??'')+whys[index]).join();
-    if(this.stamps.fleet===stamp){
-      // Keep the keyboard's place and the scroll as minutes and charge change.
-      list.forEach((row,index)=>updateReadout(this.fleetList.children[index].querySelector('.ops-row__end>b'),ends[index]));
-      return;
+    // Updating a neighbour must not replace the button between pointerdown
+    // and click. Keep just the rows in this list, including their note nodes.
+    const root=this.fleetList,previous=this.fleetRows??new Map(),next=new Map();
+    if(!list.length){
+      if(previous.size||!root.firstChild)root.replaceChildren(empty(this.document,this.say('해당 기체 없음','No such aircraft')));
+      this.fleetRows=next;return;
     }
-    this.stamps.fleet=stamp;
-    const held=this.document.activeElement?.closest?.('.ops-row')?.dataset.id;
-    this.fleetList.replaceChildren(...(list.length?list.map((row,index)=>{
-      const f=row.flight,parkedNow=row.phase==='parked';
-      const node=flightRow(this.document,{id:f.aircraft,aircraft:f.aircraft,title:parkedNow?f.aircraft:f.id,
-        meta:parkedNow?area.ports[f.destination].name+(f.stand?', '+f.stand:''):route(f),status:phaseWord(row.phase,english,row.chargeState),
-        tone:row.phase==='hold'||this.lateFirst&&!parkedNow&&lateMinutes(f)?'caution':parkedNow?'idle':'',note:ends[index]||' ',why:whys[index]},id=>this.onAircraft(id));
-      updateAttribute(node,'aria-pressed',String(f.aircraft===chosen));
-      return node;
-    }):[empty(this.document,this.say('해당 기체 없음','No such aircraft'))]));
-    if(held)[...this.fleetList.children].find(node=>node.dataset.id===held)?.focus({preventScroll:true});
+    if(!previous.size&&root.firstChild)root.replaceChildren();
+    const held=this.document.activeElement?.closest?.('.ops-row');
+    list.forEach((row,index)=>{
+      const f=row.flight,parkedNow=row.phase==='parked',key=f.aircraft+'/'+f.id;
+      const meta=parkedNow?area.ports[f.destination].name+(f.stand?', '+f.stand:''):route(f);
+      const tone=row.phase==='hold'||this.lateFirst&&!parkedNow&&lateMinutes(f)?'caution':parkedNow?'idle':'';
+      const stamp=[row.phase,row.chargeState,whys[index],meta,tone,english].join('|');
+      let entry=previous.get(key);
+      if(entry?.stamp!==stamp){
+        const fresh=flightRow(this.document,{id:f.aircraft,aircraft:f.aircraft,title:parkedNow?f.aircraft:f.id,
+          meta,status:phaseWord(row.phase,english,row.chargeState),tone,note:ends[index]||' ',why:whys[index]},id=>this.onAircraft(id));
+        const node=entry?.node??fresh;
+        if(node!==fresh)node.replaceChildren(...fresh.children);
+        entry={node,stamp,note:node.querySelector('.ops-row__end').querySelector('b')};
+      }else updateReadout(entry.note,ends[index]);
+      updateAttribute(entry.node,'aria-pressed',String(f.aircraft===chosen));
+      next.set(key,entry);
+    });
+    for(const [key,{node}] of previous)if(!next.has(key))node.remove();
+    let index=0;
+    for(const {node} of next.values()){
+      const current=root.children[index++];
+      if(current===node)continue;
+      if(current)current.before(node);else root.append(node);
+    }
+    if(held&&held.isConnected&&held!==this.document.activeElement)held.focus({preventScroll:true});
+    this.fleetRows=next;
   }
 
   // ---- 시간표

@@ -1024,5 +1024,23 @@
       "Moving cars, river buses and other aircraft stay clear down to their lettering and window frames",
       "A view at rest is as sharp as before at the same 30 pictures a second, on the operations screen and in the flight simulation alike"
     ]
+  },
+  {
+    "ko": [
+      "홈, 임무 생성, 시네마, 버티포트와 항로 설계, 관제 규칙, 위성 설계와 모의 운용에서 필요한 화면부터 열고 지도는 사용할 때 불러옵니다.",
+      "계획 비행에서 비행 계산과 기체 준비를 함께 진행하고 큰 기체 파일을 받는 동안 수신량을 표시합니다.",
+      "지도, 비행, 운항 모니터링, 버티포트 실내 등에서 준비 중인 작업과 진행 상황을 표시합니다.",
+      "시야 밖 버티포트 시설과 실내 물체의 처리량을 줄이고 공항 지면과 실내 바닥의 계산 결과를 재사용합니다.",
+      "실시간 운항 지도와 기체를 먼저 표시하고 근접 시야에서 도시 효과를 준비합니다. 타일 대기 수와 지형 준비 상태를 표시합니다.",
+      "모바일 조종에서 손을 떼면 바로 중립을 보내고 화면이나 통신이 지연돼도 이전 스틱 입력이 뒤늦게 반복되지 않도록 했습니다."
+    ],
+    "en": [
+      "Home, mission planning, Cinema, vertiport and route design, traffic rules and satellite studies open first and load the shared map when needed.",
+      "Planned flights prepare the aircraft alongside flight computation and show how much of a large model has arrived.",
+      "The map, flight views, operations monitor and vertiport interiors show what is loading and how far it has progressed.",
+      "Views process fewer offscreen facilities and interior objects, and reuse airport ground masks and indoor floor shading.",
+      "Live monitoring shows the map and aircraft first and prepares city effects for close views. The loading screen shows queued tiles and terrain progress.",
+      "Releasing a mobile stick sends neutral immediately. Stale stick inputs are dropped when rendering or the connection falls behind."
+    ]
   }
 ]

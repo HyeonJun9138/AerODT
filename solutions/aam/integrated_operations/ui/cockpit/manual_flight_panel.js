@@ -106,9 +106,14 @@ export class ManualFlightPanel {
       canMove:()=>this.canTouch(),
       onChange:axes=>{
         if(input.source!=='screen')return;
+        const {yaw,lift,stick}=input;
         input.setYaw(axes?.lx ?? 0);
         input.setLift(axes?.ly ?? 0);
         input.setStick(axes?.rx ?? 0,-(axes?.ry ?? 0));
+        // Send starts, stops and reversals as one complete sample. Travel
+        // in the same direction stays on the normal sampling clock.
+        if(this.canTouch() && (Math.sign(yaw)!==Math.sign(input.yaw) || Math.sign(lift)!==Math.sign(input.lift) ||
+           Math.sign(stick.x)!==Math.sign(input.stick.x) || Math.sign(stick.y)!==Math.sign(input.stick.y))) input.onKey?.();
       }});
     this.stickMode=null;this.paintSticks();
     this.touchHost=buildElement(this.document,'section',{class:'manual-touch','aria-label':'터치 조종'},this.touch.root);
@@ -273,6 +278,9 @@ export class ManualFlightPanel {
     // Release before sampling the next command when authority changes.
     this.touchBlocked=blocked;
     if(blocked)this.touch?.enable(false);
+    else if(this.input.source==='screen' && this.touch?.confirm()===false){
+      this.input.setYaw(0);this.input.setLift(0);this.input.setStick(0,0);
+    }
     const command=this.input.update(seconds);
     this.paint();
     return command;

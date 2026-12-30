@@ -42,7 +42,7 @@ test('VehicleTwin can open directly when the shared startup globe is unavailable
   for(const hash of ['#/uam/flight_test_twin','#/uam/flight_test_twin/link_test','#/uam/flight_test_twin/monitor','#/drone/flight_sim/fly','#/home']){
     assert.equal(route.requiresSharedGlobe(route.parseRoute(hash)),false,hash);
   }
-  for(const hash of ['#/uam/design_analysis/operations','#/uam','#/satellite/orbit_sim/orbit']){
+  for(const hash of ['#/uam/design_analysis/operations','#/uam','#/satellite/satellite_observation/live']){
     assert.equal(route.requiresSharedGlobe(route.parseRoute(hash)),true,hash);
   }
   const app=read('platform/web/app.js');

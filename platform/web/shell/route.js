@@ -59,10 +59,21 @@ export function parseRoute(hash){
 // The map is made for the screens that lie on it. 설계, the flight rooms, 연구실 and the pages before and after a
 // planned flight stand without it, so an address naming one of them never loads the map.
 const withoutMap=new Set(['flight_test_twin','flight_lab','flight_design']);
+const designPages=new Set(['vertiport','routes','infrastructure','psu']);
+const spaceStudios=new Set(['orbit_sim','satellite_twin','satellite']);
+// These maps have their own readiness check after the fleet and the sidebar
+// are in place. Waiting for the empty camera before that only loads it twice.
+export function opensOperationsMap({domain,solution,item}){
+  return domain==='uam'&&solution==='design_analysis'&&(item==='operations'||item==='operations_watch');
+}
 export function requiresSharedGlobe({domain,solution,item}){
   // Obsolete and unknown bookmarks fall back to the picker even without terrain access.
   // 비행 조건 and 비행 기록 are pages without the map, and the address of the flight leads to the first of them.
   if(domain==='uam'&&solution==='flight_map')return false;
+  // A deck or route drawing and the satellite studios own their scenes.
+  // The same tab still has the shared map for a later live operation.
+  if(domain==='uam'&&solution==='design_analysis'&&designPages.has(item))return false;
+  if(domain==='satellite'&&item&&spaceStudios.has(solution))return false;
   return domain==='satellite'||(domain==='uam'&&!withoutMap.has(solution));
 }
 

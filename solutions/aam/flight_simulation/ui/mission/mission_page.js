@@ -59,6 +59,7 @@ export class MissionPage {
     this.composer.aim(this.aim);
     this.host.studioFrame?.bar?.set({tools: [], menu: [{id: 'first', icon: 'undo', label: '처음 선택으로', press: () => this.first()}]});
     this.map.setArea('seoul');
+    this.host.studioFrame?.loadProgress?.(.25);
     this.sizes = new window.ResizeObserver(() => this.inset());
     this.sizes.observe(this.stage); this.sizes.observe(this.composer.root); this.sizes.observe(this.card.root);
     this.composer.paint(this.rules.read(this.draft), this.world); this.composer.ready({blocked: '기체와 장소 불러오는 중'});
@@ -112,10 +113,12 @@ export class MissionPage {
     const [choices, options] = await Promise.all([service.choices(signal).catch(() => null), asked.catch(() => null)]);
     if (signal.aborted) return;
     if (!choices && !options) {if (!this.ready) {this.lost.hidden = false; this.composer.ready({blocked: '기체와 장소 불러오기 실패'});} return;}
+    this.host.studioFrame?.loadProgress?.(.6);
     this.choices = choices; this.options = options;
     const places = this.placesOf(choices, options), reach = Object.fromEntries(Object.entries(options?.reachable ?? {}).map(([from, list]) => [placeId(from), list.map(placeId)]));
     const crafts = craftList(choices?.groups, options ? await planned : []);
     if (signal.aborted) return;
+    this.host.studioFrame?.loadProgress?.(.8);
     this.world = {...this.world, crafts, places, reach, together: choices?.together ?? null};
     this.rules = new MissionRules({crafts, places, reach, home: choices?.places?.home});
     if (!this.draft.craft) {

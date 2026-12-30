@@ -69,7 +69,7 @@ export class OrbitDesignStudio{
     else if(this.requestBody()&&this.wanted()!==this.analysed)this.schedule(0);
     // The globe's credits go to the frame's 출처 (shell/scene_credits.js), not onto the scene.
     showCredits(this.document,'orbit_design',{nodes:[this.creditBox],ion:true});
-    void this.openScene();
+    this.firstView=this.openScene();
     this.paint();
   }
   // Off screen it asks nothing, answers on their way are dropped, and the scene's graphics memory goes back.
@@ -253,11 +253,13 @@ export class OrbitDesignStudio{
   async openScene(){
     if(this.scene||this.scenePending)return;
     const C=this.window?.Cesium;
-    if(!C){this.sceneState=NO_ENGINE;this.paintScene();return;}
+    if(!C){this.sceneState=NO_ENGINE;this.paintScene();return false;}
     this.scenePending=true;const generation=this.generation;
+    const frame=this.host.studioFrame;
+    frame?.loadProgress?.(.28,frame.loadingWords?.engine);
     try{
       const {OrbitScene}=await this.loadScene();
-      if(generation!==this.generation||!this.active)return;
+      if(generation!==this.generation||!this.active)return false;
       this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,onPick:id=>{
         if(this.active&&generation===this.generation)this.guide.pickPlace(id);
       },onStatus:status=>{
@@ -269,9 +271,14 @@ export class OrbitDesignStudio{
       // The Earth and the sky as every satellite view draws them (space_view.js).
       this.spaceTools?.attach(this.scene);
       this.showFrame();this.scene.setRest(this.rest);
-      await this.scene.show();
+      const scene=this.scene;
+      await scene.show();
+      if(this.scene!==scene)return false;
+      frame?.loadProgress?.(.74,frame.loadingWords?.space);
+      return scene.waitForEarth?.();
     }catch{
       if(generation===this.generation){this.scene?.close();this.scene=null;this.sceneReady=false;this.sceneState='지도 열기 실패';}
+      return false;
     }finally{
       this.scenePending=false;
       // Left and come back while the scene's code was still loading: open it for this visit.

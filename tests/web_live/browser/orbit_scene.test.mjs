@@ -39,6 +39,32 @@ test('the visible footprint is selectable even when the pick pass misses its fil
   assert.equal(view.pickAt(inside),'GS');
 });
 
+test('the orbit cover waits for a rendered Earth, drops its listener on exit and cannot hang on missing imagery',async()=>{
+  const view=new OrbitScene({},{});
+  let frame=null,clear,finished=false;
+  view.widget={scene:{requestRender(){},globe:{tilesLoaded:false},postRender:{
+    addEventListener(fn){frame=fn;return ()=>{frame=null;};},
+  }}};
+  view.space={manifestReady:new Promise(resolve=>{clear=resolve;})};
+  const ready=view.waitForEarth().then(value=>{finished=true;return value;});
+  await Promise.resolve();
+  assert.equal(frame,null);
+  clear();await Promise.resolve();
+  frame();await Promise.resolve();
+  assert.equal(finished,false);
+  view.widget.scene.globe.tilesLoaded=true;
+  frame();frame?.();
+  assert.equal(await ready,true);
+  assert.equal(frame,null);
+  const abandoned=view.waitForEarth();
+  await Promise.resolve();
+  for(const cleanup of view.cleanups.splice(0))cleanup();
+  assert.equal(await abandoned,false);
+  assert.equal(frame,null);
+  view.space.manifestReady=new Promise(()=>{});
+  assert.equal(await view.waitForEarth(1),false,'a stalled imagery catalogue cannot hide the rest of the editor');
+});
+
 test('constructing draws nothing, and a frame given before the scene is up is kept for it',()=>{
   const scene=new OrbitScene({},{}, {view:{height:3e7}});
   assert.equal(scene.widget,null);

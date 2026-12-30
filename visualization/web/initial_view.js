@@ -1,5 +1,18 @@
 import {portsPending} from './vertiport_world.js';
 
+// A tile in the draw list can still be waiting for a program. A coarser
+// parent may already cover it. Neither count is a download percentage.
+export function groundProgress(map) {
+  const surface=map.viewer.scene.globe?._surface;
+  const total=surface?._tilesToRender?.length??0;
+  const queued=(surface?._tileLoadQueueHigh?.length??0)+(surface?._tileLoadQueueMedium?.length??0)+
+    (surface?._tileLoadQueueLow?.length??0);
+  const late=map.globeTileRetention?.late?.();
+  if(!queued&&(!total||late===undefined))return;
+  return {total,queued,ready:Math.max(0,total-(late??total)),
+    covered:total>0&&map.globeTileRetention?.bare?.()===0};
+}
+
 // A parsed GLB may still be detached or compiling the rotor/tilt materials.
 // A cabin rig whose file is still on the line is not waited for: its aircraft
 // is drawn by the exterior until then. Once the file is here the exchange is
@@ -73,6 +86,7 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
   setTimer=setTimeout,clearTimer=clearTimeout}) {
   return new Promise((resolve,reject)=>{
     let removeFrame,removeError,removeCamera,removeVisibility,timer=null,settled=false,start=null,frames=0,lastMessage='';
+    let countAt=0,lastTiles=0,lastGround='';
     let remaining=timeoutMs,deadlineStarted=now(),drawn=null,lost=0,excused=0;
     const finish=error=>{
       if(settled)return;settled=true;
@@ -99,7 +113,13 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
         const ready=state.imagery==='ready' && state.terrain==='ready' && state.tilesLoaded && !state.pending;
         const message=state.imagery!=='ready'?'지도 영상 수신 중':state.terrain!=='ready'?'지형 데이터 준비 중':
           messages[state.pending]??(!state.tilesLoaded?'현재 시야의 지도와 지형 타일 수신 중':'지도 화면 안정화 확인 중');
-        if(message!==lastMessage){lastMessage=message;onStatus(message,state);}
+        const ground=state.ground;
+        const counts=ground&&!state.pending ? [ground.total,ground.ready,ground.queued,ground.covered].join('/') : '';
+        if(message!==lastMessage||(state.tiles>lastTiles||counts!==lastGround)&&now()>=countAt){
+          lastGround=counts;
+          lastMessage=message;lastTiles=state.tiles??0;countAt=now()+600;
+          onStatus(message,state);
+        }
         if(settled)return;
         if(!ready)reset();
         else {

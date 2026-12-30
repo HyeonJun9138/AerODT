@@ -244,7 +244,7 @@ export class PlanPanel {
       const sample=sampleRun(this.recorded,this.time);
       this.onSample(sample);
       if (this.following) this.onFollow(sample,{reset:true});
-      await this.waitForScene({signal});
+      await this.waitForScene({signal,onStage:this.stage});
       if (signal.aborted || this.replayHidden || this.destroyed) return;
     }
     this.staging=false;

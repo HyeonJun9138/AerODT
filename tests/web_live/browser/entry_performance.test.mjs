@@ -4,6 +4,58 @@ import {readFileSync} from 'node:fs';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
 import {VertiportWorld} from '../../../visualization/web/vertiport_world.js';
 
+test('a dormant first view remembers the place-name preference without contacting the provider',async()=>{
+  const calls=[];
+  const globe={resting:true,placeLabels:{setEnabled:value=>calls.push(value)}};
+  LiveGlobe.prototype.setPlaceNamesEnabled.call(globe,true);
+  LiveGlobe.prototype.setPlaceNamesEnabled.call(globe,false);
+  assert.deepEqual(calls,[]);
+  globe.resting=false;
+  // With no remote provider available the imagery fallback must still respect this preference.
+  await LiveGlobe.prototype.imagery.call(Object.assign(globe,{C:{},onWarning:()=>{}}));
+  assert.deepEqual(calls,[false]);
+});
+
+test('a studio with its own drawing or Cesium scene keeps the live map asleep until it is selected',async()=>{
+ const {parseRoute,requiresSharedGlobe}=await import('../../../platform/web/shell/route.js');
+ for(const name of ['uam/design_analysis/vertiport','uam/design_analysis/routes','uam/design_analysis/psu',
+     'satellite/orbit_sim/orbit','satellite/orbit_sim/scenario','satellite/orbit_sim/operations','satellite/orbit_sim/isdc_concept',
+     'satellite/satellite_twin/sync','satellite/satellite_twin/hybrid','satellite/satellite/viewer'])
+   assert.equal(requiresSharedGlobe(parseRoute('#/'+name)),false,name);
+ for(const name of ['uam','uam/design_analysis','uam/design_analysis/operations','satellite','satellite/satellite_observation',
+     'satellite/satellite_observation/live','satellite/satellite_observation/analysis'])
+   assert.equal(requiresSharedGlobe(parseRoute('#/'+name)),true,name);
+});
+
+test('operations links prepare a single camera with the fleet, satellite skips preloading AAM facilities',async()=>{
+ const {parseRoute,opensOperationsMap}=await import('../../../platform/web/shell/route.js');
+ for(const name of ['operations','operations/multi','operations/analysis','operations_watch'])
+   assert.equal(opensOperationsMap(parseRoute('#/uam/design_analysis/'+name)),true,name);
+ for(const name of ['home','uam/flight_map/plan','satellite/satellite_observation','uam/design_analysis/vertiport'])
+   assert.equal(opensOperationsMap(parseRoute('#/'+name)),false,name);
+ const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+ assert.match(app,/const deferGlobe=!requiresSharedGlobe\(startRoute\)\|\|opensOperationsMap\(startRoute\)/);
+ assert.match(app,/if\(!handheld\(\).*startRoute\.domain!=='satellite'.*globe\.warmUpShaders/);
+ assert.ok(app.indexOf('await home.load();')<app.indexOf('bootFinished=true;',app.indexOf('const ensureSharedMap=')));
+});
+
+test('the first watch overview does not visit the close-up deck, but still grades the display and checks the ground',()=>{
+ const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+ const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const mapRest=new MapRest('));
+ assert.match(app,/const watchBoot=operationsBoot&&firstMap\.item==='operations_watch';/);
+ assert.match(boot,/!watchBoot\)await globe\.warmUpShaders\(\);/);
+ assert.match(boot,/await displayQuality\.calibrate[\s\S]*globe\.waitForDeckTerrain\(\)/);
+});
+
+test('satellite monitoring opens above Earth before any local imagery or shaders are prepared',()=>{
+ const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
+ const first=app.indexOf('if(spaceBoot)earthView(globe);');
+ assert.ok(first>app.indexOf('const globe=new LiveGlobe(')&&first<app.indexOf('sceneLookControl.attach('));
+ assert.ok(first<app.indexOf('await prepareImagery();'));
+ assert.ok(app.includes("const spaceBoot=firstMap.domain==='satellite'&&requiresSharedGlobe(firstMap);"));
+ assert.ok(app.includes('(!activeDomain&&spaceBoot)'));
+});
+
 test('home and independent studios defer the hidden map, but the first map is prepared under cover',()=>{
  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
  assert.ok(app.includes('const deferGlobe=!requiresSharedGlobe(startRoute)')&&app.includes('const startRoute=parseRoute(location.hash);'));

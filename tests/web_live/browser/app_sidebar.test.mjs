@@ -11,6 +11,13 @@ import {solutionCatalog} from './solution_profiles.mjs';
 const web=new URL('../../../platform/web/',import.meta.url);
 const read=name=>readFileSync(platformWebResource(name),'utf8');
 const catalog=solutionCatalog();
+test('the sidebar reuses the loading marks instead of transferring two extra PNGs',()=>{
+  const markup=read('index.html'),source=read('shell/app_sidebar.js');
+  for(const logo of ['aerodt-1520.webp','aerodt-on-dark-1520.webp']){
+    assert.ok(markup.includes(logo));
+    assert.ok(source.includes(logo));
+  }
+});
 function railButton(id,label){
   const button=new FakeElement('button');button.id=id;button.setAttribute('id',id);button.className='rail-button';
   const span=new FakeElement('span');span.textContent=label;button.append(span);return button;

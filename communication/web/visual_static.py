@@ -46,14 +46,15 @@ class RevalidatedStaticFiles(StaticFiles):
     dependency fails the whole boot. The ETag keeps a revalidation a 304. Only an
     address that names the content (script_addresses.py) needs no second question."""
 
-    def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, **kwargs):
+    def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, bundle=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.bundle = bundle
         self.mounted_directories = tuple(
             (os.path.join(os.path.normpath(prefix), ""), StaticFiles(directory=directory, check_dir=False))
             for prefix, directory in (mounted_directories or {}).items()
         )
         self.mounted_files = {}
-        for public_path, source in (mounted_files or {}).items():
+        for public_path, source in {**(mounted_files or {}), **(bundle.files if bundle else {})}.items():
             source = Path(source)
             self.mounted_files[os.path.normpath(public_path)] = (
                 StaticFiles(directory=source.parent, check_dir=False), source.name,
@@ -139,7 +140,8 @@ class RevalidatedStaticFiles(StaticFiles):
 
     def file_response(self, full_path, stat_result, scope, *args, **kwargs):
         response = super().file_response(full_path, stat_result, scope, *args, **kwargs)
-        response.headers["Cache-Control"] = KEPT if names_its_content(scope, full_path, stat_result) else "no-cache"
+        pinned = self.bundle and self.bundle.keeps(full_path, stat_result)
+        response.headers["Cache-Control"] = KEPT if pinned or names_its_content(scope, full_path, stat_result) else "no-cache"
         return response
 
 
@@ -233,6 +235,10 @@ class BufferedModelFiles(StaticFiles):
         if value is None:
             return response
         body = value[1 if encoded else 0]
+        if encoded:
+            # Three.js measures the decompressed stream against X-File-Size.
+            # Content-Length remains the encoded length used by HTTP.
+            result_headers['x-file-size'] = str(stat.st_size)
         result_headers['content-length']=str(len(body))
         return Response(content=b'' if scope['method']=='HEAD' else body,
                         headers=result_headers, media_type='model/gltf-binary')

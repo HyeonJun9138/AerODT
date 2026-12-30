@@ -160,7 +160,7 @@ test('a planned flight starts from its page in one press behind one cover, and a
     assert.deepEqual(source.split('\n').filter(line=>line.includes('\u00b7')),[],'no middle dot');
   }
   // The cover follows the plan, the flight (or the pilot's seat) and the scene.
-  assert.match(loading,/const current = \(replay \? \{plan: 0, fly: 0, record: 0, terrain: 1, scene: 2, ready: 3\}/);
+  assert.match(loading,/const current = \(replay \? \{plan: 0, fly: 0, record: 0, terrain: 1, scene: 2, mesh: 3, materials: 4, aircraft: 5, ready: 6\}/);
   // The bar is told whenever the flight on the map changes.
   assert.match(app,/function syncReplayDisplay\(owner,plan\)\{[\s\S]{0,200}syncSingleFlightBar\(owner,plan\);/);
   // An automatic flight and a replay begin behind the aircraft, a flight by hand in its seat.

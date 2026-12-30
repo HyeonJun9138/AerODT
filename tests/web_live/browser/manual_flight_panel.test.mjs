@@ -18,6 +18,29 @@ test('the circles on the screen soften a push and let go completely',()=>{
   p.releaseStick();const free=p.tick(.05);assert.ok(!free.roll&&!free.pitch);p.destroy();
 });
 
+test('a finger release publishes both axes immediately and does not flood the socket with moves',()=>{
+  const document=pageDocument();
+  const target={navigator:{maxTouchPoints:5},addEventListener(){},removeEventListener(){}};
+  const p=new ManualFlightPanel({document,target});
+  p.open();p.setStatus('active','조작 중');
+  const commands=[];
+  p.input.onKey=()=>commands.push(p.tick(.01));
+  const stick=p.touch;
+  stick.onChange({lx:.4,ly:0,rx:.4,ry:.2});
+  assert.equal(commands.length,1);
+  for(let i=0;i<30;i++)stick.onChange({lx:.4,ly:0,rx:.45+i*.01,ry:.2});
+  assert.equal(commands.length,1);
+  stick.onChange({lx:.4,ly:0,rx:0,ry:0});
+  assert.equal(commands.length,2);assert.equal(commands[1].yaw,.4);
+  assert.ok(!commands[1].roll&&!commands[1].pitch);
+  stick.onChange(null);assert.equal(commands.length,3);assert.equal(commands[2].yaw,0);
+  stick.onChange({lx:.4,ly:0,rx:.4,ry:.2});
+  stick.confirm=()=>false;
+  const stale=p.tick(.75);
+  assert.ok(!stale.yaw&&!stale.roll&&!stale.pitch);
+  p.destroy();
+});
+
 test('a touch pilot can move both sticks, lose authority and switch back without replaying a drag',()=>{
   const document=pageDocument();
   const target={navigator:{maxTouchPoints:5},addEventListener(){},removeEventListener(){}};

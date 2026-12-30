@@ -36,9 +36,11 @@ test('every address of before leads to the screen that took its place',()=>{
     ['#/uam/design_analysis/operations/multi','#/uam/design_analysis/operations/multi',map],
     ['#/uam/design_analysis/operations/analysis','#/uam/design_analysis/operations/analysis',map],
     ['#/uam/design_analysis/operations_watch','#/uam/design_analysis/operations_watch',map],
-    ['#/uam/design_analysis/vertiport','#/uam/design_analysis/vertiport',map],['#/uam/design_analysis/psu','#/uam/design_analysis/psu',map],
+    ['#/uam/design_analysis/vertiport','#/uam/design_analysis/vertiport',light],['#/uam/design_analysis/psu','#/uam/design_analysis/psu',light],
+    ['#/uam/design_analysis/routes','#/uam/design_analysis/routes',light],['#/uam/design_analysis/infrastructure','#/uam/design_analysis/infrastructure',light],
     ['#/uam/flight_test_twin/link_test','#/uam/flight_test_twin/link_test',light],
-    ['#/satellite/orbit_sim/operations','#/satellite/orbit_sim/operations',map],['#/library/cinema','#/library/cinema',light],
+    ['#/satellite/orbit_sim/operations','#/satellite/orbit_sim/operations',light],['#/library/cinema','#/library/cinema',light],
+    ['#/satellite/satellite_observation','#/satellite/satellite_observation',map],
   ]){
     assert.equal(formatRoute(parseRoute(before)),now,before);
     if(now.split('/').length>2)assert.equal(requiresSharedGlobe(parseRoute(before)),globe,before);

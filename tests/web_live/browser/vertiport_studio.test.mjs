@@ -257,7 +257,11 @@ test('the studio is wired into the page: stylesheet, the studio shell, a lazily 
   assert.match(html,/vertiport_studio\/vertiport_studio\.css/);
   assert.match(html,/<div id="studio-shell" class="adt-ambient" hidden>/);
   assert.doesNotMatch(html,/id="mode-vertiport"/,'the studio is not a rail item of the globe workspace');
-  assert.match(app,/vertiport:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/vertiport_studio\/vertiport_studio\.js/);assert.match(app,/\n\s*vertiport:host=>pageModules\.vertiport\(\)/);
+  const pages=read('platform/web/shell/study_pages.js');
+  assert.ok(pages.includes("vertiport: () => import('../../../solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js')"));
+  assert.match(pages,/vertiport: host => studyModules\.vertiport\(\).*new VertiportStudio\(/);
+  assert.ok(app.includes('...studyModules')&&app.includes('...studyPages'));
+  assert.ok(read('platform/web/shell/studio_entry.js').includes('pages: studies ? studyPages'));
   const studio=read('solutions/aam/integrated_operations/ui/vertiport_studio/vertiport_studio.js');
   assert.doesNotMatch(studio,/localStorage|sessionStorage|setInterval/,'the studio keeps nothing in the browser and polls nothing');
   assert.match(studio,/const BASE='\/api\/v1\/vertiport-studio'/);

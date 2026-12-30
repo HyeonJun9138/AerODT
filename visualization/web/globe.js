@@ -3,7 +3,7 @@ import {CameraSpringArm} from './camera_spring_arm.js';
 import {SkidCarrier,leanCarriers} from './skid_carrier.js';
 import {CHASE,ChaseFollow,OUTSIDE,carryOffset,drawnHeading,liftFor,lookLift,lookTilt,outsideFit,outsideView,placeOffset,uncoveredBelow,SIDE_DEG} from './chase_follow.js';
 import {DestinationPreparation} from './destination_preparation.js';
-import {aircraftReady,pendingView,waitForInitialView} from './initial_view.js';
+import {aircraftReady,groundProgress,pendingView,waitForInitialView} from './initial_view.js';
 import {CameraRangeMotion,HAND,cameraEase,queueWheel,wheelStep} from './camera_motion.js';
 import {CameraGlide} from './camera_glide.js';
 import {TouchHand,TOUCH_FLICK_INERTIA} from './touch_hand.js';
@@ -236,7 +236,7 @@ export function mapWorld(globe,{still=false}={}) {
 }
 
 export class LiveGlobe {
-  constructor(C, container, {onSelect = () => {}, onHover = () => {}, onEditorPointer = () => {}, onFlightPick = () => {}, onWarning = () => {}, onDestinationPreparation = () => {}, onBuildings = () => {}, onTerrain = () => {}, onPlaceLabels = () => {}, onTrajectory = () => {}, onFlightTrack = () => {}, onMode = () => {}, onTerrainFlat = () => {}, onView = () => {}, loadTrajectory = defaultTrajectory, loadFlightTrack = defaultFlightTrack, loadScenarioPassengers = defaultScenarioPassengers, creditContainer,terrainEnabled=true,reducedMotion=false,opening=null} = {}) {
+  constructor(C, container, {onSelect = () => {}, onHover = () => {}, onEditorPointer = () => {}, onFlightPick = () => {}, onWarning = () => {}, onDestinationPreparation = () => {}, onBuildings = () => {}, onTerrain = () => {}, onPlaceLabels = () => {}, onTrajectory = () => {}, onFlightTrack = () => {}, onMode = () => {}, onTerrainFlat = () => {}, onView = () => {}, loadTrajectory = defaultTrajectory, loadFlightTrack = defaultFlightTrack, loadScenarioPassengers = defaultScenarioPassengers, creditContainer,terrainEnabled=true,resting=false,reducedMotion=false,opening=null} = {}) {
     this.C = C; this.onSelect = onSelect; this.onHover=onHover;this.onEditorPointer=onEditorPointer;this.onFlightPick=onFlightPick;this.onWarning = onWarning;
     this.selected = null;
     configureRequestBudget(C.RequestScheduler);
@@ -254,7 +254,7 @@ export class LiveGlobe {
     });
     this.annotationClock=new C.ClockViewModel(clock);
     // Preserve Cesium ion and provider credits when streamed buildings are used.
-    this.viewer = new C.Viewer(container, {baseLayer: false, baseLayerPicker:false, geocoder:false,
+    this.viewer = new C.Viewer(container, {baseLayer: false, baseLayerPicker:false, geocoder:false, useDefaultRenderLoop:!resting,
       homeButton:false, sceneModePicker:false, navigationHelpButton:false, animation:false, timeline:false,
       fullscreenButton:false, infoBox:false, selectionIndicator:false, shouldAnimate:true,creditContainer,clockViewModel:this.annotationClock,
       // WebGL 2 resolves the globe and its own scene MSAA offscreen. The
@@ -413,10 +413,10 @@ export class LiveGlobe {
       // A packaged ground wanted from the start is attached in World Terrain's place, not after it
       // (setTerrainSource attaches World Terrain itself if that package cannot be read).
       attach:provider=>{this.worldTerrain=provider;if(this.terrainSource==='world_terrain')this.attachTerrain(provider);
-        void this.setTerrainSource(this.terrainSource,{opening:this.openingTerrain});},onStatus:onTerrain}) : null;
+        this.openingGround=this.setTerrainSource(this.terrainSource,{opening:this.openingTerrain});},onStatus:onTerrain}) : null;
     this.buildings.setSurfaceReady(false);this.vworldBuildings.setSurfaceReady(false);
     this.terrainFlat=false;this.savedTerrainProvider=null;this.onTerrainFlat=onTerrainFlat;
-    this.terrain?.start();
+    if(!resting)this.terrain?.start();
     v.scene.globe.depthTestAgainstTerrain = true;
     v.scene.screenSpaceCameraController.minimumZoomDistance = 20;
     v.scene.screenSpaceCameraController.maximumZoomDistance = MAP_MAX_ZOOM_DISTANCE_M;
@@ -483,6 +483,7 @@ export class LiveGlobe {
     this.entityScene.surfaceOffset=(reference,position)=>this.vertiportLayer.surfaceOffset(reference,position);
     // Cabin rigs are made ready only behind an open map that has everything it draws (entity_scene.js prepareRigs).
     this.entityScene.viewLoaded=()=>!(this.covers>0)&&v.scene.globe.tilesLoaded&&!pendingView(this,{includeFleet:true});
+    this.entityScene.deferAnchors=()=>this.watchActive&&this.covers>0;
     this.scenarioPassengers.deckTop=id=>this.vertiportLayer.deckTop(id);
     // The terminal draws its own people from the same catalogue the day's
     // boarding walks use, so there is one body model in the build.
@@ -506,6 +507,7 @@ export class LiveGlobe {
     this.airspaceLayer=new AirspaceLayer(C,v);
     // One planned flight and the aircraft flying it; empty until a plan is made.
     this.flightLayer=new FlightLayer(C,v,{assets:id=>this.entityScene.assets?.get(id) ?? null,onWarning:this.onWarning,deferLabelLayout:true,
+      watchBytes:this.offThreadFetch?.watchBytes,
       chargerCabinet:connection=>this.vertiportLayer.chargerCabinet(connection)});
     if(this.vertiportLayer.facilityDetail)this.vertiportLayer.facilityDetail.liftAt=position=>{
       const layer=this.flightLayer, lift=layer?.passengers?.lift??layer?.turnaround?.people?.lift;
@@ -626,7 +628,7 @@ export class LiveGlobe {
     }
     // Drawn while it can be seen: not in a hidden tab, and not while the page says that
     // something opaque covers all of it (setResting). A cockpit or a recording keeps it.
-    this.resting=false;
+    this.resting=resting;
     this.onVisibility=()=>{
       this.timing.breakContinuity();
       const draw=!document.hidden&&!(this.resting&&!this.cockpit?.active&&!this.recorder);
@@ -669,7 +671,7 @@ export class LiveGlobe {
       this.world.setBase(layer,{photo:!fallback});
       this.imageryStatus='ready';
     } catch { this.imageryStatus='error';this.onWarning('지구 영상 로드 실패, 기본 타원체로 표시'); }
-    void this.placeLabels.setEnabled(true);
+    void this.placeLabels.setEnabled(this.placeNamesEnabled??true);
   }
   // The programs the first zoom into a city, the first deck and the first hover
   // would otherwise compile in front of the operator, compiled now behind the
@@ -789,16 +791,19 @@ export class LiveGlobe {
   }
   // `inView`: somebody looks at the map while it is waited for, no cover stands over it.
   waitForInitialView({inView=false,...options}={}) {
-    if(options.includeFleet&&!options.follow)this.routeLayer?.prepareOpeningLabels?.();
+    if(options.includeFleet&&!options.follow)this.routeLayer?.prepareOpeningLabels?.({handheld:this.handheld,inReach:this.watchActive});
+    const firstTile=this.buildingStreamingDiagnostics?.loaded??0;
     if(!inView)this.coverMap(1);
     return waitForInitialView({scene:this.viewer.scene,...options,read:()=>{
       const stands=this.groundStands();
       if(!stands&&!this.spaceScene?.active)this.vworldImagery?.deferStalledTiles();
+      const pending=pendingView(this,options);
       return {
         imagery:this.imageryStatus,
         terrain:!this.terrain?'ready':this.terrain.tileError?'error':this.terrain.ready?'ready':this.terrain.lastStatus || 'loading',
         tilesLoaded:stands&&!this.sceneAtmosphere?.bare,
-        pending:pendingView(this,options)
+        ground:!stands&&!pending?groundProgress(this):undefined,
+        pending,tiles:pending==='buildings'?Math.max(0,(this.buildingStreamingDiagnostics?.loaded??0)-firstTile):0
       };
     }}).finally(()=>{if(!inView)this.coverMap(-1);});
   }
@@ -821,13 +826,48 @@ export class LiveGlobe {
       this.onWarning('주변 지도와 모델을 계속 불러오는 중');
     }
   }
-  setPlaceNamesEnabled(enabled) {return this.placeLabels.setEnabled(enabled);}
+  // The camera is already following the first sample. Load this view during
+  // the model's first draw. A late building can time out, an aircraft cannot
+  // be shown without a frame from the current plan.
+  async waitForFlightView({signal,inView,isCurrent=()=>true,onStage}={}) {
+    const flight=this.flightLayer,generation=flight.modelLoadGeneration;
+    const current=()=>isCurrent()&&this.flightLayer===flight&&flight.plan&&flight.modelLoadGeneration===generation;
+    const waiting=new AbortController(),stop=()=>waiting.abort();
+    if(signal?.aborted||!current())throw new DOMException('Scene replaced','AbortError');
+    signal?.addEventListener('abort',stop,{once:true});
+    if(!inView)this.coverMap(1);
+    try{
+      let aircraft=false,view;
+      await Promise.all([
+        flight.waitForFrame({signal:waiting.signal,onProgress:(step,materials)=>{
+          aircraft=step==='aircraft';
+          onStage?.(step,aircraft?view:materials);
+        }}),
+        this.waitForActiveView({signal:waiting.signal,inView:true,isCurrent:current,onStatus:(_,state)=>{
+          view=state;
+          if(aircraft)onStage?.('aircraft',view);
+        }}),
+      ]);
+      if(waiting.signal.aborted||!current())throw new DOMException('Scene replaced','AbortError');
+    }finally{
+      stop();
+      signal?.removeEventListener('abort',stop);
+      if(!inView)this.coverMap(-1);
+    }
+  }
+  setPlaceNamesEnabled(enabled) {
+    this.placeNamesEnabled=enabled;
+    if(this.resting&&!this.imageryStatus)return;
+    return this.placeLabels.setEnabled(enabled);
+  }
   // The page has covered the whole map with something opaque (the home screen, a studio)
   // and nothing is being prepared behind it: no frames until it is uncovered. Tiles,
   // models and the camera stay as they are, so coming back is immediate.
   setResting(resting) {
     resting=Boolean(resting);if(resting===this.resting||!this.viewer||this.viewer.isDestroyed?.())return;
-    this.resting=resting;this.onVisibility?.();
+    this.resting=resting;
+    if(!resting&&!this.terrain?.lastStatus)this.terrain?.start();
+    this.onVisibility?.();
     if(resting){this.endWatchView();this.portRequests?.release();}
     if(resting&&this.handheld)this.releaseForRest();
   }
@@ -979,6 +1019,18 @@ export class LiveGlobe {
   // Flat ground: the World Terrain heights are swapped for the ellipsoid and
   // restored on demand. Buildings follow the terrain gate, since their bases
   // are baked to World Terrain and would float above a flat surface.
+  // The provider metadata can arrive just after the imagery. Let the opening
+  // deck survey use it once, without waiting for every tile or a distant retry.
+  async waitForDeckTerrain(limitMs=1200) {
+    if(!this.terrain||this.terrainFlat||this.attachedTerrain)return;
+    const attached=async()=>{
+      await this.terrain.pending;
+      await this.openingGround;
+    };
+    let timer;
+    try{await Promise.race([attached(),new Promise(resolve=>{timer=setTimeout(resolve,limitMs);})]);}
+    finally{clearTimeout(timer);}
+  }
   attachTerrain(provider) {
     this.attachedTerrain=provider;
     if(this.terrainFlat)this.savedTerrainProvider=provider;
@@ -1525,6 +1577,7 @@ export class LiveGlobe {
   // A stop nobody asked for still restores that pose: there is then nothing
   // left to look at where the camera is standing.
   stopTracking(keepPose=false) {
+    this.watchDetail=null;
     this.watchView?.end();
     this.carrierTarget?.standIn?.destroy();
     this.carrierTarget=null;
@@ -1836,13 +1889,25 @@ export class LiveGlobe {
       if(region&&age>=patience)this.vworldImagery?.deferStalledTiles?.();
       // The lamps of a night belong to it as the ground does, and have as long again to come.
       const late=age>=patience&&this.groundDrawn()&&(age>=2*patience||!this.sceneAtmosphere?.streets?.arriving);
-      const stands=this.groundStands()&&this.destinationSettled()&&(!watch||!pendingView(this))||late;
-      return age>=least&&stands&&(!needsModel||!target||aircraftReady(target)||target.failed);
+      const ground=this.groundStands(),settled=ground&&this.destinationSettled();
+      const complete=settled&&(!watch||!pendingView(this));
+      const stands=complete||late;
+      const model=!needsModel||!target||aircraftReady(target)||target.failed;
+      if(watch){
+        // Reuse these checks. Never ask Cesium a second time per tick. A
+        // re-queued tile cannot undo a step. Only the reveal ends the wait.
+        const file=needsModel&&target?.model?.ready&&!target.failed;
+        const checked=Number(Boolean(ground))+Number(Boolean(settled))+Number(Boolean(file))+Number(Boolean(needsModel&&target&&model&&!target.failed));
+        reason.progress=Math.max(reason.progress,checked/(needsModel?5:3));
+        reason.pending=!model?'watch-aircraft':complete?'':'watch-surroundings';
+      }
+      return age>=least&&stands&&model;
     };
     // Replacing a destination must not wait for the abandoned aircraft. A
     // concurrent change of light, however, still has to finish on this view.
     const previous=(kept?.reasons??[]).filter(reason=>!watch||!reason.watch);
-    const reasons=[...previous,{met:arrived??place,until:since+most,watch}];
+    const reason={met:arrived??place,until:since+most,watch,progress:0,id,firstTile:this.buildingStreamingDiagnostics?.loaded??0};
+    const reasons=[...previous,reason];
     kept?.stop?.();
     const held=this.heldPicture={still,names,reasons,fadeMs:kept?.watch?kept.fadeMs:fadeMs,report:report||kept?.report===true,
       watch:watch||kept?.watch,region:region||(!watch&&kept?.region),look:Boolean(arrived||kept?.look),stop:v.scene.postRender.addEventListener(()=>{
@@ -1870,6 +1935,13 @@ export class LiveGlobe {
     const parts=[held.still,...held.names??[]];
     if(!held.watch){dissolve(parts,held.fadeMs??240,immediate);return;}
     this.watchOpenedAt=performance.now();
+    const reason=held.reasons?.find(row=>row.watch);
+    if(!immediate&&held.report&&reason?.pending){
+      // A cold city may keep streaming after the camera is available.
+      // Keep only the clock's small cue, without another render listener.
+      this.watchDetail={id:reason.id,phase:reason.pending,next:this.watchOpenedAt+150,until:this.watchOpenedAt+8000,
+        firstTile:reason.firstTile,countAt:0,tiles:0};
+    }
     const fade=immediate||this.reducedMotion||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:held.fadeMs;
     if(!fade){dissolve(parts,0,true);return;}
     for(const part of parts)part.style.transition=`opacity ${fade}ms cubic-bezier(.4,0,.2,1)`;
@@ -1878,6 +1950,7 @@ export class LiveGlobe {
     this.cancelOverlap=()=>{clearTimeout(timer);animation?.cancel();remove();this.cancelOverlap=null;};
   }
   holdWatchView(item=null) {
+    this.watchDetail=null;
     this.cancelOverlap?.();
     this.watchOpenedAt=performance.now();
     const held=this.holdPicture(item,{bounds:WATCH_VIEW.bounds,fadeMs:WATCH_VIEW.fadeMs,report:false,
@@ -1889,9 +1962,34 @@ export class LiveGlobe {
   viewSoundGain(now) {return viewGain(now,this.watchOpenedAt);}
   get watchPreparation() {
     const held=this.heldPicture;
-    return held?.report&&held.watch?held.watch:'';
+    return held?.report&&held.watch?held.watch:this.watchDetail?.phase??'';
+  }
+  get watchProgress() {
+    if(!this.heldPicture?.report)return null;
+    return this.heldPicture.reasons.find(reason=>reason.watch)?.progress||null;
+  }
+  get watchTiles() {return this.watchDetail?.tiles??0;}
+  updateWatchDetail() {
+    const detail=this.watchDetail;if(!detail)return;
+    const now=performance.now();
+    if(now<detail.next)return;
+    const item=detail.id&&this.items.get(detail.id);
+    if(now>=detail.until||detail.id&&(!item||item.failed||this.selected!==detail.id)){
+      this.watchDetail=null;return;
+    }
+    detail.next=now+150;
+    if(detail.phase==='watch-aircraft'&&item&&!aircraftReady(item))return;
+    if(this.groundStands()&&!this.sceneAtmosphere?.bare&&!pendingView(this)){this.watchDetail=null;return;}
+    detail.phase='watch-surroundings';
+    // The total changes as the aircraft moves. Count tiles delivered since
+    // the cut, using the existing counter rather than another tile listener.
+    if(now>=detail.countAt){
+      detail.countAt=now+600;
+      detail.tiles=Math.max(0,(this.buildingStreamingDiagnostics?.loaded??0)-detail.firstTile);
+    }
   }
   endWatchView() {
+    this.watchDetail=null;
     if(this.heldPicture?.watch)this.releasePicture(true);
     this.cancelOverlap?.();
     this.watchOpenedAt=undefined;
@@ -1913,6 +2011,7 @@ export class LiveGlobe {
     this.opening?.letGo();
     if(this.heldPicture?.watch){this.heldPicture.fadeMs=170;this.releasePicture();}
     else if(this.heldPicture?.region&&this.groundDrawn())this.releasePicture();
+    this.watchDetail=null;
   }
   // Whether what a held pick is waiting for has stopped arriving: no ground tile queued for loading (the preload
   // camera's included), no building tile of the photo city on its way and at night the lights laid, for a few frames running.
@@ -2353,13 +2452,14 @@ export class LiveGlobe {
   // Everything is there: the picture the cover will uncover is put up. The view is worked out once more, because the side
   // bar and the strip at the foot have come since it was first asked for, and waited for where that has moved it.
   // `show`: with the network still to come (map_opening.js), or whole, for whoever comes back to a map that was open.
-  async stageOpening({show=true,signal}={}) {
+  async stageOpening({show=true,signal,requireReady=false,onStatus}={}) {
     await nextFrame();
     this.reset(true);
     if(show&&!this.is2D())this.opening.stage();
+    if(requireReady)return this.waitForInitialView({signal,includeFleet:true,stableMs:200,timeoutMs:30000,onStatus});
     // What is only late is not waited for long. Ground that is missing is.
     for(const timeoutMs of [2500,8000]){
-      try{await this.waitForInitialView({signal,includeFleet:true,stableMs:120,timeoutMs});return;}
+      try{await this.waitForInitialView({signal,includeFleet:true,stableMs:120,timeoutMs,onStatus});return;}
       catch(error){if(error?.name!=='TimeoutError')throw error;}
       if(this.groundDrawn())return;
     }
@@ -2843,14 +2943,18 @@ export class LiveGlobe {
     // Following an aircraft, the names' occlusion check sweeps less often (whole_label_occlusion.js).
     this.entityScene.cameraFollowing=Boolean(this.tracking||this.approaching||this.flightAnchor);
     this.destinationPreparation?.update();
+    if(this.watchDetail)this.updateWatchDetail();
     // Only a camera move to a fixed facility has a destination centre.
     // Let its traversal documents and first nearby facades share the queue
     // with imagery while the visible city is still being assembled.
     const portTiles=this.vworld3d?.tileset;
     const atPort=Boolean(this.destinationPreparation?.active?.centre && this.buildingsEnabled &&
       this.buildingProvider==='vworld_3d' && !this.resting);
-    // So does any other place the view has come to rest at, while it loads and nobody flies an aircraft by hand.
-    const arriving=resting && !this.resting && !this.cockpit?.active && !this.entityScene.manualDisplay && !this.flightLayer?.sample?.manual &&
+    // A selected aircraft needs the new neighbourhood while the old picture
+    // covers the jump. Give the queue back when the camera becomes usable,
+    // even if the clock still reports arrivals. No extra work over a pilot.
+    const coveredPick=this.heldPicture?.watch==='watch-aircraft'&&!this.recorder;
+    const arriving=(resting||coveredPick) && !this.resting && !this.cockpit?.active && !this.entityScene.manualDisplay && !this.flightLayer?.sample?.manual &&
       (this.pendingTiles>0 || Boolean(portTiles?.show && !portTiles.tilesLoaded));
     this.portRequests?.prepareCity(atPort && !portTiles?.tilesLoaded || arriving);
     if(portTiles){
@@ -3186,8 +3290,8 @@ export class LiveGlobe {
     const orientation={heading:c.heading,pitch:c.pitch,roll:c.roll};
     this.motion.cancel();this.stopTracking();c.setView({destination,orientation});
   }
-  showVertiports(records) {
-    const placement=this.portsReady=this.vertiports.show(records,{clear:false});
+  showVertiports(records,onPlaced) {
+    const placement=this.portsReady=this.vertiports.show(records,{clear:false,onPlaced});
     // The list comes round again on every revision poll and after every save.
     // The route network stands on the decks, so it is resampled and redrawn
     // only when a deck was actually placed, changed or taken away; an
@@ -3712,7 +3816,7 @@ export class LiveGlobe {
         return slot;
       });
       if(positions.length){
-        group.done=Promise.resolve(provider.samplePointHeights?provider.samplePointHeights(positions):
+        group.done=Promise.resolve(provider.samplePointHeights?provider.samplePointHeights(positions,()=>this.covers>0):
           C.sampleTerrainMostDetailed(provider.pointSampler??provider,positions))
           .then(samples=>{group.samples=samples;}).finally(()=>release(group));
       }

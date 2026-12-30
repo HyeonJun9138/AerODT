@@ -36,6 +36,14 @@ export function fetchTilesOffThread(C, {
   if (!worker) return null;
   const origin = base ? new URL(base).origin : null;
   const original = implementations.loadWithXhr, pending = new Map(), timings = [], listeners = new Set();
+  const watched = new Map();
+  function fileKey(url) {
+    if (!base || typeof url !== 'string' || !url.includes('.glb')) return;
+    try {
+      const file = new URL(url, base);
+      if (file.origin === origin) return file.href;
+    } catch { /* an address unknown to the page stays with Cesium */ }
+  }
   const stats = {sent: 0, done: 0, aborted: 0, errors: 0, fallback: 0, failed: false, lastError: null};
   let serial = 0;
   const fail = () => {
@@ -75,7 +83,16 @@ export function fetchTilesOffThread(C, {
     const plain = (method ?? 'GET') === 'GET' && (data === undefined || data === null) && overrideMimeType === undefined &&
       (responseType === 'arraybuffer' || responseType === 'text');
     if (!plain || typeof url !== 'string' || !matches(url)) {
-      return original.call(this, url, responseType, method, data, headers, deferred, overrideMimeType);
+      const xhr = original.call(this, url, responseType, method, data, headers, deferred, overrideMimeType);
+      // Observe the selected airframe on its own request. The cache,
+      // scheduling, decoding and cancellation still belong to Cesium.
+      if (watched.size && plain && responseType === 'arraybuffer') {
+        const reports = watched.get(fileKey(url));
+        if (reports) xhr?.addEventListener?.('progress', ({loaded, total, lengthComputable}) => {
+          for (const report of reports) report({loaded, total: lengthComputable && total >= loaded ? total : 0});
+        });
+      }
+      return xhr;
     }
     // Cesium inherits the root's local ground offset on every child. The
     // relay returns identical bytes for all offsets. Share that HTTP cache
@@ -100,6 +117,17 @@ export function fetchTilesOffThread(C, {
     }};
   };
   const handle = {
+    watchBytes(url, report) {
+      const key = fileKey(url);
+      if (!key) return;
+      const reports = watched.get(key) ?? new Set();
+      watched.set(key, reports);
+      reports.add(report);
+      return () => {
+        reports.delete(report);
+        if (!reports.size && watched.get(key) === reports) watched.delete(key);
+      };
+    },
     prepareIndex(longitude, latitude, codec) {
       if (stats.failed || !Number.isFinite(longitude) || !Number.isFinite(latitude) ||
           Math.abs(longitude)>180 || Math.abs(latitude)>90) return;
@@ -111,6 +139,8 @@ export function fetchTilesOffThread(C, {
     timings() {return timings.slice();},
     onTiming(listener) {listeners.add(listener); return () => listeners.delete(listener);},
     release() {
+      for (const reports of watched.values()) reports.clear();
+      watched.clear();
       if (implementations.loadWithXhr !== original) implementations.loadWithXhr = original;
       delete implementations.aerodtOffThreadFetch;
       // Requests still in flight finish; nothing new is sent.

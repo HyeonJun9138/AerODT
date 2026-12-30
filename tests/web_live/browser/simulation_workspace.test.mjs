@@ -149,6 +149,16 @@ test('native member keeps the account entry without a developer monitor', async(
   assert.equal(win.aerodtMonitor,undefined);
 });
 
+test('opening an isolated workspace in English reports the actual reason for failure', async()=>{
+  for (const [status, cause] of [[200,/restart/i],[403,/cookies/i],[503,/try again/i]]) {
+    const win=tab();
+    win.document.documentElement={lang:'en'};
+    win.fetch=async()=>new Response(null,{status});
+    await assert.rejects(startWorkspace(win),{name:'WorkspaceConnectionError', message:cause});
+    assert.equal(win.aerodtWorkspace,undefined);
+  }
+});
+
 test('a stale server or a full pool cannot silently open the shared console', async()=>{
   for (const status of [200,403,503]) {
     const win=tab();

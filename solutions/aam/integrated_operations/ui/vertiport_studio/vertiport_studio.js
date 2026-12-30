@@ -95,12 +95,21 @@ export class VertiportStudio extends DesignPage{
 
   async start(){
     try{
+      const id=this.lastDocument,previous=id&&this.api.study(id).catch(()=>null);
       this.options=await this.api.options();
+      if(this.disposed)return this;
+      const frame=this.host.studioFrame;
+      frame?.loadProgress?.(.35,frame.loadingWords?.pages);
       this.operations=structuredClone(this.options.operations);this.fees=structuredClone(this.options.fees);
-      const last=this.lastDocument&&await this.api.study(this.lastDocument).catch(()=>null);if(this.disposed)return this;
-      if(last){this.loadStudy(last.study);await this.firstLayout();return this;}
-      const drawn=await this.api.template({pattern:'row',stands:4,fatos:1});
-      this.load(drawn.design,drawn.checks);await this.firstLayout();
+      const last=await previous;if(this.disposed)return this;
+      if(last)this.loadStudy(last.study);
+      else{
+        const drawn=await this.api.template({pattern:'row',stands:4,fatos:1});
+        if(this.disposed)return this;
+        this.load(drawn.design,drawn.checks);
+      }
+      frame?.loadProgress?.(.7,frame.loadingWords?.view);
+      await this.firstLayout();
     }catch(error){this.fail('열기 실패',error);}
     return this;
   }

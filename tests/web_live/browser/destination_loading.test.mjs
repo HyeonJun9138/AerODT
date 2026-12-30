@@ -50,6 +50,9 @@ test('a terrain wait and a model count cannot borrow each other’s label or det
 test('the map progress line uses known model counts and discards them when terrain takes over',()=>{
  const ui=new DestinationLoading({document:fakeDocument,host:new FakeElement('div')});
  ui.update({phase:'preparing',total:8,ready:3});
+ const bar=ui.root.querySelector('[role=progressbar]');
+ assert.equal(bar.getAttribute('aria-valuenow'),'37.5');
+ assert.equal(bar.hidden,false);
  assert.equal(ui.root.style.getPropertyValue('--models-ready'),'37.5%');
  ui.update({phase:'preparing',total:8,ready:0});
  assert.equal(ui.root.style.getPropertyValue('--models-ready'),'0%');
@@ -57,5 +60,7 @@ test('the map progress line uses known model counts and discards them when terra
    ui.update({phase:'preparing',total:4,ready:2});
    ui.update(step);
    assert.ok(!ui.root.style.getPropertyValue('--models-ready'));
+   assert.equal(bar.getAttribute('aria-valuenow'),null);
+   assert.equal(bar.hidden,step.phase==='ready');
  }
 });

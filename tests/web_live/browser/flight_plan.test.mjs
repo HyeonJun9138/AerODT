@@ -302,17 +302,89 @@ test('a flight scene resolves only on the presented generation, with timeout and
   const layer=Object.assign(Object.create(FlightLayer.prototype),{modelLoadGeneration:1,plan:{},sample:{},asset:()=>({uri:'a.glb'}),
     scene:{postRender:{addEventListener(f){callbacks.add(f);return ()=>callbacks.delete(f);}},requestRender(){}},model:{ready:false}});
   const fire=()=>[...callbacks].forEach(f=>f());
-  const first=layer.waitForFrame({timeout:250});
+  const stages=[],materials=[];
+  const first=layer.waitForFrame({timeout:250,onProgress:(step,state)=>{
+    stages.push(step);if(state)materials.push(state);
+  }});
   fire();assert.equal(callbacks.size,1);
   layer.model.ready=true;layer.modelTexturesReady=false;fire();
   assert.equal(callbacks.size,1,'a drawable mesh can still be uploading material textures');
   layer.modelTexturesReady=true;layer.modelPartsPending=true;fire();
   assert.equal(callbacks.size,1);
+  layer.materialProgress={ready:19,total:35};fire();fire();
+  assert.deepEqual(materials,[layer.materialProgress]);
   layer.modelPartsPending=false;fire();await first;assert.equal(callbacks.size,0);
+  assert.deepEqual(stages,['mesh','materials','materials','aircraft']);
   const old=layer.waitForFrame({timeout:250});layer.modelLoadGeneration++;fire();await assert.rejects(old,{name:'AbortError'});
   const ctrl=new AbortController();const pending=layer.waitForFrame({signal:ctrl.signal});ctrl.abort();
   await assert.rejects(pending,{name:'AbortError'});
   await assert.rejects(layer.waitForFrame({timeout:1}),/시간/);assert.equal(callbacks.size,0);
+});
+
+test('the selected flight model can arrive during the calculation, is placed once, and is not retained on cancellation',async()=>{
+  const pending=[],disposed=[];
+  const cesium={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:({url})=>new Promise(resolve=>{
+    pending.push({url,finish:()=>resolve({ready:true,errorEvent:{addEventListener(){}},destroy:()=>disposed.push(url)})});
+  })}};
+  const assets=id=>({uri:'/'+id+'.glb',flight_visual:{uri:'/'+id+'-rig.glb'}});
+  const layer=new FlightLayer(cesium,{entities:new Entities(),scene:{primitives:new Primitives()}},{assets});
+  const stop=layer.prepareModel(PLAN);
+  assert.deepEqual(pending.map(x=>x.url),['/projectairsim_airtaxi-rig.glb']);
+  assert.equal(layer.model,null);
+  layer.show(PLAN);
+  layer.sample=sampleFlight(PLAN,0);
+  const loaded=layer.loadModel();
+  pending[0].finish();
+  await loaded;
+  stop();
+  assert.ok(layer.model?.ready);
+  assert.equal(pending.length,1);
+  assert.equal(disposed.length,0,'the visible model belongs to the scene');
+  const abandon=layer.prepareModel({...PLAN,aircraft:{asset_id:'other'}});
+  abandon();
+  pending[1].finish();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(disposed,['/other-rig.glb']);
+  assert.ok(!layer.preparedModel);
+});
+
+test('a replacement plan releases the previous model transfer even after the scene adopted it',async()=>{
+  const layer=new FlightLayer(C,{entities:new Entities(),scene:{primitives:new Primitives()}},{assets:()=>({uri:'/cabin.glb'})});
+  const waits=[];
+  layer.readModel=(_,asset,pose,signal)=>new Promise(resolve=>{
+    waits.push(signal);
+    signal?.addEventListener('abort',()=>resolve(null),{once:true});
+  });
+  layer.prepareModel(PLAN);
+  layer.show(PLAN);
+  layer.sample=sampleFlight(PLAN,0);
+  const pending=layer.loadModel();
+  assert.equal(waits[0].aborted,false);
+  layer.clear();
+  assert.equal(waits[0].aborted,true);
+  await pending;
+  assert.equal(waits.length,1,'cancel does not issue an automatic retry');
+});
+
+test('the preloaded model waits for its versioned cockpit URL and can be cancelled while it is unknown',async()=>{
+  const urls=[],asset={uri:'/a.glb',flight_visual:{uri:'/rig.glb'}};
+  const cesium={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async({url})=>{
+    urls.push(url);
+    return {ready:true,errorEvent:{addEventListener(){}},destroy(){}};
+  }}};
+  const layer=new FlightLayer(cesium,{entities:new Entities(),scene:{primitives:new Primitives()}},{assets:()=>asset});
+  const waiting=Promise.resolve().then(()=>{asset.flight_visual.uri='/rig.glb?v=confirmed';});
+  const cancel=layer.prepareModel(PLAN,waiting);
+  cancel();
+  const finish=layer.prepareModel(PLAN,waiting);
+  assert.deepEqual(urls,[]);
+  await waiting;
+  assert.deepEqual(urls,['/rig.glb?v=confirmed']);
+  layer.show(PLAN);
+  layer.sample=sampleFlight(PLAN,0);
+  await layer.loadModel();
+  finish();
+  assert.equal(urls.length,1);
 });
 
 test('switching plans starts the new 3D model before the old load settles', async () => {
@@ -354,7 +426,8 @@ test('switching plans starts the new 3D model before the old load settles', asyn
 
 test('the page and the globe carry the flight plan through to the map', () => {
   assert.match(app, /import \{PlanPanel\} from '\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/planning\/plan_panel\.js(?:\?v=[^']+)?'/);
-  assert.match(app, /\/api\/simulation\/plans\/options/);
+  assert.match(app,/options:planOptions/);
+  assert.match(readFileSync(new URL('shell/mission_start.js',web),'utf8'), /\/api\/simulation\/plans\/options/);
   assert.match(app, /fly:definition=>sendJSON\('POST','\/api\/simulation\/runs',definition,\{\},300000\)/,
     'VDT batch flight can outlast the 12-second editor timeout');
   assert.match(app, /\/api\/simulation\/runs\/\$\{encodeURIComponent\(runId\)\}\/states/,
@@ -365,7 +438,8 @@ test('the page and the globe carry the flight plan through to the map', () => {
   assert.match(globe, /deckTopOf\(id\)/, 'and the deck heights a plan is resolved against');
   assert.match(globe, /this\.flightLayer\?\.pick\(/, 'a click on the aircraft is answered');
   assert.match(app, /groundHeights:async\(points,\{signal\}=\{\}\)=>\{[\s\S]{0,160}liveGlobe\?liveGlobe\.groundHeights\(points,\{failed:null,signal\}\)/);
-  assert.match(app,/waitForScene:async[\s\S]{0,130}flight=globe\.flightLayer[\s\S]{0,140}await flight\.waitForFrame\(\{signal\}\);\}finally\{globe\.coverMap\(-cover\);\}\s*await globe\.waitForActiveView\(\{signal/);
+  assert.match(app,/waitForScene:[\s\S]{0,120}globe\.waitForFlightView\(/);
+  assert.match(app,/prepareModel\(owner\.prepared\.plan,flightProfiles\)/);
   assert.match(app, /deckTop:id=>liveGlobe\?\.deckTopOf\(id\)/);
   assert.match(app, /onFlightPick:/, 'the page hears the click');
   assert.match(globe, /showFlightPlan\(plan\)/);

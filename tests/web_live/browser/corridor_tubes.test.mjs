@@ -176,6 +176,29 @@ test('the corridor to a vertiport grows narrow once it is clear of the others an
   assert.ok(wide[0] >= wide[1] && wide[1] > wide[2], `${wide}`);
 });
 
+test('a city junction omits collapsed faces without allocating a Set per triangle',()=>{
+  const roads=network({w:[-2100,-220],j:[0,0],e:[2100,220],s:[380,-1500]},[['w','j'],['j','e'],['j','s']]);
+  const NativeSet=globalThis.Set;
+  let sets=0,meshes;
+  try{
+    globalThis.Set=class extends NativeSet {
+      constructor(values){
+        super(values);
+        if(values?.length===3&&typeof values[0]==='number')sets++;
+      }
+    };
+    meshes=corridorTubes(roads);
+  }finally{globalThis.Set=NativeSet;}
+  for(const {indices,positions} of meshes){
+    assert.ok(indices.length>300&&indices.length%3===0);
+    for(let i=0;i<indices.length;i+=3){
+      const [a,b,c]=indices.slice(i,i+3);
+      assert.ok(a!==b&&b!==c&&a!==c&&Math.max(a,b,c)<positions.length);
+    }
+  }
+  assert.equal(sets,0);
+});
+
 test('nothing to draw answers nothing, and a road without length is left out', () => {
   assert.deepEqual(corridorTubes([]), []);
   const [mesh, none] = corridorTubes(network({a: [0, 0], b: [2000, 0], c: [2000, 0]}, [['a', 'b'], ['b', 'c']]));

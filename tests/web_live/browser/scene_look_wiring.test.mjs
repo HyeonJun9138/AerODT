@@ -4,6 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import * as sceneLook from '../../../visualization/web/scene_look.js';
+import {missionScene} from '../../../platform/web/shell/mission_start.js';
 
 const read=path=>readFileSync(new URL(`../../../${path}`,import.meta.url),'utf8');
 
@@ -69,7 +71,12 @@ test('the weather holds the time and the weather, graphics hold how it is drawn,
     [['auto','자동'],['high','고화질'],['medium','균형'],['low','경량']],'one list of words, in one order');
   for(const id of ['high','medium','low'])assert.equal(SCENE_QUALITY[id].label,QUALITY_CHOICES[id].label);
   const app=read('platform/web/app.js');
-  assert.match(app,/const mapSceneChoices=\{style:SCENE_STYLES,time:SCENE_TIMES,weather:SCENE_WEATHER,season:SCENE_SEASONS,quality:QUALITY_CHOICES\}/,'the map lists the shared choices');
+  assert.match(app,/flightScene=missionScene\(sceneSettings\),mapSceneChoices=flightScene\.choices/);
+  const {choices}=missionScene(sceneLook);
+  for(const [key,name] of Object.entries({style:'SCENE_STYLES',time:'SCENE_TIMES',weather:'SCENE_WEATHER',season:'SCENE_SEASONS',quality:'QUALITY_CHOICES'})){
+    assert.ok(Object.keys(choices[key]).length,key);
+    assert.equal(choices[key],sceneLook[name],'same list in the mission and the map');
+  }
   assert.match(read('solutions/aam/flight_simulation/ui/drone_weather.js'),/export const FLIGHT_QUALITY = QUALITY_CHOICES;/,'the flight rooms show the same list');
   const settings=read('platform/web/scene_look_settings.js');
   assert.match(settings,/data-scene-part/);

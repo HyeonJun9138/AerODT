@@ -94,3 +94,35 @@ test('the globe asks only round the outline, and is given pixels or one empty on
   assert.equal(there.arrayBufferView.length, PATCH.size ** 2 * 4);
   assert.deepEqual([elsewhere.width, [...elsewhere.arrayBufferView]], [1, [0, 0, 0, 0]]);
 });
+
+test('the two views upload the same static airport mask without sharing a Cesium object or holding unbounded images',async()=>{
+  const a=new PatchSquares(C,PATCHES.gimpo),b=new PatchSquares(C,PATCHES.gimpo);
+  const {x,y}=square([126.7945,37.5575]);
+  const first=await a.requestImage(x,y,LEVEL);
+  const other=await b.requestImage(x,y,LEVEL);
+  assert.notEqual(first,other);
+  assert.ok(first.arrayBufferView===other.arrayBufferView,'same bytes for the main and onboard camera');
+  const next=new PatchSquares(C,PATCHES.incheon);
+  assert.equal((await next.requestImage(x,y,LEVEL)).width,1,'different footprints never share a tile');
+  for(let i=1;i<=40;i++)await a.requestImage(x+i,y,LEVEL);
+  const again=await b.requestImage(x,y,LEVEL);
+  assert.ok(first.arrayBufferView!==again.arrayBufferView,'discard the least recently used tiles');
+  assert.deepEqual(again.arrayBufferView,first.arrayBufferView);
+});
+
+test('a narrow diagonal soft edge has the same alpha as an exact distance on a non-power-of-two tile',()=>{
+  const {x,y}=square(PATCHES.incheon[50]),n=37,m=2*Math.PI*6378137/Math.cosh(Math.PI*(1-2*(y+.5)/wide)),step=m/wide/n;
+  const px=[[.2,.3],[.85,.09],[.74,.35],[.92,.88],[.18,.65]].map(pair=>pair.map(val=>val*n));
+  const outline=px.map(([i,j])=>[(x+i/n)/wide*360-180,Math.atan(Math.sinh(Math.PI*(1-2*(y+j/n)/wide)))*180/Math.PI]);
+  const pixels=patchSquare(outline,x,y,LEVEL,n);
+  for(let j=.5;j<n;j++)for(let i=.5;i<n;i++){
+    let inside=false,d=1;
+    for(let k=0;k<px.length;k++){
+      const [a,b]=px[k],[c,e]=px[(k+1)%px.length],dx=c-a,dy=e-b;
+      const t=Math.max(0,Math.min(1,((i-a)*dx+(j-b)*dy)/(dx*dx+dy*dy)));
+      if((b>j)!==(e>j)&&a+(j-b)*dx/dy>i)inside=!inside;
+      d=Math.min(d,Math.hypot(i-a-t*dx,j-b-t*dy)*step/PATCH.reachM);
+    }
+    assert.equal(pixels[((j-.5)*n+i-.5)*4+3],Math.round(PATCH.most*(inside?1+d:1-d)/2));
+  }
+});

@@ -135,7 +135,11 @@ test('the scene\'s names and marks keep one size on screen, clear of their squar
 
 test('관제 규칙 is wired as a page and keeps nothing in the browser',()=>{
   const app=read('platform/web/app.js'),html=read('platform/web/index.html');
-  assert.match(app,/psu:\(\)=>import\('\.\.\/\.\.\/solutions\/aam\/integrated_operations\/ui\/psu_lab\/psu_lab\.js/);assert.match(app,/psu:host=>pageModules\.psu\(\)/);
+  const pages=read('platform/web/shell/study_pages.js');
+  assert.ok(pages.includes("psu: () => import('../../../solutions/aam/integrated_operations/ui/psu_lab/psu_lab.js')"));
+  assert.match(pages,/psu: host => studyModules\.psu\(\).*new PsuLab\(/);
+  assert.ok(app.includes('...studyModules')&&app.includes('...studyPages'));
+  assert.ok(read('platform/web/shell/studio_entry.js').includes('pages: studies ? studyPages'));
   assert.match(html,/psu_lab\/psu_lab\.css/);
   const lab=read('solutions/aam/integrated_operations/ui/psu_lab/psu_lab.js');
   assert.doesNotMatch(lab,/localStorage|sessionStorage|setInterval|Cesium|liveGlobe/);
@@ -157,9 +161,9 @@ const demo={vertiports:[{id:'A',name:'가',latitude:37,longitude:127,fatos:[{id:
 const totals=(n,on=90)=>({planned:n,completed:n,cancelled:0,unresolved:0,on_time_pct:on,ground_wait_min:10,air_hold_min:5,slow_min:0,extra_km:0,peak_airborne:3,events:0});
 const answer=body=>({totals:totals(body.traffic.daily_flights),situations:[{id:'crossing',count:1,rules:{}}],events:[],places:[],hourly:[{hour:8,arrivals:1,departures:2}],
   replay:{start_s:0,end_s:86400,flights:[]},rulebook:body.rulebook});
-async function open(more={}){
+async function open(more={},loadProgress){
   const host=new FakeElement('div'),parts={},asked=[],document=page();
-  host.studioFrame={bar:{chip:null,set(next){Object.assign(parts,next);}},scene(){},guard(fn){this.ask=fn;}};
+  host.studioFrame={loadProgress,bar:{chip:null,set(next){Object.assign(parts,next);}},scene(){},guard(fn){this.ask=fn;}};
   const templates=[{id:'simulation_psu',label:'기존',rulebook:{...book(),name:'기존'}},{id:'airborne',label:'공중 흡수',rulebook:{...book(),name:'공중 흡수'}}];
   const api={options:async()=>({rulebook:{...vocabulary,templates,order_keys:[{id:'request',label:'먼저 요청한 순'}]},traffic:{daily_flights:600,late_s:600,altitude_levels:1},limits:{daily_flights:6000},
     networks:[{id:'demo_cross',name:'예시'}],simulator_rules:policy}),network:async()=>({network:demo}),studies:async()=>({studies:[]}),
@@ -167,6 +171,16 @@ async function open(more={}){
   const lab=new PsuLab({document,window:{},host,api,setTimer:()=>1,clearTimer(){}});await lab.start();
   return {lab,parts,asked,document,frame:host.studioFrame};
 }
+test('rule setup counts only completed resources before the network is available',async()=>{
+  const milestones=[];
+  const {lab}=await open({network:async()=>{
+    assert.equal(milestones.length,2);
+    return {network:demo};
+  }},share=>milestones.push(share));
+  assert.ok(milestones.length>=2);
+  assert.ok(milestones.every((share,i)=>share>(milestones[i-1]??0)&&share<1));
+  lab.destroy();
+});
 test('적용 규칙: every setting stands once in its group, 저장 is there only while something is changed, defaults are one press away',async()=>{
   assert.equal(new Set(Object.values(HOME).flat()).size,Object.values(HOME).flat().length,'no setting in two groups');
   assert.deepEqual(settingsOf(policy).get('crossing'),['terminal_separation','terminal_horizontal_m','new_one'],'one the server adds later is not lost');

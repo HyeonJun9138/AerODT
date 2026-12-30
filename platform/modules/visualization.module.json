@@ -329,6 +329,7 @@
     "communication/web/orthophoto_routes.py",
     "communication/web/terrain_routes.py",
     "communication/web/script_addresses.py",
+    "communication/web/script_bundles.py",
     "communication/web/visual_static.py",
     "communication/web/vworld_routes.py",
     "models/motion_models",

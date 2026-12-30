@@ -569,7 +569,11 @@ export class VertiportLayer {
       held.room.show = this.visible !== false;
       if (this.terminalSaid) held.room.tell(this.boardCanvas, gateSigns(this.terminalBoard));
       this.scene.requestRender?.();
-    }).catch(error => console.warn('Terminal interior unavailable', id, error));
+    }).catch(error => {
+      if (held.gone) return;
+      held.failed = true;
+      console.warn('Terminal interior unavailable', id, error);
+    });
     return held;
   }
   // While that interior stands, the building outside leaves its place free: the glazed storey, the ribs and the shaft
@@ -1593,7 +1597,7 @@ export class VertiportLayer {
       this.deckTop(reference.vertiport_id),reference.altitude_m,position,reference.replay_radius_m);
   }
   // The map shows exactly the saved list; anything not in it is removed.
-  show(records) {
+  show(records, onProgress) {
     const keep = new Set(records.map(record => record.id));
     // How many decks this list actually placed, changed or took away, so the
     // caller knows whether anything standing on them needs redrawing.
@@ -1617,7 +1621,12 @@ export class VertiportLayer {
       });
     });
     this.showChanged = changed;
-    return Promise.all(placements);
+    if (!onProgress) return Promise.all(placements);
+    let done = 0;
+    return Promise.all(placements.map(placement => placement.then(value => {
+      onProgress(++done, placements.length);
+      return value;
+    })));
   }
   preview(layout, name = '') {
     if (!layout) {this.remove(PREVIEW_ID); return Promise.resolve();}

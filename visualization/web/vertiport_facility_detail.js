@@ -13,6 +13,15 @@ const RESIDENCE_MS=20000,LENS_AGE_MS=1000;
 // let go again. At this distance a pixel is over a decimetre and the two look alike.
 const CLOSE_M=130,CLOSE_SLACK=1.15;
 
+// Keep a full diagonal around the model origin (some originate at their
+// base) and a little lead for a turn. The deck kit stays until a detailed
+// model has drawn, so a change of view never exposes an empty stand.
+function outside(planes,point,radius){
+  if(!planes)return false;
+  for(const p of planes)if(p.x*point.x+p.y*point.y+p.z*point.z+p.w < -radius)return true;
+  return false;
+}
+
 export class VertiportFacilityDetail {
   constructor(C,scene,{loadModel,now=()=>performance.now()}={}) {
     this.C=C;this.scene=scene;this.now=now;
@@ -82,7 +91,7 @@ export class VertiportFacilityDetail {
         old.desc=desc;old.port=port;this.style(old);continue;
       }
       if(old)this.drop(old);
-      const record={port,desc,signature,failures:0,retryAt:0,loading:false,pendingModel:null,model:null,
+      const record={port,desc,signature,radius:Math.hypot(...desc.size),failures:0,retryAt:0,loading:false,pendingModel:null,model:null,
         readySeen:false,textureReady:false,nearAt:this.now(),listeners:[],generation:(old?.generation??0)+1};
       this.records.set(desc.id,record);this.style(record);
     }
@@ -169,6 +178,8 @@ export class VertiportFacilityDetail {
     this.pendingVisible=0;
     if(this.disposed)return;
     const far=this.far,lens=this.lens&&now-this.lens.at<=LENS_AGE_MS?this.lens.position:null;
+    const {camera,mode}=this.scene;
+    let planes;
     // Only the nearest load and the nearest attachment can be used in a frame.
     let candidate,pending,startDistance=Infinity,attachDistance=Infinity,busy=0;
     for(const group of this.ports.values()){
@@ -180,7 +191,7 @@ export class VertiportFacilityDetail {
         if(record.model?.ready===true&&record.attachedFrame!==frame)record.readySeen=true;
         if(record.model?.texturesReady===true)record.textureReady=true;
         const distance=this.distance(record.desc.position,cameraPosition,lens);
-        const relevant=distance<=this.reach(record);
+        const reach=this.reach(record),relevant=distance<=reach;
         if(record.desc.standIn&&record.close!==relevant){record.close=relevant;if(record.model)record.model.show=this.visible&&relevant;}
         if(record.liftShader && relevant){
           const open=this.liftAt?.(record.desc.position)??0;
@@ -194,13 +205,24 @@ export class VertiportFacilityDetail {
           record.pendingModel.destroy?.();record.pendingModel=null;record.loading=false;
         }
         if(record.model&&!relevant&&now-record.nearAt>RESIDENCE_MS)this.detachModel(record);
-        if(relevant&&(record.loading||record.model&&!record.readySeen))busy++;
         if(record.loading||record.model)group.active=true;
         if(!this.visible||!relevant)continue;
+        // Cesium culls resident geometry. Apply the camera test earlier
+        // only to work that could start a GLB, attach one or hold a cover.
+        if(record.readySeen&&record.textureReady)continue;
+        if(planes===undefined){
+          planes=mode!=null&&mode===this.C.SceneMode?.SCENE3D&&camera?.directionWC&&camera.upWC
+            ?camera.frustum?.computeCullingVolume?.(cameraPosition,camera.directionWC,camera.upWC)?.planes??null:null;
+        }
+        if(outside(planes,record.desc.position,record.radius+Math.min(6,.1*distance))&&
+            !(lens&&this.C.Cartesian3.distance(record.desc.position,lens)<=reach)){
+          if(record.loading&&!record.pendingModel)busy++;
+          continue;
+        }
+        if(record.loading||record.model&&!record.readySeen)busy++;
         // Report only work this tick can actually admit. A failed asset
         // keeps its fallback while waiting for its retry window.
-        if((record.loading||record.model||record.failures<3&&now>=record.retryAt)&&
-           !(record.readySeen&&record.textureReady))this.pendingVisible++;
+        if(record.loading||record.model||record.failures<3&&now>=record.retryAt)this.pendingVisible++;
         if(record.pendingModel&&(distance<attachDistance||distance===attachDistance&&record.desc.id.localeCompare(pending.desc.id)<0)){
           pending=record;attachDistance=distance;
         }

@@ -8,6 +8,64 @@ import {miniDocument} from './shell_dom.mjs';
 
 const read=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
 
+test('the first mission waits for a live flight workspace and hands off the existing page only once',async()=>{
+  const {connectWorkspace,takeStudio}=await import('../../../platform/web/shell/study_pages.js');
+  const shell={},opened=[],page={shell},actions={startPlan:request=>opened.push(request)};
+  let pending;
+  const request={from_vertiport:'VP001',to_vertiport:'VP002',passengers:2};
+  const flight=connectWorkspace(page,async()=>{pending=takeStudio();}).then(host=>host.startPlan(request));
+  await Promise.resolve();
+  assert.equal(pending.shell,shell);
+  assert.equal(takeStudio(),null);
+  assert.deepEqual(opened,[]);
+  pending.resolve(actions);
+  pending.resolve(actions);
+  await flight;
+  assert.equal(opened.length,1);
+  assert.equal(opened[0],request);
+});
+
+test('moving from a live drawing into operations keeps the original page without invoking a flight action',async()=>{
+  const {connectWorkspace,takeStudio}=await import('../../../platform/web/shell/study_pages.js');
+  const shell={current:'routes'},destination={domain:'uam',solution:'design_analysis',item:'operations_watch'};
+  const loading=connectWorkspace({shell,destination},()=>{});
+  const waiting=takeStudio();
+  assert.equal(waiting.shell,shell);
+  assert.equal(waiting.destination,destination);
+  const opened=[];
+  waiting.resolve(route=>opened.push(route));
+  (await loading)(destination);
+  assert.deepEqual(opened,[destination]);
+  assert.match(read('app.js'),/if\(firstStudio\.destination\)[\s\S]*?firstStudio\.resolve\(openAddress\)/);
+});
+
+test('a failed or abandoned workspace never starts a flight on the next route',async()=>{
+  const {connectWorkspace,takeStudio}=await import('../../../platform/web/shell/study_pages.js');
+  await assert.rejects(connectWorkspace({},async()=>{throw Error('offline');}),/offline/);
+  assert.equal(takeStudio(),null);
+  const cancel=new AbortController();
+  const loading=connectWorkspace({},()=>new Promise(()=>{}),cancel.signal);
+  cancel.abort();
+  await assert.rejects(loading,{name:'AbortError'});
+  assert.equal(takeStudio(),null);
+});
+
+test('the aircraft chosen on the first mission stays above the bar as the rest of the host arrives',async()=>{
+  const {flightHeader}=await import('../../../platform/web/shell/workspace_loading.js');
+  const images=[];
+  const doc={createElement:()=>{const el={replaceChildren(...children){this.children=children;}};images.push(el);return el;}};
+  const title={ownerDocument:doc,dataset:{},replaceChildren(...children){this.children=children;}};
+  const stop=flightHeader(title,{title:'Flight',preview:'/my-aircraft.webp'});
+  const image=images.find(el=>el.src==='/my-aircraft.webp');
+  assert.equal(title.children.at(-1).textContent,'Flight');
+  image.onload();
+  assert.equal(title.children[0].children[0],image);
+  stop();
+  const boot=read('shell/studio_entry.js');
+  assert.match(boot,/flightHeader\(/);
+  assert.match(boot,/startPlan:[\s\S]*?openWorkspace\(/);
+});
+
 test('both drone routes keep the mode loader open through scene preparation',()=>{
   const app=read('app.js');
   assert.match(app,/opensDroneStudio=item=>item\.opens==='drone_flight'\|\|item\.opens==='drone_conventional'/);
@@ -32,7 +90,7 @@ test('a design saved since the flight room was opened is flown in a room made an
       selectModel(id){if(config.models.some(model=>model.id===id))this.modelId=id;}};
   }}});
   const cover={active:true,preview(){},detail(){},flightProgress(){},close(){},fail:hint=>failed.push(hint)};
-  const page={window:{},operationsLoading:{open:false},home:{language:'ko'},studioShell,covers:{open:()=>cover},workspaceLabel:()=>'',goAbove(){}};
+  const page={window:{},operationsLoading:{open:false},home:{language:'ko'},studioShell,covers:{open:()=>cover},firstFlightShare:()=>0,workspaceLabel:()=>'',goAbove(){}};
   const open=new Function('page','with(page){'+source+'return openDroneStudio;}')(page);
   const item={id:'practice',opens:'drone_flight',label:'자유 비행'},solution={id:'flight_test_twin',domain:'drone',label:'비행 시뮬레이션',stages:[{items:[item]}]};
   for(const [id,rooms] of [['kp2a',1],['joby_s4',1],[design,2],['kp2a',2]]){
@@ -165,32 +223,178 @@ test('the failed cover offers one retry, discards late progress and clears on th
   dialog.listeners.cancel({preventDefault(){}});
   assert.equal(returned,1);assert.equal(dialog.open,false);
 });
-test('the AAM cover reports the actual setup, route and map steps without simulating a percentage',async()=>{
+test('a direct operations day continues the boot bar and the next map starts independently',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  const ticket=loader.open('operations',{title:'Monitoring',language:'en',label:'Loading',initialShare:.3});
+  const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+  ticket.mapStage('setup');
+  assert.equal(value(),30);
+  ticket.mapStage('routes');
+  const routes=value();assert.ok(routes>30);
+  ticket.mapStage('map',{imagery:'ready',terrain:'ready',tilesLoaded:true});
+  assert.ok(value()>routes&&value()<100);
+  ticket.mapStage('ready');
+  assert.equal(value(),100);
+  ticket.close();
+  const next=loader.open('operations',{title:'AAM',label:'Loading'});
+  next.mapStage('setup');
+  assert.equal(get('.operations-loading-bar')['aria-valuenow'],undefined);
+  next.close();
+});
+
+test('the AAM cover advances on completed work, holds through a tile retry and finishes on reveal',async()=>{
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
   const ticket=loader.open('operations',{title:'AAM 통합 시뮬레이션',label:'준비 중'});
   const bar=get('.operations-loading-bar'),title=get('#operations-loading-label');
   ticket.mapStage('setup');
-
-
+  const value=()=>Number(bar['aria-valuenow']);
+  assert.equal(bar['aria-valuenow'],undefined,'no work completed yet');
   ticket.mapStage('routes');
-
+  const setup=value();assert.ok(setup>0);
+  ticket.mapStage('decks',{ready:4,total:28});
+  assert.match(title.textContent,/버티포트.*4\s*\/\s*28/);
+  assert.ok(value()>setup);
+  const early=value();
+  ticket.mapStage('decks',{ready:24,total:28});
+  assert.ok(value()>early);
+  const placed=value();
   ticket.mapStage('map',{imagery:'ready',terrain:'pending'});
   assert.match(title.textContent,/지형/);
-
+  const images=value();assert.ok(images>placed);
   ticket.mapStage('map',{imagery:'ready',terrain:'ready',tilesLoaded:false});
   assert.match(title.textContent,/주변 지도/);
+  const ground=value();assert.ok(ground>images);
+  ticket.mapStage('map',{imagery:'ready',terrain:'ready',pending:'buildings',tiles:37});
+  assert.match(title.textContent,/건물 타일 37개/);
+  assert.equal(value(),ground,'tile count is not a percentage of a moving target');
+  const terrain={imagery:'ready',terrain:'ready',tilesLoaded:false};
+  ticket.mapStage('map',{...terrain,ground:{total:24,queued:8,ready:0,covered:false}});
+  assert.match(title.textContent,/지도 타일.*8/);
+  const queued=value();assert.ok(queued>ground);
+  ticket.mapStage('map',{...terrain,ground:{total:24,queued:0,ready:12,covered:false}});
+  assert.match(title.textContent,/지형.*12\s*\/\s*24/);
+  const painting=value();assert.ok(painting>queued);
+  ticket.mapStage('map',{...terrain,ground:{total:24,queued:0,ready:18,covered:true}});
+  const covered=value();assert.ok(covered>painting&&covered<100);
+  ticket.mapStage('map',{imagery:'pending',terrain:'pending'});
+  assert.equal(value(),covered);
+  ticket.mapStage('map',{imagery:'ready',terrain:'ready',tilesLoaded:true});
+  assert.ok(value()>covered&&value()<100);
   ticket.mapStage('ready');
+  assert.equal(value(),100);
   ticket.close();
   const next=loader.open('vdt',{title:'Flight',language:'en',label:'Loading'});
   ticket.mapStage('setup');
-
+  assert.equal(bar['aria-valuenow'],undefined);
+  assert.equal(bar.style['--loading-progress'],'0%');
   next.close();
   const english=loader.open('operations',{language:'en',title:'AAM simulator',label:'Loading'});
   english.mapStage('map',{imagery:'pending'});
   assert.match(title.textContent,/imagery/);
 
   english.close();
+});
+
+test('scheduled aircraft counts and facilities advance the same cover, with no completion on failure',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  const cover=loader.open('operations',{schedule:true,language:'en',title:'Fleet',label:'Loading'});
+  const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+  cover.mapStage('routes');
+  const base=value();
+  cover.destination({phase:'preparing',ready:2,total:4});
+  assert.match(get('#operations-loading-label').textContent,/2 \/ 4/);
+  const half=value();assert.ok(half>base);
+  cover.destination({phase:'preparing',ready:2,total:12});
+  assert.equal(value(),half);
+  cover.destination({phase:'preparing',ready:4,total:4});
+  assert.ok(value()>half&&value()<100);
+  cover.destination({phase:'facilities'});
+  assert.match(get('#operations-loading-label').textContent,/facilities/);
+  cover.fail('Failed',()=>{});
+  cover.mapStage('ready');
+  assert.ok(value()<100);
+  cover.close();
+});
+
+test('flight progress combines parallel plan and map steps without skipping the pending calculation',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  for(const replay of [false,true]){
+    const cover=loader.open('plan',{title:'Flight',label:'Opening',language:'en',replay});
+    const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+    cover.planStage(replay?'record':'fly');
+    cover.mapProgress('map',{imagery:'ready',terrain:'ready',tilesLoaded:true});
+    const map=value();assert.ok(map>0&&map<100);
+    assert.match(get('#operations-loading-label').textContent,replay?/record/:/Computing/);
+    cover.planStage('terrain');
+    const terrain=value();assert.ok(terrain>map);
+    cover.planStage('scene');
+    assert.ok(value()>terrain&&value()<100);
+    cover.planStage('ready');
+    assert.equal(value(),100);
+    cover.close();
+  }
+});
+
+test('flight file progress advances on actual bytes, never rewinds on a retry or alters the next flight',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  for(const language of ['ko','en']){
+    const cover=loader.open('plan',{language,title:'Flight',label:'Opening'});
+    const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+    cover.mapProgress('drawn');
+    cover.planStage('scene');
+    const start=value();
+    cover.modelProgress({loaded:4e6,total:0});
+    assert.equal(value(),start);
+    assert.match(get('#operations-loading-label').textContent,/4 MB/);
+    cover.modelProgress({loaded:12e6,total:32e6});
+    assert.match(get('#operations-loading-label').textContent,/12 \/ 32 MB/);
+    const half=value();
+    assert.ok(half>start);
+    cover.modelProgress({loaded:2e6,total:32e6});
+    assert.equal(value(),half);
+    cover.modelProgress({loaded:32e6,total:32e6});
+    assert.ok(value()>half&&value()<100);
+    cover.planStage('materials');
+    cover.modelProgress({loaded:31e6,total:32e6});
+    assert.doesNotMatch(get('#operations-loading-label').textContent,/MB/);
+    cover.close();
+    cover.modelProgress({loaded:28e6,total:32e6});
+    assert.doesNotMatch(get('#operations-loading-label').textContent,/MB/);
+  }
+});
+
+test('a prepared flight advances through model upload, materials and local buildings before opening',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+  const cover=loader.open('plan',{language:'en',title:'Flight',label:'Opening',initialShare:.3});
+  const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+  assert.equal(value(),30,'handoff must be visible before the first map progress report');
+  cover.mapProgress('drawn');
+  cover.planStage('scene');
+  let before=value();
+  for(const [step,word] of [['mesh',/model/],['materials',/materials/],['aircraft',/buildings/]]){
+    cover.planStage(step,{pending:'buildings'});
+    assert.ok(value()>before&&value()<100,step);
+    assert.match(get('#operations-loading-label').textContent,word);
+    if(step==='materials'){
+      const materialStart=value();
+      cover.planStage(step,{ready:7});
+      assert.match(get('#operations-loading-label').textContent,/7 ready/);
+      assert.equal(value(),materialStart,'partial discovery has no denominator');
+      cover.planStage(step,{ready:18,total:36});
+      assert.match(get('#operations-loading-label').textContent,/18 \/ 36/);
+      assert.ok(value()>materialStart&&value()<100);
+    }
+    before=value();
+  }
+  cover.planStage('ready');
+  assert.equal(value(),100);
+  cover.close();
 });
 
 test('the flight cover names the first thing it still waits for, whatever is done before it',async()=>{
@@ -203,6 +407,10 @@ test('the flight cover names the first thing it still waits for, whatever is don
     assert.equal(get('.operations-loading-bar')['aria-valuenow'],undefined);
     ticket.flightProgress(.88,{aircraft:true,site:true,map:false});
     assert.match(said(),/terrain/);
+    ticket.flightProgress(.9,{aircraft:true,site:true,map:false,pending:'buildings',tiles:45});
+    assert.match(said(),/building.*45/i);
+    ticket.flightProgress(.95,{aircraft:true,site:true,map:false,pending:'surround'});
+    assert.match(said(),/panorama/);
     ticket.flightProgress(1,{aircraft:true,site:true,map:true});
     assert.match(said(),/flight view/);
     ticket.close();

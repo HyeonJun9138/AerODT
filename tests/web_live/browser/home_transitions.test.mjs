@@ -94,7 +94,7 @@ test('the note for the next page keeps the path of the picture and the time it w
 });
 
 // A page drawn by the first script for a change of domain.
-function arrivedPage({reduce=false}={}){
+function arrivedPage({reduce=false,bootShare}={}){
   const {document,moves}=page({reduce});
   const stage=arrivalStage(fakeDocument,satellite);stage.setAttribute('data-arrival-page','');
   const loading=new FakeElement('section'),progress=new FakeElement('div'),step=new FakeElement('p'),home=new FakeElement('dialog'),cards=new FakeElement('div');
@@ -106,9 +106,23 @@ function arrivedPage({reduce=false}={}){
   document.getElementById=id=>ids[id]??null;
   const observers=[];
   class Observer{constructor(fn){this.fn=fn;this.watched=[];this.disconnected=false;observers.push(this);}observe(node,options){this.watched.push({node,options});}disconnect(){this.disconnected=true;}}
-  const transitions=new HomeTransitions({document,Observer,style:async()=>{}});
+  const transitions=new HomeTransitions({document,Observer,style:async()=>{},bootShare});
   return {document,moves,stage,loading,progress,step,home,body,observers,transitions,changed:()=>observers[0].fn()};
 }
+
+test('the first page retains its share of the line after the shell finished',()=>{
+  const {stage,progress,step,loading,changed,transitions}=arrivedPage({bootShare:.6});
+  const amount=()=>Number.parseFloat(stage.style['--arrival-progress']);
+  const before=amount();
+  assert.ok(before>0&&before<42);
+  progress.setAttribute('aria-valuenow','100');
+  step.textContent='준비 완료';loading.dataset.phase='settling';changed();
+  assert.equal(amount(),60);
+  assert.notEqual(stage.children[3].textContent,'준비 완료');
+  const bar=stage.querySelector('.domain-arrival__progress');
+  assert.equal(bar.getAttribute('aria-valuenow'),'60');
+  assert.equal(transitions.keep(),stage);
+});
 
 test('a page opened for a change of domain carries the arrival and shows the loading on it',()=>{
   const {transitions,stage,progress,step,loading,observers,changed,body}=arrivedPage();

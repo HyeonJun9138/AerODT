@@ -178,7 +178,7 @@ export class RouteLayer {
     // Faint background mode, and the operator's own label setting kept apart
     // from what is on screen while it is on.
     this.quiet = false; this.labelsWanted = true; this.labelsVisible = true;
-    this.waitingLabels = new Map();this.openingLabels=0;
+    this.waitingLabels = new Map();this.openingLabels=0;this.openingNames=null;
     this.onPrepareLabels = () => this.prepareLabels();
     this.scene.preUpdate?.addEventListener?.(this.onPrepareLabels);
     // How much ground one pixel covers where the network is, so the markers can
@@ -458,7 +458,7 @@ export class RouteLayer {
     this.revision=(this.revision??0)+1;
     const retained=preservePrimitive ? (this.previousPrimitive ?? this.primitive) : null;
     this.fadeMeshes=[];
-    this.waitingLabels.clear(); this.labelEye = null;this.openingLabels=0;
+    this.waitingLabels.clear(); this.labelEye = null;this.openingLabels=0;this.openingNames=null;
     for (const entity of this.owned) this.entities.remove(entity);
     this.owned = []; this.markers = new Map(); this.lines = new Map(); this.fills = new Map(); this.drop = null; this.ghost = []; this.previewEntities = []; this.conflictEntities = []; this.heightPreviewEntities = [];
     for(const primitive of [this.primitive,this.previousPrimitive])if(primitive&&primitive!==retained)this.scene.primitives.remove(primitive);
@@ -490,22 +490,36 @@ export class RouteLayer {
   }
   // Distance clipping happens after Cesium has rasterized the text. Use
   // the covered map frames for a bounded part of that first city atlas.
-  prepareOpeningLabels() {
-    this.openingLabels=this.visible&&this.labelsVisible?Math.min(512,this.waitingLabels.size):0;
+  prepareOpeningLabels({handheld=false,inReach=false}={}) {
+    // Network placement and the final camera both wait for a stable view.
+    // They share one small warm-up. Most names are well outside their
+    // distance limits and can use the normal camera-driven queue.
+    if(!this.visible||!this.labelsVisible||this.openingNames||!this.waitingLabels.size)return;
+    const eye=this.eye3D(),ranked=[];
+    for(const [entity,{point,far}] of this.waitingLabels){
+      const gap=eye?Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z)-far:0;
+      // A regional overview uses city plates. Names beyond the ordinary
+      // 1 km lead distance stay in the camera-driven queue until zoom.
+      if(inReach && gap>1000)continue;
+      ranked.push({entity,gap});
+    }
+    ranked.sort((a,b)=>a.gap-b.gap);
+    this.openingNames=ranked.slice(0,handheld?64:128).reverse();
+    this.openingLabels=this.openingNames.length;
     this.labelEye=null;
     if(this.openingLabels)this.scene.requestRender?.();
   }
   prepareLabels() {
-    if (!this.waitingLabels.size || !this.visible || !this.labelsVisible){this.openingLabels=0;return;}
+    if (!this.waitingLabels.size || !this.visible || !this.labelsVisible){
+      if(this.openingLabels){this.openingNames.length=0;this.openingLabels=0;}
+      return;
+    }
     if(this.openingLabels){
-      let left=16;
-      for(const entity of this.waitingLabels.keys()){
-        this.waitingLabels.delete(entity);
-        entity.label.show=true;
-        this.openingLabels--;left--;
-        if(!this.openingLabels||!left)break;
+      for(let left=16;left&&this.openingNames.length;left--){
+        const {entity}=this.openingNames.pop();
+        if(this.waitingLabels.delete(entity))entity.label.show=true;
       }
-      if(!this.waitingLabels.size)this.openingLabels=0;
+      this.openingLabels=this.openingNames.length;
       this.scene.requestRender?.();return;
     }
     const eye = this.eye3D(), last = this.labelEye;

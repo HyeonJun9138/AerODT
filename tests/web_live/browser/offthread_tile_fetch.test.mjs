@@ -34,6 +34,24 @@ const deferred = () => {
 };
 const TILE = `${VWORLD_TILE_PATH}Seoul/Jung-gu/tileset.json?v=8&codec=bc`;
 
+test('only the chosen aircraft reports its native XHR progress, with no new request or retained listener',()=>{
+  const {C,xhr}=cesium(),worker=fakeWorker(),transport=C.Resource._Implementations;
+  const send=transport.loadWithXhr;
+  transport.loadWithXhr=(...args)=>Object.assign(new EventTarget(),send(...args));
+  const handle=fetchTilesOffThread(C,{createWorker:()=>worker,base:'http://map.test/app'});
+  const reports=[],url='/visual-assets/kp2a.glb?v=99';
+  const unwatch=handle.watchBytes(url,v=>reports.push(v));
+  const load=path=>transport.loadWithXhr(path,'arraybuffer','GET',undefined,{},deferred());
+  const other=load('/visual-assets/kp2a.glb?v=98'),model=load('http://map.test'+url);
+  const sendProgress=(target,known)=>target.dispatchEvent(Object.assign(new Event('progress'),{loaded:700,total:900,lengthComputable:known}));
+  sendProgress(other,true);sendProgress(model,false);sendProgress(model,true);
+  unwatch();sendProgress(model,true);
+  assert.deepEqual(reports,[{loaded:700,total:0},{loaded:700,total:900}]);
+  assert.equal(xhr.length,2);
+  assert.equal(worker.sent.length,0);
+  handle.release();
+});
+
 test('V-World tile GETs go to the worker and settle as XHR would; everything else keeps XHR', () => {
   const {C, xhr} = cesium(), worker = fakeWorker();
   const handle = fetchTilesOffThread(C, {createWorker: () => worker, base: 'http://map.test/app'});

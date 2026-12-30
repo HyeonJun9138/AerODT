@@ -40,6 +40,7 @@ import {MapRequestGate} from '/visualization/map_request_gate.js';
 import {configureTileLoadSlice, warmTerrainQueue} from '/visualization/terrain_layer.js';
 import {detailFor, settleGrade} from '/visualization/detail_grades.js';
 import {HANDHELD, handheld} from '/visualization/memory_class.js';
+import {shareGeometryWorkers} from '/visualization/geometry_workers.js';
 import {DisplayResolution} from '/visualization/display_resolution.js';
 import {ViewPace} from '/visualization/view_pace.js';
 import {calmResize} from '/visualization/frame_pace.js';
@@ -174,12 +175,16 @@ export function readyForPad({aircraft,ground,deck,features}) {
 
 // Count render prerequisites after the environment has loaded. A ground
 // observer also needs the initial sweep. Streamed detail may settle last.
-export function fieldProgress({aircraft, ground, deck, features, feed, picture, round, surround = 0}) {
+export function fieldProgress({aircraft, ground, deck, features, feed, picture, round, surround = 0, detail}) {
   const site = Boolean(ground && deck && features && feed);
   const map = Boolean(picture && round);
-  const ready = [true, aircraft, ground, deck && features && feed, picture].filter(Boolean).length;
+  const parts = detail ? [detail.facilities, detail.firstBuildings || detail.buildings,
+    detail.buildings, detail.terrain, picture] : [picture];
+  const ready = [true, aircraft, ground, deck && features && feed, ...parts].filter(Boolean).length;
   const sweep = round ? 1 : Math.max(0, Math.min(1, surround || 0));
-  return {aircraft, site, map, share: (ready + sweep) / 6};
+  const pending = detail && !detail.facilities ? 'facilities' : detail && !detail.buildings ? 'buildings'
+    : !picture ? 'terrain' : !round ? 'surround' : null;
+  return {aircraft, site, map, pending, share: (ready + sweep) / (5 + parts.length)};
 }
 
 export class DroneScene {
@@ -255,6 +260,7 @@ export class DroneScene {
       for (const viewer of [this.map, this.feed]) calmResize(viewer);
       const compiler=compileShadersInParallel(C);
       this.lightingLinks = [this.map, this.feed].map(({scene}) => {
+        const releaseGeometry=shareGeometryWorkers(C,scene,undefined,HAND?2:undefined);
         prepareTranslucency(C,scene);
         // As on the operations map (globe.js): a program once made stays, the next one of the sky is linked beside the frame,
         // and ground whose program is not linked yet goes on showing what stood there.
@@ -266,7 +272,7 @@ export class DroneScene {
         const stop=scene.postRender.addEventListener(()=>compiler?.sweep(scene.context?._gl));
         const release=prelinkEnvironment(C,scene);
         if(scene===this.map.scene)this.probeLoading=release?.pending;
-        return ()=>{stop();release?.();tiles?.release();};
+        return ()=>{stop();release?.();tiles?.release();releaseGeometry();};
       });
       this.lightingLinks.push(this.map.scene.primitives.primitiveAdded.addEventListener(primitive=>{
         if (this.drone && primitive.id===this.drone && primitive instanceof C.Model) this.stageAircraft(primitive);
@@ -1152,15 +1158,15 @@ export class DroneScene {
     try {
       await this.environment;
       this.warmingField = this.terrain;
-      const singleField = this.flyingField && !feed && this.C.VERSION === '1.143.0';
-      if (singleField && ROOMY && !globalThis.aerodtSoftware) {
+      const singleField = (this.flyingField || this.city && this.site?.deck) && !feed && this.C.VERSION === '1.143.0';
+      if (singleField && ROOMY && !this.displays?.[0]?.profile?.touch && !globalThis.aerodtSoftware) {
         restoreTerrain = warmTerrainQueue(this.map.scene.globe);
       }
       budget?.allow?.(LOADING_TILE_BUDGET_MS);
       const started = performance.now();
       const viewers = feed ? [this.map, this.feed] : [this.map];
       const field = feed ? this.campuses : [this.campuses[0]];
-      let told = '', lastPad, lastFrame = started, slowFrames = 0;
+      let told = '', lastPad, lastFrame = started, slowFrames = 0, lastCount = 0, tiles = 0;
       await waitForInitialView({scene: this.map.scene, signal, stableMs: 120, timeoutMs: ENTRY_WAIT_MS + 20000,
         read: () => {
           // Leave normal phones at 1 ms. A shader hitch or resuming a hidden
@@ -1183,8 +1189,13 @@ export class DroneScene {
             if (this.chaseOrbit) this.chaseOrbit.groundHeight = 0;
             this.warmingField = false;
           }
-          const picture = finalView && (!this.vertiports || this.vertiports.facilitiesReady(feed)) &&
-            viewers.every((viewer, i) => groundIn(viewer.scene.globe) && this.buildings[i].settled);
+          const detail = {
+            facilities: !this.vertiports || this.vertiports.facilitiesReady(feed),
+            firstBuildings: viewers.every((_, i) => this.buildings[i].ready || this.buildings[i].settled),
+            buildings: viewers.every((_, i) => this.buildings[i].settled),
+            terrain: viewers.every(viewer => groundIn(viewer.scene.globe)),
+          };
+          const picture = finalView && detail.facilities && detail.terrain && detail.buildings;
           const round = this.view !== 'ground' || this.surround.ready;
           const aircraft=this.aircraftReady();
           const frame = {aircraft, ground:finalView && groundDrawn, features:field.every(layer => layer.ready),
@@ -1192,9 +1203,14 @@ export class DroneScene {
           const pad=readyForPad(frame);
           if(pad!==lastPad){lastPad=pad;onPad(pad);}
           const progress = fieldProgress({...frame, feed: !feed || this.feedAt !== null,
-            picture, round, surround: round ? 1 : this.surround.progress});
+            picture, detail, round, surround: round ? 1 : this.surround.progress});
+          if (progress.pending === 'buildings' && performance.now() - lastCount >= 600) {
+            lastCount = performance.now();
+            tiles = viewers.reduce((count, _, i) => count + (this.buildings[i].tileset?.statistics?.numberOfTilesWithContentReady ?? 0), 0);
+          }
+          if (progress.pending === 'buildings' && tiles > 0) progress.tiles = tiles;
           if (slowFrames === 3) progress.slowFrames = true;
-          const key = [Math.round(progress.share * 100), progress.aircraft, progress.site, progress.map, progress.slowFrames].join('/');
+          const key = [Math.round(progress.share * 100), progress.aircraft, progress.site, progress.map, progress.slowFrames, progress.pending, progress.tiles].join('/');
           if (key !== told) {
             told = key;
             onProgress(progress.share, progress);

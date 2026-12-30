@@ -80,7 +80,8 @@ test('the brand is served at display resolution, and is held until it is whole s
   for(const [name,selector] of [['loading-logo',/\.loading-logo\{[^}]*opacity:0/],['loading-content',/\.loading-content\{[^}]*opacity:0/]]){
     assert.match(loadingCss,selector,`${name} is held: a streaming image paints top-down`);
     assert.match(loadingCss,new RegExp(`\\.${name}\\[data-ready=true\\]\\{opacity:1;animation:none\\}`));
-    assert.match(loadingCss,new RegExp(`animation:${name}-whole 1ms linear 4s forwards`),'a delayed keyframe reveals it even if the script never runs');
+    const deadline=name==='loading-content'?'420ms':'4s';
+    assert.match(loadingCss,new RegExp(`animation:${name}-whole 1ms linear ${deadline} forwards`),'a slow mark cannot hold back status or retry');
     assert.match(loadingCss,new RegExp(`@keyframes ${name}-whole\\{to\\{opacity:1\\}\\}`));
   }
 

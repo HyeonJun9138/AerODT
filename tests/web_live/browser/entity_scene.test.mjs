@@ -1612,6 +1612,25 @@ test('LOD automatically retries a retained GPU-failed model without a layer togg
  assert.equal(item.failed,false);assert.equal(item.model.show,true);scene.destroy();
 });
 
+test('an opening overview gives priority to visible aircraft and terrain, then warms only types still in the day',()=>{
+ const scene=new EntityScene(C,{scene:{primitives:new Collection()}});
+ const warmed=[];
+ scene.deferAnchors=()=>true;
+ scene.warmAsset=id=>warmed.push(id);
+ scene.setAssets({assets:['joby_s4','kp2a'].map(asset_id=>({asset_id,uri:'/visual-assets/'+asset_id+'.glb',size_m:8}))});
+ const fleet=['joby_s4','kp2a'].map((id,i)=>({...entity,entity_id:'uam-'+i,kind:'uam',source:'scenario',visual_asset_id:id}));
+ scene.replace({sequence:1,state_time:1,entities:fleet});
+ assert.equal(scene.items.size,2,'the live fleet is published without waiting for the background warm-up');
+ scene.settleWarmAssets(1);
+ assert.deepEqual(warmed,[]);
+ scene.replace({sequence:2,state_time:2,entities:[fleet[0]]});
+ scene.deferAnchors=()=>false;
+ scene.settleWarmAssets(2);
+ scene.settleWarmAssets(3);
+ assert.deepEqual(warmed,['joby_s4']);
+ scene.destroy();
+});
+
 test('a scenario airframe is prepared once when the day first shows it, drawn out of sight and then kept',async()=>{
  const loads=[],models=[];
  const engine={...C,Axis:{X:0,Y:1},Matrix4:{fromTranslation:t=>({t})},Cartographic:{fromCartesian:()=>({longitude:1,latitude:2,height:0}),toCartesian:c=>({...c})},

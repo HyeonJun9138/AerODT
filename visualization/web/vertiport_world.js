@@ -190,8 +190,10 @@ export class VertiportWorld {
   // Exactly these vertiports: what stands already and is the same stays as it is. `from`, `to`: the ends of a flight.
   // Answers when they are placed; `changed` says whether any was, `stale` that a newer list has taken its place. The ground
   // under them is cleared once they stand, or with `keepOut` at once; `clear: false` where the caller does that itself.
-  show(records, {from, to, keepOut = false, clear = !this.ground} = {}) {
-    const placement = this.placing = this.layer.show(records);
+  show(records, {from, to, keepOut = false, clear = !this.ground, onPlaced} = {}) {
+    const placement = this.placing = this.layer.show(records, onPlaced && ((ready, total) => {
+      if (!this.closed && this.placing === placement) onPlaced(ready, total);
+    }));
     const changed = this.layer.showChanged !== 0;
     if (from !== undefined || to !== undefined) this.setEnds(from || to ? {from: from ?? null, to: to ?? null} : null);
     // The ground depends on the layouts alone: it is cleared while the decks are still being measured.

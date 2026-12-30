@@ -352,9 +352,10 @@ test('the first chase view discards terrain sampled before both pad views resolv
 });
 
 test('a covered desktop starts with more terrain time, dual viewers keep their flight budget on entry',async()=>{
-  for(const [touch,field,feed,expected] of [[false,true,false,3],[false,false,false,1],[false,true,true,1]]){
+  for(const [touch,field,feed,expected,deck=false] of [[false,true,false,3],[false,false,false,1],[false,true,true,1],
+    [false,false,false,3,true],[false,false,true,1,true],[true,false,false,1,true]]){
     const scene=surfaceScene(()=>100),controller=new AbortController();
-    Object.assign(scene,{terrain:true,flyingField:field,displays:[{profile:{touch}}],campuses:[]});
+    Object.assign(scene,{terrain:true,city:true,site:{deck},flyingField:field,displays:[{profile:{touch}}],campuses:[]});
     scene.C.VERSION='1.143.0';
     const surface=scene.map.scene.globe._surface={_loadQueueTimeSlice:1};
     const event={addEventListener(){return ()=>{};}};
@@ -1131,6 +1132,39 @@ test('the flight entry reports actual ground, aircraft and scenery readiness, in
   for(const key of ['feed','ground','deck','features']){
     const waiting=fieldProgress({...state,[key]:false});assert.ok(!waiting.site&&waiting.share<1,key);
   }
+});
+
+test('the final field view counts the terminal, buildings, terrain and camera separately',()=>{
+  const frame={aircraft:true,ground:true,deck:true,features:true,feed:true,picture:false,round:true};
+  const detail={facilities:false,buildings:false,terrain:false};
+  let last=fieldProgress({...frame,detail});
+  for(const part of ['facilities','buildings','terrain']){
+    assert.equal(last.pending,part);
+    assert.equal(last.site,true);
+    assert.equal(last.map,false);
+    detail[part]=true;
+    const next=fieldProgress({...frame,detail,picture:part==='terrain'});
+    assert.ok(next.share>last.share,part);
+    last=next;
+  }
+  assert.equal(last.share,1);
+  assert.equal(last.map,true);
+  const partial=fieldProgress({...frame,detail,picture:true,round:false,surround:.4});
+  assert.equal(partial.pending,'surround');
+  assert.ok(partial.share<1);
+});
+
+test('ready terrain and the first local buildings move the bar even while finer city tiles are still streaming',()=>{
+  const frame={aircraft:true,ground:true,deck:true,features:true,feed:true,picture:false,round:true};
+  const detail={facilities:true,buildings:false,terrain:false,firstBuildings:false};
+  const a=fieldProgress({...frame,detail});
+  detail.firstBuildings=true;
+  const b=fieldProgress({...frame,detail});
+  detail.terrain=true;
+  const c=fieldProgress({...frame,detail});
+  assert.ok(a.share<b.share&&b.share<c.share&&c.share<1);
+  assert.equal(c.pending,'buildings');
+  assert.equal(c.map,false);
 });
 
 test('daylight lifts shaded aircraft surfaces only in the realistic exterior view', () => {

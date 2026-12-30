@@ -585,6 +585,27 @@ test('a long KP-2 material list yields between derived program builds while ligh
   assert.equal(frame.commandList.length,commands.length+2);
 });
 
+test('the covered airframe spends a bounded link budget and reports distinct programs after discovering the full list',()=>{
+  const {C}=cesium(),gl=glWith(),budgets=[],totals=[];
+  const scene={context:{_gl:gl},aerodtCovered:true,requestRender(){},updateDerivedCommands(){}};
+  const draws=Array.from({length:36},(_,i)=>({pass:C.Pass.OPAQUE,shaderProgram:i%34}));
+  const model={ready:true,update(frame){frame.commandList.push(...draws);}};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(_,shader,frame,budget){
+    budgets.push(budget);return shader<(frame===1?5:17);
+  }};
+  stageAirframe(C,scene,model,()=>assert.fail('unfinished'),{now:()=>0,onMaterials:(ready,total)=>totals.push([ready,total])});
+  const step=n=>model.update({passes:{render:true},frameNumber:n,commandList:[]});
+  step(1);
+  assert.deepEqual(totals,[[5,undefined]],'a partial list has no reliable denominator');
+  step(2);
+  assert.deepEqual(totals,[[5,undefined],[17,34]]);
+  assert.ok(budgets.every(budget=>budget>0&&budget<=8));
+  scene.aerodtCovered=false;budgets.length=0;
+  step(3);
+  assert.ok(budgets.length&&budgets.every(budget=>!budget),'normal draw pacing returns without waiting for a new model');
+  assert.equal(totals.length,2,'same quantities do not refresh the UI');
+});
+
 test('per-frame command wrappers cannot starve staging of an otherwise stable airframe',()=>{
   const {C}=cesium(),gl=glWith();
   C.DrawCommand.prototype.aerodtParallelCompile={warm:()=>true};

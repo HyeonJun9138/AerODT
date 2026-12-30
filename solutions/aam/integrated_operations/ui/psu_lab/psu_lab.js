@@ -182,16 +182,21 @@ export class PsuLab{
   async start(){
     this.shown=true;
     try{
+      const studies=this.refreshStudies(),frame=this.host.studioFrame;
       this.options=await this.api.options();this.vocabulary=this.options.rulebook;this.traffic=clone(this.options.traffic);
       if(this.disposed)return this;
+      frame?.loadProgress?.(.35,frame.loadingWords?.pages);
       if(this.options.simulator_rules)this.applied=new SimulatorRulebook({document:this.document,window:this.window,host:this.appliedStage,policy:this.options.simulator_rules,open:this.wide,
         save:changes=>this.api.saveSimulatorRules(changes),onState:state=>this.paintApplied(state),onPanel:()=>this.paintBar()});
       else this.appliedStage.append(empty(this.document,'적용 규칙 없음'));
       const list=this.vocabulary.templates,first=list[0],trial=list.find(item=>item.id===FIRST_TRIAL)??list[1]??first;
       this.base={template:first.id,book:clone(first.rulebook),result:null};
       this.history=new History(clone(trial.rulebook));this.networkId=this.options.networks[0].id;
-      await this.refreshStudies();
-      this.takeNetwork((await this.api.network(this.networkId)).network);
+      await studies;if(this.disposed)return this;
+      frame?.loadProgress?.(.65,frame.loadingWords?.map);
+      const {network}=await this.api.network(this.networkId);
+      if(this.disposed)return this;
+      this.takeNetwork(network);
       this.paintBar();
       if(this.view==='lab')this.showView('lab');
     }catch(error){

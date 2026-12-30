@@ -196,6 +196,30 @@ test('a narrow design bar folds the real slots, restores them and detaches as so
   shell.destroy();
 });
 
+test('a covered studio forwards its own preparation to the card until the first frame, never to the next visit',async()=>{
+  const {root}=shellFixture(),seen=[],view=Promise.withResolvers();
+  let report,settled=false;
+  const pages={flight:async host=>{
+    report=host.studioFrame.loadProgress;
+    assert.equal(host.studioFrame.loadingWords.model,'3D 모델 불러오는 중');
+    report?.(.4,'Model');
+    return {firstView:view.promise};
+  }};
+  const shell=new StudioShell({document:{...fakeDocument,addEventListener(){},removeEventListener(){}},root,pages});
+  const opened=shell.open({domain:'drone',id:'flight_sim'},{id:'fly',opens:'flight',label:'Flight'},
+    {covered:true,onProgress:(n,label)=>seen.push([n,label])}).then(()=>{settled=true;});
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(seen.some(([share,label])=>share>0&&share<1&&label==='Model'));
+    assert.equal(settled,false);
+    report(.8,'Scene');
+    assert.equal(seen.at(-1)[1],'Scene');
+    view.resolve();await opened;
+    const count=seen.length;
+    report(.9,'Late');assert.equal(seen.length,count);
+  }finally{view.resolve();shell.destroy();}
+});
+
 test('a selected model reaches the first page build without modifying the catalog',async()=>{
   const {root}=shellFixture(),seen=[];
   const pages={flight:async(host,item,initialModel)=>{seen.push([item.id,initialModel]);return {};}};

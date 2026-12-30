@@ -449,6 +449,7 @@ test('importing and constructing do nothing; opening reads the run\'s design, an
   const {s,host,asked,timers,loaded,run,settle}=studio({answers:usual()});
   assert.deepEqual([asked.length,timers.length,loaded.length,host.children.length],[0,0,0,0]);
   assert.equal(await s.start(),s);
+  assert.equal(typeof s.firstView?.then,'function','keep the scene under the same cover as the designer');
   assert.equal(loaded[0],'style');assert.equal(host.children.length,1);
   assert.equal(s.root.className,'vs-root od-root');assert.equal(s.root.dataset.run,'loading');
   assert.ok(DESIGN_FIELDS.every(field=>s.inputs[field.key].disabled),'nothing to edit until the design is read');
@@ -648,6 +649,7 @@ test('an analysis answered with nothing says so in a word, not as a script error
 test('without the map engine the page still works, and says the engine is missing',async()=>{
   const {s,scenes,loaded,run,settle}=studio({answers:usual(),cesium:false});
   await s.start();await settle();await run();
+  assert.equal(await s.firstView,false,'the missing engine does not count as a ready globe');
   assert.deepEqual(loaded,['style'],'the scene\'s code is not even fetched');assert.equal(scenes.length,0);
   assert.equal(s.live.scene.textContent,'지도 엔진 미준비');
   assert.equal(s.homeButton.disabled,true);assert.equal(s.homeButton.title,'지도 엔진 미준비');

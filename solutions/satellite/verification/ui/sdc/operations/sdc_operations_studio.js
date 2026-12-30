@@ -69,7 +69,7 @@ export class SdcOperationsStudio{
     this.document.addEventListener?.('visibilitychange',this.onVisible);
     // The globe's credits go to the frame's 출처 (shell/scene_credits.js), not onto the scene.
     showCredits(this.document,this.creditOwner,{nodes:[this.creditBox],ion:true});
-    this.paint();this.schedule(0);void this.openScene();
+    this.paint();this.schedule(0);this.firstView=this.openScene();
     if(this.tab==='verification')void this.loadMissions();
   }
   get creditOwner(){return this.hybrid?'sdc_hybrid':'sdc_operations';}
@@ -205,11 +205,13 @@ export class SdcOperationsStudio{
     const generation=this.generation;
     if(this.scene||this.sceneOpening===generation)return;
     const C=this.window?.Cesium;
-    if(!C){this.sceneState='지도 엔진 미준비';this.paintScene();return;}
+    if(!C){this.sceneState='지도 엔진 미준비';this.paintScene();return false;}
     this.sceneOpening=generation;
+    const frame=this.host.studioFrame;
+    frame?.loadProgress?.(.28,frame.loadingWords?.engine);
     try{
       const {OrbitScene,SATELLITE_COLOURS}=await this.loadScene();
-      if(generation!==this.generation||!this.active)return;
+      if(generation!==this.generation||!this.active)return false;
       this.colours=SATELLITE_COLOURS??null;
       for(const item of legend(this.colours))if(item.colour)this.root.style.setProperty(`--so-${item.id}`,item.colour);
       const scene=this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,onPick:id=>this.pick(id),
@@ -217,11 +219,17 @@ export class SdcOperationsStudio{
       // The Earth and the sky as every satellite view draws them (space_view.js).
       this.spaceTools?.attach(scene);
       await scene.show();
-      if(this.scene!==scene)return;
+      if(this.scene!==scene)return false;
       scene.select(this.selected);
       if(this.state){scene.setFrame(sceneFrame(this.state));this.frameStory(this.state);}
+      frame?.loadProgress?.(.74,frame.loadingWords?.space);
+      return scene.waitForEarth?.();
     }catch{
-      if(generation===this.generation){this.sceneState='운용 시각화 열기 실패';this.scene=null;}
+      if(generation===this.generation){
+        this.spaceTools?.detach();this.scene?.close?.();this.scene=null;
+        this.sceneState='운용 시각화 열기 실패';
+      }
+      return false;
     }finally{
       if(this.sceneOpening===generation)this.sceneOpening=null;
       this.paintScene();

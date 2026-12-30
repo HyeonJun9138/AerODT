@@ -60,6 +60,20 @@ function routes(api={}){
   return {s,views,tools,timers,calls,...heard};
 }
 
+test('the deck and route covers advance after options and the drawing, without claiming the first view',async()=>{
+  for(const {s} of [vertiport(),routes()]){
+    const steps=[];
+    s.host.studioFrame.loadProgress=share=>steps.push(share);
+    s.api.options=async()=>{assert.deepEqual(steps,[]);return s.options;};
+    s.api.template=async()=>({design:deck(),checks:[]});
+    s.loadBackdrop=async()=>{};
+    await s.start();
+    assert.ok(steps.length>=2);
+    assert.ok(steps.every((share,i)=>share>(steps[i-1]??0)&&share<1));
+    s.destroy();
+  }
+});
+
 test('one bar: the document, three steps, the state and one blue 실행; nothing has a second bar, sheet or panel',()=>{
   for(const {s,views,tools} of [vertiport(),routes()]){
     assert.equal(views.querySelectorAll('.adt-bar__name').length,1);

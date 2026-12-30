@@ -97,7 +97,7 @@ export class OdtScenarioStudio {
     // The globe's credits go to the frame's 출처 (shell/scene_credits.js), not onto the scene.
     showCredits(this.document, PAGE, {nodes:[this.creditBox], ion:true});
     this.root.focus?.({preventScroll:true});
-    void this.openScene();
+    this.firstView = this.openScene();
   }
   // Off screen the page holds no stage and no scene: the graphics memory goes back. The build is kept, so coming
   // back shows the same scenario and build, paused. The stage goes before the scene (it needs the live widget).
@@ -126,24 +126,24 @@ export class OdtScenarioStudio {
     const generation = this.generation;
     if (!this.active || this.scene || this.sceneOpening === generation) return;
     const C = this.cesium?.();
-    if (!C) {this.setStatus(WORDS.status.no_engine); this.paintScene(); return;}
+    if (!C) {this.setStatus(WORDS.status.no_engine); this.paintScene(); return false;}
     this.sceneOpening = generation;
     this.setStatus(WORDS.status.loading);
+    const frame = this.host.studioFrame;
+    frame?.loadProgress?.(.28, frame.loadingWords?.engine);
     let scene = null, stage = null;
     try {
-      const {OrbitScene} = await this.loadScene();
-      if (generation !== this.generation) return;
-      const parts = await this.loadParts();
-      if (generation !== this.generation) return;
+      const [{OrbitScene}, parts] = await Promise.all([this.loadScene(), this.loadParts()]);
+      if (generation !== this.generation) return false;
       scene = this.scene = new OrbitScene(C, this.sceneBox, {creditContainer: this.creditBox,
         onPick: id => {if (this.scene === scene) this.pick(id);},
         onStatus: status => {if (this.scene === scene) this.setStatus(WORDS.status[status] ?? '');}});
       // The Earth and the sky as every satellite view draws them (space_view.js).
       this.spaceTools?.attach(scene);
       await scene.show();
-      if (generation !== this.generation || this.scene !== scene) return;
+      if (generation !== this.generation || this.scene !== scene) return false;
       // The scene could not be drawn and has said so (onStatus): the page goes on without a stage.
-      if (!scene.widget) return;
+      if (!scene.widget) return false;
       const loadVisualModel = parts.loadVisualModel;
       const loadModel = typeof loadVisualModel === 'function' ? (id, matrix) => loadVisualModel(C, {uri: parts.MODEL_URI}, id, matrix) : null;
       stage = this.stage = new parts.OdtScenarioStage(C, scene.widget, {document: this.document, host: this.layer, loadModel,
@@ -157,6 +157,8 @@ export class OdtScenarioStudio {
       this.layout();
       // It opens paused, where the person left it; it never starts playing by itself.
       stage.load(this.current, {build: this.build, rest: this.build > 0, playing: false});
+      frame?.loadProgress?.(.74, frame.loadingWords?.space);
+      return scene.waitForEarth?.();
     } catch {
       if (generation === this.generation) {
         if (stage) try {stage.destroy();} catch {/* a stage that broke while opening is let go as it is */}
@@ -164,6 +166,7 @@ export class OdtScenarioStudio {
         this.spaceTools?.detach(); scene?.close?.(); this.scene = null;
         this.setStatus(WORDS.status.open_failed);
       }
+      return false;
     } finally {
       if (this.sceneOpening === generation) this.sceneOpening = null;
       this.paintScene();

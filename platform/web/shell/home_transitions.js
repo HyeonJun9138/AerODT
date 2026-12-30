@@ -71,8 +71,24 @@ function loadStyle(document){
   return link.ready;
 }
 
+// Both sides of a reload write the same visual and accessible progress.
+export function paintArrival(stage,percent){
+  if(!stage||!Number.isFinite(percent))return;
+  const value=Math.max(0,Math.min(100,Math.floor(percent*10)/10));
+  stage.style?.setProperty?.('--arrival-progress',`${value}%`);
+  const bar=stage.querySelector?.('.domain-arrival__progress');
+  if(!bar)return;
+  if(bar.getAttribute?.('role')!=='progressbar'){
+    bar.setAttribute('role','progressbar');
+    bar.setAttribute('aria-label',stage.querySelector('.domain-arrival__name')?.textContent||'AerODT');
+  }
+  const number=String(Math.floor(value));
+  if(bar.getAttribute?.('aria-valuenow')!==number)bar.setAttribute('aria-valuenow',number);
+}
+
 export class HomeTransitions{
-  constructor({document=globalThis.document,style=loadStyle,Observer=globalThis.MutationObserver}={}){
+  constructor({document=globalThis.document,style=loadStyle,Observer=globalThis.MutationObserver,bootShare=1}={}){
+    this.bootShare=bootShare;
     Object.assign(this,{document,style,Observer});
     // Drawn by the page's first script when this page was opened for a change of domain.
     this.stage=document?.querySelector?.('.domain-arrival[data-arrival-page]')??null;
@@ -97,7 +113,9 @@ export class HomeTransitions{
       if(!this.stage)return;
       if(loading?.dataset?.phase==='error'||loading?.hidden){this.dropStage();return;}
       const value=Number(progress?.getAttribute?.('aria-valuenow'));
-      if(Number.isFinite(value))this.stage.style?.setProperty?.('--arrival-progress',`${Math.max(0,Math.min(100,value))}%`);
+      if(Number.isFinite(value))paintArrival(this.stage,Math.min(100,value)*this.bootShare);
+      // A ready shell still has a destination to open under this picture.
+      if(this.bootShare<1&&loading?.dataset?.phase!=='loading')return;
       if(status&&step&&status.textContent!==step.textContent)status.textContent=step.textContent;
     };
     if(typeof this.Observer==='function'){

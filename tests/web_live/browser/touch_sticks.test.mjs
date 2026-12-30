@@ -64,6 +64,79 @@ function setup(){
 }
 const finger=(id,x,y)=>({button:0,buttons:1,pointerId:id,clientX:x,clientY:y,preventDefault(){},stopPropagation(){}});
 
+test('stale movement is not replayed, but release at the window always clears the correct finger',()=>{
+  const {a,b,controls,events,sent}=setup();
+  controls.target.performance={now:()=>1000};
+  controls.enable(true);
+  a.onpointerdown({...finger(1,50,11),timeStamp:990});
+  b.onpointerdown({...finger(2,280,50),timeStamp:990});
+  b.onpointermove({...finger(2,208,50),timeStamp:150});
+  assert.ok(sent.at(-1).rx>0);
+  events.get('pointerup')({...finger(2),timeStamp:170});
+  assert.equal(sent.at(-1).rx,0);assert.ok(sent.at(-1).ly>0);
+  const mark=sent.length;
+  b.onpointerup(finger(2));assert.equal(sent.length,mark);
+  a.onpointercancel(finger(1));assert.equal(sent.at(-1),null);
+  b.onpointerdown({...finger(3,210,50),timeStamp:310});
+  assert.equal(sent.at(-1),null);
+  controls.destroy();
+});
+
+test('after a frozen frame only a finger still captured after input dispatch can resume',()=>{
+  const {b,controls,sent}=setup(),frames=[];
+  let now=10;
+  controls.target.performance={now:()=>now};
+  controls.target.requestAnimationFrame=fn=>frames.push(fn);
+  controls.enable(true);
+  b.onpointerdown(finger(1,280,50));
+  for(let i=0;i<6;i++){now+=90;assert.ok(controls.confirm());}
+  now+=220;
+  assert.equal(controls.confirm(),false);
+  const n=sent.length;
+  const draw=dt=>{now+=dt;frames.shift()();};
+  draw(34);draw(34);assert.equal(sent.length,n);
+  draw(80);draw(48);assert.equal(sent.length,n+1);assert.ok(sent.at(-1).rx>0);
+  now+=820;
+  assert.equal(controls.confirm(),false);
+  draw(38);draw(38);
+  b.onpointerup(finger(1));
+  draw(160);
+  assert.equal(sent.at(-1),null);assert.equal(sent.length,n+2);
+  controls.destroy();
+});
+
+test('a late first press is verified before a stationary thumb is accepted and cannot survive release',()=>{
+  const {a,controls,sent}=setup(),frames=[];
+  let now=300;
+  controls.target.performance={now:()=>now};
+  controls.target.requestAnimationFrame=fn=>frames.push(fn);
+  controls.enable(true);
+  const recover=()=>{for(let i=0;i<3;i++){now+=72;for(const frame of frames.splice(0))frame();}};
+  a.onpointerdown({...finger(1,50,11),timeStamp:50});
+  assert.equal(sent.length,0);
+  recover();assert.ok(sent.at(-1)?.ly>0);
+  a.onpointerup(finger(1));
+  a.onpointerdown({...finger(2,50,11),timeStamp:130});
+  a.onpointerup(finger(2));
+  recover();assert.equal(sent.at(-1),null);
+  controls.destroy();
+});
+
+test('two releases behind a slow frame cannot re-arm the other hand between pointerups',()=>{
+  const {a,b,controls,sent}=setup(),frames=[];
+  let now=0;
+  controls.target.performance={now:()=>now};
+  controls.target.requestAnimationFrame=fn=>frames.push(fn);
+  controls.enable(true);
+  a.onpointerdown(finger(1,50,11));b.onpointerdown(finger(2,280,50));
+  const before=sent.length;
+  now+=800;
+  b.onpointerup(finger(2));a.onpointerup(finger(1));
+  for(const draw of frames.splice(0))draw();
+  assert.ok(sent.slice(before).every(value=>value===null));
+  controls.destroy();
+});
+
 test('independent captures ignore extra fingers and late cancellation, retaining the other hand',()=>{
   const {a,b,controls,sent}=setup();
   a.onpointerdown(finger(1,50,10));assert.equal(sent.length,0);

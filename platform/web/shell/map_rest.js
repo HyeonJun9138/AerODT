@@ -26,9 +26,13 @@ export function firstMapView(prepare){
 
 export class MapRest{
   // `apply(rested)` is told true when the map should rest and false when it is needed.
-  constructor({apply,delayMs=MAP_REST_DELAY_MS,setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}){
+  constructor({apply,initiallyCovered=false,delayMs=MAP_REST_DELAY_MS,setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}){
     Object.assign(this,{apply,delayMs,setTimer,clearTimer});
-    this.rested=false;this.wanted=false;this.timer=null;this.holds=0;this.covered=false;this.destroyed=false;
+    this.rested=false;this.timer=null;this.holds=0;this.destroyed=false;
+    // The delay protects a map already in use. A studio opened directly
+    // has never seen one and must not spend the first second drawing it.
+    this.covered=this.wanted=initiallyCovered;
+    if(initiallyCovered)this.set(true);
   }
   // Something is being prepared behind the cover (a domain entry, the shared map
   // opening): the map is drawn until the returned release is called.

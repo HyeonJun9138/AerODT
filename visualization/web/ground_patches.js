@@ -83,30 +83,53 @@ export function patchSquare(outline, x, y, level, size = PATCH.size) {
   // Metres to one unit of the map's own square world, at this latitude.
   const metres = 2 * Math.PI * EARTH / Math.cosh(Math.PI * (1 - 2 * (y + .5) / wide)), step = metres / wide / size;
   const corners = outline.map(([lon, lat]) => [(across(lon) - x / wide) * metres, (down(lat) - y / wide) * metres]);
-  const sides = corners.map((corner, k) => [corners[(k || corners.length) - 1], corner]);
-  // Where each row of pixels goes in and out of the outline.
-  const crossed = Array.from({length: size}, (_, j) => {
-    const py = (j + .5) * step;
-    return sides.filter(([a, b]) => a[1] > py !== b[1] > py).map(([a, b]) => a[0] + (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]));
+  // The alpha saturates one reach from a side. Only pixels in that
+  // side's expanded rectangle need a distance. Row crossings still use
+  // the entire outline (the nearest side may be outside this square).
+  const sides = corners.map((b, k) => {
+    const a = corners[(k || corners.length) - 1];
+    return {a, b, top: Math.min(a[1], b[1]) - reachM, bottom: Math.max(a[1], b[1]) + reachM,
+      first: Math.max(0, Math.floor((Math.min(a[0], b[0]) - reachM) / step)),
+      last: Math.min(size-1, Math.floor((Math.max(a[0], b[0]) + reachM) / step))};
   });
-  const pixels = new Uint8Array(size * size * 4), block = Math.min(8, size), radius = block * step * Math.SQRT1_2;
+  const pixels = new Uint8Array(size * size * 4), crossed = [], distances = new Float64Array(size);
+  const limit = reachM * reachM;
   let any = false;
-  // Block by block: only the sides that may be the nearest of one of its pixels are measured to.
-  for (let v = 0; v < size; v += block) for (let u = 0; u < size; u += block) {
-    const cx = (u + block / 2) * step, cy = (v + block / 2) * step, far = sides.map(([a, b]) => Math.sqrt(toSide(cx, cy, a, b)));
-    const least = far.reduce((m, d) => Math.min(m, d), Infinity), near = least > reachM + radius ? null : sides.filter((_, k) => far[k] <= least + 2 * radius);
-    for (let j = v; j < Math.min(size, v + block); j++) for (let i = u; i < Math.min(size, u + block); i++) {
-      const px = (i + .5) * step, py = (j + .5) * step;
-      let inside = false, distance = near ? Infinity : reachM * reachM;
-      for (const at of crossed[j]) if (at > px) inside = !inside;
-      if (near) for (const [a, b] of near) distance = Math.min(distance, toSide(px, py, a, b));
-      const depth = Math.min(1, Math.sqrt(distance) / reachM), share = Math.round(most * (inside ? 1 + depth : 1 - depth) / 2);
+  for (let j = 0; j < size; j++) {
+    const py = (j + .5) * step;
+    crossed.length = 0;
+    distances.fill(limit);
+    for (const {a, b, first, last, top, bottom} of sides) {
+      if (py < top || py > bottom) continue;
+      if ((a[1] > py) !== (b[1] > py)) crossed.push(a[0] + (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]));
+      for (let i = first; i <= last; i++) distances[i] = Math.min(distances[i], toSide((i + .5) * step, py, a, b));
+    }
+    for (let i = 0; i < size; i++) {
+      const px = (i + .5) * step;
+      let inside = false;
+      for (const at of crossed) if (at > px) inside = !inside;
+      const depth = Math.sqrt(distances[i]) / reachM, share = Math.round(most * (inside ? 1 + depth : 1 - depth) / 2);
       const at = (j * size + i) * 4;
       pixels[at] = colour[0]; pixels[at + 1] = colour[1]; pixels[at + 2] = colour[2]; pixels[at + 3] = share;
       if (share) any = true;
     }
   }
   return any ? pixels : null;
+}
+
+// Only the two fixed masks are reusable. Share read-only RGBA across
+// cameras, never a WebGL texture. At most 1 MiB per airport, including
+// empty lookups in the limit. The light and grass remain dynamic.
+const airportMasks = new Map(Object.values(PATCHES).map(outline => [outline, new Map()]));
+function mask(outline, x, y, level) {
+  const cache = airportMasks.get(outline);
+  if (!cache) return patchSquare(outline, x, y, level);
+  const key = [level, x, y].join('/');
+  const pixels = cache.has(key) ? cache.get(key) : patchSquare(outline, x, y, level);
+  cache.delete(key);
+  cache.set(key, pixels);
+  if (cache.size > 16) cache.delete(cache.keys().next().value);
+  return pixels;
 }
 
 // The provider the globe asks for the squares of one outline.
@@ -125,7 +148,7 @@ export class PatchSquares {
   getTileCredits() {return undefined;}
   pickFeatures() {return undefined;}
   requestImage(x, y, level) {
-    const pixels = patchSquare(this.outline, x, y, level);
+    const pixels = mask(this.outline, x, y, level);
     return Promise.resolve(pixels ? {width: PATCH.size, height: PATCH.size, arrayBufferView: pixels} : this.empty);
   }
 }

@@ -12,7 +12,7 @@
   display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:0;padding:var(--adt-space-4)
 }
 /* The name, the line, the word: the same three in every one of them. */
-:is(.domain-arrival__name,#operations-loading-title,.studio-shell__loading .adt-loader__label){
+:is(.domain-arrival__name,#operations-loading-title,.loading-flight-name,.studio-shell__loading .adt-loader__label){
   margin:var(--under-art) 0 0;font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:28px;letter-spacing:-.01em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
 }
 :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.studio-shell__loading .adt-loader__bar){
@@ -36,12 +36,12 @@
   opacity:1;transition:opacity 240ms var(--adt-ease)}
 #loading[data-phase=leaving]{opacity:0;pointer-events:none}
 #loading[hidden]{display:none!important}
-/* The first script in index.html reveals the complete group after decoding the visible logo. The delayed fallback keeps
-   errors and retry reachable. */
-.loading-content{display:grid;justify-items:center;min-width:0;opacity:0;animation:loading-content-whole 1ms linear 4s forwards}
+/* A quick mark appears with the status. On a slow connection the status can stand on its own. */
+.loading-content{display:grid;justify-items:center;min-width:0;opacity:0;animation:loading-content-whole 1ms linear 420ms forwards}
 #loading[data-phase=error] .loading-content,.loading-content[data-ready=true]{opacity:1;animation:none}
 @keyframes loading-content-whole{to{opacity:1}}
 #loading-title{display:grid;align-content:end;width:min(380px,64vw);height:calc(var(--art) + var(--under-art) + 28px);margin:0;line-height:0}
+#loading-title[data-flight]{width:84vw;height:auto;justify-items:center}
 .loading-logo-light{display:var(--adt-logo-light-display,block)}
 .loading-logo-dark{display:var(--adt-logo-dark-display,none)}
 .loading-logo{display:block;width:100%;height:auto;object-fit:contain;opacity:0;animation:loading-logo-whole 1ms linear 4s forwards}
@@ -63,19 +63,34 @@
 /* The map stands finished behind its cover, and the cover dissolves over it (workspace_loading.js). By then the dialog is
    closed and no longer modal: the map can be used from the first moment it is seen. */
 #operations-loading[data-leaving]{z-index:100;opacity:0;pointer-events:none;transition:opacity 400ms ease-in-out}
-#operations-loading-aircraft{display:grid;place-items:center;width:84vw;height:var(--art)}
-#operations-loading-aircraft :is(img,canvas){max-width:100%;height:var(--art);object-fit:contain}
+:is(#operations-loading-aircraft,.loading-flight-art){display:grid;place-items:center;width:84vw;height:var(--art)}
+:is(#operations-loading-aircraft,.loading-flight-art) :is(img,canvas){max-width:100%;height:var(--art);object-fit:contain}
 /* No portrait of what is flown (the map of many flights, a slow line): the program's own aircraft. */
-#operations-loading-aircraft:empty{background:url("./shell/branding/domains/uam.webp") center / contain no-repeat}
+:is(#operations-loading-aircraft,.loading-flight-art):empty{background:url("./shell/branding/domains/uam.webp") center / contain no-repeat}
 #operations-loading[data-workspace=drone] #operations-loading-aircraft:empty{background-image:url("./shell/branding/rotors/drone_camera.webp")}
 #operations-loading[data-workspace=drone][data-runway=true] #operations-loading-aircraft:empty{background-image:url("./shell/branding/domains/uam.webp")}
 /* How much is left is not known: the line only says that something moves. */
-.operations-loading-bar:not([aria-valuenow])::after{width:40%;animation:adt-loader-sweep 1.2s ease-in-out infinite alternate}
+:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
+  width:40%;animation:adt-loader-sweep 1.2s ease-in-out infinite alternate;transition:none
+}
 #operations-loading .operations-loading-bar[hidden]{display:block;visibility:hidden}
 #operations-loading[data-failed] #operations-loading-label{color:var(--adt-color-status-danger)}
 
 /* ---- A studio page, in the page's own place under the bar ---- */
 .studio-shell__loading .adt-loader{width:100%;height:100%}
+.studio-shell__loading .adt-loader__bar[aria-valuenow]::after{animation:none;width:var(--loading-progress);margin:0}
+/* Transfers and driver work can hold the same step for seconds. Only
+   the completed part softens. Its length still comes from actual work. */
+:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,#operations-loading[open] .operations-loading-bar,.studio-shell__loading .adt-loader__bar)[aria-valuenow]:not([aria-valuenow="0"],[aria-valuenow="100"])::after{
+  animation:adt-loader-breathe 1.6s ease-in-out .8s infinite alternate-reverse
+}
+/* The clock can be narrow on a phone. Its line stays within its own width. */
+.adt-loader__bar.adt-loader__bar--compact{position:absolute;inset:auto 0 -3px;width:100%;height:2px;pointer-events:none}
+.adt-loader__bar--compact[hidden]{display:none}
+.adt-loader__bar--compact[aria-valuenow]::after{animation:none;width:var(--models-ready,var(--loading-progress));margin:0}
+@media(prefers-reduced-motion:no-preference){
+  .adt-loader__bar--compact[aria-valuenow]::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
+}
 .studio-shell__loading .workspace-approach{display:grid;place-items:end center;height:var(--art)}
 .studio-shell__loading .adt-loader__mark{width:72px;height:72px;color:var(--adt-color-accent)}
 
@@ -109,7 +124,7 @@
     0%,100%{rotate:-2.6deg}
     50%{rotate:2.6deg}
   }
-  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar[aria-valuenow])::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
+  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar[aria-valuenow],.studio-shell__loading .adt-loader__bar[aria-valuenow])::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
 
   /* Use the same cues at card and full size: the drawing is traced, the aircraft banks before its horizon, or cruises. */
   .domain-arrival[data-domain=flight_design]:has(.kp2-drafting) .domain-arrival__art,
@@ -154,7 +169,9 @@
   /* Match LoadingScreen's shorter hand-over. */
   #loading{transition:opacity 80ms ease}
   /* Still moving, in place: a loading screen that stands perfectly still reads as one that has stopped. */
-  .operations-loading-bar:not([aria-valuenow])::after{animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto}
+  :is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
+    animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto
+  }
 }
 @media(max-height:480px){:is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){--under-art:12px;--foot:48px}}
 @media(forced-colors:active){

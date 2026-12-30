@@ -1,4 +1,6 @@
 import {iconNode} from './icons.js';
+import {loadingWord} from '../loading.js';
+import {DOMAIN_LOADING_WORDS} from './domain_loading.js';
 import {studioBrand} from './studio_brand.js';
 import {StudioToolbar} from './studio_toolbar.js';
 import {workspaceIcon,workspaceLabel,pageBack,pageTitle} from '../domains/workspace_tasks.js';
@@ -23,8 +25,8 @@ export class StudioShell{
   // closes a page that holds too much (visualization/memory_class.js), is given one: the page in hand.
   // onSelect: a page with steps of its own (설계) turned to another of its solution's items.
   constructor({document=globalThis.document,root,directory=null,pages={},sidebar=()=>null,onBack=()=>{},onOpen=()=>{},onSelect=()=>{},onClose=()=>{},keep=Infinity}){
-    Object.assign(this,{document,root,directory,pages,sidebar,onBack,onOpen,onSelect,onClose});
-    this.keep=Number.isFinite(keep)?Math.max(1,Math.floor(keep)):Infinity;
+    Object.assign(this,{document,root});
+    this.configure({directory,pages,sidebar,onBack,onOpen,onSelect,onClose,keep});
     this.title=root.querySelector('[data-studio-title]');this.body=root.querySelector('[data-studio-body]');
     this.back=root.querySelector('[data-studio-back]');
     // One bar for the frame and the page (DESIGN.md "바깥과 안"): a page's views stand beside the title, its
@@ -53,6 +55,11 @@ export class StudioShell{
     this.document.addEventListener?.('aerodt-theme',this.themeChanged);
     // Keys typed in a studio never reach the map shortcuts behind it.
     root.addEventListener?.('keydown',event=>event.stopPropagation());
+  }
+  configure({directory,pages,sidebar,onBack,onOpen,onSelect,onClose,keep}){
+    Object.assign(this,{directory,pages,sidebar,onBack,onOpen,onSelect,onClose});
+    this.keep=Number.isFinite(keep)?Math.max(1,Math.floor(keep)):Infinity;
+    return this;
   }
   get isOpen(){return this.root.hidden===false;}
   focusPage(){
@@ -189,6 +196,7 @@ export class StudioShell{
       sidebar:{fill:node=>this.sidebar()?.fill(node),badge:(page,mark)=>this.sidebar()?.badge(page,mark)},
       paint:()=>{if(this.current===item.opens&&this.opened.get(item.opens)?.host===host)this.paintFrame();}});
     host.studioFrame={...frame,views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,select:id=>this.select(item.opens,id),
+      loadingWords:DOMAIN_LOADING_WORDS[this.language],
       scene:()=>{host.dataset.layout='scene';if(this.current===item.opens)this.paintLayout();}};
     // `domain` is the part the page is kept for (shell/home_domain.js), as the operator moves between the cards.
     entry={host,bar,frame,studio:null,loading:null,domain:partOf(solution,item),owner};this.opened.set(item.opens,entry);
@@ -199,6 +207,19 @@ export class StudioShell{
     // In that case compose the actual page behind it, including the first render.
     const loader=options.covered?null:this.loader(item);
     if(loader){host.dataset.loading='';host.append(loader);}
+    const track=loader?.querySelector('.adt-loader__bar'),status=loader?.querySelector('.adt-loader__status');
+    let shown=0;
+    const advance=host.studioFrame.loadProgress=(share,words)=>{
+      if(host.studioFrame.loadProgress!==advance||this.opened.get(item.opens)!==entry||!Number.isFinite(share))return;
+      if(share<shown)return;
+      shown=Math.min(1,share);
+      if(sight())options.onProgress?.(shown,words);
+      if(!track)return;
+      const value=Math.floor(shown*100);
+      track.setAttribute('aria-valuenow',String(value));
+      track.style.setProperty('--loading-progress',value+'%');
+      if(words&&status)status.textContent=loadingWord(words);
+    };
     const settle=()=>{
       if(this.opened.get(item.opens)!==entry)return;
       // The page is there: it is heard arriving as its cover goes (shell/sound).
@@ -208,11 +229,16 @@ export class StudioShell{
       const remove=()=>{loader.remove();delete host.dataset.loading;};
       if(this.document.defaultView?.setTimeout)this.document.defaultView.setTimeout(remove,220);else remove();
     };
-    entry.loading=Promise.resolve().then(()=>this.pages[item.opens](host,item,initialModel)).then(studio=>{
-      settle();
+    entry.loading=Promise.resolve().then(()=>this.pages[item.opens](host,item,initialModel)).then(async studio=>{
       if(this.opened.get(item.opens)!==entry){studio?.destroy?.();return null;}
       entry.studio=studio;
       if(this.current!==item.opens)studio?.deactivate?.();
+      // A renderer can return its controls before its first model is drawn.
+      const shown=await studio?.firstView;
+      if(this.opened.get(item.opens)!==entry)return null;
+      if(shown!==false)advance(1);
+      host.studioFrame.loadProgress=null;
+      settle();
       return studio;
     }).catch(error=>{
       loader?.remove?.();
@@ -256,6 +282,7 @@ export class StudioShell{
     const label=d.createElement('p');label.className='adt-loader__label';label.textContent=name;
     const status=d.createElement('span');status.className='adt-loader__status';status.textContent=this.words.preparing;
     const bar=d.createElement('div');bar.className='adt-loader__bar';
+    bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',name);
     const ring=d.createElement('div');ring.className='workspace-approach';ring.setAttribute('aria-hidden','true');
     if(mark)ring.append(mark);
     inner.append(ring,label,bar,status);box.append(inner);
@@ -289,6 +316,7 @@ export class StudioShell{
   }
   // A kept page let go: destroyed, its page and its slots in the bar removed.
   drop(key,entry){
+    if(entry.host.studioFrame)entry.host.studioFrame.loadProgress=null;
     this.opened.delete(key);entry.studio?.destroy?.();entry.frame?.release();entry.host.remove();entry.bar?.views.remove?.();entry.bar?.tools.remove?.();
   }
   // One kept page let go by name, so that the next visit makes it anew (a design handed over is read as it starts).

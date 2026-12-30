@@ -853,6 +853,14 @@ export class EntityScene {
   // Every frame: finished anchors are put aside, and the work on the others stops while a hand moves the map.
   settleWarmAssets(now) {
     const aside=this.modelsMoving===true||Boolean(this.pickedOnItsWay());
+    // These are hidden copies for a later close-up. Visible models still
+    // load normally, even when the first regional map is under its cover.
+    if(this.anchorsDeferred&&!aside&&!this.deferAnchors?.()){
+      this.anchorsDeferred=false;
+      for(const item of this.items.values()){
+        if(item.entity.kind==='uam'&&item.entity.source==='scenario')this.warmAsset(item.assetId);
+      }
+    }
     for(const entry of this.warmed?.values()??[])this.settleWarmAsset(entry,now,aside);
     for(const entry of this.rigs?.values()??[])this.settleWarmAsset(entry,now,aside);
     this.prepareRigs(now);
@@ -946,7 +954,11 @@ export class EntityScene {
       if(!item){const position=C.Cartesian3.fromArray(sample.entity.position_ecef_m);
         item={position,lod:'hidden',model:null,loading:false,failed:false,label:null,
           point:layer.points.add({id,position,pixelSize:3,color:this.colors[scheduled(sample.entity)?'scheduled':sample.entity.kind],outlineWidth:0,show:false})};this.items.set(id,item);
-        if(sample.entity.kind==='uam' && sample.entity.source==='scenario')this.warmAsset(displayAssetId(sample.entity,this.assets));}
+        if(sample.entity.kind==='uam' && sample.entity.source==='scenario'){
+          if(this.deferAnchors?.())this.anchorsDeferred=true;
+          else this.warmAsset(displayAssetId(sample.entity,this.assets));
+        }
+      }
       item.entity=sample.entity;
       if(item.label){const text=this.labelText(item,layer);
         if(item.label.text!==text)item.label.text=text;item.label.show=Boolean(text)&&!item.labelOccluded;}

@@ -45,6 +45,19 @@ test('Aircraft Design keeps its drawing and entry time across a reload',()=>{
   }
 });
 
+test('an arrival reports that it is working before modules load, without inventing a percentage',()=>{
+  for(const language of ['ko','en']){
+    const {stage}=firstPaint(undefined,{hash:'#/cinema',language});
+    assert.equal(stage.children[3].textContent,language==='en'?'Loading the workspace':'작업 화면 불러오는 중');
+    assert.equal(stage.children[2].getAttribute('aria-valuenow'),null);
+  }
+  const css=read('loading.css');
+  for(const target of ['#loading-progress','.domain-arrival__progress']){
+    assert.ok(css.split('}').some(rule=>rule.includes(target)&&rule.includes('adt-loader-sweep')));
+    assert.ok(css.split('}').some(rule=>rule.includes(target)&&rule.includes('adt-loader-breathe')));
+  }
+});
+
 test('Cinema has one initial cover on card and direct viewer routes',()=>{
   for(const hash of ['#/cinema','#/library/cinema','#/library/cinema/viewer']){
     const {stage,placed}=firstPaint(undefined,{hash});
