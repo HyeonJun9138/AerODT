@@ -1100,5 +1100,19 @@
       "Instrument text and scales stay sharper when zoomed in, and switch and button labels are easier to read.",
       "Reduced diagonal patterns on vertiport lounge walls as the pilot turns the view."
     ]
+  },
+  {
+    "ko": [
+      "시야를 돌리거나 강 위를 날 때 강물과 먼 건물에 남아 있던 떨림을 절반 정도로 줄임, 멀리 있는 아파트 벽의 번쩍임도 없앰",
+      "시야를 움직이기 시작하거나 멈출 때 먼 산과 땅의 모양이 바뀌던 것을 없앰",
+      "강물에 비친 나무와 건물이 점으로 부서지지 않고 한 덩어리로 비침, 밤의 불빛도 같음",
+      "다른 곳으로 옮겨 도시를 불러온 뒤 낮아진 채 남던 화면 해상도를 원래대로 되돌림"
+    ],
+    "en": [
+      "The river and far buildings shimmer about half as much while the view turns or flies low, and far house fronts no longer flash",
+      "Far mountains and the ground no longer change when the view starts to move or stops",
+      "Trees and houses are mirrored in the river as one picture instead of scattered points, and so are the lights at night",
+      "The map's resolution comes back after it was lowered while the city of another place loaded"
+    ]
   }
 ]

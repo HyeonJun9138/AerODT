@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DisplayResolution, displayProfile} from '../../../visualization/web/display_resolution.js';
+import {DisplayResolution, LOADING_MS, LOADING_TILES, RISES, RISE_AFTER_MS, RISE_HELD_MS, displayProfile} from '../../../visualization/web/display_resolution.js';
 import {FrameTiming} from '../../../visualization/web/frame_timing.js';
 
 // The startup sample grades an almost empty globe. A display that looked quick
@@ -399,3 +399,79 @@ test('a change the person makes, or a new window size, settles at once whatever 
   d.display.setMode('sharp'); assert.equal(d.display.lean, false); assert.equal(d.viewer.scene.msaaSamples, 4);
 });
 
+// Frames at the pace of the display, as a person sees them: thirty a second.
+const PACED = {samples: 40, p50Ms: 33, p75Ms: 34, frame: 1000 / 30, cpuMs: 12};
+
+test('what was given up comes back once the card has shown that there is room for it, and then the finest grade', () => {
+  const {display} = resolution({tier: 'constrained'});
+  assert.equal(display.lean, true); const small = display.profile.renderWidth;
+  // Six milliseconds for a quarter of the pixels with one sample.
+  let now = timed({display, ms: () => 3, seconds: RISE_AFTER_MS / 1000 - 1, ...PACED});
+  assert.equal(display.tier, 'constrained', 'a moment is not room');
+  now = timed({display, ms: () => 3, seconds: 3, from: now, ...PACED});
+  assert.equal(display.tier, 'balanced'); assert.equal(display.lean, false); assert.equal(display.profile.msaa, 2);
+  assert.ok(display.profile.renderWidth > small * 1.3);
+  now = timed({display, ms: () => 8, seconds: 8, from: now, ...PACED});
+  assert.equal(display.tier, 'fast', 'a start sample cannot tell a display that shows thirty a second how quick it is');
+  timed({display, ms: () => 12, seconds: 40, from: now, ...PACED}); assert.equal(display.tier, 'fast');
+  // The second sample alone as well.
+  const one = resolution({tier: 'balanced'}).display; one.oneSample = true; one.refresh({notify: false}); assert.equal(one.profile.msaa, 1);
+  timed({display: one, ms: () => 6, seconds: 7, ...PACED}); assert.equal(one.profile.msaa, 2);
+});
+
+test('nothing comes back without room, without a clock, on a phone, or against the word of the operator', () => {
+  const kept = (what, display) => assert.deepEqual([display.tier, display.lean], ['constrained', true], what);
+  const after = (rest, {ms = 3, touch = false, mode} = {}) => {
+    const {display} = resolution({tier: 'constrained', ...mode && {mode}});
+    if (touch) display.profile = {...display.profile, touch: true};
+    timed({display, ms: () => ms, seconds: 30, ...PACED, ...rest}); return display;
+  };
+  kept('a card that needs half of a frame for a quarter of the pixels', after({}, {ms: 16}));
+  kept('frames that miss the pace now and then', after({p75Ms: 48}));
+  kept('a main thread that has no time for the layers', after({cpuMs: 29}));
+  kept('no clock', after({timed: false}));
+  kept('a phone', after({}, {touch: true}));
+  kept('a camera that flies on its own', after({scripted: true}));
+  assert.equal(after({}, {mode: 'efficient'}).mode, 'efficient');
+  // A second without room does not start the count again, three out of every six do.
+  const busy = resolution({tier: 'constrained'}).display;
+  let now = 0;
+  for (let k = 0; k < 4; k++) {now = timed({display: busy, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: busy, ms: () => 3, seconds: .5, from: now, ...PACED, p75Ms: 48});}
+  assert.equal(busy.tier, 'balanced');
+  const late = resolution({tier: 'constrained'}).display; now = 0;
+  for (let k = 0; k < 6; k++) {now = timed({display: late, ms: () => 3, seconds: 3, from: now, ...PACED}); now = timed({display: late, ms: () => 3, seconds: 3, from: now, ...PACED, p75Ms: 48});}
+  kept('late half of the time', late);
+});
+
+test('a display that loses it again soon after does not swing for the rest of the session', () => {
+  const {display} = resolution({tier: 'constrained'});
+  let now = 0, rose = 0;
+  // The layers that come back cost its main thread more than it has, whatever the card says.
+  for (let k = 0; k < 12; k++) {
+    now = timed({display, ms: () => 3, seconds: 8, from: now, ...PACED});
+    if (!display.lean) {rose++; now = timed({display, ms: () => 3, seconds: 25, from: now, samples: 40, p50Ms: 70, p75Ms: 90, frame: 70, cpuMs: 65});}
+    assert.equal(display.lean, true);
+  }
+  assert.ok(rose >= 1 && rose <= RISES, `${rose} times`);
+  // One that held it for a minute and then loses it, to a denser view, may have it back as often as before.
+  const steady = resolution({tier: 'constrained'}).display;
+  now = timed({display: steady, ms: () => 3, seconds: 8, ...PACED}); steady.rises = 1;
+  now = timed({display: steady, ms: () => 8, seconds: RISE_HELD_MS / 1000 + 10, from: now, ...PACED});
+  timed({display: steady, ms: () => 60, seconds: 12, from: now}); assert.notEqual(steady.tier, 'fast'); assert.equal(steady.rises, RISES);
+});
+
+test('the frames of a quarter of a minute in which the city arrives do not grade the display', () => {
+  const late = {samples: 40, p50Ms: 95, p75Ms: 160, frame: 95, cpuMs: 90}, grade = (loading, seconds) => {
+    const {display} = resolution({tier: 'balanced'});
+    timed({display, ms: () => 6, seconds, ...late, loading}); return [display.tier, display.profile.msaa, display.lean];
+  };
+  assert.deepEqual(grade(LOADING_TILES + 40, LOADING_MS / 1000 - 1), ['balanced', 2, false]);
+  assert.notDeepEqual(grade(LOADING_TILES - 1, LOADING_MS / 1000 - 1), ['balanced', 2, false], 'the last few of a view that is there');
+  assert.notDeepEqual(grade(LOADING_TILES + 40, LOADING_MS / 1000 + 20), ['balanced', 2, false], 'and not for ever');
+  // Without a clock too, the older rule with the six seconds after it.
+  const {display} = resolution();
+  for (let now = 0; now < LOADING_MS; now += 1000) display.observe({...SLOW, now, loading: 90});
+  assert.equal(display.tier, 'fast');
+  for (let now = LOADING_MS; now < LOADING_MS + 8000; now += 1000) display.observe({...SLOW, now, loading: 0});
+  assert.equal(display.tier, 'constrained');
+});

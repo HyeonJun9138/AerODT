@@ -5,9 +5,9 @@
 // (Yeouido from 185 m, 2026-12-30). Neither the shadows nor the air had a part in it: a little more than half came from the
 // edges of the houses, the rest from the windows in their photographs. Twice the samples of a pixel took an eighth of it
 // away, reading the photographs over the whole pixel a tenth. Here each pixel of a moving view finds from its depth where its
-// place lay in the picture before, and what it met by chance becomes the mean of the last eight. Two thirds of the trembling
-// go, and less is left of it than in a picture drawn twice as fine each way. The contrast between neighbouring pixels falls
-// by a fifth to a quarter while the view moves, and part of that was the chance itself.
+// place lay in the picture before, and what it met by chance becomes the mean of the last twenty. Four fifths of the trembling
+// go, and far less is left of it than in a picture drawn twice as fine each way. The contrast between neighbouring pixels falls
+// by a third while the view moves, and part of that was the chance itself.
 //
 // The past is believed only as far as it looks like what lies round the pixel now, so a car that passes, an aircraft or a wall
 // that comes out from behind another leaves no ghost and keeps its own colours. The followed aircraft is looked for where it
@@ -24,13 +24,24 @@ import {ATMOSPHERE_STAGE,frontLayers,groundDepthCleared} from './atmosphere_pass
 import {STEADY_STAGE,carryBack,flown} from './flight_exposure.js';
 import {LOW_CLOUDS_STAGE} from './low_clouds.js';
 import {prelinkViewport} from './parallel_shader_compile.js';
+import {MIRRORED_AT,MIRRORED_BELOW,MIRRORED_FROM_M,MIRRORED_STEP} from './water_surface.js';
 
 // How much of a pixel comes from the past, how far it may be from what lies round the pixel (standard deviations), and how
-// strongly it is read: 0.5 is the usual curve through four texels, which would leave a slow pan softer picture by picture.
-export const KEEP=.87,ROOM=1.25,CRISP=.9;
+// strongly it is read: 0.5 is the usual curve through four texels, which leaves a slow pan softer picture by picture. A
+// stronger curve gives that back but carries the trembling on as well: with 0.9 the far city and the river kept twice as much
+// of it (2026-12-31, "아직도 남아있어"). So what is new in a pixel is lifted from what lies round it instead (LIFT), of which the
+// mean of twenty pictures takes the chance out again.
+export const KEEP=.95,ROOM=1.25,CRISP=.5,LIFT=1;
 // How far beyond that the past stops being believed at all, in brightness and hue taken together (1: black to white). Over a
 // road full of cars this leaves 97 parts in a hundred of each instead of 89, and the houses tremble no more for it.
 const STRANGE=['.02','.1'];
+// Far off, what lies round the pixel now is itself a chance: the walls of a stepped house front are a pixel or two wide there,
+// and nine pixels of it were all in the shade in one picture and all in the light in the next. Held to them, the past was
+// given up in every second picture and the front flashed. So beyond FAR (m, where it begins and where it is whole) the past is
+// kept as it is until it has been too bright, or too dark, for some pictures on end: by chance it is now one and now the other.
+// The streets have no cars that far (street_traffic.js), and each pixel of the past says beside its colour how far off it was
+// (an aircraft before the city is no wall of it) and how it stood with the doubt.
+const FAR=['900.','1300.'],DOUBT=Object.freeze({step:'2.',most:'7.',gone:['4.','6.']});
 // How many of the things that go their own way a picture is told of: the largest on the screen, and none below so many pixels
 // or that goes along by less than such a part of one.
 const MOVERS=24,SMALL=3,STILL=.08;
@@ -68,7 +79,7 @@ vec3 together(vec3 y){float a=y.x-y.z;return vec3(a+y.y,y.x+y.z,a-y.y);}
 // A cubic through sixteen texels of the past, in five reads: the corners weigh next to nothing.
 vec3 pastAt(vec2 at){
   vec2 size=vec2(textureSize(u_past,0)),p=at*size,c=floor(p-.5)+.5,f=p-c,f2=f*f,f3=f2*f;
-  const float k=${CRISP};
+  const float k=${CRISP.toFixed(2)};
   vec2 a=k*(2.*f2-f3-f),b=(2.-k)*f3+(k-3.)*f2+1.,d=k*(f3-f2),e=1.-a-d;
   vec2 low=(c-1.)/size,mid=(c+(e-b)/e)/size,high=(c+2.)/size;
   vec4 sum=vec4(textureLod(u_past,vec2(mid.x,low.y),0.).rgb,1.)*e.x*a.y+vec4(textureLod(u_past,vec2(low.x,mid.y),0.).rgb,1.)*a.x*e.y
@@ -77,6 +88,9 @@ vec3 pastAt(vec2 at){
   return max(sum.rgb/sum.a,0.);
 }
 float unlike(vec3 a,vec3 b){return dot(abs(a-b),vec3(1.));}
+// A distance in eighths of a doubling, from four metres on. With a doubt of 7 either way that is a whole number under 2,048,
+// which half a float holds to the last digit.
+float reach(float metres){return clamp((log2(max(metres,4.))-2.)*8.,0.,124.);}
 bool inside(vec2 at){return all(greaterThan(at,vec2(0.)))&&all(lessThan(at,vec2(1.)));}
 void main(){
   vec2 at=v_textureCoordinates,texel=1./czm_viewport.zw;
@@ -102,7 +116,7 @@ void main(){
   if(own<.9999999&&abs(u_up.z)<.99999&&(level.x&&level.y||level.z&&level.w||level.x&&level.z||level.y&&level.w))return;
   float keep=u_steady.x*smoothstep(.1,.45,clear);
   if(keep<=0.)return;
-  bool sky=raw>=.9999999;
+  bool sky=raw>=.9999999,aside=false;
   vec3 ec=eyePlace(on,raw);
   vec4 then=sky?vec4(ec/-ec.z,0.):vec4(ec,1.);
   if(!sky){
@@ -112,11 +126,13 @@ void main(){
       if(float(i)>=u_up.w)break;
       vec3 off=ec-u_movers[i].xyz;
       float far=dot(off,off)/(u_movers[i].w*u_movers[i].w);
-      if(far<closest&&dot(off,u_up.xyz)>u_ways[i].w){closest=far;then.xyz=ec+u_ways[i].xyz;}
+      if(far<closest&&dot(off,u_up.xyz)>u_ways[i].w){closest=far;aside=true;then.xyz=ec+u_ways[i].xyz;}
     }
   }
   vec4 was=u_before*then;
   if(was.w<=0.)return;
+  vec3 place=own>=.9999999?vec3(0.,0.,-1e9):eyePlace(at,own);
+  float told=floor(reach(-place.z)),doubt=0.;
   vec2 from=at+.5+.5*was.xy/was.w-on;
   vec3 c=apart(here.rgb),mean=c,square=c*c,low=c,high=c;
   for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
@@ -125,7 +141,7 @@ void main(){
     mean+=q;square+=q*q;low=min(low,q);high=max(high,q);
   }
   mean/=9.;
-  vec3 room=${ROOM}*sqrt(max(square/9.-mean*mean,0.));
+  vec3 room=${ROOM.toFixed(2)}*sqrt(max(square/9.-mean*mean,0.));
   low=max(low,mean-room);high=min(high,mean+room);
   bool known=inside(from);
   vec3 past=known?apart(pastAt(from)):c;
@@ -143,12 +159,40 @@ void main(){
       }
     }
   }
+  if(here.a<${MIRRORED_BELOW}&&own<.9999999){
+    // Water that shows the far bank (water_surface.js waterTold): the bank goes by as its image does, the waves with the water.
+    vec3 wet=eyePlace(at,own);
+    vec4 image=u_before*vec4(wet*(1.+${MIRRORED_FROM_M}.*exp2((here.a-${MIRRORED_AT})/${MIRRORED_STEP})/max(length(wet),1.)),1.);
+    vec2 other=.5+.5*image.xy/max(image.w,1e-6);
+    if(image.w>0.&&inside(other)){
+      vec3 mirrored=apart(pastAt(other));
+      if(!known||.7*unlike(mirrored,mean)<unlike(past,mean))past=mirrored;
+      known=true;
+    }
+  }
   if(!known)return;
   // What was there may be in any colour found round the pixel now. What is far from all of them was something else: a car
   // drives by, and believed even as far as that allows its paint would fade into the road.
   vec3 kept=clamp(past,low,high);
-  keep*=1.-smoothstep(${STRANGE[0]},${STRANGE[1]},unlike(past,kept));
-  out_FragColor=vec4(together(mix(c,kept,keep)),here.a);
+  float off=unlike(past,kept),trust=sky||near>0.||aside?0.:smoothstep(${FAR[0]},${FAR[1]},-ec.z);
+  if(trust>0.){
+    ivec2 size=textureSize(u_past,0);
+    float before=inside(from)?texelFetch(u_past,min(ivec2(from*vec2(size)),size-1),0).a:0.,there=floor(before/16.);
+    vec2 due=vec2(reach((u_before*vec4(place,1.)).w),reach(was.w))-there;
+    // The same thing at the same place, or it is no past of this one.
+    if(before<2.||min(abs(due.x-.5),abs(due.y-.5))>.85)trust=0.;
+    else{
+      doubt=before-16.*there-${DOUBT.most};
+      vec3 by=past-kept;
+      float way=abs(by.y)>abs(by.z)?by.y:by.z;
+      if(abs(by.x)>=abs(way))way=by.x;
+      doubt=off>${STRANGE[0]}?clamp(doubt+${DOUBT.step}*sign(way),-${DOUBT.most},${DOUBT.most}):trunc(.5*doubt);
+      trust*=1.-smoothstep(${DOUBT.gone[0]},${DOUBT.gone[1]},abs(doubt));
+    }
+  }
+  keep*=1.-(1.-trust)*smoothstep(${STRANGE[0]},${STRANGE[1]},off);
+  kept=mix(kept,past,trust);
+  out_FragColor=vec4(max(together(mix(c+${LIFT.toFixed(2)}*keep*(c-mean),kept,keep)),0.),16.*told+${DOUBT.most}+doubt);
 }`;
 
 // The share of the past in a view that has stood still for so long (ms): all of it while it moves, then gently none.

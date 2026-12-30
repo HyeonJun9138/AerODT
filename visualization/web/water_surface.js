@@ -16,6 +16,17 @@
 // current, the largest fast enough to be seen going by from the height at which they are looked at.
 import {WATER_WAKE_GLSL} from './water_wakes.js';
 import {DETAIL_MAP_SIZE} from './detail_map.js';
+import {handheld} from './memory_class.js';
+
+// Low over a river a pixel covers ten times as much of it along the glance as across. A map read as if it covered a
+// square there gives every row of pixels another wave, and the river flickers with each turn of the view. So the card
+// reads it over the whole of the long pixel (detail_map.js lets it take up to eight places), except on a phone.
+const LONG=!handheld();
+
+// What the water shows of the far bank goes by as the image of it does, which lies as deep below the surface as the bank
+// stands behind it. The pass that carries the pictures before on (steady_picture.js) is told how far that is by the opacity
+// of the pixel, which nothing else reads after this one: 4 m at the first, twice as far with every so much more of it.
+export const MIRRORED_FROM_M=4,MIRRORED_AT=.04,MIRRORED_STEP=.036,MIRRORED_BELOW=.42;
 
 export const WAVE_TILT=.156;
 export const WATER_WAYS=20;
@@ -26,11 +37,19 @@ export const WATER_SURFACE_GLSL=`
 // What of the surface is left of this pixel once: tilt east and north, tilt too fine to draw
 // (its variance), and the wind on this patch of water (1 is usual).
 vec4 waterWaves=vec4(0.,0.,.012,1.);
+float waterRough=.012;            // the variance of all its tilt, drawn or not
 float waveKept(float repeatM,float pixel){return 1./(1.+max(0.,pixel*512./repeatM-1.)*.125);}
-// The tilt of one size of wave, in units of its own usual tilt. Read a little finer than a pixel: the
+${LONG?`mat2 waterFoot=mat2(1.,0.,0.,1.);  // what a pixel covers of the water, across the glance and along it, metres
+mat2 waterTurn=mat2(1.,0.,0.,1.);  // from the ground's axes to those of the pattern being read
+vec4 detailOver(vec2 metres,float repeatM,mat2 turn,float least){
+  vec2 a=turn*waterFoot[0]/repeatM,b=turn*waterFoot[1]/repeatM;
+  least/=repeatM;
+  return textureGrad(u_detailMap,metres/repeatM,a*max(1.,least/max(length(a),1.e-6)),b*max(1.,least/max(length(b),1.e-6)));
+}
+`:''}// The tilt of one size of wave, in units of its own usual tilt. Read a little finer than a pixel: the
 // skin of the water is what tells it from painted ground.
-vec2 waveTilt(vec2 metres,float repeatM,float pixel){
-  return (detailAt(metres,repeatM,pixel*.7).rg-.5)*vec2(${(1/WAVE_TILT).toFixed(3)},8.2);
+vec2 waveTilt(vec2 metres,float repeatM,float pixel,mat2 turn){
+  return (${LONG?'detailOver(metres,repeatM,transpose(turn)*waterTurn,0.)':'detailAt(metres,repeatM,pixel*.7)'}.rg-.5)*vec2(${(1/WAVE_TILT).toFixed(3)},8.2);
 }
 // What the current has drawn on the water, of one size and along one heading: x lines of smoother
 // (positive) and rougher water, y the boils and eddies that drift with them, a little slower, push the lines
@@ -38,21 +57,28 @@ vec2 waveTilt(vec2 metres,float repeatM,float pixel){
 vec2 waterRun(vec2 q,float repeatM,float pixel,float time){
   q.x-=time*repeatM*${RUN_PACE};
   float broad=repeatM*1.7,eddy=q.x+time*repeatM*${(RUN_PACE*.18).toFixed(5)};
-  float boil=(detailAt(vec2(.31*eddy+.17*q.y,q.y)+broad*vec2(.31,.57),broad,max(pixel,broad*.026)).a-.547)*5.;
+  vec2 at=vec2(.31*eddy+.17*q.y,q.y)+broad*vec2(.31,.57);
+  float boil=(${LONG?'detailOver(at,broad,mat2(.31,0.,.17,1.)*waterTurn,broad*.026)':'detailAt(at,broad,max(pixel,broad*.026))'}.a-.547)*5.;
   q.y+=repeatM*.015*boil;
   // Every line leans a little against its map, so that the next repeat across the river is another one.
-  float line=(detailAt(vec2(.17*q.x+.31*q.y,q.y),repeatM,max(pixel,repeatM*.0062)).g-.5)*10.5;
+  at=vec2(.17*q.x+.31*q.y,q.y);
+  float line=(${LONG?'detailOver(at,repeatM,mat2(.17,0.,.31,1.)*waterTurn,repeatM*.0062)':'detailAt(at,repeatM,max(pixel,repeatM*.0062))'}.g-.5)*10.5;
   return vec2(line*(1.+.30*boil),boil);
 }
 vec2 waterDrift=vec2(0.);         // the two for this pixel, about -1.5 to 1.5
+float waterBehind=0.;             // how far behind the water stands what it shows here, metres (0: the sky)
+float waterTold(float opacity){
+  return waterBehind>0.?${MIRRORED_AT}+${MIRRORED_STEP}*clamp(log2(waterBehind/${MIRRORED_FROM_M}.),0.,10.):max(opacity,${MIRRORED_BELOW+.01});
+}
 vec4 waterFoam=vec4(0.);          // of a ship's wake: white water, churned water, how much it stills the ripples
 // Waves of one heading: ripples of half a metre, chop of two or three metres, waves of ten.
 vec2 waterChop(vec2 p,float time,vec3 kept,float ample,float pixel){
+  const mat2 a=mat2(.97,.24,-.24,.97),b=mat2(.93,-.37,.37,.93),c=mat2(.98,.17,-.17,.98);
   vec2 tilt=vec2(0.);
-  if(kept.x>.12)tilt+=.62*waveTilt(p-vec2(time*1.15,0.),3.1,pixel);
-  if(kept.y>.12)tilt+=.47*(waveTilt(p*mat2(.97,.24,-.24,.97)-vec2(time*2.1,time*.21),13.,pixel)
-    +waveTilt(p*mat2(.93,-.37,.37,.93)-vec2(time*2.,0.)+vec2(5.7,2.9),17.3,pixel));
-  if(kept.z>.08&&ample>0.)tilt+=ample*waveTilt(p*mat2(.98,.17,-.17,.98)-vec2(time*4.,0.),53.,pixel)*.42;
+  if(kept.x>.12)tilt+=.62*waveTilt(p-vec2(time*1.15,0.),3.1,pixel,mat2(1.));
+  if(kept.y>.12)tilt+=.47*(waveTilt(p*a-vec2(time*2.1,time*.21),13.,pixel,a)
+    +waveTilt(p*b-vec2(time*2.,0.)+vec2(5.7,2.9),17.3,pixel,b));
+  if(kept.z>.08&&ample>0.)tilt+=ample*waveTilt(p*c-vec2(time*4.,0.),53.,pixel,c)*.42;
   return tilt;
 }
 ${WATER_WAKE_GLSL}
@@ -61,6 +87,7 @@ ${WATER_WAKE_GLSL}
 void waterWay(vec2 site,vec2 to,float heading,float share,float time,vec3 kept,float ample,float pixel,float low,float next,float shown,inout vec2 tilt){
   if(share>.01){
     mat2 frame=mat2(to,vec2(-to.y,to.x));
+    ${LONG?'waterTurn=transpose(frame);':''}
     vec2 p=site*frame+vec2(311.,127.)*heading;
     tilt+=share*(frame*waterChop(p,time,kept,ample,pixel));
     if(shown>0.){
@@ -99,6 +126,7 @@ void waterMotion(vec2 site,float pixel,float d,vec4 here,float shallows){
   waterWay(site,vec2(cos((first+1.)*wedge),sin((first+1.)*wedge)),mod(first+1.,${WATER_WAYS}.),shares.y,time,kept,ample,pixel,low,next,shownRuns,tilt);
   if(shares.z>.01){
     mat2 frame=mat2(axis,vec2(-axis.y,axis.x));
+    ${LONG?'waterTurn=transpose(frame);':''}
     tilt+=shares.z*(frame*waterChop(site*frame,time,kept,ample,pixel));
   }
   // Two that do not know of each other take from each other's contrast where they meet.
@@ -121,7 +149,7 @@ void waterMotion(vec2 site,float pixel,float d,vec4 here,float shallows){
       tilt+=off/max(r,.02)*sin((r-front)*62.)*ring*.42*(1.-smoothstep(.02,.05,pixel));
     }
   }
-  waterWaves=vec4(tilt,max(.0007,energy*(1.-drawn)),force);
+  waterWaves=vec4(tilt,max(.0007,energy*(1.-drawn)),force);waterRough=max(.0007,energy);
   waterFoam=vec4(0.);
   if(pixel<9.&&dot(u_wakes[0].zw,u_wakes[0].zw)>0.){
     shipWakes(site,pixel);
@@ -222,7 +250,17 @@ vec3 waterMirror(vec3 ec,vec3 r,float d,float sigma,vec3 haze,out float seen){
   if(behind>7.+.05*hit)return vec3(0.);
   vec2 edge=min(uv,1.-uv);
   seen=smoothstep(.002,.06,min(edge.x,edge.y));
-  // Waves draw a mirrored light out up and down, more the further it stands behind them. The reads
+  waterBehind=hit;
+${LONG?`  // Waves draw a mirrored light out up and down, more the further it stands behind them, and a little to the sides:
+  // read close enough together that nothing is seen twice, and from two rows, one beside the other.
+  float blur=clamp(.46*sigma*czm_projection[1][1]*hit/(hit+d),1.5/czm_viewport.w,.034),side=.10*blur*czm_viewport.w/czm_viewport.z;
+  vec3 sum=vec3(0.);
+  for(int i=-8;i<=8;i++){
+    float t=float(i)*.125;
+    vec3 c=textureLod(colorTexture,clamp(uv+vec2((i&1)==0?side:-side,t*blur),vec2(.001),vec2(.999)),0.).rgb;
+    sum+=c*c*(.0806-.0580*t*t);
+  }
+`:`  // Waves draw a mirrored light out up and down, more the further it stands behind them. The reads
   // are stirred, or a deck would be seen five times.
   float grain=waterStir(normalize(vec2(dot(r,u_east),dot(r,u_north))));
   float blur=clamp(.46*sigma*czm_projection[1][1]*hit/(hit+d),1.5/czm_viewport.w,.034);
@@ -232,7 +270,7 @@ vec3 waterMirror(vec3 ec,vec3 r,float d,float sigma,vec3 haze,out float seen){
     vec3 c=textureLod(colorTexture,clamp(at2,vec2(.001),vec2(.999)),0.).rgb;
     sum+=c*c*(i==0?.28:abs(i)==1?.22:.14);
   }
-  // The light has come through the air behind the water as well.
+`}  // The light has come through the air behind the water as well.
   return mix(sum,haze*haze,(1.-exp(-u_haze.x*hit))*u_haze.z);
 }
 
@@ -272,7 +310,10 @@ vec3 openWater(vec3 photo,vec3 ec,vec3 ray,vec3 haze,float d,inout vec4 survey){
   vec2 site=waterMetres(ray*d);
   float footprint=2.*d/max(1.,czm_viewport.w*czm_projection[1][1]);
   float pixel=footprint*min(3.6,inversesqrt(max(down,.02)));
-  waterMotion(site,pixel,d,here,survey.z);
+${LONG?`  vec2 ahead=normalize(vec2(dot(ray,u_east),dot(ray,u_north))+1.e-6);
+  float narrow=.7*pixel;
+  waterFoot=mat2(vec2(-ahead.y,ahead.x)*narrow,ahead*clamp(footprint/max(down,.01),narrow,mix(4.,8.,clamp(2.*u_waterCells.w-1.,0.,1.))*narrow));
+`:''}  waterMotion(site,pixel,d,here,survey.z);
   float rain=u_weather.z,snow=u_weather.w,cloud=u_climate.x;
   vec2 tilt=waterWaves.xy;
   float unseen=waterWaves.z,sigma=sqrt(unseen);
@@ -334,15 +375,21 @@ vec3 openWater(vec3 photo,vec3 ec,vec3 ray,vec3 haze,float d,inout vec4 survey){
     *(1.-smoothstep(mix(.08,.14,ample),mix(.17,.27,ample),down))*smoothstep(.05,.09,mirror);
   if(u_waterCells.w>0.&&share*mirror>.012&&wet>.2){
     float seen;
-    vec3 calm=normalize(up-(u_east*tilt.x+u_north*tilt.y)*mix(.6,.06,smoothstep(40.,620.,d)));
-    vec3 r=reflect(ray,calm);
+${LONG?`    // A wave bends what it mirrors only where it is larger than a pixel. Smaller ones, bent one by one, broke the far
+    // bank into points that were others in every picture of a flight: they draw it out instead (waterMirror). A little of
+    // it is left, or the crowns of the trees would show the steps they are sought in.
+    float bent=mix(.6,.12,smoothstep(.04,.30,pixel));
+    vec3 calm=normalize(up-(u_east*tilt.x+u_north*tilt.y)*bent);
+`:`    vec3 calm=normalize(up-(u_east*tilt.x+u_north*tilt.y)*mix(.6,.06,smoothstep(40.,620.,d)));
+`}    vec3 r=reflect(ray,calm);
     r+=up*max(0.,.012-dot(r,up));
-    vec3 city=waterMirror(ec,normalize(r),d,sigma,haze,seen);
+    vec3 city=waterMirror(ec,normalize(r),d,${LONG?'sqrt(mix(waterRough,unseen,bent*bent*2.78))':'sigma'},haze,seen);
     hidden=seen*smoothstep(.012,.05,share*mirror);
     seen*=share;
     // A rough surface mixes in the sky above the roofs.
     seen*=mix(.94,.55,smoothstep(.06,.2,sigma));
     seenIn=mix(sky,city,seen);
+    if(seen<.2)waterBehind=0.;
   }
   vec3 light=mix(body,seenIn,mirror);
   // The sun on facets too many to see: how many of them are tilted to send it here.

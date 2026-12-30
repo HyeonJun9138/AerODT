@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TerrainDetail} from '../../../visualization/web/terrain_detail.js';
+import {KEPT_GROUND,KeptGround,TerrainDetail} from '../../../visualization/web/terrain_detail.js';
 
 test('a long load queue raises the allowed error half a step at a time, never past the maximum',()=>{
  const detail=new TerrainDetail();
@@ -129,4 +129,59 @@ test('photo terrain refines progressively through a pause and resumes immediatel
  assert.equal(detail.navigationWeight(false,2000),0);
  detail.navigationWeight(true,2100);detail.reset();
  assert.equal(detail.navigationWeight(false,2116),0,'a new entry owns its initial detail');
+});
+
+// The engine's surface as far as the rule asks for it: pieces with a level, a distance and what is loaded below them.
+function surfaceRig(){
+ const provider={canRefine:tile=>tile.available!==false,getLevelMaximumGeometricError:level=>77067.34/2**level};
+ const scene={globe:{_surface:{tileProvider:provider,_lastSelectionFrameNumber:9}},camera:{frustum:{sseDenominator:1.1547}},
+  fog:{enabled:true,density:0,screenSpaceErrorFactor:4},drawingBufferHeight:1219,pixelRatio:1};
+ const child=state=>({state});
+ const tile=(level,distance,{loaded=[2,2,2,2],drawn=0,frame=9,available=true}={})=>({level,_distance:distance,available,_lastSelectionResult:drawn,_lastSelectionResultFrame:frame,
+  _southwestChild:child(loaded[0]),_southeastChild:child(loaded[1]),_northwestChild:child(loaded[2]),_northeastChild:child(loaded[3])});
+ const error=(level,distance)=>provider.getLevelMaximumGeometricError(level)*1219/(distance*1.1547);
+ return {scene,provider,tile,error,kept:new KeptGround(scene)};
+}
+
+test('a view that begins to move keeps the ground it has, and asks for new ground only coarsely',()=>{
+ const {provider,tile,error,kept}=surfaceRig(),far=7500,level=12,own=error(level,far);
+ assert.ok(own>2&&own<3.5,`a piece on the horizon a view at rest refines: ${own.toFixed(2)} pixels`);
+ assert.equal(kept.update(0,{error:0,rest:2}),false,'at rest the engine is left alone');
+ assert.equal(provider.canRefine(tile(level,far,{loaded:[2,2,0,2]})),true);
+ assert.equal(kept.update(33,{error:3.5,rest:2,haze:12,moving:true}),true);
+ assert.equal(provider.canRefine(tile(level,far)),true,'all four parts are there');
+ assert.equal(provider.canRefine(tile(level,far,{loaded:[2,1,2,2]})),false,'one of them would have to be fetched');
+ assert.equal(provider.canRefine(tile(level,far,{loaded:[2,1,2,2],drawn:3})),true,'but it was drawn as its parts a picture ago');
+ assert.equal(provider.canRefine(tile(level,far,{loaded:[2,1,2,2],drawn:3,frame:4})),false,'some time ago does not count');
+ assert.equal(provider.canRefine(tile(level,far/2,{loaded:[2,0,0,0]})),true,'what a view that moves needs is fetched as before');
+ assert.equal(provider.canRefine(tile(level,far/2,{available:false})),false,'and the provider still has the first word');
+ assert.equal(kept.update(66,{error:2,rest:2,moving:false}),false,'at rest again');
+ assert.equal(provider.canRefine(tile(level,far,{loaded:[2,0,2,2]})),true);
+});
+
+test('where pictures come late the near ground gives up first, the horizon after it, and both are tried again later',()=>{
+ const {provider,tile,error,kept}=surfaceRig(),near=()=>tile(14,1900),far=()=>tile(12,7500);
+ for(const [level,distance] of [[14,1900],[12,7500]])assert.ok(error(level,distance)>2&&error(level,distance)<3.5);
+ let now=0;const run=(ms,given)=>{let on=null;for(const end=now+ms;now<end;now+=33)on=kept.update(now,{error:3.5,rest:2,...given});return on;};
+ assert.equal(run(3000,{moving:true}),true,'pictures that come in time change nothing');
+ assert.equal(run(300,{moving:true,late:true}),true);assert.equal(kept.level,2,'nor does a short stumble');
+ run(400,{moving:true,late:true});assert.equal(kept.level,1);
+ assert.equal(provider.canRefine(near()),false,'the near ground is as coarse as it used to be');
+ assert.equal(provider.canRefine(far()),true,'the horizon stays');
+ assert.equal(run(600,{moving:true,late:true}),false);assert.equal(kept.level,0,'then everything is as it used to be');
+ run(KEPT_GROUND.againMs-5000,{moving:true});run(1000,{moving:false,error:2});assert.equal(kept.level,0,'never in the midst of a movement, and not before its time');
+ run(6000,{moving:false,error:2});assert.equal(kept.level,2,'tried again while the view rests');
+ run(1300,{moving:true,late:true});assert.equal(kept.level,0);run(KEPT_GROUND.againMs+5000,{moving:false,error:2});
+ assert.equal(kept.level,0,'the next time it waits twice as long');run(KEPT_GROUND.againMs,{moving:false,error:2});assert.equal(kept.level,2);
+});
+
+test('an engine that chooses its ground another way keeps the plain rule, and the map uses the rule for the hand alone',()=>{
+ const other=new KeptGround({globe:{_surface:{tileProvider:{}}}});
+ assert.equal(other.update(0,{error:3.5,rest:2,moving:true}),false);
+ assert.equal(new KeptGround({globe:{}}).update(0,{error:3.5,rest:2,moving:true}),false);
+ const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
+ assert.match(globe,/this\.keptGround=this\.handheld\?null:new KeptGround\(v\.scene\)/,'a phone draws less while it moves, as before');
+ assert.match(globe,/update\(now,\{error:flying\?0:motionFloor,rest,haze:hazeOver,moving,/,'a flight fetches as it goes');
+ assert.match(globe,/maximumScreenSpaceError=Math\.max\(rest,kept\?0:motionFloor,handFloor\)/);
+ assert.match(globe,/if\(kept\)hazeOver=0;/);assert.match(globe,/this\.world\?\.haze\(environment,height,hazeOver\)/);
 });

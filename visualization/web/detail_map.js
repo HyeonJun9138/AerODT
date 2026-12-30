@@ -7,6 +7,8 @@
 //   u_detailMap.r, .g   tilt of wind waves along and across the wind (.5 is level)
 //   u_detailMap.b       grain of open ground (mean .5)
 //   u_detailMap.a       tree crowns from above, bright on top
+import {handheld} from './memory_class.js';
+
 export const DETAIL_MAP_URL='/visual-assets/environment/surface_detail/detail.bin';
 export const DETAIL_MAP_SIZE=512;
 export const DETAIL_GLSL=`
@@ -44,7 +46,9 @@ export class DetailMap{
     const texture=new C.Texture({context:this.scene.context,pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.UNSIGNED_BYTE,flipY:false,
       source:{width:DETAIL_MAP_SIZE,height:DETAIL_MAP_SIZE,arrayBufferView:pixels},
       sampler:new C.Sampler({wrapS:repeat,wrapT:repeat,minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
-        magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
+        magnificationFilter:C.TextureMagnificationFilter.LINEAR,
+        // For what is read over a long pixel (water_surface.js); a level that is named is read as before.
+        maximumAnisotropy:handheld()?1:Math.max(1,Math.min(8,C.ContextLimits?.maximumTextureFilterAnisotropy??1))})});
     texture.generateMipmap();
     return texture;
   }

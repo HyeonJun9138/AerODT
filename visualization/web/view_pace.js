@@ -19,10 +19,11 @@ export class ViewPace {
   // A picture that is left out on purpose, or a page that was away, is not a late one.
   skip(now) {this.timing.record(now);}
   // Once a picture, before it is drawn. `cpuMs`: the main thread's time for the last one; `paceMs`: how far apart this
-  // display is given them; `arrivals`: counts that change when something of the city or the ground has come in; `pose`:
+  // display is given them; `arrivals`: counts that change when something of the city or the ground has come in, and
+  // `loading`: how many of its tiles are on their way; `pose`:
   // nine numbers that change only when the view is moved by hand, for a view that goes with an aircraft; `seat`: a view
   // that turns with every breath of the aircraft and keeps its pixels; `scripted`: a move of its own, or a recording.
-  frame(now,{cpuMs,paceMs,arrivals=null,pose=null,seat=false,changingSeat=false,scripted=false}={}) {
+  frame(now,{cpuMs,paceMs,arrivals=null,loading=0,pose=null,seat=false,changingSeat=false,scripted=false}={}) {
     const {viewer,display,timing,budget,card}=this,{camera,scene}=viewer;
     if(!(now-timing.previous<RESTED_MS))timing.previous=null;
     timing.record(now);
@@ -32,7 +33,7 @@ export class ViewPace {
       pixels:display.motionPixels,arrivals,viewPose:seat?cockpitBudgetPose(camera):pose,holdResolution:seat,changingSeat,
       enabled:!scripted});
     display.observe({...timing.summary(),recentMs:timing.recentMs,now,graphics,timed,paceMs,cpuMs:budget.recentCpuMs,
-      wholeMs:budget.wholeMs,lastMs:timing.lastMs,arrived:budget.arrived,moving:budget.moving&&!seat,scripted});
+      wholeMs:budget.wholeMs,lastMs:timing.lastMs,arrived:budget.arrived,loading,moving:budget.moving&&!seat,scripted});
     display.applyMotion(scale??1);
     if(card)card.mark={budget:budget.mark,display:display.mark};
   }

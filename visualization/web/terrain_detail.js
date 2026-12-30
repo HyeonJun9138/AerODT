@@ -76,3 +76,50 @@ export class TerrainDetail {
   }
   get value() {return this.error;}
 }
+
+// What a view that moves keeps of its ground.
+//
+// A hand that sweeps over the city must not ask for hundreds of fine pieces it has left behind a moment later. So a view
+// that moves asks for coarser ground (detail_grades.js `turning`, and more haze over the horizon). Applied to what was
+// there already, the first touch gave every mountain on the horizon another outline and other rocks, and the second
+// after the hand let go gave its own back (2026-12-31). Now only what would have to be fetched waits: a piece goes on
+// being drawn as its four finer ones where it was so a picture ago, or where all four are loaded.
+//
+// Fine ground costs the main thread: 364 pieces instead of 138 low over the city are 5 ms. Where pictures come late while
+// the view moves, the near ground gives up first and the horizon after it. Both are tried again, later every time.
+export const KEPT_GROUND=Object.freeze({farM:4000,lateMs:500,againMs:60000,patienceMs:480000});
+const LOADED=2,REFINED=3;   // Cesium's QuadtreeTileLoadState.DONE and TileSelectionResult.REFINED
+export class KeptGround {
+  constructor(scene) {
+    const surface=scene.globe?._surface,provider=surface?.tileProvider,may=provider?.canRefine;
+    Object.assign(this,{scene,surface,provider,level:2,lateMs:0,waitMs:KEPT_GROUND.againMs,since:0,at:null,active:false,error:0,haze:0});
+    // An engine that chooses its tiles another way keeps the plain rule: everything coarser while the view moves.
+    this.usable=typeof may==='function'&&typeof provider.getLevelMaximumGeometricError==='function';
+    if(this.usable)provider.canRefine=tile=>may.call(provider,tile)&&(!this.active||this.fine(tile));
+  }
+  // Every picture, before the ground is chosen. `error`: what a view that moves asks for, in pixels; `rest`: what one at
+  // rest does; `haze`: how much more the horizon counts as hidden; `late`: pictures come late. Gives whether the ground is
+  // to be asked for as at rest.
+  update(now,{error=0,rest=2,haze=0,moving=false,late=false}={}) {
+    const passed=Math.min(100,Math.max(0,now-(this.at??now)));this.at=now;
+    if(moving)this.lateMs=Math.max(0,this.lateMs+(late?passed:-passed));
+    else {
+      this.lateMs=0;
+      if(this.level<2&&now-this.since>=this.waitMs){this.level=2;this.waitMs=Math.min(KEPT_GROUND.patienceMs,this.waitMs*2);}
+    }
+    if(this.level&&this.lateMs>=KEPT_GROUND.lateMs){this.level--;this.lateMs=0;this.since=now;}
+    this.error=error;this.haze=haze;
+    return this.active=this.usable&&this.level>0&&error>rest;
+  }
+  // Whether this piece, too coarse for a view at rest, is drawn as its four finer ones.
+  fine(tile) {
+    const {scene,surface,provider}=this,{frustum}=scene.camera,{fog}=scene,far=tile._distance;
+    let error=provider.getLevelMaximumGeometricError(tile.level)*scene.drawingBufferHeight/(far*frustum.sseDenominator);
+    if(fog?.enabled)error-=(1-Math.exp(-((far*fog.density)**2)))*(fog.screenSpaceErrorFactor+this.haze);
+    if(!(error/(scene.pixelRatio||1)<this.error))return true;    // a view that moves asks for them as well
+    if(this.level<2&&far<KEPT_GROUND.farM)return false;
+    if(tile._lastSelectionResultFrame===surface._lastSelectionFrameNumber&&(tile._lastSelectionResult&3)===REFINED)return true;
+    for(const part of [tile._southwestChild,tile._southeastChild,tile._northwestChild,tile._northeastChild])if(part?.state!==LOADED)return false;
+    return true;
+  }
+}

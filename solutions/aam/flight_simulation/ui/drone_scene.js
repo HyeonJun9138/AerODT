@@ -797,6 +797,7 @@ export class DroneScene {
       pose: view === 'chase' && orbit ? [orbit.azimuth, orbit.elevation, orbit.range, orbit.pivotUp, orbit.pivotSide, 0, 0, 0, 0]
         : view === 'top' ? FOLLOWING : null,
       arrivals: [this.groundDetails[0]?.pending, city?.numberOfPendingRequests, city?.numberOfTilesProcessing, city?.numberOfTilesTotal],
+      loading: (this.groundDetails[0]?.pending ?? 0) + (city?.numberOfPendingRequests ?? 0) + (city?.numberOfTilesProcessing ?? 0),
       changingSeat: turning, scripted: recording || turning});
     for (const {tileset} of this.buildings) tileset?.aerodtTurns?.load(this.cpuMs, this.framePace?.interval);
     this.gradeCamera(pilot, camera);

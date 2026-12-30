@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {ATMOSPHERE_STAGE} from '../../../visualization/web/atmosphere_pass.js';
 import {EXPOSURE_STAGE,FlightExposure,STEADY_STAGE} from '../../../visualization/web/flight_exposure.js';
 import {LiveGlobe} from '../../../visualization/web/globe.js';
@@ -17,7 +18,8 @@ test('a view that comes to rest goes back to the plain picture gently, and all t
   for(let ms=30;ms<SETTLE_MS;ms+=30){const share=shareAfter(ms);assert.ok(share<last&&share>0);last=share;}
   assert.equal(shareAfter(SETTLE_MS),0);
   assert.equal(shareAfter(Infinity),0,'a view that never moved');
-  assert.ok(KEEP<.92,'what has passed is gone within half a second');
+  // The mean of the last twenty pictures: two thirds of a second at thirty a second, and a view that rests is plain sooner.
+  assert.ok(KEEP>=.94&&KEEP<=.955&&SETTLE_MS<=500);
 });
 
 test('the curve the past is read with gives back what it is given',()=>{
@@ -25,11 +27,75 @@ test('the curve the past is read with gives back what it is given',()=>{
   for(let f=0;f<=1;f+=.05)assert.ok(Math.abs(at(f).reduce((a,b)=>a+b)-1)<1e-12);
   assert.deepEqual(at(0).map(Math.abs),[0,1,0,0],'nothing moved: the very texel');
   assert.ok(Math.abs(at(1)[2]-1)<1e-12);
-  // Read again and again a hair beside its place a row of windows would be gone within a second with a plain mean of two texels.
-  const kept=f=>{const w=at(f);let re=0,im=0;for(let i=0;i<4;i++){const a=.25*2*Math.PI*(i-1-f);re+=w[i]*Math.cos(a);im+=w[i]*Math.sin(a);}return Math.hypot(re,im);};
-  for(const f of [.1,.3,.5])assert.ok(kept(f)>.93&&kept(f)<1.12,`a row of four pixels at ${f}: ${kept(f)}`);
+  // Read again and again a hair beside its place a row of windows would be gone within a second with a plain mean of two
+  // texels. One that gives back more than there was keeps the trembling too: with .9 the far city trembled nearly twice as
+  // much as with .5 (measured 2026-12-31), and nothing that was read once may grow.
+  const kept=(f,every=4)=>{const w=at(f);let re=0,im=0;for(let i=0;i<4;i++){const a=2*Math.PI/every*(i-1-f);re+=w[i]*Math.cos(a);im+=w[i]*Math.sin(a);}return Math.hypot(re,im);};
+  for(const f of [.1,.3,.5]){assert.ok(kept(f)>.86,`a row of four pixels at ${f}: ${kept(f)}`);for(let every=2;every<40;every++)assert.ok(kept(f,every)<=1.0005,`${every} pixels at ${f}: ${kept(f,every)}`);}
   assert.match(STEADY_SHADER,/clamp\(past,low,high\)/);
-  assert.match(STEADY_SHADER,/keep\*=1\.-smoothstep\(\.02,\.1,unlike\(past,kept\)\)/,'what was something else is not laid over a car that drives by');
+  assert.match(STEADY_SHADER,/float off=unlike\(past,kept\)/);
+  assert.match(STEADY_SHADER,/keep\*=1\.-\(1\.-trust\)\*smoothstep\(\.02,\.1,off\);/,'what was something else is not laid over a car that drives by');
+});
+
+test('no whole number stands among the fractions of the program',()=>{
+  // 1*keep is no product in this language: the program does not link, and the map stands still.
+  const code=STEADY_SHADER.replace(/\/\/.*$/gm,'');
+  for(const [,left] of code.matchAll(/(?<![\w.\[])(\d+)\*[a-z]/g))assert.fail(`${left}*`);
+  for(const [text] of code.matchAll(/(?:clamp|smoothstep|step|mix|max|min)\((?:[^()]|\([^()]*\))*\)/g))
+    if(!/ivec|size-1/.test(text))assert.ok(!/[(,]-?\d+[,)]/.test(text),text);
+});
+
+// The words of the pass that say how far the past of a far place is believed, with their numbers.
+const far=(()=>{
+  const number=pattern=>STEADY_SHADER.match(pattern).slice(1).map(Number);
+  const [least,octave,eighths,most]=number(/float reach\(float metres\)\{return clamp\(\(log2\(max\(metres,([\d.]+)\)\)-([\d.]+)\)\*([\d.]+),0\.,([\d.]+)\);\}/);
+  const [range,holds]=number(/([\d.]+)\*told\+([\d.]+)\+doubt\);/),[step]=number(/doubt\+([\d.]+)\*sign\(way\)/),[from,gone]=number(/trust\*=1\.-smoothstep\(([\d.]+),([\d.]+),abs\(doubt\)\)/);
+  const [aside,slack]=number(/min\(abs\(due\.x-([\d.]+)\),abs\(due\.y-[\d.]+\)\)>([\d.]+)/);
+  const reach=metres=>Math.min(most,Math.max(0,(Math.log2(Math.max(metres,least))-octave)*eighths));
+  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),half=x=>{const e=Math.floor(Math.log2(Math.max(x,1e-9)))-10;return Math.round(x/2**e)*2**e;};
+  return {
+    told:(metres,doubt)=>half(range*Math.floor(reach(metres))+holds+doubt),
+    read:kept=>{const level=Math.floor(kept/range);return {level,doubt:kept-range*level-holds};},
+    same:(kept,metres)=>Math.abs(reach(metres)-Math.floor(kept/range)-aside)<=slack,
+    next:(doubt,way)=>way?clamp(doubt+step*Math.sign(way),-holds,holds):Math.trunc(.5*doubt),
+    trust:doubt=>{const t=clamp((Math.abs(doubt)-from)/(gone-from),0,1);return 1-t*t*(3-2*t);},
+  };
+})();
+
+test('beside its colour each pixel of the past says to the last digit how far off it was and how it stood with the doubt',()=>{
+  for(let metres=4;metres<3e6;metres*=1.07)for(let doubt=-7;doubt<=7;doubt++){
+    const kept=far.told(metres,doubt),{level,doubt:back}=far.read(kept);
+    assert.equal(back,doubt,`${metres} m`);assert.ok(level>=0&&level<=124&&kept<2048);
+    if(metres>400)assert.ok(kept>2,'what a pixel drawn as it is leaves there (its own opacity, one at most) is told from it');
+  }
+  // From one picture to the next a place a kilometre off comes nearer by a few metres; an aircraft before the city, or the
+  // far bank behind a house that goes by, is somewhere else.
+  for(let metres=500;metres<40000;metres*=1.013){
+    const kept=far.told(metres,0);
+    for(const now of [.98,1,1.02])assert.ok(far.same(kept,metres*now),`${metres} m, then ${now} of it`);
+    for(const now of [.5,.75,1.35,2,1e5])assert.ok(!far.same(kept,metres*now),`${metres} m, then ${now} of it`);
+  }
+});
+
+test('far off chance does not end the belief in the past, a change that lasts does within three pictures',()=>{
+  // A pixel of a stepped house front, a third of its pictures too bright, a third too dark, in any order.
+  let seed=7,doubt=0,lost=0;const chance=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<30000;i++){const r=chance();doubt=far.next(doubt,r<1/3?1:r<2/3?-1:0);if(far.trust(doubt)<.5)lost++;}
+  assert.ok(lost/30000<.12,`${lost/300} in a hundred pictures`);
+  doubt=0;const shown=[];
+  for(let i=0;i<5;i++){doubt=far.next(doubt,1);shown.push(far.trust(doubt));}
+  assert.ok(shown[0]===1&&shown[2]===0&&shown[4]===0,`a car comes: ${shown.map(x=>x.toFixed(2))}`);
+  let after=0;while(far.trust(doubt=far.next(doubt,0))<1)after++;
+  assert.ok(after<=1,'and the past is that of the car');
+  // A change of hue alone is one too, and near things, the followed aircraft and what is told of with its way keep the rule for them.
+  assert.match(STEADY_SHADER,/float way=abs\(by\.y\)>abs\(by\.z\)\?by\.y:by\.z;\s*if\(abs\(by\.x\)>=abs\(way\)\)way=by\.x;/);
+  const [,from,whole]=STEADY_SHADER.match(/trust=sky\|\|near>0\.\|\|aside\?0\.:smoothstep\((\d+)\.,(\d+)\.,-ec\.z\)/).map(Number);
+  assert.ok(whole>from);
+  // The cars of the streets are gone before it begins: kept as it is, the past would rub them out.
+  const cars=Number(readFileSync(new URL('../../../visualization/web/street_traffic.js',import.meta.url),'utf8').match(/this\.small\?490:(\d+)/)[1]);
+  assert.ok(from>=cars,`${from} m, cars to ${cars} m`);
+  assert.match(STEADY_SHADER,/closest=far;aside=true;then\.xyz=/);
+  assert.match(STEADY_SHADER,/kept=mix\(kept,past,trust\);/);
 });
 
 function rig({mode=3,off=false,frontLayer=false,support=true}={}){

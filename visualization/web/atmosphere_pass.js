@@ -398,7 +398,11 @@ void main(){
   graded=mix(graded,graded*graded*(3.0-2.0*graded),(u_grade.x-1.0)*(solid?mix(.4,1.0,held):.4));
   vec2 corner=v_textureCoordinates-.5;
   graded*=1.0-u_grade.z*dot(corner,corner);
-  out_FragColor=vec4(clamp(mix(color,graded,fade),0.0,1.0),u_backdrop.w>0.?1.:base.a);
+  float opacity=base.a;
+#ifdef CITY_NIGHT
+  opacity=waterTold(opacity);
+#endif
+  out_FragColor=vec4(clamp(mix(color,graded,fade),0.0,1.0),u_backdrop.w>0.?1.:opacity);
 }`;
 
 // A map that clears its ground depth needs GROUND_DEPTH; one with streets the whole city, or what is seen of it from far

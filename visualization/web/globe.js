@@ -178,7 +178,7 @@ import {CameraEnvironment} from './camera_environment.js';
 import {WatchView,WATCH} from './watch_view.js';
 import {BASE_SOURCE} from './vworld_imagery.js';
 import {TerrainLayer,loadWorldTerrain,configureTerrainStreaming,configureRequestBudget,motionScreenSpaceError,EyeRest,GroundQueuePace,TERRAIN_SCREEN_SPACE_ERROR} from './terrain_layer.js';
-import {TerrainDetail} from './terrain_detail.js';
+import {KeptGround,TerrainDetail} from './terrain_detail.js';
 import {skylineSample} from './city_skyline.js';
 import {retainBuildingDocuments} from './building_documents.js';
 import {loadLocalTerrain} from './local_terrain_provider.js';
@@ -402,7 +402,7 @@ export class LiveGlobe {
     configureTerrainStreaming(v.scene.globe);
     this.eyeRest=new EyeRest();this.groundPace=new GroundQueuePace(v.scene.globe);
     // Uniform detail over peak detail: the queue length drives the allowed error.
-    this.detail=new TerrainDetail({base:TERRAIN_SCREEN_SPACE_ERROR});this.pendingTiles=0;this.approachDetail=0;this.lastDetail=0;
+    this.detail=new TerrainDetail({base:TERRAIN_SCREEN_SPACE_ERROR});this.keptGround=this.handheld?null:new KeptGround(v.scene);this.pendingTiles=0;this.approachDetail=0;this.lastDetail=0;
     v.scene.globe.tileLoadProgressEvent.addEventListener(pending=>{this.pendingTiles=pending;});
     this.surface=new SurfaceReadiness();
     this.terrainSource=['local_dem','conditioned_dem','bare_earth_dem'].includes(opening?.terrain)?opening.terrain:'world_terrain';
@@ -2893,6 +2893,7 @@ export class LiveGlobe {
     if(this.displayResolution)this.displayResolution.observe({...this.timing.summary?.(),recentMs:this.timing.recentMs,now,graphics,timed,
       paceMs,cpuMs:this.renderBudget?.recentCpuMs,wholeMs:this.renderBudget?.wholeMs,
       lastMs:this.timing.lastMs,arrived:this.renderBudget?.arrived,
+      loading:(this.pendingTiles??0)+(city?.numberOfPendingRequests??0)+(city?.numberOfTilesProcessing??0),
       moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder)});
     // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
     const efficient=Boolean(this.displayResolution?.lean);
@@ -3078,6 +3079,7 @@ export class LiveGlobe {
     this.world?.photograph(now,cabinCamera||(photoView?arrivalCamera||v.camera:null),Boolean(cabinPhoto||surfaceView&&(moving||flying)),this.viewHeight());
     this.detail?.flight?.(flying,this.eyeRest?.still===true,now);
     const navigation=nationalMap?this.detail.navigationWeight(moving,now):0;
+    let hazeOver=navigation*12;
     if(v.scene.globe && this.detail){
       if(now-(this.lastDetail ?? 0)>=200){this.lastDetail=now;this.detail.observe(this.pendingTiles ?? 0,this.viewHeight(),now,
         {resting,onTime:!(this.timing.recentMs>Math.max(40,(info.periodMs??0)*1.3))});}
@@ -3093,7 +3095,12 @@ export class LiveGlobe {
       // A finger on a phone's map, or the view still settling after one: the ground waits for the hand to lift
       // before it refines (performance_profile.js HANDHELD_FRAME.handError).
       const handFloor=this.handheld&&(this.touchHand?.count>0||moving&&this.fingers)?HANDHELD_FRAME.handError:0;
-      v.scene.globe.maximumScreenSpaceError=Math.max(this.detail.value,this.approachDetail ?? 0,motionFloor,handFloor);
+      const rest=Math.max(this.detail.value,this.approachDetail ?? 0);
+      // What is there already stays as it is while the view moves; only what is fetched is coarser (terrain_detail.js).
+      const kept=Boolean(this.keptGround?.update(now,{error:flying?0:motionFloor,rest,haze:hazeOver,moving,
+        late:!this.recorder&&(scale<1||this.timing.recentMs>Math.max(40,(info.periodMs??0)*1.3))}));
+      if(kept)hazeOver=0;
+      v.scene.globe.maximumScreenSpaceError=Math.max(rest,kept?0:motionFloor,handFloor);
       // When many new descendants compete, show their coarser parent first.
       v.scene.globe.loadingDescendantLimit=navigation>0||handFloor?8:20;
     }
@@ -3165,7 +3172,7 @@ export class LiveGlobe {
     const environment=this.environmentView=this.cameraEnvironment.update({height,
       range:this.range(),following:Boolean(this.tracking||this.approaching||this.flightAnchor),
       fog:this.performanceOptions?.fog??1,maximum:buildingRange(this.buildingAppearance.distance,height),behind:this.detailRow.city.behind},now);
-    this.world?.haze(environment,height,navigation*12);
+    this.world?.haze(environment,height,hazeOver);
     const buildingView=this.buildingsEnabled&&buildingHeight<BUILDING_FAR_HEIGHT?this.buildingViewCache?.read(v,{...this.buildingAppearance,height,environment},now):null;
     this.hybridBuildings?.update({view:buildingView,distance:this.performanceOptions?.hybridDistance??1500});
     this.liftVWorldBuildings(buildingView);

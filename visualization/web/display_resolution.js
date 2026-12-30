@@ -142,6 +142,21 @@ const REGRADE_AFTER_MS=6000;
 // sees. An office laptop that follows an aircraft while its view is turned had 16 frames a second for those eight
 // seconds and 21 after them (measured 2026-12-29).
 const GRADE_PATIENCE_MS=8000,PART_GAP_MS=250,UNDER_FLOOR_MS=50;
+// What was given up comes back, and a display with room to spare is drawn as finely as it can show.
+//
+// A journey to another part of the city brings some hundred tiles, and for a quarter of a minute the main thread is late
+// with every frame. On 2026-12-31 that cost a PC its second sample and then half of its pixels, and it drew the rest of the
+// evening at thirty pictures a second with two pixels in three of each side: whatever trembled in a moving view was half as
+// large again. So frames that come while the city is arriving (LOADING_TILES) are waited out for LOADING_MS before they say
+// anything, and a card that would take the whole picture in RISE_SHARE of its time, on frames that keep the pace, gives it
+// back after RISE_AFTER_MS (a moment without room takes twice its length off again). What it would take is reckoned from
+// what it takes now, by the pixels and by RISE_COST for the samples and the layers that come with them; the layers need
+// time of the main thread as well (LAYERS_SHARE). From the middle grade the same clock leads on to the finest: a starting
+// sample cannot see it on a display that shows thirty pictures a second. A grade that falls again within RISE_HELD_MS has
+// used up one of RISES, so a display whose main thread is the slow part does not swing. One without a clock stays where its
+// frames put it.
+export const LOADING_TILES=24,LOADING_MS=20000,RISE_SHARE=.7,RISE_AFTER_MS=6000,RISE_HELD_MS=60000,RISES=3;
+const RISE_COST={lowered:1.7,fast:1.35},LAYERS_SHARE=.75;
 // A frame gap past this is a tab that stopped being drawn, not a slow one.
 const GAP_CEILING_MS=400;
 // How many samples each of those pixels costs. Cesium 1.143 defaults to four,
@@ -240,6 +255,8 @@ export class DisplayResolution {
     // The grade the layers follow, and what is left of a change that comes in parts.
     this.layersTier=this.tier;this.change=null;this.samplesDue=false;
     this.liftFloor();this.startWhole();
+    // How long there has been room for more, how often it may still be taken back, and when it last was.
+    this.roomMs=0;this.roomAt=null;this.rises=RISES;this.risenAt=null;this.loadingSince=null;
     this.result={status:'pending',samples:0};
     this.resize=()=>{
       if(this.disposed)return;
@@ -370,7 +387,7 @@ export class DisplayResolution {
   // down in 자동. Pixels alone did not bring such a display back (2026-12-17: an office PC's graphics following an
   // aircraft, 11 frames a second at two thirds of its pixels with a sun shadow pass and the finest buildings still
   // drawn), so what the scene draws for decoration follows the same word: no sun shadow pass, coarser far ground and
-  // buildings, a shorter photo circle. A grade only comes down within a session, so this does not flicker.
+  // buildings, a shorter photo circle. It comes back only with room to spare, and RISES keeps that from flickering.
   get lean() {return this.mode==='efficient'||(this.mode==='auto'&&(this.busy||this.layersTier==='constrained'));}
   // The middle of the view's own frames at rest, NaN until there are enough. A view that moves is another view when it
   // rests again; a step it leaves behind is judged there from both sides, and one being taken back is simply back.
@@ -476,18 +493,19 @@ export class DisplayResolution {
   // an ultrawide ends up drawing every one of its 4.95 million pixels at ten
   // frames a second -- the grade is measured once and the work grows after it.
   //
-  // Live frames may only lower the grade, never raise it. Raising it from a
-  // quiet moment would put the cost straight back and oscillate; 다시 맞추기 is
-  // how a display asks to be graded again. `mode` other than auto is the
+  // The intervals of live frames only lower the grade. Raising it from a quiet
+  // moment would put the cost straight back and oscillate: only the card's own
+  // clock can tell that there is room (`rise`). `mode` other than auto is the
   // operator's own choice of budget and is not second-guessed here.
   //
   // A map that is asked on every frame gives the last one alone (`lastMs`), whether the view is `moving` and whether
   // something had `arrived` in it (render_budget.js). `timed`: its card tells its own time, and `graphics` is the newest
   // reading of that, if one came since the last frame. `scripted`: the camera is on a flight of its own over ground that
   // is still arriving, or a recording has the picture: moving, and no picture to be graded by. `cpuMs`: what the main
-  // thread takes for a frame, `paceMs`: how far apart this display shows them, `wholeMs`: see cardBehind.
+  // thread takes for a frame, `paceMs`: how far apart this display shows them, `wholeMs`: see cardBehind. `loading`: how
+  // many tiles of the ground and the city are on their way.
   observe({p50Ms, p75Ms, p95Ms, frameMs, samples = 0, now = 0, recentMs, lastMs, moving = false, arrived = false, scripted = false, graphics = null, timed = false,
-    cpuMs, paceMs, wholeMs} = {}) {
+    cpuMs, paceMs, wholeMs, loading = 0} = {}) {
     if(this.disposed||this.result.status==='sampling')return this.tier;
     moving||=scripted;this.paceMs=Math.max(PACE_MS,paceMs>0?paceMs:0);
     this.moving=moving;this.arrived=arrived;this.scripted=scripted;
@@ -502,6 +520,9 @@ export class DisplayResolution {
     if(this.mode==='sharp')this.ease({frameMs,p95Ms,samples,cpuMs,scripted,now});
     if(this.mode!=='auto')return this.tier;
     if(clocked&&this.tier!=='constrained'&&this.cardBehind(now,recentMs,wholeMs))return this.stepDown(now);
+    if(clocked&&this.rise({now,samples,p50Ms,p75Ms,cpuMs}))return this.tier;
+    if(!(loading>=LOADING_TILES))this.loadingSince=null;
+    else if(now-(this.loadingSince??=now)<LOADING_MS&&!this.profile.touch){this.slowSince=null;return this.tier;}
     // A phone can maintain a 30 Hz median while regularly missing a frame
     // during steering. Require the same sustained evidence as a slow median.
     const uneven=this.profile.touch && p50Ms>=28 && p75Ms>=48 && p75Ms<GAP_CEILING_MS;
@@ -521,6 +542,7 @@ export class DisplayResolution {
     if(!clocked||!slow)return this.lowerTo(graded,now);
     this.slowSince=null;
     if(this.busy)return this.stepDown(now);
+    this.fallen(now);
     this.busy=true;this.change={since:now,at:now};
     return this.tier;
   }
@@ -532,14 +554,36 @@ export class DisplayResolution {
     return true;
   }
   remember() {found={tier:this.tier,oneSample:this.oneSample,result:this.result};}
+  // Whether the display was given more just now: what it had lost, or the finest grade.
+  rise({now,samples,p50Ms,p75Ms,cpuMs}) {
+    const lowered=this.tier==='constrained'||this.oneSample||this.busy,p=this.profile,passed=Math.min(100,now-(this.roomAt??now));
+    this.roomAt=now;
+    if(this.rises<=0||this.change||this.scripted||!lowered&&(this.tier==='fast'||p.msaa>=TIER_MSAA.fast)){this.roomMs=0;return false;}
+    const tier=lowered?'balanced':'fast',then=displayProfile(p,{mode:'auto',tier,maxDimension:this.maxDimension});
+    const card=this.motionScale===1&&this.floor.scale===1&&this.card.count>=CARD_FRAMES&&now-this.wholeAt<=STALE_MS?this.card.middle():NaN;
+    const wanted=card*(then.pixelRatio/p.pixelRatio)**2*(lowered?RISE_COST.lowered:RISE_COST.fast),late=this.paceMs*1.12;
+    const room=samples>=20&&p50Ms<=late&&p75Ms<=late*1.1&&!(lowered&&cpuMs>this.paceMs*LAYERS_SHARE)&&wanted<=this.cardLimit*RISE_SHARE;
+    this.roomMs=Math.max(0,this.roomMs+(room?passed:-2*passed));
+    if(this.roomMs<RISE_AFTER_MS)return false;
+    this.roomMs=0;this.risenAt=now;this.tier=tier;this.oneSample=this.busy=false;this.slowSince=this.behindSince=null;
+    this.result={...this.result,tier,raised:true};this.remember();this.inParts(now);
+    return true;
+  }
+  // Given up again soon after it came back: that was no room. What goes with it a moment later is the same fall.
+  fallen(now) {
+    if(this.risenAt!==null)this.rises=now-this.risenAt<RISE_HELD_MS?this.rises-1:RISES;
+    this.risenAt=null;this.roomMs=0;
+  }
   stepDown(now) {
     this.swift=false;
     if(this.tier==='fast')return this.lowerTo('balanced',now);
     if(this.profile.msaa<=1)return this.lowerTo('constrained',now);
+    this.fallen(now);
     this.oneSample=true;this.behindSince=null;this.remember();this.inParts(now);
     return this.tier;
   }
   lowerTo(tier,now) {
+    this.fallen(now);
     this.slowSince=this.behindSince=null;this.tier=tier;
     this.result={...this.result,tier,regraded:true};this.remember();
     this.inParts(now);

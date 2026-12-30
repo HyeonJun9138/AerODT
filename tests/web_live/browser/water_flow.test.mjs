@@ -1,10 +1,11 @@
 // How the river is seen to run (water_surface.js) and what a ship leaves in it (water_wakes.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RUN_PACE, RUN_SMALLEST_M, WATER_SURFACE_GLSL, WATER_WAYS} from '../../../visualization/web/water_surface.js';
+import {MIRRORED_AT, MIRRORED_BELOW, MIRRORED_FROM_M, MIRRORED_STEP, RUN_PACE, RUN_SMALLEST_M, WATER_SURFACE_GLSL, WATER_WAYS} from '../../../visualization/web/water_surface.js';
 import {ShipWakes, WAKES, WATER_WAKE_GLSL} from '../../../visualization/web/water_wakes.js';
 import {STREET_GLSL} from '../../../visualization/web/night_street_shader.js';
 import {atmosphereShader} from '../../../visualization/web/atmosphere_pass.js';
+import {STEADY_SHADER} from '../../../visualization/web/steady_picture.js';
 
 const motion = WATER_SURFACE_GLSL.slice(WATER_SURFACE_GLSL.indexOf('void waterMotion('), WATER_SURFACE_GLSL.indexOf('float waterStir('));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,6 +42,53 @@ test('what stands before the water is not mirrored in it and keeps no black rim'
   const pass = atmosphereShader({streets: true});
   assert.ok(pass.indexOf('color=rimBeforeWater(') > 0 && pass.indexOf('color=rimBeforeWater(') < pass.indexOf('color=openWater('));
   assert.match(STREET_GLSL, /basin\*=calm\*/, 'a town beside a river is no basin of the sea');
+});
+
+const mirrorOf = text => text.slice(text.indexOf('vec3 waterMirror('), text.indexOf('vec3 openWater('));
+
+test('the far bank stands in the water as one picture: its light is drawn out evenly and by nothing fixed to the screen', () => {
+  const mirror = mirrorOf(WATER_SURFACE_GLSL);
+  // Bent wave by wave and shaken pixel by pixel, trees and houses fell into points that were others in every picture of
+  // a flight along the river (2026-12-31).
+  assert.doesNotMatch(mirror, /waterStir\(|gl_FragCoord/);
+  const [, from, to, step, most, less] = mirror.match(/for\(int i=(-?\d+);i<=(\d+);i\+\+\)\{\s*float t=float\(i\)\*([\d.]+);[\s\S]*?sum\+=c\*c\*\(([\d.]+)-([\d.]+)\*t\*t\);/).map(Number);
+  let whole = 0, last = 0;
+  for (let i = from; i <= to; i++) { const weight = most - less * (i * step) ** 2; assert.ok(weight > 0); if (i <= 0) { assert.ok(weight > last); last = weight; } whole += weight; }
+  assert.ok(Math.abs(whole - 1) < .002, `as bright as what it shows: ${whole}`);
+  // The widest it is drawn out on a picture of 1,219 lines, and the sharpest: no row between two reads is left out of both.
+  const [, sharp, wide] = mirror.match(/czm_projection\[1\]\[1\]\*hit\/\(hit\+d\),([\d.]+)\/czm_viewport\.w,([\d.]+)\)/).map(Number);
+  assert.ok(wide * step * 1219 < 5.5 && sharp >= 1);
+  const bent = WATER_SURFACE_GLSL.match(/float bent=mix\(([\d.]+),([\d.]+),smoothstep\(([\d.]+),([\d.]+),pixel\)\);/).slice(1).map(Number);
+  assert.ok(bent[0] === .6 && bent[1] > .05 && bent[1] <= .15, 'waves seen one by one still bend it');
+});
+
+test('the water tells the pass that carries the pictures on how far behind it stands what it shows, and nothing else does', () => {
+  const told = Function('waterBehind', 'opacity', `const log2=Math.log2,max=Math.max,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));${WATER_SURFACE_GLSL.match(/float waterTold\(float opacity\)\{\s*(return [^;]+;)/)[1]}`);
+  const read = Function('a', `const exp2=v=>2**v;return ${STEADY_SHADER.match(/wet\*\(1\.\+([^/]+\/[\d.]+\))\/max\(length\(wet\),1\.\)\)/)[1].replace('here.a', 'a')};`);
+  assert.ok(Number.isInteger(MIRRORED_FROM_M), 'the shader writes a point behind it');
+  for (let metres = MIRRORED_FROM_M; metres < 3600; metres *= 1.17) {
+    // A buffer of eight bits may hold it on the way.
+    const opacity = Math.round(told(metres, 1) * 255) / 255;
+    assert.ok(opacity > 0 && opacity < MIRRORED_BELOW - .01, `${metres} m: ${opacity}`);
+    assert.ok(Math.abs(read(opacity) / metres - 1) < .05, `${metres} m read as ${read(opacity)}`);
+  }
+  // Everything else, a twig before the river or water that shows the sky, stays above the line the pass asks for.
+  for (const opacity of [0, .2, MIRRORED_AT + MIRRORED_STEP, .5, 1]) assert.ok(told(0, opacity) > MIRRORED_BELOW + .005 && told(0, opacity) >= opacity);
+  assert.match(STEADY_SHADER, new RegExp(`if\\(here\\.a<${String(MIRRORED_BELOW).replace('.', '\\.')}&&own<`));
+  // Only the stage that draws the water writes it.
+  assert.match(atmosphereShader({streets: true}), /#ifdef CITY_NIGHT\n  opacity=waterTold\(opacity\);\n#endif/);
+});
+
+test('on a phone the water is read as it was', async () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  Object.defineProperty(globalThis, 'matchMedia', {configurable: true, writable: true, value: query => ({matches: /pointer: coarse/.test(query)})});
+  let phone;
+  try { ({WATER_SURFACE_GLSL: phone} = await import('../../../visualization/web/water_surface.js?handheld')); }
+  finally { if (before) Object.defineProperty(globalThis, 'matchMedia', before); else delete globalThis.matchMedia; }
+  assert.doesNotMatch(phone, /textureGrad|waterFoot|waterTurn/);
+  assert.match(mirrorOf(phone), /for\(int i=-2;i<=2;i\+\+\)/);
+  assert.match(phone, /mix\(\.6,\.06,smoothstep\(40\.,620\.,d\)\)/);
+  assert.match(WATER_SURFACE_GLSL, /textureGrad\(u_detailMap,/);
 });
 
 const C = {Cartesian4: class { constructor(x = 0, y = 0, z = 0, w = 0) { Object.assign(this, {x, y, z, w}); } }};
