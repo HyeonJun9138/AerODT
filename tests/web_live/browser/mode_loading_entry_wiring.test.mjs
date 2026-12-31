@@ -243,6 +243,34 @@ test('a direct operations day continues the boot bar and the next map starts ind
   next.close();
 });
 
+test('the opening cover counts actual map draws before routes and never assigns the stage to vertiport placement',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  for(const language of ['ko','en']){
+    const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);
+    const ticket=loader.open('operations',{title:'AAM',language,initialShare:.30});
+    const value=()=>Number(get('.operations-loading-bar')['aria-valuenow']);
+    const words=()=>get('#operations-loading-label').textContent;
+    const values=[];
+    for(const ready of [0,1,2,3,4]){
+      ticket.mapStage('preview',{pending:'drawing',ready,total:4});
+      values.push(value());
+      assert.match(words(),language==='en'?/Preparing map views/:/지도 화면 준비 중/);
+      assert.ok(words().includes(ready+' / 4'));
+    }
+    ticket.mapStage('preview',{pending:'quality'});values.push(value());
+    assert.match(words(),language==='en'?/display/:/화면 품질/);
+    ticket.mapStage('routes');values.push(value());
+    assert.ok(values.every((v,i)=>!i||v>values[i-1]),JSON.stringify(values));
+    assert.ok(values.at(-1)<100);
+    ticket.close();
+    const next=loader.open('operations',{title:'AAM',language});
+    next.mapStage('setup');const initial=words();
+    ticket.mapStage('preview',{pending:'drawing',ready:2,total:4});
+    assert.equal(words(),initial);
+    next.close();
+  }
+});
+
 test('the AAM cover advances on completed work, holds through a tile retry and finishes on reveal',async()=>{
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);

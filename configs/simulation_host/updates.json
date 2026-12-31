@@ -1196,9 +1196,23 @@
       "버튼의 말과 칸의 정렬을 전체 화면에서 하나로 맞췄습니다. 시작은 시작, 되돌리기는 기본값으로, 없애기는 삭제로 통일됩니다."
     ],
     "en": [
-      "A new mission stands on a relief map: the chosen aircraft flies the chosen route at its real height and stages, with the time of day, weather and wind on the map and its facts, distance, time, battery and height beside it",
-      "The timetable of fleet operations has a map: every flight of the day plays along a strip of the hours you can drag, the chart by aircraft shows the same moment, and the fleet mix is chosen with pictures and one bar",
+      "The 3D map shows each flight phase at its altitude, time, weather and wind. The overview lists aircraft specs, distance, duration, battery and altitude.",
+      "Play or scrub the day's flights on the timetable map and see the same time on each aircraft chart. Choose the fleet mix with pictures and a slider.",
       "The words of the buttons and the lines of the fields are the same on every page: start for starting, defaults for going back, delete for removing"
+    ]
+  },
+  {
+    "ko": [
+      "지도를 처음 열 때 서버에 준비된 3D 지도 파일을 먼저 사용하고, 지형과 도시를 그리는 준비 과정을 진행률에 표시합니다.",
+      "먼 건물의 벽과 지붕을 만드는 중복 작업을 줄이고, 최근 방문한 지역의 건물 목록을 다시 사용합니다.",
+      "홈 화면에 가려진 비행과 위성 화면의 불필요한 그리기를 줄이고, 시점을 바꿀 때 쌓이던 마우스 입력 감시를 정리했습니다.",
+      "직접 조종 중 3D 화면 연결이 끊기면 비행을 일시정지하고 다시 여는 방법을 안내합니다."
+    ],
+    "en": [
+      "The map loads available 3D files from the server first and shows progress as it prepares the terrain and city.",
+      "Distant buildings reuse calculations for each wall and roof. The map also reuses building lists for recently visited areas.",
+      "Flight and satellite views skip unnecessary drawing behind Home. Switching views no longer leaves extra mouse listeners active.",
+      "If the 3D view is lost during manual flight, the simulator pauses the flight and explains how to reopen the view."
     ]
   }
 ]

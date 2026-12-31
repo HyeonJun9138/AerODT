@@ -242,31 +242,37 @@ export class Groves{
       throw error;
     }
     if(preparing)await preparing;
-    if(stopped()){for(const source of sources)source.close();return null;}
     const made=[];
-    for(const [k,source] of sources.entries()){
-      const plain=new C.Texture({context,source,flipY:false,preMultiplyAlpha:false,skipColorSpaceConversion:true,
-        sampler:new C.Sampler({wrapS:wrap,wrapT:wrap,minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
-          magnificationFilter:C.TextureMagnificationFilter.LINEAR,...size==='size'?{}:{maximumAnisotropy:Math.min(4,C.ContextLimits?.maximumTextureFilterAnisotropy??1)}})});
-      plain.generateMipmap();source.close();
-      const packed=pack?await squeeze(C,context,plain,{covered:!k}).catch(()=>null):null;
-      if(packed)plain.destroy();
-      made.push(packed??plain);
-      if(stopped()){
-        for(const unused of sources.slice(k+1))unused.close();
-        for(const texture of made)texture.destroy();
-        return null;
+    let complete=false;
+    try{
+      for(const [k,source] of sources.entries()){
+        if(stopped())return null;
+        const plain=new C.Texture({context,source,flipY:false,preMultiplyAlpha:false,skipColorSpaceConversion:true,
+          sampler:new C.Sampler({wrapS:wrap,wrapT:wrap,minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
+            magnificationFilter:C.TextureMagnificationFilter.LINEAR,...size==='size'?{}:{maximumAnisotropy:Math.min(4,C.ContextLimits?.maximumTextureFilterAnisotropy??1)}})});
+        made.push(plain);
+        plain.generateMipmap();source.close();sources[k]=null;
+        const packed=pack?await squeeze(C,context,plain,{covered:!k,closed:stopped}).catch(()=>null):null;
+        if(packed){made[k]=packed;plain.destroy();}
       }
+      if(stopped())return null;
+      complete=true;
+      return made;
+    }finally{
+      for(const source of sources)source?.close();
+      if(!complete)for(const texture of made)texture.destroy();
     }
-    return made;
   }
   // Cards as wide and as high as their trees, from a small copy of the sheet; until then as wide as its cells.
   async measure(kit,blob){
     const [width,height]=kit.size.map(v=>v*32/kit.cell_px);
     const small=await createImageBitmap(blob,{resizeWidth:width,resizeHeight:height,resizeQuality:'medium',colorSpaceConversion:'none'});
-    const pen=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
-    pen.drawImage(small,0,0);small.close();
-    cellBounds(pen.getImageData(0,0,width,height),kit).forEach((ends,i)=>this.C.Cartesian3.fromElements(...ends,this.cells[i]));
+    try{
+      if(this.closed)return;
+      const pen=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+      pen.drawImage(small,0,0);
+      cellBounds(pen.getImageData(0,0,width,height),kit).forEach((ends,i)=>this.C.Cartesian3.fromElements(...ends,this.cells[i]));
+    }finally{small.close();}
   }
   // Four megabytes that only an eye among the trees has any use of: they are fetched once it comes down towards them, and
   // are there long before the first of them could be drawn (`mid` metres from the eye).
@@ -293,6 +299,7 @@ export class Groves{
       }));
       return {vertices,index,ranges,stride:m.stride};
     }));
+    if(this.closed)return;
     const textures=await this.sheets(kit,'foliage_color','foliage_normal','foliage_size');
     if(!textures)return;
     if(levels.length<2)levels.unshift({ranges:levels[0].ranges.map(()=>null)});

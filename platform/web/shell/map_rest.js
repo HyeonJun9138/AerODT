@@ -24,6 +24,23 @@ export function firstMapView(prepare){
   });
 }
 
+// A lost map must stop piloting even under a cover. Offer the existing reload
+// action when the map is in front, without replacing work in another studio.
+export function mapGraphicsLoss({covered,pause,show}){
+  let reason=null,offered=false;
+  const expose=()=>{
+    if(!reason||offered||covered())return;
+    offered=true;
+    show(reason);
+  };
+  return {expose,stop(message){
+    if(reason)return;
+    reason=message;
+    try{pause();}catch{/* A closing transport cannot prevent a local retry. */}
+    expose();
+  }};
+}
+
 export class MapRest{
   // `apply(rested)` is told true when the map should rest and false when it is needed.
   constructor({apply,initiallyCovered=false,delayMs=MAP_REST_DELAY_MS,setTimer=(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimer=id=>globalThis.clearTimeout(id)}){

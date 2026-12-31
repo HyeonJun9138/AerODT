@@ -135,7 +135,7 @@ export class OdtScenarioStudio {
     try {
       const [{OrbitScene}, parts] = await Promise.all([this.loadScene(), this.loadParts()]);
       if (generation !== this.generation) return false;
-      scene = this.scene = new OrbitScene(C, this.sceneBox, {creditContainer: this.creditBox,
+      scene = this.scene = new OrbitScene(C, this.sceneBox, {creditContainer: this.creditBox, covered: frame?.coveredByHome,
         onPick: id => {if (this.scene === scene) this.pick(id);},
         onStatus: status => {if (this.scene === scene) this.setStatus(WORDS.status[status] ?? '');}});
       // The Earth and the sky as every satellite view draws them (space_view.js).

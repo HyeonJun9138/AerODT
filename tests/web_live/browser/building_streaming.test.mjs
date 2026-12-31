@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {BuildingTileFocus,BuildingViewCache,littleMemory,BUILDING_PROFILES,buildingCacheBytes,buildingTileOptions,cameraBuildingView,COVERAGE_GLSL,loadVWorldBuildings,buildingRange,buildingGroundFocus,buildingAltitudeFade,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,BUILDING_LOAD_HEIGHT,FAR_RANGE_SHARE,LEAN_RANGE_SHARE} from '../../../visualization/web/building_streaming.js';
 import {BuildingLayer} from '../../../visualization/web/building_layer.js';
+import {LiveGlobe} from '../../../visualization/web/globe.js';
 import {detailFactor} from '../../../visualization/web/height_aware_detail.js';
 import {DETAIL,detailFor} from '../../../visualization/web/detail_grades.js';
 
@@ -17,6 +18,39 @@ function cesium(){
     BoundingSphere:class{constructor(centre,radius){Object.assign(this,{centre,radius});}},Intersect:{OUTSIDE:-1}};
 }
 
+
+test('a discarded photo city leaves no callbacks behind, including on late attachment failure',()=>{
+  const live=new Set();
+  function signal(){return {addEventListener(fn){live.add(fn);return ()=>live.delete(fn);}};}
+  const C={...cesium(),VERSION:'1.143'};
+  C.Cartesian3.clone=(source,result)=>Object.assign(result,source);
+  const city=Object.create(LiveGlobe.prototype);
+  let fail=true,attached=null;
+  const v={camera:{positionCartographic:{longitude:2.2,latitude:.65,height:350}},
+    scene:{context:{stencilBuffer:true},preUpdate:signal(),postRender:signal(),primitives:{add(){if(fail)throw Error('discard photo city');}}}};
+  city.offThreadFetch={onTiming:signal().addEventListener};
+  city.hybridBuildings={attach(focus){attached=focus;}};
+  city.buildingProvider='vworld_3d';
+  const tiles=()=>({aerodtTextureCodec:'bc',tileVisible:signal(),tileFailed:signal(),tileLoad:signal(),loadProgress:signal(),
+    aerodtFarError:1,_requestedTiles:[],_selectedTiles:[],_updatedVisibilityFrame:0,_cache:{unloadTile(){}},_statistics:{decrementLoadCounts(){}}});
+  for(let attempt=0;attempt<20;attempt++){
+    const part=tiles(),late=attempt%2===1;
+    assert.throws(()=>city.attachPhotoCity(late?C:{},v,part,()=>{}),late?/discard photo city/:TypeError);
+    assert.equal(live.size,0);
+    assert.equal(city.buildingStreamingDiagnostics,null);
+    assert.equal(attached,null);
+    assert.ok(!part.aerodtRecovered&&!part.aerodtArrival);
+    if(late)assert.ok(part.customShader.isDestroyed());
+  }
+  fail=false;
+  const part=tiles();
+  city.attachPhotoCity(C,v,part,()=>{});
+  assert.ok(live.size>0&&attached&&part.aerodtRecovered&&part.aerodtArrival);
+  city.releasePhotoCity();city.releasePhotoCity();
+  assert.equal(live.size,0);
+  assert.equal(attached,null);
+  assert.ok(!part.aerodtRecovered&&!part.aerodtArrival&&part.customShader.isDestroyed());
+});
 
 test('a camera environment bounds native clipping and haze together, including hybrid mode',()=>{
  const C=cesium(),tiles={},focus=new BuildingTileFocus(C,tiles,{textured:true});

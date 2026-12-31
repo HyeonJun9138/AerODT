@@ -112,7 +112,9 @@ test('the map\'s sound rests with the map: quiet and not sampled, interface clic
 
 test('the page wires the map rest, the domain scope and the studio release together',()=>{
   const app=read('platform/web/app.js');
-  assert.match(app,/import \{MapRest,firstMapView,markWorkspace\} from '\.\/shell\/map_rest\.js'/);
+  assert.match(app,/import \{MapRest,firstMapView,mapGraphicsLoss,markWorkspace\} from '\.\/shell\/map_rest\.js'/);
+  assert.match(app,/mapGraphicsLoss\(\{covered:mapCovered,\s+pause:\(\)=>\{if\(manualFlight\.running\)manualFlight\.pause\(\);/);
+  assert.match(app,/if\(!covered\)lostMap\.expose\(\)/);
   assert.match(app,/const liveUrl=domain=>workspaceUrl\(new URL\(`[^`]*\/ws\/live\?scope=\$\{encodeURIComponent\(domain\|\|'none'\)\}`\)\)\.href/,'the private socket starts at scope none');
   const activate=app.slice(app.indexOf('const activateDomain=async id=>{'),app.indexOf('// Home replaces the old domain chooser'));
   assert.match(activate,/const releaseMap=mapRest\.hold\(\)/,'the map is drawn while the domain is prepared behind the cover');

@@ -196,6 +196,8 @@ export class StudioShell{
       sidebar:{fill:node=>this.sidebar()?.fill(node),badge:(page,mark)=>this.sidebar()?.badge(page,mark)},
       paint:()=>{if(this.current===item.opens&&this.opened.get(item.opens)?.host===host)this.paintFrame();}});
     host.studioFrame={...frame,views:bar.views,tools:bar.tools,key:item.opens,displayHost:this.bar,select:id=>this.select(item.opens,id),
+      // Home stays open while the next scene is prepared behind its arrival screen (home.js).
+      coveredByHome:()=>this.directory?.open===true && this.directory.dataset?.leaving===undefined,
       loadingWords:DOMAIN_LOADING_WORDS[this.language],
       scene:()=>{host.dataset.layout='scene';if(this.current===item.opens)this.paintLayout();}};
     // `domain` is the part the page is kept for (shell/home_domain.js), as the operator moves between the cards.

@@ -162,7 +162,7 @@ export function landEye(C,scene){
 export const landShare=at=>overviewShare(at.flat?.5*at.height:at.height);
 
 export class OverviewLand{
-  constructor(C,scene,{phone=handheld(),read=url=>fetch(url)}={}){
+  constructor(C,scene,{phone=handheld(),read=(url,options)=>fetch(url,options)}={}){
     Object.assign(this,{C,scene,phone,read});
     this.side=phone?LAND_MAP.side/2:LAND_MAP.side;
     const v=(x=0,y=0,z=0)=>new C.Cartesian3(x,y,z);
@@ -238,28 +238,39 @@ export class OverviewLand{
     at.x=origin.x+east.x*middle[0]+north.x*middle[1];at.y=origin.y+east.y*middle[0]+north.y*middle[1];at.z=origin.z+east.z*middle[0]+north.z*middle[1];
   }
   load(region){
-    if(this.maps.has(region.name))return;
-    const map={region,texture:null};this.maps.set(region.name,map);
+    if(this.gone||this.maps.has(region.name))return;
+    const controller=new AbortController(),{signal}=controller,opened=new Set();
+    const release=()=>{for(const bitmap of opened)bitmap.close?.();opened.clear();};
+    const map={region,texture:null,cancel(){controller.abort();release();}};
+    this.maps.set(region.name,map);
     const {side}=this,read=async part=>{
-      const response=await this.read(LAND_ROOT+region.name+'_'+part+'.webp');
+      const response=await this.read(LAND_ROOT+region.name+'_'+part+'.webp',{signal});
       if(!response.ok)throw new Error('no map of the land');
-      const plain={premultiplyAlpha:'none',colorSpaceConversion:'none'},whole=await createImageBitmap(await response.blob(),side===LAND_MAP.side?plain:{...plain,resizeWidth:side,resizeHeight:side,resizeQuality:'medium'});
+      const blob=await response.blob();
+      if(signal.aborted)return;
+      const plain={premultiplyAlpha:'none',colorSpaceConversion:'none'},whole=await createImageBitmap(blob,side===LAND_MAP.side?plain:{...plain,resizeWidth:side,resizeHeight:side,resizeQuality:'medium'});
+      // Decoding can finish after cancellation or after the other half failed.
+      if(signal.aborted){whole.close?.();return;}
+      opened.add(whole);
       if(whole.width!==side||whole.height!==side)throw new Error('a map of another size');
       return whole;
     };
-    map.ready=Promise.all([read('cover'),read('lie')]).then(async parts=>{
+    map.ready=Promise.all([read('cover'),read('lie')]).then(parts=>{
+      if(signal.aborted)return;
       const {C}=this,edge=C.TextureWrap.CLAMP_TO_EDGE;
-      if(this.gone)return;
       const texture=new C.Texture({context:this.scene.context,width:2*side,height:side,pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.UNSIGNED_BYTE,flipY:false,preMultiplyAlpha:false,
         sampler:new C.Sampler({wrapS:edge,wrapT:edge,minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR,
           maximumAnisotropy:Math.max(1,Math.min(this.phone?4:8,C.ContextLimits?.maximumTextureFilterAnisotropy??1))})});
-      parts.forEach((source,i)=>{texture.copyFrom({source,xOffset:i*side,skipColorSpaceConversion:true});source.close?.();});
-      texture.generateMipmap();
-      if(this.gone){texture.destroy();return;}
-      map.texture=texture;this.scene.requestRender?.();
-    }).catch(()=>{map.failed=true;});   // without it the ground stays as it is near by
+      try{
+        parts.forEach((source,i)=>texture.copyFrom({source,xOffset:i*side,skipColorSpaceConversion:true}));
+        texture.generateMipmap();
+        if(signal.aborted)return;
+        map.texture=texture;this.scene.requestRender?.();
+      }finally{if(map.texture!==texture)texture.destroy();}
+    }).catch(()=>{map.failed=true;controller.abort();}).finally(()=>{release();map.cancel=null;});
   }
   drop(map){
+    map.cancel?.();
     this.maps.delete(map.region.name);
     if(map.texture&&!map.texture.isDestroyed?.())map.texture.destroy();
     map.texture=null;

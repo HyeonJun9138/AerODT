@@ -46,9 +46,11 @@ class RevalidatedStaticFiles(StaticFiles):
     dependency fails the whole boot. The ETag keeps a revalidation a 304. Only an
     address that names the content (script_addresses.py) needs no second question."""
 
-    def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, bundle=None, **kwargs):
+    def __init__(self, *args, cache_bytes=0, mounted_directories=None, mounted_files=None, bundle=None,
+                 pinned_versions=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.bundle = bundle
+        self.pinned_versions = pinned_versions or {}
         self.mounted_directories = tuple(
             (os.path.join(os.path.normpath(prefix), ""), StaticFiles(directory=directory, check_dir=False))
             for prefix, directory in (mounted_directories or {}).items()
@@ -68,7 +70,11 @@ class RevalidatedStaticFiles(StaticFiles):
         # Keep one cache budget and let StaticFiles enforce containment in each root.
         if path in self.mounted_files:
             files, filename = self.mounted_files[path]
-            return files.lookup_path(filename)
+            location, stat = files.lookup_path(filename)
+            if path in self.pinned_versions:
+                if not stat or self.pinned_versions[path] != (location, stat.st_mtime_ns, stat.st_size):
+                    return "", None
+            return location, stat
         for prefix, files in self.mounted_directories:
             if path.startswith(prefix):
                 return files.lookup_path(path[len(prefix):])
@@ -121,7 +127,7 @@ class RevalidatedStaticFiles(StaticFiles):
         # Leave path checks, conditional requests and ranges to StaticFiles.
         response = await super().get_response(path, scope)
         if (scope['method'] != 'GET' or not isinstance(response, FileResponse)
-                or not path.lower().endswith(('.js', '.css', '.json', '.svg'))
+                or not path.lower().endswith(('.js', '.mjs', '.css', '.json', '.svg'))
                 or (response.stat_result.st_size > _STREAM_SIZE and response.headers['cache-control'] != KEPT)
                 or 'range' in Headers(scope=scope)):
             return response
@@ -140,7 +146,14 @@ class RevalidatedStaticFiles(StaticFiles):
 
     def file_response(self, full_path, stat_result, scope, *args, **kwargs):
         response = super().file_response(full_path, stat_result, scope, *args, **kwargs)
+        # An unregistered .mjs extension on Windows otherwise becomes text/plain.
+        # Module scripts require a JavaScript MIME type even for same-origin imports.
+        if isinstance(response, FileResponse) and str(full_path).lower().endswith(".mjs"):
+            response.headers["Content-Type"] = "text/javascript; charset=utf-8"
         pinned = self.bundle and self.bundle.keeps(full_path, stat_result)
+        if self.pinned_versions and not pinned:
+            pinned = self.pinned_versions.get(self.get_path(scope)) == (
+                full_path, stat_result.st_mtime_ns, stat_result.st_size)
         response.headers["Cache-Control"] = KEPT if pinned or names_its_content(scope, full_path, stat_result) else "no-cache"
         return response
 

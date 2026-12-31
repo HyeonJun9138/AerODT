@@ -68,6 +68,49 @@ function page() {
   return {globe,parts,cards,frame:()=>{for(const f of [...frames])f();},watchers:()=>frames.size};
 }
 
+function changePage() {
+  const p=page(),m=map(),g=p.globe,live=new Map(),canvas=g.viewer.canvas;
+  Object.assign(g,{C:m.globe.C,sceneAtmosphere:m.globe.sceneAtmosphere});
+  Object.assign(g.viewer.scene,{camera:m.camera,context:{}});
+  canvas.addEventListener=(type,fn,{capture})=>{assert.equal(capture,true);live.set([type,fn],fn);};
+  canvas.removeEventListener=(type,fn,capture)=>{
+    assert.equal(capture,true);
+    for(const key of live.keys())if(key[0]===type&&key[1]===fn)live.delete(key);
+  };
+  return {...p,live,turn:()=>g.holdLook('classic'),touch:type=>{
+    for(const [[kind],fn] of [...live])if(kind===type)fn();
+  }};
+}
+
+test('no map input handlers survive a completed, abandoned or failed change of lighting', t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=changePage();
+  for(let i=0;i<20;i++){
+    p.turn();assert.equal(p.live.size,2);
+    if(i%2)p.globe.releasePicture(true);
+    else {p.frame();p.frame();}
+    assert.equal(p.watchers(),0);
+    assert.equal(p.live.size,0,'no handlers left for a later gesture');
+  }
+  p.globe.holdPicture=()=>false;
+  p.turn();assert.equal(p.live.size,0);
+});
+
+test('lighting changes share one input watch until the last concurrent hold is released', t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const type of ['pointerdown','wheel']){
+    const p=changePage();
+    p.globe.sceneAtmosphere.bare=true;
+    p.turn();p.touch(type);p.turn();
+    p.frame();assert.equal(p.watchers(),1,'the previous gesture does not cancel a new hold');
+    assert.equal(p.live.size,2);
+    p.touch(type);p.frame();assert.equal(p.watchers(),0);assert.equal(p.live.size,0);
+    p.turn();p.globe.holdPicture(null,{bounds:[100,900],report:false,watch:'watch-map'});
+    assert.equal(p.live.size,2);
+    t.mock.timers.tick(4100);assert.equal(p.watchers(),0);assert.equal(p.live.size,0);
+  }
+});
+
 test('a monitor pick waits for its model and surroundings, then dissolves and brings back the sound', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   let now=100;

@@ -97,6 +97,43 @@ test('a card without pictures of heights leaves the scene as it is',()=>{
   assert.equal(shade.failed,true);assert.equal(shade.uniforms.u_shadeMix().z,0);
 });
 
+// Cesium's framebuffer status involves a synchronous WebGL round-trip.
+// Track partial construction as well as closing an initialized field twice.
+for(const failure of ['none','texture','framebuffer','incomplete','pass','program','command']){
+  test('height resources are paired on '+failure+' over 20 entries and exits',()=>{
+    for(let entry=0;entry<20;entry++){
+      const active=new Set(),seen={},trip=(kind,index=2)=>{
+        seen[kind]=(seen[kind]??0)+1;
+        if(failure===kind&&seen[kind]===index)throw new Error(kind);
+      };
+      const asset=()=>{const item={destroy(){assert.ok(active.delete(item),'released once');}};active.add(item);return item;};
+      const scene={context:{createViewportQuadCommand(){trip('pass');return {shaderProgram:asset()};}}};
+      let checks=0;
+      const C={Cartesian3:class{},Cartesian4:class{},Matrix4:class{},Sampler:class{},PassState:class{},
+        TextureMinificationFilter:{},TextureMagnificationFilter:{},PixelDatatype:{},PixelFormat:{},
+        Texture:class{constructor(){trip('texture');return asset();}},
+        Framebuffer:class{
+          constructor({colorTextures,destroyAttachments}){
+            trip('framebuffer');
+            this.owner=asset();this.into=destroyAttachments&&colorTextures[0];
+          }
+          get status(){return ++checks===2&&failure==='incomplete'?0:36053;}
+          destroy(){this.owner.destroy();this.into?.destroy();}
+        },
+        ShaderProgram:{fromCache(){trip('program');return asset();}},
+        DrawCommand:class{constructor(){trip('command',1);}}};
+      const shade=new SunShade(C,scene);
+      if(failure==='none')shade.open(SHADE_PLANS.high);
+      else assert.throws(()=>shade.open(SHADE_PLANS.high),failure==='incomplete'?/picture/:new RegExp(failure));
+      shade.clear();shade.clear();
+      assert.equal(active.size,0,failure);
+      assert.equal(shade.atlas??null,null);
+      assert.equal(scene.aerodtShadeField??null,null);
+      if(failure==='none')assert.equal(checks,7,'one validation per target');
+    }
+  });
+}
+
 test('a second eye finds the same place of the city in the picture',()=>{
   const scene={context:{uniformState:{inverseView:Array(16).fill(0)}}};
   const C={Cartesian3:class{},Cartesian4:class{},Matrix4:class{}},shade=new SunShade(C,scene),c=Math.cos(.7),s=Math.sin(.7);

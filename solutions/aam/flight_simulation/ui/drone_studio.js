@@ -400,17 +400,24 @@ export class DroneStudio {
   // `onProgress(share)`: how much of what the studio will show is in, 0 to 1, for the loading screen.
   async prepare(onProgress) {
     const signal=this.events.signal;
+    if (this.graphicsLost) throw setupError(this.graphicsMessage());
     if(this.manualVdt){
       this.padReady=false;
       if(this.panel.map)this.panel.map.dataset.assembling='true';
       this.paintReadiness();
     }
-    await this.scene.prepare({signal, feed: this.feedOpen || this.view === 'fpv',
-      onPad:ready=>{if(this.manualVdt&&!signal.aborted&&this.panel.map)this.panel.map.dataset.assembling=String(!ready);},
-      onProgress:(share,ready)=>{
-        if(signal.aborted)return;
-        onProgress?.(share,ready);
-      }});
+    try {
+      await this.scene.prepare({signal, feed: this.feedOpen || this.view === 'fpv',
+        onPad:ready=>{if(this.manualVdt&&!signal.aborted&&this.panel.map)this.panel.map.dataset.assembling=String(!ready);},
+        onProgress:(share,ready)=>{
+          if(signal.aborted)return;
+          onProgress?.(share,ready);
+        }});
+    } catch (error) {
+      if (this.graphicsLost) throw setupError(this.graphicsMessage(), error);
+      throw error;
+    }
+    if (this.graphicsLost) throw setupError(this.graphicsMessage());
     if(signal.aborted)return;
     this.padReady=true;
     if(this.panel.map)delete this.panel.map.dataset.assembling;
@@ -1123,7 +1130,7 @@ export class DroneStudio {
   }
 
   get canPilot() {
-    if (!this.running || this.state.paused || this.state.phase === 'collision') return false;
+    if (this.graphicsLost || !this.running || this.state.paused || this.state.phase === 'collision') return false;
     if (this.conventional) return true;
     if (this.automaticTest) return false;
     if (this.driving) return true;
@@ -1462,9 +1469,47 @@ export class DroneStudio {
     this.sound.setModel(this.model, this.family);
   }
 
+  graphicsMessage() {
+    return this.text('3D 비행 화면 연결이 끊겼습니다. 다시 시도하면 현재 비행이 종료되고 화면을 새로고침합니다.',
+      'The 3D flight view was lost. Retrying will end this flight and reload the page.');
+  }
+
+  // Both contexts participate even with the camera window closed (readyFeed).
+  // Restoring a canvas does not restore the flight's Cesium resources.
+  holdLostPicture(event) {
+    event?.preventDefault?.();
+    if (!this.active || this.graphicsLost) return;
+    try {
+      // Pause is a toggle. An outstanding press may already be on the wire.
+      // A session still waiting for its first report cannot acknowledge a pause.
+      if (this.socket && !this.state) this.endFlight();
+      else if (this.running && !(this.pauseTarget ?? this.state.paused)) this.action('pause');
+      else this.releaseKeys();
+    } catch { /* A closing transport must not conceal the recovery action. */ }
+    this.graphicsLost = true;
+    this.window.cancelAnimationFrame(this.animation);
+    this.events.abort();
+    this.swap?.abort();
+    this.sound.setHidden(true);
+    this.media.stop();
+    if (this.sight?.recorder) this.sight.stopFilm();
+    const notice = this.graphicsNotice = this.el('section','studio-shell__error drs-lost-scene');
+    notice.setAttribute('role', 'alert');
+    const retry = this.el('button','adt-btn adt-btn--primary',this.text('다시 시도','Retry'));
+    retry.type = 'button';
+    retry.onclick = () => {
+      if (this.graphicsNotice === notice && this.active) this.window.location.reload();
+    };
+    notice.append(this.el('p', '', this.graphicsMessage()), retry);
+    // Cesium can paint its own full-page error panel above an inert stage.
+    this.panel.stage.hidden = true;
+    this.root.append(notice);
+  }
+
   activate() {
     if (this.active) return;
     this.active = true;
+    this.graphicsLost = false;
     this.settings?.raise();
     this.events = new this.window.AbortController();
     const signal = this.events.signal;
@@ -1482,7 +1527,8 @@ export class DroneStudio {
     this.window.addEventListener('pagehide', () => this.releaseKeys(), {signal});
     this.document.addEventListener('visibilitychange', () => {
       if (this.document.hidden) {this.releaseKeys(); this.releaseViewInput?.();}
-      this.sound.setHidden(this.document.hidden);
+      // A covered room is already silent. Only its first visible frame resumes sound.
+      if (!this.covered) this.sound.setHidden(this.document.hidden);
     }, {signal});
     // Browsers let sound start only from something the viewer did: any click or key in the studio will do.
     for (const kind of ['pointerdown', 'keydown']) this.window.addEventListener(kind, () => this.sound.arm(), {signal, capture: true});
@@ -1517,6 +1563,10 @@ export class DroneStudio {
           this.root.dataset[view === 0 ? 'groundBuildings' : 'cameraBuildings'] = status;
         },
       });
+      const lost = event => this.holdLostPicture(event);
+      for (const view of [this.scene.map, this.scene.feed]) {
+        view?.canvas?.addEventListener('webglcontextlost', lost, {signal});
+      }
       this.scene.instrumentUnits = this.instrumentUnits;
       this.scene.chaseStyle = this.chaseStyle;
       this.scene.gatePreview = this.manualGate;
@@ -1542,6 +1592,7 @@ export class DroneStudio {
   }
 
   connect(ticket = null) {
+    if (this.graphicsLost) return;
     if (this.socket || !this.padReady) return;
     const p = this.panel;
     this.failure = null; this.result = null; this.trip = null;
@@ -1584,6 +1635,10 @@ export class DroneStudio {
     socket.onmessage = event => {
       if (this.socket !== socket) return;
       const packet = JSON.parse(event.data);
+      if (this.graphicsLost) {
+        if (packet.state) this.state = packet.state;
+        return;
+      }
       if (packet.type === 'ready') {
         this.runId = packet.run_id;
         this.timeline.reset();
@@ -1631,6 +1686,7 @@ export class DroneStudio {
         this.instruments?.sample(packet.state);
         this.previousState = this.state;
         this.state = packet.state;
+        if (this.state.paused === this.pauseTarget) this.pauseTarget = undefined;
         this.followTrip(this.state, this.previousState);
         // The walk through a terminal waits for the pause, and is over once the flight goes on.
         if (this.state.paused) this.terminalPaused?.();
@@ -1732,17 +1788,19 @@ export class DroneStudio {
   }
 
   send(packet, touch) {
-    if (this.socket?.readyState !== this.window.WebSocket.OPEN) return;
+    if (this.graphicsLost || this.socket?.readyState !== this.window.WebSocket.OPEN) return;
     if (this.socket.worker) this.socket.send(JSON.stringify(packet),touch);
     else this.socket.send(JSON.stringify(packet));
   }
 
   action(action, value) {
+    if (this.graphicsLost) return;
     if (['pause','land','return'].includes(action)) {
       this.pendingCruise = this.queuedCruise = undefined;
       this.releaseKeys();
     }
     this.send({type: 'action', action, value});
+    if (action === 'pause' && this.running) this.pauseTarget = !(this.pauseTarget ?? this.state.paused);
     const request = action === 'cruise' ? value : action === 'tilt' && (value === 0 || value === 90) ? value === 90 : undefined;
     if (this.running && request !== undefined && request !== Boolean(this.state.cruise_requested)) {
       // The action and the newly mapped held axes go onto the same ordered socket before the next key event.
@@ -1753,6 +1811,7 @@ export class DroneStudio {
   }
 
   togglePause() {
+    if (this.graphicsLost) return;
     if (this.running) this.cue(this.state.paused ? 'ui.on' : 'ui.off');
     this.action('pause');
   }
@@ -1783,6 +1842,7 @@ export class DroneStudio {
   }
 
   endFlight() {
+    this.pauseTarget = undefined;
     this.remember('left');
     this.window.clearTimeout(this.windTimer);
     this.windTimer=null;
@@ -1874,7 +1934,7 @@ export class DroneStudio {
   }
 
   keydown(event) {
-    if (this.terminalWalk?.active || this.enteringTerminal) return;
+    if (this.graphicsLost || this.terminalWalk?.active || this.enteringTerminal) return;
     // An open menu holds the keys, and a window over the room keeps its own.
     if (this.document.querySelector('.adt-menu:not([data-leaving])')) return;
     const target = event.composedPath?.()[0]??event.target;
@@ -1956,10 +2016,32 @@ export class DroneStudio {
     return true;
   }
 
+  // Home covers a flight without ending it. Keep the server, input and timeline
+  // live. Shared seats, recordings and arrivals still need the rendered view.
+  restBehindHome(time) {
+    const rest = Boolean(this.frame?.coveredByHome?.() && this.padReady && (!this.socket || this.state) &&
+      !this.test && !this.togetherLink && !this.capturing && !this.media.recorder && !this.sight.recorder && !this.enteringTerminal &&
+      !this.startAwaited && !this.swap && !this.scene.preparing && !this.scene.transition &&
+      this.scene.displays?.[0]?.result?.status !== 'sampling');
+    if (rest !== Boolean(this.covered)) {
+      this.covered = rest;
+      this.sound.setHidden(rest || this.document.hidden);
+      if (!rest) {
+        this.pace.restart();
+        this.scene.monitor?.due(time);
+      }
+    }
+    if (rest && this.state) {
+      this.keyboard.flushDueSticks();
+      if (this.pace.due(time)) this.timeline.sample(time);
+    }
+    return rest;
+  }
+
   draw(time) {
-    if (!this.active) return;
+    if (!this.active || this.graphicsLost) return;
     // The walk through a terminal draws the picture itself (terminal_walk/visit.js).
-    if (this.terminalWalk?.active) {
+    if (this.terminalWalk?.active || this.restBehindHome(time)) {
       this.animation = this.window.requestAnimationFrame(next => this.draw(next));
       return;
     }
@@ -1990,11 +2072,25 @@ export class DroneStudio {
       this.measureCover();
     }
     this.placePicture();
-    // The map waits while the flight's reports are late: the line, the page or the server is busy.
-    this.scene.mapGate.observe(this.state && !state.paused ? this.timeline.age ?? NaN : NaN, time);
+    // The canvas event can arrive one frame late. Avoid submitting that frame
+    // into a lost context (including the feed readied between camera visits).
+    if (this.scene.map?.scene?.context?._gl?.isContextLost?.() ||
+        this.scene.feed?.scene?.context?._gl?.isContextLost?.()) {
+      this.holdLostPicture();
+      return;
+    }
     const probe = this.window.aerodtFrameProbe;
     const started = probe && this.window.performance.now();
-    this.scene.render(state, time, this.feedOpen || recording, recording, this.timeline.rate);
+    try {
+      // The map waits while the flight's reports are late: the line, the page or the server is busy.
+      this.scene.mapGate.observe(this.state && !state.paused ? this.timeline.age ?? NaN : NaN, time);
+      this.scene.render(state, time, this.feedOpen || recording, recording, this.timeline.rate);
+    } catch (error) {
+      // A queued frame may observe the loss before the canvas event is delivered.
+      if (![this.scene.map, this.scene.feed].some(view => view?.canvas?.getContext?.('webgl2')?.isContextLost())) throw error;
+      this.holdLostPicture();
+      return;
+    }
     this.togetherLink?.sendPose(this.scene.sharedPose);
     this.syncPanelUnits();
     this.paintGlass(state,time);
@@ -2725,6 +2821,11 @@ export class DroneStudio {
 
   deactivate() {
     if (!this.active) return;
+    if (this.graphicsNotice) {
+      this.graphicsNotice.remove();
+      this.graphicsNotice = null;
+      this.panel.stage.hidden = false;
+    }
     if (this.socket && this.state && !this.test) this.result ??= this.flown();
     this.active = false;
     this.settings?.rest();

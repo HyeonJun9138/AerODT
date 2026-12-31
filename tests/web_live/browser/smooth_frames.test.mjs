@@ -12,6 +12,17 @@ import {treeDetail, TREE_DETAIL} from '../../../visualization/web/ground_trees.j
 import {detailFor} from '../../../visualization/web/detail_grades.js';
 import {performanceProfile, layerBudgets, DESKTOP_FRAME, HANDHELD_FRAME, LEAN_FRAME} from '../../../visualization/web/performance_profile.js';
 
+test('a frame already queued when WebGL is lost cannot submit a draw before the lost event arrives',()=>{
+  let time=0,missing=false,calls=0;
+  const gl={isContextLost(){return missing;}};
+  const widget={scene:{context:{_gl:gl}},render(){calls++;}};
+  const release=paceWidget(widget,{view:{performance:{now:()=>time}}});
+  widget.render();assert.equal(calls,1);
+  time=61;missing=true;widget.render();assert.equal(calls,1);
+  time=120;missing=false;widget.render();assert.equal(calls,2);
+  release();
+});
+
 const read = path => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 // Frames a pace lets through on a display of `hz`, after it has measured the display, with a little timer jitter.
 function drawn(hz, seconds = 6) {
@@ -53,11 +64,55 @@ test('a display is known by its quickest refreshes: neither a slow view nor a sl
   refreshes(late, 1000 / 165, 3); assert.equal(late.refreshes, 6);
 });
 
+test('a late callback history cannot skip a full budget or produce a burst during recovery', () => {
+  for (const rate of [30, 20]) {
+    const step = 1000 / rate;
+    for (const prior of [step, 3 * step, 4 * step]) {
+      const pace = new FramePace(rate);
+      let now = 0;
+      for (let i = 0; i < 45; i++) pace.due(now += prior);
+      assert.equal(pace.refreshes, 1);
+      for (let i = 0; i < 6; i++) {
+        assert.equal(pace.due(now += step / 2 + .1), false, 'no double-speed burst');
+        assert.equal(pace.due(now += step / 2 - .1), true, 'take the first full interval');
+      }
+      pace.free = true;
+      assert.equal(pace.due(now + 1), true, 'calibration remains free');
+    }
+  }
+  for (const hz of [32, 34, 35, 35.9]) {
+    const pace = new FramePace();
+    for (let i = 0; i < 100; i++) {
+      const took = pace.due(i * 1000 / hz);
+      if (i >= 35) assert.equal(took, true, `${hz} Hz should not be halved`);
+    }
+  }
+});
+
 test('the map tells both of its rules the pace of its display, and each what the other knows', () => {
   const frame = read('visualization/web/globe.js').replaceAll('\r', '');
   assert.match(frame, /paceMs=\(v\.cesiumWidget\?\?v\)\.aerodtPace\?\.pace\?\.interval;/);
   assert.match(frame, /this\.renderBudget\?\.update\(v\.camera,\{[^}]*graphics,timed,[^}]*paceMs,spare:this\.displayResolution\?\.spare===true/);
   assert.match(frame, /this\.displayResolution\.observe\(\{[^}]*graphics,timed,\s*paceMs,cpuMs:this\.renderBudget\?\.recentCpuMs,wholeMs:this\.renderBudget\?\.wholeMs/);
+});
+
+test('a covered widget keeps its clock, returns immediately and releases its cover with the pace', () => {
+  let now = 24, covered = false, requested = 0;
+  const frames = [], widget = {render: () => frames.push(now), scene: {requestRender() {requested++;}}};
+  const view = {performance: {now: () => now}};
+  const release = paceWidget(widget, {view, covered: () => covered});
+  widget.render();
+  covered = true;
+  for (let i = 0; i < 12; i++) { now += 16; widget.render(); }
+  assert.deepEqual(frames, [24]);
+  covered = false;
+  widget.render();
+  assert.deepEqual(frames, [24, 216]);
+  assert.equal(requested, 1);
+  now += 40; widget.render();
+  assert.equal(requested, 1);
+  covered = true; release(); widget.render();
+  assert.equal(frames.length, 4);
 });
 
 test('a paced widget draws on its due refreshes only, keeps its own loop, and nothing sets Cesium’s own gate', () => {
@@ -455,4 +510,22 @@ test('a flight room and the map ask the same table, and a display found too slow
   assert.doesNotMatch(detail, /setMode\(|calibrateDisplay\(/, 'the display\'s own mode is the choice\'s, not the detail\'s');
   // The display that steps down says so once, and the room takes its new row, sky and leaves with it.
   assert.match(scene, /this\.displays\[0\]\.onChange = \(\) => \{if \(!this\.choosing\) this\.setLook\(this\.look\);\};/);
+});
+
+test('releasing an earlier attachment again leaves the new render and resize hooks alone', () => {
+  for (const paced of [true, false]) {
+    const {target, view, widget, canvas, scene, release} = mapOnPage({paced});
+    release();
+    const current = (paced ? paceWidget : calmResize)(target, {view});
+    const {render, resize} = widget, outer = target.resize;
+    release();
+    assert.equal(widget.render, render);
+    assert.equal(widget.resize, resize);
+    assert.equal(target.resize, outer);
+    assert.ok(Object.hasOwn(canvas, 'clientWidth'));
+    assert.equal(scene.preUpdate.list.size, 1);
+    current();
+    assert.equal(scene.preUpdate.list.size, 0);
+    assert.equal(Object.hasOwn(canvas, 'clientWidth'), false);
+  }
 });

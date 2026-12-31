@@ -71,6 +71,14 @@ const DISSOLVED_MS = 440;
 // Completed checks, not elapsed seconds. Provider attachment, tiles on screen
 // and the last model/label are separate events. Tiles may queue again later.
 function mapSteps(stage, state) {
+  // The first eighth covers first use of the shared map. Phones and the
+  // regional overview skip the city sweep and join at the quality check.
+  if (stage === 'preview') {
+    if (state?.pending === 'terrain') return 7 / 8;
+    if (state?.pending === 'quality') return 6 / 8;
+    if (state?.pending !== 'drawing' || !(state.total > 0)) return 0;
+    return (1 + 4 * state.ready / state.total) / 8;
+  }
   if (stage === 'routes') return 1;
   if (stage === 'decks') return 1 + state.ready / state.total;
   if (stage === 'drawn') return 7;
@@ -134,6 +142,13 @@ export class WorkspaceLoading {
     const planShare = () => (mapAt + planAt + 4 * modelShare) / ((replay ? 14 : 15) + (manual ? 0 : 3));
     // What the map is still waiting for, in words.
     const mapWords = state => {
+      if (state?.pending === 'drawing') {
+        const count = `${state.ready} / ${state.total}`;
+        return [`지도 화면 준비 중 ${count}`, `Preparing map views ${count}`];
+      }
+      if (state?.pending === 'quality') return ['화면 품질 조정 중', 'Calibrating display quality'];
+      if (state?.pending === 'terrain') return ['버티포트 지형 확인 중', 'Checking vertiport terrain'];
+      if (state?.pending === 'imagery') return ['지도 영상 불러오는 중', 'Loading map imagery'];
       if (state?.total > 0) {
         if (state.ready === state.total) return ['항로 배치 중', 'Placing routes'];
         const count = `${state.ready} / ${state.total}`;
@@ -193,6 +208,7 @@ export class WorkspaceLoading {
         if (kind !== 'operations' || !this.active || failed) return;
         const messages = {
           setup: ['운항 설정 확인 중', 'Checking flight settings'],
+          preview: mapWords(state),
           routes: ['버티포트와 항로 불러오는 중', 'Loading vertiports and routes'],
           decks: mapWords(state),
           map: mapWords(state),
@@ -257,7 +273,7 @@ export class WorkspaceLoading {
       mapProgress(stage, state) {
         if (kind !== 'plan' || !this.active || failed) return;
         mapAt = Math.max(mapAt, mapSteps(stage, state));
-        const showMap = planAt >= (replay ? 1 : 2) && (stage === 'map' || stage === 'decks');
+        const showMap = planAt >= (replay ? 1 : 2) && (stage === 'map' || stage === 'decks' || stage === 'preview');
         this.progress(planShare(), showMap ? mapWords(state)[english ? 1 : 0] : null);
       },
       flightProgress(share, ready) {

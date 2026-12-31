@@ -3,6 +3,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LINK_COLOURS,OrbitScene,SATELLITE_COLOURS,drawnLinks,linkLook,pickedId} from '../../../visualization/web/orbit_scene.js';
 
+test('a covered orbit view still paints the Earth on arrival and releases each wait',async()=>{
+  let covered=true;
+  const scene=new OrbitScene({},{},{covered:()=>covered});
+  const listeners=new Set();
+  scene.widget={scene:{globe:{tilesLoaded:true},requestRender(){},postRender:{
+    addEventListener(fn){listeners.add(fn);return ()=>listeners.delete(fn);}
+  }}};
+  assert.equal(scene.resting(),true);
+  const first=scene.waitForEarth(),second=scene.waitForEarth();
+  assert.equal(scene.resting(),false);
+  await Promise.resolve();
+  for(const listener of listeners)listener();
+  assert.equal(scene.resting(),false);
+  for(const listener of listeners)listener();
+  assert.deepEqual(await Promise.all([first,second]),[true,true]);
+  assert.equal(scene.resting(),true);
+  assert.equal(await scene.waitForEarth(1),false);
+  assert.equal(listeners.size,0);
+  assert.equal(scene.resting(),true);
+  covered=false;
+  assert.equal(scene.resting(),false);
+  assert.equal(new OrbitScene({},{}).resting(),false);
+});
+
 test('only links that are up, or cut by a fault, are drawn',()=>{
   const links=[{a:'A',b:'B',available:true},{a:'A',b:'C',available:false},{a:'B',b:'C',available:false,fault:true}];
   assert.deepEqual(drawnLinks(links).map(link=>link.b),['B','C']);

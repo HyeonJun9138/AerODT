@@ -30,6 +30,8 @@
   -webkit-font-smoothing: antialiased;
 }
 .drs-studio [hidden] { display: none !important; }
+.drs-lost-scene { position: absolute; inset: 0; z-index: 12; overflow: auto; padding: var(--adt-space-4); background: var(--drs-glass-solid); color: var(--drs-text-1); }
+.drs-lost-scene p { max-width: 32em; word-break: keep-all; }
 .drs-studio :focus-visible { outline: 2px solid var(--adt-color-focus); outline-offset: 2px; }
 .drs-studio dialog:focus-visible, .drs-world:focus-visible { outline: none; }
 .drs-stage {

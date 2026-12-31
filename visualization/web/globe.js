@@ -378,21 +378,8 @@ export class LiveGlobe {
     // Bake the same local datum that live placement will use. A residual translation
     // would force Cesium to rebuild bounding volumes for every streamed region.
     this.vworld3d=new BuildingLayer({load:()=>loadVWorldBuildings(C,{scene:v.scene,lift:this.vworldBuildingLiftAt(this.buildingViewCache?.view)}),nearMetres:BUILDING_NEAR_HEIGHT,farMetres:BUILDING_FAR_HEIGHT,loadMetres:BUILDING_LOAD_HEIGHT,
-      attach:tiles=>{
-        this.buildingStreamingDiagnostics=new BuildingStreamingDiagnostics(tiles,{requestTimings:this.offThreadFetch});
-        this.vworld3dFocus=new BuildingTileFocus(C,tiles,{textured:true});
-        this.buildingDocuments?.destroy();
-        this.buildingDocuments=retainBuildingDocuments(C,v.scene,tiles);
-        this.hybridBuildings?.attach(this.vworld3dFocus);
-        this.vworld3dFocus.setAppearance(this.buildingAppearance);
-        this.liftVWorldBuildings(this.hybridBuildings?.view);
-        this.vworld3dFocus.update(v.camera,{view:this.hybridBuildings?.view??null,targetFps:FRAME_RATE});
-        this.cityArrival=new CityArrival(C,v.scene,tiles);
-        v.scene.primitives.add(tiles);
-        tiles.tileFailed.addEventListener(()=>{if(this.buildingProvider==='vworld_3d')onBuildings('error','vworld_3d');});
-        // Every block that was lost has come after all (city_requests.js).
-        tiles.aerodtRecovered=()=>{if(this.buildingProvider==='vworld_3d'&&this.vworld3d.lastStatus==='ready')onBuildings('ready','vworld_3d');};
-      },onStatus:status=>{if(this.buildingProvider==='vworld_3d')onBuildings(status,'vworld_3d');}});
+      attach:tiles=>this.attachPhotoCity(C,v,tiles,onBuildings),
+      onStatus:status=>{if(this.buildingProvider==='vworld_3d')onBuildings(status,'vworld_3d');}});
     this.vworld3d.setEnabled(false);
     // False where the map shows no photo buildings: asked again when it does.
     this.placeDocuments=new PlaceDocuments(C,v.scene,(longitude,latitude)=>this.buildingsEnabled&&this.buildingProvider==='vworld_3d'&&
@@ -424,8 +411,8 @@ export class LiveGlobe {
     // A lost context cannot be recovered by Cesium; models stop drawing while
     // labels go on, which reads as aircraft vanishing. Name it, so the operator
     // reloads instead of hunting for a setting.
-    v.canvas.addEventListener('webglcontextlost',event=>{event.preventDefault?.();this.contextLost=true;
-      this.onWarning('3D 지도 그래픽 컨텍스트 손실, 페이지 새로고침 필요 (다른 3D 창이 너무 많이 열렸다 닫힌 경우)');});
+    this.lostGraphics=event=>this.handleGraphicsLoss(event);
+    v.canvas.addEventListener('webglcontextlost',this.lostGraphics);
     this.entityScene=new EntityScene(C,v,onWarning);this.items=this.entityScene.items;
     this.entityScene.namesTaken=()=>this.infrastructureLabelFade?.taken;
     this.destinationReport=onDestinationPreparation;
@@ -629,19 +616,33 @@ export class LiveGlobe {
     // Drawn while it can be seen: not in a hidden tab, and not while the page says that
     // something opaque covers all of it (setResting). A cockpit or a recording keeps it.
     this.resting=resting;
-    this.onVisibility=()=>{
-      this.timing.breakContinuity();
-      const draw=!document.hidden&&!(this.resting&&!this.cockpit?.active&&!this.recorder);
-      if(v.useDefaultRenderLoop!==draw)v.useDefaultRenderLoop=draw;
-      if(draw){this.lastLod=0;this.timing.previous=null;v.resize();v.scene.requestRender();}
-      // The display's period is read again when the map comes back: it may come back on another display.
-      else{this.pendingWheelPixels=0;this.frameClock?.resetPeriod?.();}
-    };
+    this.onVisibility=()=>this.syncVisibility();
     document.addEventListener('visibilitychange',this.onVisibility);
     // The first drawn frame already stands where the map opens: the ground asked for first is the ground that is shown.
     this.overview={region:'seoul',ports:null};
     this.opening=new MapOpening(C,v);
     v.camera.setView(this.overviewPose());
+  }
+  handleGraphicsLoss(event) {
+    event?.preventDefault?.();
+    if(this.contextLost||this.viewer.isDestroyed?.())return;
+    this.contextLost=true;
+    this.syncVisibility();
+    const message='3D 지도 연결이 끊겼습니다. 다시 시도하면 페이지를 새로고침합니다.';
+    this.onGraphicsLost?.(message);
+    this.onWarning(message);
+  }
+  syncVisibility() {
+    const v=this.viewer;
+    this.timing.breakContinuity();
+    // Even a restored WebGL context no longer owns this viewer's objects.
+    // A tab return or a second studio must not restart those draws.
+    if(this.contextLost){v.useDefaultRenderLoop=false;return;}
+    const draw=!document.hidden&&!(this.resting&&!this.cockpit?.active&&!this.recorder);
+    if(v.useDefaultRenderLoop!==draw)v.useDefaultRenderLoop=draw;
+    if(draw){this.lastLod=0;this.timing.previous=null;v.resize();v.scene.requestRender();}
+    // Read the display period again on return, possibly on a different display.
+    else{this.pendingWheelPixels=0;this.frameClock?.resetPeriod?.();}
   }
   async imagery() {
     this.imageryStatus='loading';
@@ -678,7 +679,7 @@ export class LiveGlobe {
   // loading screen instead: the footprint shader with its hybrid mask, the
   // corridor fill, the textured deck and cladding, and the pick variants of
   // everything on screen. Resolves when they are drawn and taken away again.
-  warmUpShaders() {
+  warmUpShaders(onPass) {
     const C=this.C,v=this.viewer;
     if(!v || v.isDestroyed?.())return Promise.resolve({primitives:0,picked:false,frames:0,failed:[],ms:0});
     this.vertiports?.keepKinds();
@@ -710,7 +711,7 @@ export class LiveGlobe {
       vertexFormat,arcType:C.ArcType?.NONE});
     const facility=kind=>({url:`/visual-assets/procedural/vertiport_facilities/${kind}.glb?v=${FACILITY_VERSION}`,
       customShader:this.vertiportLayer?.facilityDetail?.shader});
-    return warmUpShaders({C,scene:v.scene,views,appearanceBatch:3,appearances:[
+    return warmUpShaders({C,scene:v.scene,views,onPass,appearanceBatch:3,appearances:[
       // The city: opaque, unpicked, one colour per building.
       {name:'footprint',allowPicking:false,appearance:()=>footprintAppearance(C,this.vworldBuildings?.uniforms??{})},
       // Route corridors and the deck's own primitives while it is being placed.
@@ -877,6 +878,7 @@ export class LiveGlobe {
   // allowed to stay; the camera is then put back and nothing more is drawn until the map is uncovered, where its
   // view loads as a first view does. The desktop keeps everything, so coming back there stays immediate.
   releaseForRest() {
+    if(this.contextLost)return false;
     const C=this.C,v=this.viewer,scene=v?.scene,camera=scene?.camera,globe=scene?.globe;
     if(!camera||this.cockpit?.active||this.recorder||!(v.canvas?.clientWidth>0&&v.canvas?.clientHeight>0))return false;
     const kept=['position','direction','up','right'].map(key=>[key,C.Cartesian3.clone(camera[key])]);
@@ -942,18 +944,23 @@ export class LiveGlobe {
     const from=Cartesian3.clone(camera.positionWC),ahead=Cartesian3.clone(camera.directionWC);
     // An aircraft that is followed moves on by itself; any other view stands until somebody moves it.
     const height=camera.positionCartographic?.height??0,far=following?Math.max(1000,height):Math.max(1,height*.002);
-    let left=compiler?.deferred(gl)??0,whole=0,touched=false;
-    for(const kind of ['pointerdown','wheel'])
-      this.viewer.canvas?.addEventListener?.(kind,()=>{touched=true;},{once:true,passive:true,capture:true});
-    this.holdPicture(null,{bounds:[0,4000],fadeMs:180,report:false,maxWidth:this.handheld?1024:4096,arrived:()=>{
+    let left=compiler?.deferred(gl)??0,whole=0;
+    // Overlapping changes share the still. A gesture releases only the changes it followed.
+    const input=this.heldPicture?.lookInput??{sequence:0},since=input.sequence;
+    const held=this.holdPicture(null,{bounds:[0,4000],fadeMs:180,report:false,maxWidth:this.handheld?1024:4096,arrived:()=>{
       const count=compiler?.deferred(gl)??0;
       whole=count===left&&!this.sceneAtmosphere?.bare?whole+1:0;left=count;
       if(whole>=2)return true;
       // A hand is on the map, or another place is being gone to: the picture shows the wrong view. One that waits
       // for a place as well has its loading card, and stays.
-      return this.heldPicture?.report===false&&(touched||steered()||Boolean(this.watchNotice||this.approach&&this.approach!==approach)||
+      return this.heldPicture?.report===false&&(input.sequence!==since||steered()||Boolean(this.watchNotice||this.approach&&this.approach!==approach)||
         Cartesian3.distance(from,camera.positionWC)>far||!following&&Cartesian3.dot(ahead,camera.directionWC)<.9999);
     }});
+    if(!held||!this.heldPicture||this.heldPicture.lookInput)return;
+    const {canvas}=this.viewer,types=['pointerdown','wheel'],touch=()=>{input.sequence++;};
+    for(const type of types)canvas?.addEventListener?.(type,touch,{passive:true,capture:true});
+    input.stop=()=>{for(const type of types)canvas?.removeEventListener?.(type,touch,true);};
+    this.heldPicture.lookInput=input;
   }
   // Whether the water the terrain holds is given its surface: mirrored sky, glitter, ripples.
   // Presentation only, and nothing is sampled while it is off.
@@ -988,6 +995,38 @@ export class LiveGlobe {
   }
   vworldBuildingLiftAt(place) {
     return vworldBuildingLift(this.viewer.terrainProvider,this.buildingAppearance.vworld_height_offset,this.buildingAnchor(place)??{});
+  }
+  attachPhotoCity(C,v,tiles,onBuildings) {
+    // BuildingLayer owns retries. Only hand the tiles to the scene once all
+    // hooks are installed, so a discarded attempt cannot survive on a worker.
+    try {
+      this.buildingStreamingDiagnostics=new BuildingStreamingDiagnostics(tiles,{requestTimings:this.offThreadFetch});
+      this.vworld3dFocus=new BuildingTileFocus(C,tiles,{textured:true});
+      this.buildingDocuments=retainBuildingDocuments(C,v.scene,tiles);
+      this.hybridBuildings?.attach(this.vworld3dFocus);
+      this.vworld3dFocus.setAppearance(this.buildingAppearance);
+      this.liftVWorldBuildings(this.hybridBuildings?.view);
+      this.vworld3dFocus.update(v.camera,{view:this.hybridBuildings?.view??null,targetFps:FRAME_RATE});
+      this.cityArrival=new CityArrival(C,v.scene,tiles);
+      this.removeCityFailure=tiles.tileFailed.addEventListener(()=>{if(this.buildingProvider==='vworld_3d')onBuildings('error','vworld_3d');});
+      tiles.aerodtRecovered=()=>{if(this.buildingProvider==='vworld_3d'&&this.vworld3d.lastStatus==='ready')onBuildings('ready','vworld_3d');};
+      v.scene.primitives.add(tiles);
+    } catch(error) {
+      this.releasePhotoCity();
+      throw error;
+    }
+  }
+  releasePhotoCity() {
+    const tiles=this.buildingStreamingDiagnostics?.tiles;
+    if(tiles)tiles.aerodtRecovered=null;
+    this.removeCityFailure?.();this.removeCityFailure=null;
+    this.cityArrival?.destroy();this.cityArrival=null;
+    this.buildingStreamingDiagnostics?.destroy();this.buildingStreamingDiagnostics=null;
+    this.buildingDocuments?.destroy();this.buildingDocuments=null;
+    if(this.vworld3dFocus){
+      this.hybridBuildings?.attach(null);
+      this.vworld3dFocus.destroy();this.vworld3dFocus=null;
+    }
   }
   liftVWorldBuildings(place=null) {
     const tiles=this.vworld3d?.tileset;
@@ -1910,6 +1949,7 @@ export class LiveGlobe {
     const reasons=[...previous,reason];
     kept?.stop?.();
     const held=this.heldPicture={still,names,reasons,fadeMs:kept?.watch?kept.fadeMs:fadeMs,report:report||kept?.report===true,
+      lookInput:kept?.lookInput,
       watch:watch||kept?.watch,region:region||(!watch&&kept?.region),look:Boolean(arrived||kept?.look),stop:v.scene.postRender.addEventListener(()=>{
       const now=performance.now();
       if(reasons.every(reason=>now>=reason.until||reason.met()))this.releasePicture();
@@ -1930,7 +1970,7 @@ export class LiveGlobe {
   }
   releasePicture(immediate=false) {
     const held=this.heldPicture;if(!held)return;
-    this.heldPicture=null;held.stop?.();
+    this.heldPicture=null;held.stop?.();held.lookInput?.stop();
     if(held.report!==false)this.reportDestination({phase:'ready'});
     const parts=[held.still,...held.names??[]];
     if(!held.watch){dissolve(parts,held.fadeMs??240,immediate);return;}
@@ -4259,6 +4299,8 @@ export class LiveGlobe {
     return true;
   }
   destroy() {this.endWatchView();this.releasePicture(true);
+    this.viewer.canvas?.removeEventListener?.('webglcontextlost',this.lostGraphics);
+    this.onGraphicsLost=null;
     this.carrierTarget?.standIn?.destroy();
     this.carrierTarget=null;
     this.onEditorPointer?.(null);
@@ -4266,14 +4308,13 @@ export class LiveGlobe {
     this.releaseGeometryWorkers?.();
     this.labelBuffers?.release();
     this.globeTileRetention?.release();
-    this.buildingStreamingDiagnostics?.destroy();
+    this.releasePhotoCity();
     this.airflow?.destroy();
     this.rotorWash?.destroy();
     this.fleetShadows?.destroy();
     this.cockpit?.destroy();
     this.cancelScrap();
     this.destinationPreparation?.cancel();this.terrainNotice(false);
-    this.buildingDocuments?.destroy();
     this.hybridBuildings?.destroy();
     this.displayResolution?.destroy();this.graphicsTime?.destroy();this.pointerDepth?.destroy();
     this.entryAbort?.abort();this.viewer.camera.cancelFlight();
@@ -4289,7 +4330,9 @@ export class LiveGlobe {
     window.removeEventListener('pointercancel',this.onCameraDragEnd,true);
     this.viewer.canvas.removeEventListener('lostpointercapture',this.onCameraDragEnd);
     window.removeEventListener('blur',this.onCameraDragEnd);
-    this.terrainDisposed=true;this.terrainRevision++;clearTimeout(this.terrainRetryTimer);this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.spaceScene?.destroy();this.world?.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.vworld3dFocus?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiports.destroy();this.entityScene.destroy();this.viewer.destroy();
+    this.terrainDisposed=true;this.terrainRevision++;clearTimeout(this.terrainRetryTimer);this.terrain?.destroy();this.cockpitEnvironment?.destroy();this.spaceScene?.destroy();this.world?.destroy();this.buildings.destroy();this.vworldBuildings?.destroy();this.vworld3d?.destroy();this.osmBuildingFocus?.destroy();this.trajectory.destroy();this.flightTrack?.destroy();this.scenarioPassengers?.destroy();this.pairLayer.clear();this.airspaceLayer?.destroy();this.flightLayer?.destroy();this.vertiports.destroy();this.entityScene.destroy();
+    (this.viewer.cesiumWidget??this.viewer).aerodtPace?.release();
+    this.viewer.destroy();
   }
 }
 

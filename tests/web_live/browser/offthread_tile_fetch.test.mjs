@@ -18,7 +18,7 @@ function cesium() {
       return request;
     },
   };
-  return {C: {Resource: {_Implementations}, RequestErrorEvent}, xhr};
+  return {C: {VERSION: '1.143.0', Resource: {_Implementations}, RequestErrorEvent}, xhr};
 }
 // A worker stand-in: records what it is sent and answers when told to.
 function fakeWorker() {
@@ -82,6 +82,32 @@ test('V-World tile GETs go to the worker and settle as XHR would; everything els
   assert.equal(handle.stats().done, 4);
 });
 
+test('a batch of completed tile fetches keeps each timing and never guesses between overlapping URLs', async () => {
+  const entries = [], output = [], origin = 'https://map.test';
+  const performance = {
+    now: () => 1,
+    getEntriesByName: url => entries.filter(e => e.name === url),
+    getEntriesByType: () => entries.slice(),
+    clearResourceTimings: () => {entries.length = 0;},
+  };
+  const fetch = async url => {
+    const serial = entries.length + 1;
+    entries.push({name: url, startTime: 1, transferSize: serial * 100, duration: 1});
+    return new Response(String(serial));
+  };
+  const self = {location: {origin}, postMessage: data => output.push(data)};
+  const source = readFileSync(new URL('../../../visualization/web/tile_fetch_worker.js', import.meta.url), 'utf8');
+  runInNewContext(source, {self, fetch, performance, AbortController, URL, TextEncoder, ArrayBuffer});
+  const send = (id, key) => self.onmessage({data: {id, url: origin + VWORLD_TILE_PATH + key + '.json', responseType: 'text'}});
+  await Promise.all([send(1, 'one'), send(2, 'two'), send(3, 'same'), send(4, 'same')]);
+  output.sort((a, b) => a.id - b.id);
+  assert.deepEqual(output.map(data => data.body), ['1', '2', '3', '4']);
+  assert.deepEqual(output.map(data => data.timing?.transferSize), [100, 200, undefined, undefined]);
+  await send(5, 'same');
+  assert.equal(output.at(-1).timing.transferSize, 100, 'a later solitary request is measurable again');
+  assert.equal(entries.length, 0);
+});
+
 test('the same building is fetched under one address across local height datums', () => {
   const {C, xhr} = cesium(), worker = fakeWorker();
   fetchTilesOffThread(C, {createWorker: () => worker, base: 'http://map.test/app'});
@@ -124,6 +150,88 @@ test('a failed worker hands waiting and later requests to XHR', () => {
   assert.equal(xhr[0].aborted, false, 'a settled request is not aborted');
 });
 
+test('a send failure retries the queue through XHR even when one XHR throws on open', () => {
+  const {C, xhr} = cesium(), worker = fakeWorker(), api = C.Resource._Implementations;
+  const original = api.loadWithXhr;
+  api.loadWithXhr = function (...args) {
+    if (args[0].endsWith('bad.json')) throw Error('bad request');
+    return original.apply(this, args);
+  };
+  let terminated = 0;
+  worker.terminate = () => {terminated++;};
+  const handle = fetchTilesOffThread(C, {createWorker: () => worker, base: 'https://map.test/'});
+  const ask = (file, result) => api.loadWithXhr(VWORLD_TILE_PATH + file, 'text', 'GET', undefined, {}, result);
+  const a = deferred(), b = deferred(), c = deferred(), stale = worker.onmessage;
+  ask('one.json', a); ask('bad.json', b);
+  worker.postMessage = () => {throw Error('worker not accepting messages');};
+  const last = ask('third.json', c);
+  assert.equal(terminated, 1);
+  assert.equal(xhr.length, 2);
+  assert.match(b.settled.error.message, /bad request/);
+  stale({data: {id: 1, body: 'stale', status: 200}});
+  assert.equal(a.settled, null);
+  xhr[0].deferred.resolve('one');
+  assert.deepEqual(a.settled, {value: 'one'});
+  last.abort();
+  assert.ok(xhr[1].aborted);
+  xhr[1].deferred.resolve('late');
+  assert.equal(c.settled, null);
+  assert.equal(handle.stats().pending, 0);
+  handle.release();
+  assert.equal(terminated, 1);
+});
+
+test('one bad timing subscriber cannot swallow a body or block another subscriber', () => {
+  const {C} = cesium(), worker = fakeWorker(), result = deferred();
+  const handle = fetchTilesOffThread(C, {createWorker: () => worker, base: 'https://map.test/'});
+  const times = [];
+  handle.onTiming(() => {throw Error('diagnostic failure');});
+  handle.onTiming(t => times.push(t.duration));
+  const load = C.Resource._Implementations.loadWithXhr;
+  load(TILE, 'text', 'GET', undefined, {}, deferred()).abort();
+  worker.reply({id: 1, status: 200, timing: {duration: 8}});
+  load(TILE, 'text', 'GET', undefined, {}, result);
+  worker.reply({id: 2, status: 200, body: 'ok', timing: {duration: 9}});
+  assert.deepEqual(times, [9]);
+  assert.deepEqual(result.settled, {value: 'ok'});
+  assert.equal(handle.stats().pending, 0);
+  handle.release();
+});
+
+test('a released worker closes once after the last response or cancellation and leaves the next install alone', () => {
+  for (const abort of [false, true]) {
+    const {C} = cesium(), worker = fakeWorker(), result = deferred();
+    let closes = 0;
+    worker.terminate = () => {closes++;};
+    const install = w => fetchTilesOffThread(C, {createWorker: () => w, base: 'https://map.test/'});
+    const handle = install(worker), api = C.Resource._Implementations;
+    const task = api.loadWithXhr(TILE, 'text', 'GET', undefined, {}, result);
+    handle.release();
+    assert.equal(closes, 0);
+    const next = install(fakeWorker());
+    handle.release();
+    assert.equal(api.aerodtOffThreadFetch, next);
+    if (abort) task.abort();
+    else worker.reply({id: 1, status: 200, body: 'finished'});
+    assert.equal(closes, 1);
+    assert.deepEqual(result.settled, abort ? null : {value: 'finished'});
+    next.release();
+  }
+});
+
+test('an unsupported or locked Cesium transport does not start a worker', () => {
+  let creates = 0;
+  for (const mode of ['unknown', 'version', 'frozen']) {
+    const {C} = cesium(), api = C.Resource._Implementations, original = api.loadWithXhr;
+    if (mode === 'unknown') delete C.VERSION;
+    if (mode === 'version') C.VERSION = '1.144';
+    if (mode === 'frozen') Object.freeze(api);
+    assert.equal(fetchTilesOffThread(C, {createWorker: () => {creates++; return fakeWorker();}}), null);
+    assert.equal(api.loadWithXhr, original);
+  }
+  assert.equal(creates, 0);
+});
+
 test('release returns loadWithXhr to Cesium', () => {
   const {C} = cesium(), original = C.Resource._Implementations.loadWithXhr;
   const handle = fetchTilesOffThread(C, {createWorker: () => fakeWorker(), base: 'http://map.test/'});
@@ -163,4 +271,36 @@ test('fresh clients get nearby metadata together, never another codec, mesh or o
   }
   now+=3600000;
   await send({id:4,url:origin+doc,responseType:'text'});assert.equal(output.at(-1).body,'ordinary');
+});
+
+test('a return visit cancels superseded index work and a stale arrival cannot evict a usable area', async () => {
+  const output = [], loads = [], origin = 'https://map.test';
+  const self = {location: {origin}, postMessage: data => output.push(data)};
+  const path = key => VWORLD_TILE_PATH + key + '.json';
+  const index = (key, age = 0) => new Response(JSON.stringify({[path(key)]: key}), {headers: {age: String(age)}});
+  let old;
+  const fetch = (url, {signal}) => {
+    if (url.startsWith(origin)) return new Response('not cached');
+    loads.push(url);
+    if (url === 'C') return new Promise(resolve => {old = {signal, resolve};});
+    return index(url, url === 'D' ? 3600 : 0);
+  };
+  const source = readFileSync(new URL('../../../visualization/web/tile_fetch_worker.js', import.meta.url), 'utf8');
+  runInNewContext(source, {self, fetch, performance: {now: () => 10}, AbortController, URL, TextEncoder, ArrayBuffer});
+  const prepare = key => self.onmessage({data: {index: key}});
+  const read = async key => {
+    await self.onmessage({data: {id: key, url: origin + path(key), responseType: 'text'}});
+    return output.at(-1).body;
+  };
+  await prepare('A'); await prepare('B');
+  const late = prepare('C');
+  await prepare('A');
+  assert.ok(old.signal.aborted);
+  old.resolve(index('C')); await late;
+  await prepare('D');
+  assert.equal(await read('B'), 'B');
+  await prepare('E'); await prepare('A');
+  assert.deepEqual(loads, ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(await read('A'), 'A');
+  assert.equal(await read('B'), 'not cached');
 });

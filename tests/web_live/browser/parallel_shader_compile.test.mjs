@@ -276,7 +276,7 @@ test('the map links the same programs of its light beside its frames, on every d
   // A handheld page throws an unused program away in the next frame (shader_retention.js, no programs kept).
   const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
   const compiler=globe.indexOf('\n    this.parallelCompile=compileShadersInParallel(C);'),light=globe.indexOf('\n    const environment=prelinkEnvironment(C,v.scene,{hold:this.handheld});');
-  assert.ok(compiler>0&&light>compiler&&light<globe.indexOf('warmUpShaders() {'));
+  assert.ok(compiler>0&&light>compiler&&light<globe.indexOf('warmUpShaders(onPass) {'));
   assert.ok(globe.includes('\n    rehearseEnvironment(C,v.scene,environment);'),'they are linked before they run');
 });
 

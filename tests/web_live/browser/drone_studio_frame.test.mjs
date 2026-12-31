@@ -22,7 +22,7 @@ registerHooks({
     if (specifier.startsWith('/visualization/')) return next(new URL('visualization/web/' + specifier.slice(15), repo).href, context);
     if (specifier === './drone_scene.js' && context.parentURL?.endsWith('/solutions/aam/flight_simulation/ui/drone_studio.js')) {
       return {url: 'data:text/javascript,' + encodeURIComponent(`export class DroneScene {
-        constructor(C, options) {this.options = options; this.views = []; this.reducedMotion = true; this.sight = null; this.destroyed = 0; globalThis.__droneScenes.push(this);}
+        constructor(C, options) {this.options = options; this.map = {canvas:new EventTarget()}; this.feed = {canvas:new EventTarget()}; this.views = []; this.reducedMotion = true; this.sight = null; this.destroyed = 0; globalThis.__droneScenes.push(this);}
         selectModel() {} setScenario() {} setWaypoint() {} setLook() {} setWind() {} setGroundFov() {} setBuildings(city) {this.city = city;} setMarks(marks, scale) {this.marks = marks; this.nameScale = scale;} clearFlight() {}
         setView(view) {this.views.push(view);} render() {} destroy() {this.destroyed++;}
       }`), shortCircuit: true};
@@ -1426,6 +1426,61 @@ test('the bar names the page, the way back and the tools once, and the strip has
   }
 });
 
+test('Home rests an idle flight preview and wakes the same scene on the first refresh', () => {
+  let covered = true, next;
+  const events = [];
+  const s = Object.assign(Object.create(DroneStudio.prototype), {
+    active: true, padReady: true, frame: {coveredByHome: () => covered}, document: {hidden: false},
+    keyboard: {flushDueSticks: () => events.push('input')}, sound: {setHidden: hidden => events.push(hidden)},
+    window: {requestAnimationFrame: callback => { next = callback; }},
+    pace: {due() { events.push('tick'); return false; }, restart: () => events.push('wake')},
+    scene: {monitor: {due: time => events.push(time)}}, sight: {}, media: {}
+  });
+  s.draw(1200);
+  next(1233);
+  next(1266);
+  assert.deepEqual(events, [true], 'one audio suspension and no preview work');
+  covered = false;
+  next(4500);
+  assert.deepEqual(events, [true,false,'wake',4500,'input','tick']);
+  covered = true;
+  s.document.hidden = true;
+  next(4700);
+  covered = false;
+  next(5000);
+  assert.deepEqual(events.slice(-6), [true,true,'wake',5000,'input','tick'], 'the hidden tab stays silent');
+});
+
+test('a live flight behind Home continues input and timeline sampling without rendering', () => {
+  const events = [], state = {paused: false}, socket = {};
+  const s = Object.assign(Object.create(DroneStudio.prototype), {
+    active: true, padReady: true, frame: {coveredByHome: () => true}, state, socket, media: {}, sight: {}, scene: {},
+    keyboard: {flushDueSticks: () => events.push('input')}, timeline: {sample(t) { events.push(t); return state; }},
+    pace: {due: t => t !== 25}, window: {requestAnimationFrame: () => events.push('next')},
+    sound: {setHidden: hidden => events.push(hidden)}
+  });
+  for (const t of [10,25,44]) s.draw(t);
+  assert.deepEqual(events, [true,'input',10,'next','input','next','input',44,'next']);
+  assert.equal(s.socket, socket);
+  assert.equal(s.state, state);
+});
+
+test('Home cannot interrupt opening a flight, its loading or a recording', () => {
+  for (const extra of [{padReady: false}, {prepared: {test: {}}}, {togetherLink: {}}, {socket: {}},
+    {capturing: true}, {scene: {preparing: true}}, {scene: {transition: {}}}, {swap: {}},
+    {startAwaited: true}, {enteringTerminal: true}, {media: {recorder: {}}}, {sight: {recorder: {}}},
+    {frame: null}, {scene: {displays: [{result: {status: 'sampling'}}]}}]) {
+    const events = [];
+    const s = Object.assign(Object.create(DroneStudio.prototype), {
+      active: true, padReady: true, frame: {coveredByHome: () => true}, media: {}, sight: {}, scene: {},
+      keyboard: {flushDueSticks: () => events.push('input')}, window: {requestAnimationFrame: () => events.push('next')},
+      pace: {due() { events.push('tick'); return false; }}, ...extra
+    });
+    s.draw(1234);
+    assert.deepEqual(events, ['input','tick','next'], JSON.stringify(extra));
+  }
+});
+
 test('a paused handheld redraws at most ten times per second and responds on the next input frame', () => {
   const cadence = [], side = {isOpen: false};
   const s = Object.assign(Object.create(DroneStudio.prototype), {state: {paused: true}, lastViewInput: 0, side, small: {kind: null},
@@ -1668,6 +1723,109 @@ test('an end, a landing and a collision each show the result, and the flight is 
     assert.ok(kept[0].seconds >= 25 && kept[0].metres > 200);
     s.scene = null; s.destroy();
   }
+});
+
+test('losing the flight map or aircraft camera during a flight releases the pilot and pauses only once', () => {
+  for (const layer of ['map','feed']) {
+    const {s} = studio();
+    s.activate();
+    const sent = online(s, {...flying, paused:false});
+    const a = s.scene[layer].canvas, b = s.scene[layer === 'map' ? 'feed' : 'map'].canvas;
+    const loss = new Event('webglcontextlost', {cancelable:true});
+    a.dispatchEvent(loss);
+    assert.ok(loss.defaultPrevented);
+    b.dispatchEvent(new Event('webglcontextlost'));
+    assert.equal(s.canPilot, false);
+    assert.equal(s.panel.stage.hidden, true);
+    assert.equal(s.graphicsNotice.getAttribute('role'), 'alert');
+    assert.equal(sent.filter(packet => packet.action === 'pause').length, 1);
+    const count = sent.length;
+    a.dispatchEvent(new Event('webglcontextrestored'));
+    s.state = {...flying,paused:true};
+    press(s,'KeyP');
+    s.togglePause();
+    s.action('takeoff');
+    s.send({type:'keys'});
+    s.draw(1234);
+    assert.equal(sent.length, count);
+    s.deactivate();
+    assert.equal(s.panel.stage.hidden, false);
+    s.activate();
+    a.dispatchEvent(new Event('webglcontextlost'));
+    assert.ok(!s.graphicsLost, 'an old canvas cannot stop a new flight');
+    s.destroy();
+  }
+});
+
+test('the last queued draw checks each WebGL context and reports unrelated errors unchanged', () => {
+  for (const cause of ['map', 'feed', 'during', 'unrelated']) {
+    const {s} = studio();
+    s.activate();
+    const sent = online(s, {...flying,paused:false});
+    let count = 0, failed = false;
+    s.lastHud = 1234;
+    s.pace.due = () => true;
+    s.pose = () => s.state;
+    s.placePicture = () => {};
+    const error = Error('render failure');
+    for (const layer of ['map','feed']) {
+      const gl = {isContextLost: () => cause === layer || failed};
+      s.scene[layer].scene = {context:{_gl:gl}};
+      s.scene[layer].canvas.getContext = () => gl;
+    }
+    s.scene.mapGate = {observe() {}};
+    s.scene.render = () => {count++; failed = cause === 'during'; throw error;};
+    if (cause === 'unrelated') {
+      assert.throws(() => s.draw(1234), err => err === error);
+      assert.ok(!s.graphicsLost);
+    } else {
+      s.draw(1234);
+      assert.equal(count, cause === 'during' ? 1 : 0);
+      assert.equal(sent.filter(q => q.action === 'pause').length, 1);
+      assert.ok(s.graphicsLost);
+    }
+    s.destroy();
+  }
+});
+
+test('a graphics loss cancels a connecting flight before its first state', () => {
+  const {s} = studio();
+  s.activate();
+  let closed = 0;
+  s.socket = {readyState: 0, close() {closed++;}};
+  s.state = null;
+  s.scene.map.canvas.dispatchEvent(new Event('webglcontextlost'));
+  assert.equal(s.socket, null);
+  assert.equal(closed, 1);
+  assert.equal(s.canPilot, false);
+  s.destroy();
+  assert.equal(closed, 1);
+});
+
+test('a lost picture does not toggle an existing or pending pause back to flight', () => {
+  for (const paused of [true,false]) {
+    const {s} = studio();
+    s.activate();
+    const sent = online(s, {...flying,paused});
+    if (!paused) s.togglePause();
+    s.scene.map.canvas.dispatchEvent(new Event('webglcontextlost'));
+    assert.ok(s.graphicsLost);
+    assert.equal(sent.filter(q=>q.action==='pause').length, paused ? 0 : 1);
+    s.destroy();
+  }
+});
+
+test('a lost picture while preparing cannot arm the room or begin a flight', async () => {
+  const {s} = studio();
+  s.activate(); s.padReady = false;
+  let begin = 0;
+  s.begin = () => {begin++;};
+  s.startAwaited = true;
+  s.scene.prepare = async () => s.scene.map.canvas.dispatchEvent(new Event('webglcontextlost'));
+  await assert.rejects(s.prepare(), error => /3D/.test(error.uiHint));
+  assert.equal(begin, 0);
+  assert.equal(s.padReady, false);
+  s.destroy();
 });
 
 test('leaving a flight by hand in the air pauses it and asks; staying lets it go on', () => {

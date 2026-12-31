@@ -10,8 +10,18 @@ const controllers = new Map();
 const indexes = new Map();
 let preparing;
 async function prepareIndex(path) {
-  if (preparing?.path === path || indexes.get(path)?.until > performance.now()) return;
+  if (preparing?.path === path) return;
   preparing?.controller.abort();
+  preparing = null;
+  const cached = indexes.get(path);
+  if (cached) {
+    indexes.delete(path);
+    if (cached.until > performance.now()) {
+      // A return visit makes this one of the two most recent areas again.
+      indexes.set(path, cached);
+      return;
+    }
+  }
   const controller = new AbortController();
   preparing = {path, controller};
   try {
@@ -20,7 +30,8 @@ async function prepareIndex(path) {
     const entries = await response.json();
     if (controller.signal.aborted || !entries || Object.keys(entries).length > 48) return;
     const age = Number(response.headers.get('age')) || 0;
-    indexes.set(path, {entries, until: performance.now() + Math.max(0, 3600 - age) * 1000});
+    if (age >= 3600) return;
+    indexes.set(path, {entries, until: performance.now() + (3600 - Math.max(0, age)) * 1000});
     if (indexes.size > 2) indexes.delete(indexes.keys().next().value);
   } catch {
     // Older servers and interrupted visits still use ordinary tile URLs.
@@ -45,12 +56,33 @@ const headerText = headers => {
   return text;
 };
 
-// The request's resource timing, for the map's streaming diagnostics. Read
-// once and cleared, so the worker's timing buffer never fills.
+// One task can see several finished responses. Save the others' entries before
+// clearing the worker buffer. Resource Timing has no request id: overlapping
+// requests to the same URL cannot safely be labelled with one another's bytes.
+const timingRequests = new Map();
+function startTiming(url) {
+  const request = timingRequests.get(url);
+  if (request) {
+    request.count++;
+    request.shared = true;
+  } else {
+    timingRequests.set(url, {count: 1, start: performance.now()});
+  }
+}
+
 function timingOf(url) {
   try {
-    const entry = performance.getEntriesByName(url, 'resource').at(-1);
-    performance.clearResourceTimings();
+    const request = timingRequests.get(url);
+    if (!request.entry) {
+      for (const entry of performance.getEntriesByType('resource')) {
+        const active = timingRequests.get(entry.name);
+        if (!active || entry.startTime < active.start) continue;
+        if (active.entry) active.shared = true;
+        active.entry = entry;
+      }
+      performance.clearResourceTimings();
+    }
+    const entry = !request.shared && request.entry;
     return entry ? {name: entry.name, duration: entry.duration, transferSize: entry.transferSize, responseStatus: entry.responseStatus} : null;
   } catch {
     return null;
@@ -90,6 +122,7 @@ self.onmessage = async ({data}) => {
   }
   const controller = new AbortController();
   controllers.set(id, controller);
+  startTiming(data.url);
   try {
     const response = await fetch(data.url, {headers: data.headers ?? undefined, signal: controller.signal, credentials: 'same-origin'});
     const {status} = response;
@@ -105,6 +138,7 @@ self.onmessage = async ({data}) => {
   } catch (error) {
     if (!controller.signal.aborted) self.postMessage({id, error: true, network: true, reason: String(error?.message ?? error).slice(0, 160)});
   } finally {
+    if (!--timingRequests.get(data.url).count) timingRequests.delete(data.url);
     controllers.delete(id);
   }
 };

@@ -49,8 +49,12 @@ function prepareCanvasCheck(scope) {
 // One owner for script callbacks, timeout and abort. Late load/error callbacks
 // from an abandoned navigation cannot restart an already failed boot.
 export const CESIUM_ASSETS='https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/';
+function engineRoot(document){
+  const local=document.documentElement?.dataset?.cesiumRoot;
+  return local==='/static/browser/cesium-1.143.0/'?local:CESIUM_ASSETS;
+}
 export function loadStartupEngine({document,scope=globalThis,signal,
-  baseUrl=CESIUM_ASSETS,
+  baseUrl=engineRoot(document),
   timeoutMs=30000,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   if(signal?.aborted)return Promise.reject(new Error('화면 준비 취소'));
   scope.CESIUM_BASE_URL=baseUrl;
@@ -78,11 +82,12 @@ export function loadStartupEngine({document,scope=globalThis,signal,
 // first paint. The boot still waits for the stylesheet before creating Cesium,
 // so its canvas is never sized against an unstyled viewer container.
 export function loadStartupStylesheet({document,signal,
-  url='https://cesium.com/downloads/cesiumjs/releases/1.143/Build/Cesium/Widgets/widgets.css',
+  url=engineRoot(document)+'Widgets/widgets.css',
   timeoutMs=30000,setTimer=setTimeout,clearTimer=clearTimeout}={}) {
   if(signal?.aborted)return Promise.reject(new Error('화면 준비 취소'));
   // An independent 3D studio may already have applied these widgets.
-  if(Array.from(document.styleSheets??[]).some(sheet=>sheet.href===url&&!sheet.disabled))return Promise.resolve();
+  const absolute=url.startsWith('/')&&document.baseURI?new URL(url,document.baseURI).href:url;
+  if(Array.from(document.styleSheets??[]).some(sheet=>(sheet.href===url||sheet.href===absolute)&&!sheet.disabled))return Promise.resolve();
   return new Promise((resolve,reject)=>{
     const link=document.createElement('link');
     let settled=false,timer=null;

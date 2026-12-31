@@ -29,12 +29,13 @@ export function fetchTilesOffThread(C, {
   base = globalThis.location?.href,
 } = {}) {
   const implementations = C?.Resource?._Implementations, RequestErrorEvent = C?.RequestErrorEvent;
-  if (!implementations || typeof implementations.loadWithXhr !== 'function' || typeof RequestErrorEvent !== 'function') return null;
+  if (!/^1\.143(?:\.0)?$/.test(C?.VERSION) || !implementations || typeof implementations.loadWithXhr !== 'function' || typeof RequestErrorEvent !== 'function') return null;
   if (implementations.aerodtOffThreadFetch) return implementations.aerodtOffThreadFetch;
+  if (!Object.isExtensible(implementations) || !Object.getOwnPropertyDescriptor(implementations, 'loadWithXhr')?.writable) return null;
+  const origin = base ? new URL(base).origin : null;
   let worker;
   try {worker = createWorker();} catch {return null;}
   if (!worker) return null;
-  const origin = base ? new URL(base).origin : null;
   const original = implementations.loadWithXhr, pending = new Map(), timings = [], listeners = new Set();
   const watched = new Map();
   function fileKey(url) {
@@ -45,29 +46,47 @@ export function fetchTilesOffThread(C, {
     } catch { /* an address unknown to the page stays with Cesium */ }
   }
   const stats = {sent: 0, done: 0, aborted: 0, errors: 0, fallback: 0, failed: false, lastError: null};
-  let serial = 0;
+  let serial = 0, released = false;
+  const stop = () => {
+    if (!worker) return;
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+    worker.terminate?.();
+    worker = null;
+  };
   const fail = () => {
     // A broken worker hands every request still waiting, and every later
     // one, to Cesium's own XHR.
-    if (stats.failed) return;
+    if (!worker) return;
     stats.failed = true;
+    stop();
     for (const [id, entry] of pending) {
       const {url, responseType, headers, deferred} = entry;
-      const settle = f => value => {pending.delete(id); f(value);};
-      entry.xhr = original.call(implementations, url, responseType, 'GET', undefined, headers,
-        {resolve: settle(value => deferred.resolve(value)), reject: settle(error => deferred.reject(error))}, undefined);
+      const settle = f => value => {if (pending.delete(id)) f(value);};
+      const resolve = settle(value => deferred.resolve(value)), reject = settle(error => deferred.reject(error));
+      try {
+        entry.xhr = original.call(implementations, url, responseType, 'GET', undefined, headers, {resolve, reject}, undefined);
+      } catch (error) {
+        // A single bad XHR must not strand the requests behind it.
+        reject(error);
+      }
     }
   };
+  const post = message => {
+    try {worker.postMessage(message);} catch {fail();}
+  };
   worker.onmessage = ({data}) => {
-    if (data?.timing) {
+    const entry = pending.get(data?.id);
+    if (!entry || stats.failed) return; // cancelled while in flight, or handed to XHR
+    pending.delete(data.id);
+    if (released && !pending.size) stop();
+    if (data.timing) {
       timings.push(data.timing);
       if (timings.length > TIMING_LIMIT) timings.shift();
-      for (const listener of listeners) listener(data.timing);
+      for (const listener of listeners) {
+        try {listener(data.timing);} catch { /* diagnostics cannot stop delivery */ }
+      }
     }
-    const entry = pending.get(data?.id);
-    if (!entry || entry.xhr) return; // cancelled while in flight, or handed to XHR
     if (data.indexHit) stats.indexHits = (stats.indexHits ?? 0) + 1;
-    pending.delete(data.id);
     stats.done++;
     if (data.error) {
       stats.errors++;
@@ -79,7 +98,8 @@ export function fetchTilesOffThread(C, {
   };
   worker.onerror = fail;
   worker.onmessageerror = fail;
-  implementations.loadWithXhr = function (url, responseType, method, data, headers, deferred, overrideMimeType) {
+  const load = function (url, responseType, method, data, headers, deferred, overrideMimeType) {
+    if (released) return original.apply(this, arguments);
     const plain = (method ?? 'GET') === 'GET' && (data === undefined || data === null) && overrideMimeType === undefined &&
       (responseType === 'arraybuffer' || responseType === 'text');
     if (!plain || typeof url !== 'string' || !matches(url)) {
@@ -106,14 +126,15 @@ export function fetchTilesOffThread(C, {
     const id = ++serial, entry = {url: request.href, responseType, headers, deferred, xhr: null};
     pending.set(id, entry);
     stats.sent++;
-    worker.postMessage({id, url: entry.url, responseType, headers: headers ? {...headers} : undefined});
+    post({id, url: entry.url, responseType, headers: headers ? {...headers} : undefined});
     // Cesium cancels through this (request.cancelFunction); the scheduler
     // rejects the request itself.
     return {abort() {
       if (!pending.delete(id)) return;
       stats.aborted++;
-      if (entry.xhr) entry.xhr.abort?.();
-      else worker.postMessage({id, abort: true});
+      if (stats.failed) entry.xhr?.abort?.();
+      else if (released && !pending.size) stop();
+      else post({id, abort: true});
     }};
   };
   const handle = {
@@ -129,23 +150,28 @@ export function fetchTilesOffThread(C, {
       };
     },
     prepareIndex(longitude, latitude, codec) {
-      if (stats.failed || !Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+      if (released || stats.failed || !Number.isFinite(longitude) || !Number.isFinite(latitude) ||
           Math.abs(longitude)>180 || Math.abs(latitude)>90) return;
       const cell = Math.round(longitude * 100) + '/' + Math.round(latitude * 100);
       const variant = codec === 'bc' || codec === 'astc' ? facadeQuery(codec) : 'v=7&codec=webp';
-      worker.postMessage({index: '/api/visualization/vworld/3d-index/' + cell + '.json?' + variant});
+      post({index: '/api/visualization/vworld/3d-index/' + cell + '.json?' + variant});
     },
     stats() {return {...stats, pending: pending.size};},
     timings() {return timings.slice();},
     onTiming(listener) {listeners.add(listener); return () => listeners.delete(listener);},
     release() {
+      if (released) return;
+      released = true;
+      listeners.clear();
       for (const reports of watched.values()) reports.clear();
       watched.clear();
-      if (implementations.loadWithXhr !== original) implementations.loadWithXhr = original;
-      delete implementations.aerodtOffThreadFetch;
-      // Requests still in flight finish; nothing new is sent.
+      if (implementations.loadWithXhr === load) implementations.loadWithXhr = original;
+      if (implementations.aerodtOffThreadFetch === handle) delete implementations.aerodtOffThreadFetch;
+      // The last answer (or cancellation) closes the worker if it is still busy.
+      if (!pending.size) stop();
     },
   };
+  implementations.loadWithXhr = load;
   implementations.aerodtOffThreadFetch = handle;
   return handle;
 }

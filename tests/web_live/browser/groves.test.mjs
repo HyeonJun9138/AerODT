@@ -205,6 +205,52 @@ test('packed pictures keep every level down to one pixel, block by block', async
   assert.equal(await squeeze({PixelFormat: {RGBA_DXT5: 1}}, {s3tc: false, webgl2: true}, {width: 8, height: 8}), null, 'a card that cannot keeps the plain picture');
 });
 
+for(const problem of ['framebuffer','program','pass','readback','sync','no fence','cancel','busy','success']){
+  test('tree packer releases partial allocations and never forces an unfinished copy on '+problem,async()=>{
+    let live=0,reads=0,closed=false;
+    const hit=kind=>{if(problem===kind)throw Error(kind);};
+    class Allocation{
+      constructor(){live++;}
+      destroy(){assert.ok(!this.gone);this.gone=true;live--;}
+    }
+    const gl={fenceSync:()=>problem==='no fence'?null:new Allocation(),flush(){},deleteSync:s=>s.destroy(),
+      getSyncParameter(){hit('sync');if(problem==='cancel')closed=true;return problem==='busy'?0:1;},
+      isContextLost:()=>false,SIGNALED:1};
+    const ctx={s3tc:true,webgl2:true,_gl:gl,
+      createViewportQuadCommand(){hit('program');return {shaderProgram:new Allocation(),execute(){}};},
+      readPixelsToPBO({y}){if(y>0)hit('readback');return Object.assign(new Allocation(),{getBufferData(){reads++;}});}};
+    const C={Texture:Allocation,Framebuffer:class extends Allocation{constructor(){hit('framebuffer');super();}},
+      Cartesian4:class{static fromElements(){}},RenderState:{fromCache:()=>({})},BoundingRectangle:class{},
+      PassState:class{constructor(){hit('pass');}},PixelFormat:{RGBA_DXT5:1},PixelDatatype:{},Sampler:{}};
+    const run=()=>squeeze(C,ctx,{width:8,height:8},{closed:()=>closed,waits:1});
+    if(problem==='success'){
+      const result=await run();assert.equal(reads,4);assert.equal(live,1);result.destroy();
+    }else if(['busy','no fence','cancel'].includes(problem))assert.equal(await run(),null);
+    else await assert.rejects(run(),new RegExp(problem));
+    if(problem!=='success')assert.equal(reads,0);
+    assert.equal(live,0);
+  });
+}
+
+for(const problem of ['first','second','mipmap']){
+  test('both tree bitmaps and all initial textures close after '+problem+' fails',async t=>{
+    let live=0,images=0,count=0;
+    class Texture{
+      constructor(){if(++count===(problem==='first'?1:problem==='second'?2:0))throw Error(problem);live++;}
+      generateMipmap(){if(problem==='mipmap')throw Error(problem);}
+      destroy(){assert.ok(!this.gone);this.gone=true;live--;}
+    }
+    const C={Texture,Sampler:class{},TextureWrap:{},TextureMinificationFilter:{},TextureMagnificationFilter:{}};
+    const grove=Object.assign(Object.create(Groves.prototype),{kitRoot:'',measure:async()=>{},C,scene:{context:{}}});
+    const previous=globalThis.createImageBitmap;
+    t.after(()=>{if(previous)globalThis.createImageBitmap=previous;else delete globalThis.createImageBitmap;});
+    globalThis.createImageBitmap=async()=>{images++;return {close(){assert.ok(!this.gone);this.gone=true;images--;}};};
+    t.mock.method(globalThis,'fetch',async()=>({ok:true,blob:async()=>({})}));
+    await assert.rejects(grove.sheets({color:'c',normal:'n',size:[4,4]},'color','normal','size'),new RegExp(problem));
+    assert.deepEqual([live,images],[0,0]);
+  });
+}
+
 test('a first tree sheet can prepare its packer during transfer and release the extra reference on exit',async()=>{
   const shader={destroy(){released++;}},gl={getExtension:()=>({})};
   let warmed=0,released=0,closed=false;

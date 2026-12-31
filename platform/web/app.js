@@ -60,7 +60,7 @@ import {takeStudio,studyModules,studyPages} from './shell/study_pages.js';
 import {AppSidebar} from './shell/app_sidebar.js';
 import {changesAtOnce, fadeView, viewCue, viewVeil} from './shell/view_change.js';
 import {skyReadout, weatherReadout} from './shell/weather_card.js';
-import {MapRest,firstMapView,markWorkspace} from './shell/map_rest.js';
+import {MapRest,firstMapView,mapGraphicsLoss,markWorkspace} from './shell/map_rest.js';
 import {HomeTransitions,arrivalStage,morph,rememberArrival} from './shell/home_transitions.js';
 import {DOMAIN_LOADING_WORDS,domainTasks,holdDomainLoading} from './shell/domain_loading.js';
 import {loadSolutions,moduleLabeller} from './shell/solution_client.js';
@@ -681,6 +681,7 @@ let deckWalk=null;
 const pictures=new PictureSteps();
 const manualFlight=new ManualFlightSession({
  pictures,
+ canResume:()=>!liveGlobe?.contextLost,
  onFrame:now=>deckWalk?.sync(now),
  onSound:kind=>document.dispatchEvent(new CustomEvent('aerodt:sound-cue',{detail:{kind}})),
  onClear:()=>{holdingBay?.clear();liveGlobe?.entityScene?.setManualSample(null,null);},
@@ -691,6 +692,8 @@ const manualFlight=new ManualFlightSession({
   onSample:sample=>{manualFlight.sample=sample;holdingBayLayer()?.update();if(manualFlight.twin){liveGlobe?.entityScene?.setManualSample(`scenario:${manualFlight.twin}`,sample,manualFlight.plan);return;}liveGlobe?.moveFlight(sample);planPanel.acceptManualSample(sample);},
   onTelemetry:sample=>!manualFlight.twin&&replayPresentation?.update({plan:planPanel.plan,run:{run_id:manualFlight.run_id??'manual'},sample}),
  onReady:async()=>{
+   const requireMap=()=>{if(liveGlobe?.contextLost)throw new Error('3D 지도 연결이 끊겼습니다. 다시 시도하면 페이지를 새로고침합니다.');};
+   requireMap();
    manualFleetActive=Boolean(manualFlight.twin);
    manualScenarioWasOpen=Boolean(scenarioControl.isOpen&&!scenarioControl.minimised);
    if(manualScenarioWasOpen)scenarioControl.setMinimised(true);
@@ -716,6 +719,7 @@ const manualFlight=new ManualFlightSession({
          isCurrent:()=>manualFlight.running&&manualFlight.generation===generation&&manualFlight.twin===aircraftId,
          onProgress:text=>{manualFlight.panel.setStatus('preparing','준비 중',text);cockpitEntry.advance(text);}});
      }catch(error){cockpitEntry.fail(error.message);throw error;}
+     requireMap();
      // Only once the seat is taken: what is behind the screen is the cockpit.
      cockpitEntry.hide();
      dayPage?.panel?.panel.close();
@@ -731,6 +735,7 @@ const manualFlight=new ManualFlightSession({
    globe?.coverMap(cover);
    try{
      while(performance.now()<deadline){
+       requireMap();
        if(liveGlobe?.cockpit?.singleUsable()){
          if(!liveGlobe.cockpit.enterSingle())throw new Error('조종석 진입 불가, 3D 시점과 기체 모델 확인 필요');
          replayPresentation?.pick();
@@ -1707,7 +1712,22 @@ try {
       document.body.append(button);
     });
   }
-  globe.viewer.scene.renderError.addEventListener((_scene,error)=>{warning(`렌더링 중단: ${error.message}`);bootFinished=true;phases.fail('globe',error.message);loadingScreen.fail('지구 렌더링 실패',phases.percent);});
+  const lostMap=mapGraphicsLoss({covered:mapCovered,
+    pause:()=>{if(manualFlight.running)manualFlight.pause();},
+    show:message=>{
+      bootFinished=true;
+      phases.fail('globe',message);
+      loadingScreen.fail(message,phases.percent);
+    }});
+  globe.onGraphicsLost=message=>lostMap.stop(manualFlight.running?'3D 지도 연결이 끊겼습니다. 다시 시도하면 직접 조종이 종료됩니다.':message);
+  globe.viewer.scene.renderError.addEventListener((_scene,error)=>{
+    if(globe.contextLost)return;
+    // The first failed frame can precede the browser's context-loss event.
+    if(globe.viewer.canvas.getContext?.('webgl2')?.isContextLost?.()){
+      globe.handleGraphicsLoss();return;
+    }
+    warning(`렌더링 중단: ${error.message}`);bootFinished=true;phases.fail('globe',error.message);loadingScreen.fail('지구 렌더링 실패',phases.percent);
+  });
   const prepareImagery=firstMapView(()=>globe.imagery());
   if(!deferGlobe){
     loadingScreen.setStatus('지도 영상 불러오는 중…');
@@ -1787,14 +1807,20 @@ try {
   // Warm the hidden shared globe only before its first use. A standalone
   // studio owns its renderer and calibration, and a covered phone map
   // releases its tiles when it rests. Do not charge either to the home page.
+  let mapOpening=null,hearMap=()=>{};
+  const mapPass=(ready,total)=>{
+    if(mapOpening)hearMap('preview',{pending:'drawing',ready,total});
+  };
   const ensureSharedMap=firstMapView(async()=>{
+    if(mapOpening)hearMap('preview',{pending:'imagery'});
     await prepareImagery();
     if(!deferGlobe)loadingScreen.setStatus('지도 그리는 중…');
     // The watch starts over the region. A sweep down to a deck would
     // displace the overview tiles while their programs are being linked.
-    if(!handheld()&&!window.aerodtSoftware&&startRoute.domain!=='satellite'&&!watchBoot)await globe.warmUpShaders();
+    if(!handheld()&&!window.aerodtSoftware&&startRoute.domain!=='satellite'&&!watchBoot)await globe.warmUpShaders(mapPass);
     if(startupController.signal.aborted)throw new Error('화면 준비 취소');
     if(!window.aerodtSoftware){
+      if(mapOpening)hearMap('preview',{pending:'quality'});
       if(!deferGlobe)loadingScreen.setStatus('화면 품질 최적화 중');
       await displayQuality.calibrate({signal:startupController.signal});
     }
@@ -1802,7 +1828,10 @@ try {
     if(!deferGlobe)report('display','이 PC의 화면 해상도 맞춤 완료');
     // Calibration may resize the buffer. Check that final view under its
     // cover. AAM opening from home has its own check with the fleet below.
-    if(deferGlobe&&operationsMap.active)return globe.waitForDeckTerrain();
+    if(deferGlobe&&operationsMap.active){
+      if(mapOpening)hearMap('preview',{pending:'terrain'});
+      return globe.waitForDeckTerrain();
+    }
     await globe.waitForInitialView({signal:startupController.signal,onStatus:(message,state)=>{
       if(deferGlobe)return;
       if(state.terrain==='ready')phases.complete('terrain');
@@ -1837,6 +1866,7 @@ try {
     $('globe').inert=!$('studio-shell').hidden;
     if(covered)mainWorkspace.finishMapAction(false);
     mapRest.setCovered(covered);
+    if(!covered)lostMap.expose();
   });
   coverWatch.observe($('home'),{attributes:true,attributeFilter:['open','data-phase']});
   coverWatch.observe($('studio-shell'),{attributes:true,attributeFilter:['hidden']});
@@ -2264,7 +2294,6 @@ try {
   // The shared map made ready behind a cover that stands already: entered the first time, woken on a later visit. One
   // preparation runs at a time; whoever asks while it runs waits for the same one. `hear(stage, state)` is told how
   // far it is. What was on screen before stays there until the caller shows the map.
-  let mapOpening=null,hearMap=()=>{};
   // The first view of the map has half a minute before a room says that it does not come. A flight that was started waits
   // longer: with a cold browser on a slow computer it stands there after more than that, and its cover has the way back.
   const readyMap=(domain,hear=()=>{},{firstViewMs=30000,finalOverview=false}={})=>{

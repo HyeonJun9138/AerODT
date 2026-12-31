@@ -93,9 +93,14 @@ export class CityArrival{
     const own=scene.preUpdate;this.elsewhere=()=>scene.preUpdate!==own;
     startAtOnce(C);
     this.stop=scene.preUpdate.addEventListener(()=>{
-      if(tileset.isDestroyed?.())this.stop();
+      if(tileset.isDestroyed?.())this.destroy();
       else this.settle();
     });
+  }
+  destroy(){
+    this.stop?.();this.stop=null;
+    if(this.tileset.aerodtArrival===this)this.tileset.aerodtArrival=null;
+    this.records.clear();this.there.clear();this.empty.clear();this.papers.clear();
   }
   // Only where the photo city is drawn solid and by the ring's rules, and never into the last quarter of the memory.
   // `bytes`: what the picture holds. The whole of it is no measure: places seen before stay loaded until their room

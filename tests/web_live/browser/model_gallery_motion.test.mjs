@@ -14,13 +14,18 @@ import {RotorLinkage,linkEndpoints} from '../../../visualization/web/rotor_linka
 const index=JSON.parse(readFileSync(new URL('../../../models/visual_assets/gallery_index.json',import.meta.url)));
 const kp2a=index.assets.find(asset=>asset.id==='kp2a');
 
-test('only the chosen shaft freezes and the effect follows its world pivot until cleared',async()=>{
-  const T=await import('../../../data/workspace/environment/visual_assets/node_modules/three/build/three.module.js');
-  const {MotorEffect}=await import('../../../solutions/cinema/studio/ui/motor_effect.js');
+async function movieStage(){
   const hook=registerHooks({resolve(id,ctx,next){
     return next(id.startsWith('/visualization/')?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx);
   }});
   const {ModelStage}=await import('../../../solutions/cinema/studio/ui/model_stage.js').finally(()=>hook.deregister());
+  return ModelStage;
+}
+
+test('only the chosen shaft freezes and the effect follows its world pivot until cleared',async()=>{
+  const T=await import('../../../data/workspace/environment/visual_assets/node_modules/three/build/three.module.js');
+  const {MotorEffect}=await import('../../../solutions/cinema/studio/ui/motor_effect.js');
+  const ModelStage=await movieStage();
   const scene=new T.Scene(),pivot=new T.Group(),effect=new MotorEffect(T,scene);
   scene.add(pivot);
   const spin=Array.from({length:4},(_,i)=>{
@@ -325,4 +330,61 @@ test('a model that is not flown still tilts as its own record says (2026-11-25)'
   }
   // a flown model's hinges still come from the model it is flown as
   assert.equal(kp2a.motion.tilt.length,2);assert.ok(kp2a.motion.links.length===4);
+});
+
+// An encoder can fail before its first frame or while the browser drains a full queue.
+for(const mode of ['complete','preabort','configure','encode','backpressure','async-error','abort-flush']){
+  test('the movie gives back every VideoFrame and its encoder on '+mode,async()=>{
+    const ModelStage=await movieStage();
+    const controller=new AbortController(),timestamps=[];
+    let opened=0,released=0,closed=0,waits=0,draws=0,finalized=0,encoder;
+    class VideoEncoder{
+      static async isConfigSupported(){return {supported:true};}
+      constructor({error}){encoder=this;this.error=error;this.encodeQueueSize=['backpressure','async-error'].includes(mode)?6:0;}
+      configure(){if(mode==='configure')throw Error(mode);}
+      encode(frame){if(mode==='encode')throw Error(mode);timestamps.push(frame.timestamp);}
+      async flush(){if(mode==='abort-flush')controller.abort();}
+      close(){closed++;}
+    }
+    class VideoFrame{
+      constructor(canvas,{timestamp}){opened++;this.timestamp=timestamp;}
+      close(){released++;}
+    }
+    const loadMuxer=async()=>({Muxer:class{constructor({target}){this.target=target;} finalize(){finalized++;}},
+      ArrayBufferTarget:class{buffer=new ArrayBuffer(0);}});
+    const stage={window:{VideoEncoder,VideoFrame},takeover:fn=>fn({turn:0,effectTime:0}),camera:{},resize(){},
+      spin:[],rig:{rpm:0},settings:{rpm:0},motorEffect:{},scenery:{visible:false},ground:{settle(){}},
+      turntable:{rotation:{}},sample(){},present(){draws++;},async nextFrame(){
+        if(++waits===1){
+          if(mode==='backpressure')controller.abort();
+          if(mode==='async-error')encoder.error(Error(mode));
+        }
+        // Bound a broken implementation so the test also terminates on the old loop.
+        if(waits===4)encoder.encodeQueueSize=0;
+      }};
+    if(mode==='preabort')controller.abort();
+    const movie=ModelStage.prototype.record.call(stage,{width:640,height:360,seconds:1,fps:3,samples:1,signal:controller.signal,loadMuxer});
+    if(mode==='complete'){
+      assert.equal((await movie).type,'video/mp4');
+      assert.deepEqual(timestamps,[0,333333,666667]);
+    }else{
+      const cancelled=mode.includes('abort')||mode==='backpressure';
+      await assert.rejects(movie,cancelled?{name:'AbortError'}:{message:mode});
+    }
+    assert.equal(released,opened);
+    assert.equal(closed,Number(Boolean(encoder)));
+    assert.equal(finalized,Number(mode==='complete'));
+    if(mode==='preabort')assert.equal(draws,0);
+    if(mode==='backpressure'||mode==='async-error')assert.deepEqual([draws,waits],[1,1]);
+  });
+}
+
+test('cancelling a movie does not wait for another display refresh when the window is hidden',async()=>{
+  const ModelStage=await movieStage();
+  const pending=new Map(),controller=new AbortController();
+  const window={requestAnimationFrame(fn){pending.set(1,fn);return 1;},cancelAnimationFrame:id=>pending.delete(id)};
+  const wait=ModelStage.prototype.nextFrame.call({window},controller.signal).then(()=>null,error=>error.name);
+  controller.abort();
+  assert.equal(await Promise.race([wait,new Promise(resolve=>setImmediate(()=>resolve('still waiting')))]),'AbortError');
+  assert.equal(pending.size,0);
 });

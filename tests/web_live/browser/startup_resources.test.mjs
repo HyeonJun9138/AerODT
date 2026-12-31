@@ -116,6 +116,27 @@ test('the map reuses the satellite studio widget sheet only when it is already a
   await assert.rejects(loadStartupStylesheet({document,url}),/unexpected link/);
 });
 
+test('initial engine and widgets use one locally verified release, preserving explicit base overrides',async()=>{
+  const base='/static/browser/cesium-1.143.0/',origin='http://localhost:18771',parts=[];
+  const scope={};
+  const document={baseURI:origin+'/',documentElement:{dataset:{cesiumRoot:base}},
+    head:{append(element){parts.push(element);if(element.src)scope.Cesium={};element.onload();}},createElement:()=>({remove(){}})};
+  await Promise.all([loadStartupEngine({document,scope}),loadStartupStylesheet({document})]);
+  assert.equal(scope.CESIUM_BASE_URL,base);
+  assert.equal(parts[0].src,base+'Cesium.js');
+  assert.equal(parts[1].href,base+'Widgets/widgets.css');
+  document.styleSheets=[{href:origin+parts[1].href,disabled:false}];
+  await loadStartupStylesheet({document});
+  assert.equal(parts.length,2);
+  delete scope.Cesium;
+  await loadStartupEngine({document,scope,baseUrl:'/comm-cesium/'});
+  assert.equal(parts[2].src,'/comm-cesium/Cesium.js');
+  document.documentElement.dataset.cesiumRoot='//elsewhere.test/';
+  delete scope.Cesium;
+  await loadStartupEngine({document,scope});
+  assert.match(parts[3].src,/^https:\/\/cesium\.com\//);
+});
+
 test('stylesheet success retains applied CSS and releases callbacks, timeout and abort listener',async()=>{
   const h=stylesheetHarness(),pending=h.start();
   assert.equal(h.link.rel,'stylesheet');

@@ -1,6 +1,7 @@
 import {floorOf,Inspector,terminalAvailable} from './floor.js';
 import {VisitorScene} from './scene.js';
 import {WalkHud} from './hud.js';
+import {FramePace} from '../frame_pace.js';
 
 let styles;
 function loadStyles() {
@@ -26,10 +27,10 @@ function controls(hud,user,signal) {
   const action={KeyB:()=>hud.toggle('board'),KeyM:()=>hud.toggle('map'),Escape:()=>hud.escape(),KeyE:hud.act};
   const walking=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowRight','ArrowLeft','ArrowUp','ArrowDown','ShiftLeft','ShiftRight']);
   const key=e=>{
-    // An open menu holds the keys until it is closed.
-    if(e.ctrlKey||e.altKey||e.metaKey||document.querySelector('.adt-menu:not([data-leaving])'))return;
+    // A menu or shortcut may have taken the keyboard since this direction was pressed.
     const down=e.type==='keydown';
     if(!down)pressed.delete(e.code);
+    if(e.ctrlKey||e.altKey||e.metaKey||document.querySelector('.adt-menu:not([data-leaving])'))return;
     e.stopImmediatePropagation();
     if(e.target?.tagName==='SELECT'&&(e.code.startsWith('Arrow')||e.code==='Escape'))return;
     if(!walking.has(e.code)&&!Object.hasOwn(action,e.code))return;
@@ -94,6 +95,8 @@ export async function openTerminal({C,viewer,layer,id,createFeed,parts,language=
   const controller=new AbortController(),events={signal:controller.signal};
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const touch=matchMedia('(pointer: coarse)').matches;
+  // Only a flight room lends the walk its drawing loop. The operations map keeps its own.
+  const pace=drawFrame?new FramePace():null;
   const previous=document.activeElement;
   let hud,feed,handle,read,frameTime=-Infinity,last=performance.now(),reading,observed,tracks;
   let active=false,at,yaw,pitch,width,height,slot,actorCount;
@@ -147,7 +150,7 @@ export async function openTerminal({C,viewer,layer,id,createFeed,parts,language=
         hud.update(user,reading,scene,now);
       }
       if(dirty)viewer.scene.requestRender();
-      if(drawFrame&&due)drawFrame();
+      if(pace?.due(now))drawFrame();
       handle=requestAnimationFrame(animate);
     } catch(error){close();throw error;}
   }

@@ -63,10 +63,65 @@ test('the map says so when its context is taken away, instead of quietly losing 
   assert.match(globe,/새로고침/,'the only recovery is a reload, and the message says so');
 });
 
+test('a lost map cannot restart its old buffers on a tab return, a cover change or a second loss',async()=>{
+  const {LiveGlobe}=await import('../../../visualization/web/globe.js');
+  let release=0,warnings=0,called=0,resize=0,render=0;
+  const map=Object.create(LiveGlobe.prototype);
+  Object.assign(map,{viewer:{useDefaultRenderLoop:true,isDestroyed:()=>false,resize(){resize++;},
+      canvas:{clientWidth:720,clientHeight:420},scene:{camera:{},requestRender(){render++;}}},
+    timing:{breakContinuity(){}},resting:false,handheld:true,
+    onWarning(){warnings++;},onGraphicsLost(){called++;},endWatchView(){}});
+  const event={preventDefault(){release++;}};
+  map.handleGraphicsLoss(event);
+  assert.equal(map.contextLost,true);
+  assert.equal(map.viewer.useDefaultRenderLoop,false);
+  map.viewer.useDefaultRenderLoop=true;
+  map.syncVisibility(false);
+  assert.equal(map.viewer.useDefaultRenderLoop,false);
+  map.handleGraphicsLoss(event);
+  assert.equal(map.releaseForRest(),false);
+  assert.deepEqual({release,called,warnings,render,resize},{release:2,called:1,warnings:1,render:0,resize:0});
+  const released=Object.create(LiveGlobe.prototype);
+  released.viewer={isDestroyed:()=>true};
+  assert.doesNotThrow(()=>released.handleGraphicsLoss(event));
+  assert.equal(released.contextLost,undefined);
+});
+
 test('flight rooms return both Cesium contexts and roll back the map if the feed could not start',()=>{
   const src=readFileSync('solutions/aam/flight_simulation/ui/drone_scene.js','utf8');
   assert.match(src,/import \{releaseWidgetContext\} from '\/visualization\/webgl_release.js'/);
   assert.match(src,/catch \(error\) \{\s*releaseWidgetContext\(this.map\);\s*throw error/);
   assert.match(src,/releaseWidgetContext\(this.feed\);\s*releaseWidgetContext\(this.map\);/);
   assert.doesNotMatch(src,/this\.(?:feed|map)\.destroy\(\)/);
+});
+
+test('closing a widget or viewer detaches size observers and frame hooks before Cesium teardown',async()=>{
+  const {calmResize,paceWidget}=await import('../../../visualization/web/frame_pace.js');
+  class Element{get clientWidth(){return 800;} get clientHeight(){return 600;}}
+  for(const kind of ['widget','viewer','manual','manual then paced','failed teardown']){
+    const events=new Map(),pre=new Set(),watching=new Set();
+    const view={Element,addEventListener:(type,fn)=>events.set(type,fn),
+      removeEventListener(type,fn){if(events.get(type)===fn)events.delete(type);},
+      ResizeObserver:class{observe(el){this.el=el;watching.add(el);} disconnect(){watching.delete(this.el);}}};
+    const {canvas}=fakeCanvas();
+    const inner={canvas:Object.assign(new Element(),canvas),container:new Element(),render(){},resize(){},
+      scene:{preUpdate:{addEventListener(fn){pre.add(fn);return ()=>pre.delete(fn);}}}};
+    const owner=kind==='widget'?inner:{cesiumWidget:inner,canvas:inner.canvas,container:new Element(),resize(){}};
+    const {render,resize}=inner,outer=owner.resize;
+    let atDestroy;
+    owner.destroy=()=>{
+      atDestroy=[events.size,pre.size,watching.size,inner.render===render,inner.resize===resize,owner.resize===outer];
+      if(kind==='failed teardown')throw Error('Cesium teardown failed');
+    };
+    if(kind.startsWith('manual'))calmResize(owner,{view});
+    if(kind!=='manual')paceWidget(owner,{view});
+    assert.equal(events.size,2);
+    assert.equal(watching.size,kind==='widget'?2:3);
+    assert.equal(releaseWidgetContext(owner),true);
+    assert.deepEqual(atDestroy,[0,0,0,true,true,true],kind);
+    for(const element of [inner.canvas,inner.container,owner.container]){
+      assert.equal(Object.hasOwn(element,'clientWidth'),false);
+      assert.equal(Object.hasOwn(element,'clientHeight'),false);
+    }
+  }
 });

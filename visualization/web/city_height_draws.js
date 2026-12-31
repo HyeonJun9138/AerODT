@@ -91,9 +91,13 @@ export class CityHeightDraws {
       u_taken: () => this.at.taken, u_takenHow: () => this.at.takenHow};
     const program = (vertexShaderSource, attributeLocations, fragmentShaderSource = HEIGHT_FS) =>
       C.ShaderProgram.fromCache({context, vertexShaderSource, fragmentShaderSource, attributeLocations});
-    this.programs = {tile: program(TILE_VS, {position: 0}), shape: program(SHAPE_VS, {position3DHigh: 0, position3DLow: 1}),
-      cut: program(CUT_VS, {position: 0}, CUT_FS)};
-    this.command = new C.DrawCommand({uniformMap, owner: this});
+    this.programs = {};
+    try {
+      this.programs.tile = program(TILE_VS, {position: 0});
+      this.programs.shape = program(SHAPE_VS, {position3DHigh: 0, position3DLow: 1});
+      this.programs.cut = program(CUT_VS, {position: 0}, CUT_FS);
+      this.command = new C.DrawCommand({uniformMap, owner: this});
+    } catch (error) { this.destroy(); throw error; }
   }
   get links() { return Object.values(this.programs); }
 

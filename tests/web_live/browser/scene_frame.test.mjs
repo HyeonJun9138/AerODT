@@ -126,6 +126,24 @@ function shellFixture(){
   return {root,bar,title,spacer,body};
 }
 
+test('only the full Home sheet covers the scene, never the arrival assembled behind it',async()=>{
+  const {root}=shellFixture(),directory=new FakeElement('dialog');
+  let frame;
+  const shell=new StudioShell({document:{...fakeDocument,addEventListener(){},removeEventListener(){}},root,directory,
+    pages:{a:async host=>{frame=host.studioFrame;return {};}}});
+  await shell.open({domain:'drone',label:'Flight'},{id:'a',opens:'a',label:'Pilot'});
+  assert.equal(frame.coveredByHome(),false);
+  directory.open=true;
+  assert.equal(frame.coveredByHome(),true);
+  directory.dataset.leaving='';
+  assert.equal(frame.coveredByHome(),false,'load and paint the destination before the sheet dissolves');
+  delete directory.dataset.leaving;
+  assert.equal(frame.coveredByHome(),true,'a cancelled arrival returns to the directory');
+  directory.open=false;
+  assert.equal(frame.coveredByHome(),false);
+  shell.destroy();
+});
+
 test("the studio frame gives each page its own two slots in the one bar, and a scene page fills the frame",async()=>{
   const {root,bar,body}=shellFixture();
   const seen={};

@@ -181,3 +181,43 @@ test('an unknown engine keeps its own way, and release gives it back with nothin
   turns.release(); await settle();
   assert.equal(tile._contentState, 2);
 });
+
+test('destroying a city settles waiting requests without another frame or a failed tile', async () => {
+  const {C, time} = cesium({cost: .5}), proto = C.Cesium3DTileset.prototype;
+  const destroy = proto.destroy = function () {this.destroyed = true; return 'removed';};
+  const turns = takeDocumentTurns(C, {clock: () => time.now});
+  const set = new C.Cesium3DTileset();
+  const requests = Array.from({length: 3}, () => {
+    const tile = new C.Cesium3DTile(set, {name: 'leaf'});
+    tile.answer = Promise.resolve(document(463));
+    return tile.requestContent();
+  });
+  await settle();
+  assert.equal(turns.stats(set).waiting, 3);
+  assert.ok(set.statistics.numberOfTilesTotal > 0);
+  assert.equal(set.destroy(), 'removed');
+  await settle();
+  assert.equal(turns.stats(set).waiting, 0);
+  assert.equal(turns.stats(set).dropped, 3);
+  assert.equal(set.statistics.numberOfTilesTotal, 0);
+  assert.equal(set.statistics.numberOfPendingRequests, 0);
+  assert.deepEqual(await Promise.all(requests), [undefined, undefined, undefined]);
+  turns.release();
+  assert.equal(proto.destroy, destroy);
+});
+
+test('a locked document hook is left alone and an old release cannot unhook a replacement', () => {
+  const {C} = cesium(), proto = C.Cesium3DTileset.prototype;
+  const first = takeDocumentTurns(C);
+  first.release();
+  const next = takeDocumentTurns(C);
+  const later = proto.prePassesUpdate = () => {};
+  first.release();
+  assert.equal(proto.aerodtDocumentTurns, next);
+  next.release();
+  assert.equal(proto.prePassesUpdate, later);
+  const before = C.Cesium3DTileContentFactory.externalTileset;
+  Object.freeze(C.Cesium3DTile.prototype);
+  assert.equal(takeDocumentTurns(C), null);
+  assert.equal(C.Cesium3DTileContentFactory.externalTileset, before);
+});

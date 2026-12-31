@@ -38,7 +38,8 @@ export function pickedId(hits=[]){
 
 export class OrbitScene{
   // `view` is where the camera rests: {longitude, latitude, height} in degrees and metres.
-  constructor(C,container,{creditContainer,onPick=()=>{},onStatus=()=>{},view={}}={}){
+  constructor(C,container,{creditContainer,onPick=()=>{},onStatus=()=>{},view={},covered}={}){
+    this.covered=covered;this.earthWaits=0;
     Object.assign(this,{C,container,creditContainer,onPick,onStatus});this.rest={...HOME,...view};
     this.widget=null;this.cleanups=[];this.generation=0;this.space=null;this.spaceView=null;
     this.points=new Map();this.labels=new Map();this.places=[];this.selected=null;this.frame={};
@@ -58,7 +59,7 @@ export class OrbitScene{
     try{
       const widget=this.widget=new C.CesiumWidget(this.container,{baseLayer:false,scene3DOnly:true,shouldAnimate:false,
         requestRenderMode:true,maximumRenderTimeChange:Infinity,showRenderLoopErrors:false,creditContainer:this.creditContainer});
-      paceWidget(widget);
+      paceWidget(widget,{covered:()=>this.resting()});
       const scene=widget.scene;
       scene.globe.enableLighting=true;scene.globe.baseColor=C.Color.fromCssColorString('#0d2233');
       scene.screenSpaceCameraController.minimumZoomDistance=2.5e5;
@@ -87,17 +88,19 @@ export class OrbitScene{
       if(generation===this.generation){this.close();this.onStatus('error');}
     }
   }
+  resting(){return this.earthWaits===0 && this.covered?.()===true;}
   // The widget exists before its first Earth image. Wait for the layer to
   // attach and two drawn frames with no tiles outstanding. Missing imagery
   // must never lock out the editor or a scenario's controls.
   waitForEarth(maxMs=2800){
     const scene=this.widget?.scene;
     if(!scene?.postRender?.addEventListener)return Promise.resolve(false);
+    this.earthWaits++;
     return new Promise(resolve=>{
       let ended=false,remove,drawn=false;
       const finish=ready=>{
         if(ended)return;
-        ended=true;clearTimeout(timer);remove?.();
+        ended=true;this.earthWaits--;clearTimeout(timer);remove?.();
         const i=this.cleanups.indexOf(cancel);
         if(i>=0)this.cleanups.splice(i,1);
         resolve(ready);

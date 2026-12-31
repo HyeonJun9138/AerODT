@@ -277,3 +277,63 @@ test('floor contact is local, skips seated people and does not re-upload on paus
   patch.mark([20,20],[{at:[2,2]}]);
   assert.ok(patch.dirty&&!patch.data.some(Boolean));
 });
+
+// Use the installed floor, controls and camera. Replace only the modal dialog with its event targets.
+async function indoorWalk(run){
+  const {registerHooks}=await import('node:module');
+  const hook=registerHooks({load(url,context,next){
+    if(!url.endsWith('/terminal_walk/hud.js'))return next(url,context);
+    return {format:'module',shortCircuit:true,source:'export class WalkHud {constructor({parts}){return parts;}}'};
+  }});
+  const {openTerminal}=await import('../../../visualization/web/terminal_walk/visit.js').finally(()=>hook.deregister());
+  const {port}=entrance(),{id}=port;
+  const node=()=>Object.assign(new EventTarget(),{dataset:{},isConnected:true,removeAttribute(){},hasAttribute:()=>false});
+  const window=node(),document=Object.assign(node(),{body:node(),head:{append:link=>link.onload()},createElement:node,querySelector:()=>null});
+  const viewer={container:Object.assign(node(),{getBoundingClientRect:()=>({top:0,left:0,width:800})}),
+    canvas:node(),camera:{frustum:{near:1},setView(){},lookAtTransform(){}},
+    scene:{screenSpaceCameraController:{enableInputs:true},requestRender(){}}};
+  const layer={records:new Map([[id,port]]),deckTop:()=>60,showTerminal:()=>true,terminals:{has:()=>true,rooms:new Map([[id,{ready:true}]])}};
+  class Vector{static clone(){} static fromElements(){} static fromDegrees(){} static multiplyByPoint(){}}
+  const C={Cartesian3:Vector,Matrix4:Vector,Transforms:{eastNorthUpToFixedFrame(){}}};
+  let frame,visitor,now=0,draws=0,updates=0;
+  const parts={root:{classList:{toggle(){}}},stick:{style:{}},look:node(),joy:node(),show(){},walked(){},destroy(){},update(){updates++;}};
+  const globals={document,window,innerWidth:800,matchMedia:q=>({matches:q.includes('coarse')}),getComputedStyle:()=>({}),
+    performance:{now:()=>now},requestAnimationFrame:fn=>{frame=fn;return 1;},cancelAnimationFrame:()=>{frame=null;}};
+  const prior=Object.keys(globals).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  try{
+    Object.assign(globalThis,globals);
+    visitor=await openTerminal({C,viewer,layer,id,parts,language:'en',drawFrame:()=>draws++});
+    const key=(type,flags={})=>window.dispatchEvent(Object.assign(new Event(type),{code:'ArrowRight',...flags}));
+    run({advance:time=>frame(now=time),key,document,user:visitor.user,counts:()=>({draws,updates})});
+    visitor.close();
+    assert.equal(frame,null);
+    assert.equal(viewer.scene.screenSpaceCameraController.enableInputs,true);
+  }finally{
+    visitor?.close();
+    for(const [key,before] of prior)if(before)Object.defineProperty(globalThis,key,before);else delete globalThis[key];
+  }
+}
+
+test('the flight room draws a touch walk at display pace while the indoor overlay keeps its own cadence',async()=>{
+  for(const hz of [60,90,120])await indoorWalk(({advance,key,user,counts})=>{
+    key('keydown');
+    for(let i=1;i<=hz*4;i++)advance(i*1000/hz);
+    assert.ok(Math.abs(user.yaw-6.8)<1e-8,'turning follows elapsed time');
+    const {draws,updates}=counts();
+    assert.ok(Math.abs(draws-121)<=2,hz+' Hz produced '+draws+' pictures');
+    assert.ok(updates>=70&&updates<=81,'the touch overlay was updated '+updates+' times');
+  });
+});
+
+test('releasing a direction while a menu or a modifier owns the keys stops the walk',async()=>{
+  for(const owner of ['menu','ctrlKey','altKey','metaKey'])await indoorWalk(({advance,key,document,user})=>{
+    key('keydown');advance(50);
+    const yaw=user.yaw;
+    assert.ok(yaw>0);
+    if(owner==='menu')document.querySelector=()=>({});
+    key('keyup',{[owner]:true});
+    document.querySelector=()=>null;
+    advance(100);
+    assert.equal(user.yaw,yaw,owner);
+  });
+});

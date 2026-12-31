@@ -214,7 +214,7 @@ export class SdcOperationsStudio{
       if(generation!==this.generation||!this.active)return false;
       this.colours=SATELLITE_COLOURS??null;
       for(const item of legend(this.colours))if(item.colour)this.root.style.setProperty(`--so-${item.id}`,item.colour);
-      const scene=this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,onPick:id=>this.pick(id),
+      const scene=this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,covered:frame?.coveredByHome,onPick:id=>this.pick(id),
         onStatus:status=>{if(this.scene!==scene)return;this.sceneState=SCENE_STATUS[status]??String(status);this.paintScene();}});
       // The Earth and the sky as every satellite view draws them (space_view.js).
       this.spaceTools?.attach(scene);

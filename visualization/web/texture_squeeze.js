@@ -89,17 +89,20 @@ export function packedLevels(width,height){
 
 // A packed copy of `texture` (with its smaller levels), or null where the card or the browser cannot. `covered`: the
 // colour of pixels that cover nothing does not matter.
-export async function squeeze(C,context,texture,{covered=true}={}){
+export async function squeeze(C,context,texture,{covered=true,closed=()=>false,waits=400}={}){
   if(!context.s3tc||!context.webgl2||!C.PixelFormat.RGBA_DXT5)return null;
   const {width,height}=texture,levels=packedLevels(width,height),last=levels[levels.length-1],{_gl:gl}=context;
   const target=new C.Texture({context,width,height:last.top+last.lines,pixelFormat:C.PixelFormat.RGBA,pixelDatatype:C.PixelDatatype.UNSIGNED_BYTE,
     sampler:C.Sampler.NEAREST});
-  const framebuffer=new C.Framebuffer({context,colorTextures:[target],destroyAttachments:false}),level=new C.Cartesian4();
-  let top=0;
-  const command=context.createViewportQuadCommand(PACK,{framebuffer,
-    uniformMap:{u_from:()=>texture,u_level:()=>level,u_top:()=>top}}),passState=new C.PassState(context);
   const readers=[];
+  let framebuffer,command,fence;
   try{
+    framebuffer=new C.Framebuffer({context,colorTextures:[target],destroyAttachments:false});
+    const level=new C.Cartesian4();
+    let top=0;
+    command=context.createViewportQuadCommand(PACK,{framebuffer,
+      uniformMap:{u_from:()=>texture,u_level:()=>level,u_top:()=>top}});
+    const passState=new C.PassState(context);
     for(let k=0;k<levels.length;k++){
       const {width:w,height:h,top:line,across,lines}=levels[k];
       C.Cartesian4.fromElements(k,w,h,covered?1:0,level);top=line;
@@ -108,15 +111,25 @@ export async function squeeze(C,context,texture,{covered=true}={}){
       command.execute(context,passState);
       readers.push(context.readPixelsToPBO({x:0,y:line,width:across,height:lines,framebuffer}));
     }
-    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
-    for(let k=0;k<400&&gl.getSyncParameter(fence,gl.SYNC_STATUS)!==gl.SIGNALED;k++)await pause(8);
-    gl.deleteSync(fence);
-    if(context.isDestroyed?.()||gl.isContextLost())return null;
+    fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(!fence)return null;
+    gl.flush();
+    // Expiry must not turn an asynchronous copy into a blocking GPU read.
+    // The original sheet, including all mip levels, is still available.
+    const stopped=()=>closed()||context.isDestroyed?.()||gl.isContextLost();
+    for(let k=0;;k++){
+      if(stopped())return null;
+      if(gl.getSyncParameter(fence,gl.SYNC_STATUS)===gl.SIGNALED)break;
+      if(k>=waits)return null;
+      await pause(8);
+    }
+    if(stopped())return null;
     const data=readers.map((reader,k)=>{const bytes=new Uint8Array(levels[k].across*levels[k].lines*4);reader.getBufferData(bytes);return bytes;});
     return new C.Texture({context,width,height,pixelFormat:C.PixelFormat.RGBA_DXT5,sampler:texture.sampler,
       source:{width,height,arrayBufferView:data[0],mipLevels:data.slice(1)}});
   }finally{
+    if(fence)gl.deleteSync(fence);
     for(const reader of readers)reader.destroy();
-    command.shaderProgram.destroy();framebuffer.destroy();target.destroy();
+    command?.shaderProgram.destroy();framebuffer?.destroy();target.destroy();
   }
 }

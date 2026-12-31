@@ -76,7 +76,12 @@ export class FramePace {
     }
     this.last = time;
     // Until the display is known: nine tenths of the interval, which is every refresh at 32 Hz and every second at 60.
-    const wait = this.period ? (this.refreshes - .5) * this.period : 900 / this.rate;
+    // At one refresh per frame the median may be the cost of drawing the city
+    // or the cadence of a stalled tab. Its half is neither the next deadline
+    // nor permission for a burst when the stream of callbacks recovers.
+    // Keep a genuine single-refresh display (including 32–36 Hz) on its cadence.
+    const wait = this.refreshes > 1 ? (this.refreshes - .5) * this.period :
+      Math.min(900 / this.rate, this.period ? this.period * .9 : Infinity);
     if (time - this.drawn < wait && !this.free) return false;
     this.drawn = time;
     return true;
@@ -162,6 +167,7 @@ export function calmResize(target, {view = globalThis} = {}) {
   };
   const unhook = widget.scene?.preUpdate?.addEventListener?.(settle);
   const release = () => {
+    if (widget.aerodtCalm?.release !== release) return;
     for (const undo of forget) undo();
     unhook?.();
     view.removeEventListener?.('resize', mark);
@@ -178,20 +184,28 @@ export function calmResize(target, {view = globalThis} = {}) {
 // loop still runs every refresh (it is how the widget notices a resized canvas); only the draw is held, and a new
 // size with it. A frame asked for through the scene itself (`scene.render()`, a capture) is never held. Returns what
 // undoes it.
-export function paceWidget(target, {view = globalThis, rate = FRAME_RATE} = {}) {
+export function paceWidget(target, {view = globalThis, rate = FRAME_RATE, covered} = {}) {
   const widget = target?.cesiumWidget ?? target;
   if (!widget || typeof widget.render !== 'function') return () => {};
   if (widget.aerodtPace) return widget.aerodtPace.release;
   widget.targetFrameRate = undefined;
   const pace = new FramePace(rate), render = widget.render, own = Object.hasOwn(widget, 'render');
+  let resting = false;
   widget.render = function (...args) {
+    // Leave the page's own clock and the widget's resize loop alone. Paint the
+    // latest state on the first visible refresh, including in requestRenderMode.
+    if (covered?.()) {resting = true; return undefined;}
+    if (resting) {resting = false; pace.restart(); widget.scene?.requestRender?.();}
     if (!pace.due(frameTime(view))) return undefined;
+    // The loss event is an asynchronous notification. The browser can call
+    // one more animation frame while the context already rejects commands.
+    if (widget.scene?.context?._gl?.isContextLost?.()) return undefined;
     widget.aerodtCalm?.settle();
     return render.apply(this, args);
   };
   const calm = calmResize(target, {view});
   const release = () => {
-    if (!widget.aerodtPace) return;
+    if (widget.aerodtPace?.release !== release) return;
     if (own) widget.render = render; else delete widget.render;
     widget.aerodtPace = null; calm();
   };

@@ -41,6 +41,86 @@ def _ask(files, work):
     asyncio.run(run())
 
 
+def test_installed_renderer_is_atomic_versioned_and_confined(tmp_path, monkeypatch):
+    from server.web_dashboard import solution_assets as assets
+    path = tmp_path / "data/workspace/build/browser_packages/cesium/Build/Cesium"
+    content = {"Cesium.js": b"/* verified */" * 24000, "Widgets/widgets.css": b"css",
+               "Workers/transfer.js": b"worker", "ThirdParty/code.wasm": b"code", "Assets/Sky.jpg": b"sky"}
+    h = hashlib.sha256()
+    for key, body in sorted(content.items()):
+        file = path / key
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_bytes(body)
+        h.update(key.encode() + b"\0" + hashlib.sha256(body).digest())
+    (path / "private.txt").write_bytes(b"must remain private")
+    prefix = "/static/browser/cesium-1.143.0/"
+    original = (ROOT / "platform/web/index.html").read_text(encoding="utf-8")
+    app, scripts, *_ = _built_page(tmp_path)
+    assert prefix not in scripts.page(original), "unverified local files must not be offered"
+    monkeypatch.setitem(assets.RENDERER_DIGESTS, "cesium/Build/Cesium", h.hexdigest())
+    app = FastAPI()
+    scripts = assets.mount_solution_assets(app, tmp_path, 4 << 20)
+    page = scripts.page(original)
+    assert f'data-cesium-root="{prefix}"' in page
+    assert f'href="{prefix}Cesium.js"' in page and f'href="{prefix}Widgets/widgets.css"' in page
+    assert f'src="{prefix}Assets/Images/ion-credit.png"' in page
+    assert "https://cesium.com/downloads/" not in page
+    assert 'href="https://cesium.com"' not in page
+    assert "https://cdn.jsdelivr.net/npm/three@" in page
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            for name, wanted in content.items():
+                answer = await client.get(prefix + name)
+                assert answer.status_code == 200 and answer.content == wanted
+                assert answer.headers["cache-control"] == KEPT
+                if name == 'Cesium.js':
+                    assert answer.headers.get('content-encoding') == 'gzip'
+            for name in ("private.txt", "package.json", "provenance.json", "..%2fprivate.txt"):
+                assert (await client.get(prefix + name)).status_code == 404
+            (path / "Cesium.js").write_bytes(b"changed after launch")
+            assert (await client.get(prefix + "Cesium.js")).status_code == 404
+    asyncio.run(check())
+    assert prefix not in assets.mount_solution_assets(FastAPI(), tmp_path, 1 << 20).page(original)
+    (path / "Cesium.js").write_bytes(content["Cesium.js"])
+    (path / "Workers/transfer.js").unlink()
+    assert prefix not in assets.mount_solution_assets(FastAPI(), tmp_path, 1 << 20).page(original)
+
+
+def test_local_film_encoder_is_importable_even_without_a_system_mjs_type(tmp_path, monkeypatch):
+    """Windows MIME associations cannot decide whether a verified ES module runs."""
+    import mimetypes
+    from server.web_dashboard import solution_assets as assets
+
+    _built_page(tmp_path)
+    source = tmp_path / "data/workspace/build/browser_packages/mp4-muxer/build/mp4-muxer.mjs"
+    source.parent.mkdir(parents=True)
+    code = b"export class Muxer {}\n" + b"/* encoder */" * 200
+    source.write_bytes(code)
+    digest = hashlib.sha256(source.name.encode() + b"\0" + hashlib.sha256(code).digest())
+    monkeypatch.setitem(assets.RENDERER_DIGESTS, "mp4-muxer/build", digest.hexdigest())
+    monkeypatch.setattr(mimetypes, "guess_type", lambda *a, **kw: ("text/plain", None))
+    monkeypatch.setattr(mimetypes, "guess_file_type", mimetypes.guess_type, raising=False)
+    app = FastAPI()
+    scripts = assets.mount_solution_assets(app, tmp_path, 2 << 20)
+    page = scripts.page((ROOT / "platform/web/index.html").read_text(encoding="utf-8"))
+    address = _map(page)["mp4-muxer"]
+    assert address == "/static/browser/mp4-muxer-5.2.1/build/mp4-muxer.mjs"
+
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            for encoding in ("identity", "gzip"):
+                result = await client.get(address, headers={"Accept-Encoding": encoding})
+                assert result.status_code == 200 and result.content == code
+                assert result.headers["content-type"].split(";")[0] == "text/javascript"
+                assert result.headers["cache-control"] == KEPT
+                assert result.headers.get("content-encoding", "identity") == encoding
+            head = await client.head(address)
+            assert head.status_code == 200 and head.headers["content-type"].split(";")[0] == "text/javascript"
+            assert (await client.get(address, headers={"If-None-Match": head.headers["etag"]})).status_code == 304
+    asyncio.run(check())
+
+
 def _built_page(tmp_path):
     from server.web_dashboard.solution_assets import mount_solution_assets
     web = _folder(tmp_path / "platform")
@@ -63,7 +143,10 @@ def _built_page(tmp_path):
 
 
 def test_ready_bundles_cover_aliases_and_preloads_but_only_publish_the_listed_js(tmp_path):
-    app, scripts, folder, _, _ = _built_page(tmp_path)
+    # StaticFiles returns a canonical path. The launcher's spelling can include
+    # ".." or, on Windows, a different case for the same parent.
+    (tmp_path / "launcher").mkdir()
+    app, scripts, folder, _, _ = _built_page(tmp_path / "launcher" / "..")
     page = scripts.page(PAGE)
     entry = "/static/bundles/app-a1b2c3d4.js"
     assert _map(page)["/static/app.js"] == _map(page)["/platform/web/app.js"] == entry

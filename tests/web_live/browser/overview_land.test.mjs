@@ -104,6 +104,37 @@ test('without the files, or with files of another size, the ground stays as it i
   }
 });
 
+for (const problem of ['cancel', 'wrong size', 'missing piece', 'allocation', 'copy', 'mipmap']) {
+  test('overview releases both halves and a partial texture on '+problem,async t=>{
+    const previous=globalThis.createImageBitmap;
+    t.after(()=>{if(previous)globalThis.createImageBitmap=previous;else delete globalThis.createImageBitmap;});
+    const {map}=land();
+    let received=0,closed=0,made=0,freed=0;
+    globalThis.createImageBitmap=async()=>{
+      const n=++received;
+      if(n===1&&problem==='missing piece')throw new Error('missing');
+      if(n===2)await new Promise(setImmediate);
+      let done=false;
+      return {width:problem==='wrong size'&&n===1?1:map.side,height:map.side,close(){assert.ok(!done);done=true;closed++;}};
+    };
+    map.C={...C,Texture:class{
+      constructor(){if(problem==='allocation')throw new Error(problem);made++;}
+      copyFrom(){if(problem==='copy')throw new Error(problem);}
+      generateMipmap(){if(problem==='mipmap')throw new Error(problem);}
+      destroy(){freed++;}
+    }};
+    map.load(LAND_REGIONS[0]);
+    const pending=[...map.maps.values()][0];
+    if(problem==='cancel'){await new Promise(setImmediate);map.clear();}
+    await pending.ready;await settle();
+    assert.equal(received,2);
+    assert.equal(closed,problem==='missing piece'?1:2);
+    assert.equal(freed,made);
+    assert.equal(pending.texture,null);
+    map.clear();assert.equal(freed,made);
+  });
+}
+
 test('a phone keeps a quarter of the picture', async () => {
   const {map} = land({phone: true}); map.update(at(127, 37.5, 9000), 1, 'winter', SKY, 1); await settle();
   map.update(at(127, 37.5, 9000), 1, 'winter', SKY, 1);

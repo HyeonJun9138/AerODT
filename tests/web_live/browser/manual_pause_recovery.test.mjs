@@ -14,6 +14,18 @@ function fixture(){
  return {s,input,sent,device,status};
 }
 
+test('a missing flight view blocks explicit and automatic resume even after pause acknowledgement',()=>{
+ const {s,input,sent}=fixture();
+ let usable=false;
+ s.canResume=()=>usable;
+ s.pause();s.handlePaused({});s.control('resume');
+ assert.deepEqual(sent,[{type:'pause'}]);
+ s.pause('transport');s.handlePaused({});s.recoverTransport();
+ assert.equal(input.active,false);assert.equal(sent.some(x=>x.type==='resume'),false);
+ usable=true;s.control('resume');
+ assert.equal(sent.filter(x=>x.type==='resume').length,1);
+});
+
 test('a joystick preview ignores resume requests even when the pilot was already paused',()=>{
  const {s,sent,input}=fixture();
  input.active=false;

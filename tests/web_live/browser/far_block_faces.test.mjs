@@ -63,6 +63,37 @@ test('a stand-in is told where a wall begins, how long and high it is and what i
   assert.equal(after.view.byteLength % 8, 0);
   assert.deepEqual(new Uint8Array(dressFarBlocks(farTile([slab, house]))), new Uint8Array(dressFarBlocks(buffer)), 'the same tile always gets the same faces');
 });
+test('a reversed ring beside two different roofs retains every wall endpoint, tint and packed dimension', () => {
+  const blocks = [house, {...slab, ring: slab.ring.slice().reverse(), base: 8.5, walls: [BLANK, [.05, .11, .12]], roof: BLANK},
+    {ring: [[125, 1], [141, 1], [142, 7], [141, 15], [125, 15]], walls: [[0, 0, 0], [.6, .16, .1], BLANK], height: 15.25}];
+  const tint = [1.04, .92, 1.12], combined = open(dressFarBlocks(farTile(blocks), tint));
+  const metre = value => value / 65535 * FACE_SPAN_M;
+  let offset = 0;
+  for (const [index, block] of blocks.entries()) {
+    const {ring, height} = block, item = open(dressFarBlocks(farTile([block]), tint));
+    for (const attr of ['at', 'colours', 'size']) {
+      assert.deepEqual(combined[attr].slice(offset, offset + 5 * ring.length), item[attr]);
+    }
+    for (let wall = 0; wall < ring.length; wall++) {
+      const [x, y] = ring[wall], [u, v] = ring[(wall + 1) % ring.length];
+      const length = Math.hypot(u - x, v - y), start = offset + wall * 4;
+      for (const [corner, top] of [false, false, true, true].entries()) {
+        const [across, up] = combined.at[start + corner];
+        const right = (corner === 1 || corner === 2) !== (index === 1);
+        assert.ok(Math.abs(metre(across) - (right ? length : 0)) < .02);
+        assert.ok(Math.abs(metre(up) - (top ? height : 0)) < .02);
+        for (const attr of ['colours', 'size']) assert.deepEqual(combined[attr][start + corner], combined[attr][start]);
+      }
+    }
+    const roof = offset + 4 * ring.length;
+    for (const attr of ['colours', 'size']) for (let i = 1; i < ring.length; i++) {
+      assert.deepEqual(combined[attr][roof + i], combined[attr][roof]);
+    }
+    assert.equal(new Set(combined.at.slice(roof, roof + ring.length).map(pair => pair.join(','))).size, ring.length);
+    offset += 5 * ring.length;
+  }
+  assert.equal(combined.at.length, offset);
+});
 test('a painted wall keeps to the photograph, and a wall without one is not left in the grey of the atlas', () => {
   const luma = c => (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255, red = open(dressFarBlocks(farTile([house]))).colours[0];
   assert.ok(red[0] > 1.6 * red[2], 'a brick house stays brick');

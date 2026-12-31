@@ -59,7 +59,12 @@ function heartbeatWorker(){
  }catch{return null;}
 }
 export class ManualFlightSession {
- constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null,onAgain=()=>{},onRecords=()=>{},pictures=null}){Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,contactDecks,notify,onAction,onSound,onFrame,pictures});this.display=new ManualFlightDisplay();this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode),onAgain,onRecords,groundAt:position=>this.groundAt?.(position)??null});this.panel.input.onKey=()=>this.sendKey();this.frame=null;this.generation=0;}
+ constructor({onSample,onClear=()=>{},onTelemetry=()=>{},onReady,onExit,canResume,contactDecks=()=>[],notify=()=>{},onLook=()=>{},onAction=()=>{},onSound=()=>{},onFrame=null,onAgain=()=>{},onRecords=()=>{},pictures=null}){
+  Object.assign(this,{onSample,onClear,onTelemetry,onReady,onExit,canResume,contactDecks,notify,onAction,onSound,onFrame,pictures});
+  this.display=new ManualFlightDisplay();
+  this.panel=new ManualFlightPanel({onPause:reason=>this.pause(reason),onResume:()=>this.resume(),onExit:()=>this.stop(),onLook,onAction,onHold:mode=>this.setHold(mode),onAgain,onRecords,groundAt:position=>this.groundAt?.(position)??null});
+  this.panel.input.onKey=()=>this.sendKey();this.frame=null;this.generation=0;
+ }
   readControls(){
    if(!this.socket||this.socket.readyState!==WebSocket.OPEN||!this.plan)return null;
    const input=this.panel.input,locked=this.display?.latest?.ground_handling?.locked;
@@ -377,7 +382,14 @@ export class ManualFlightSession {
   this.inFlight++;this.lastSend=now;this.keyWaits=false;
   this.socket.send(JSON.stringify({...command,sequence:++this.sequence}));
  }
- resume(){if(this.preparing||this.panel.joystick?.isOpen)return;if(this.resumePending&&this.socket?.readyState===1)return;if(this.socket?.readyState===1){this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));}else this.panel.setStatus('closed','연결 종료');}
+ resume(){
+  if(this.preparing||this.panel.joystick?.isOpen||this.canResume?.()===false)return;
+  if(this.resumePending&&this.socket?.readyState===1)return;
+  if(this.socket?.readyState===1){
+   this.resumePending=true;this.pauseAcknowledged=false;this.panel.input.active=false;
+   this.panel.setStatus('linking','입력 연결 중');this.socket.send(JSON.stringify({type:'resume'}));
+  }else this.panel.setStatus('closed','연결 종료');
+ }
  // Intentional pause and temporary back-pressure must not share a recovery policy.
  handlePaused(message){
   if(this.resumePending)return; // Older queued pause replies cannot cancel a newer resume.

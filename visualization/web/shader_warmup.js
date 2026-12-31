@@ -59,7 +59,7 @@ export function warmUpImage(createCanvas = defaultCanvas) {
 // built the way the entity layers keep theirs, and placed like the boxes.
 export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Infinity, views = [], models = [], collections = [], createCanvas = defaultCanvas, size = null,
   timeoutMs = DEFAULT_TIMEOUT_MS, modelTimeoutMs = MODEL_TIMEOUT_MS, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id),
-  now = () => performance.now()} = {}) {
+  now = () => performance.now(), onPass} = {}) {
   const result = {primitives: 0, collections: 0, models: 0, picked: false, picks: 0, pickWindow: null, frames: 0, views: 0, failed: [], ms: 0};
   if (!C?.Primitive || !C.GeometryInstance || !C.BoxGeometry || !scene || scene.isDestroyed?.() || !scene.primitives) return Promise.resolve(result);
   const started = now();
@@ -90,11 +90,20 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
   // screen: every pick variant of everything in view is compiled, not just
   // the one under the centre pixel (measured: fourteen of them, 600 ms, on
   // the first hover after the arrival when only the centre had been picked).
-  const pick = () => {
+  const pick = (intermediate=false) => {
     try {
       const canvas = scene.canvas;
       const width = Math.max(4, canvas?.clientWidth ?? 4), height = Math.max(4, canvas?.clientHeight ?? 4);
-      scene.pick(new C.Cartesian2(width / 2, height / 2), width, height);
+      const at = new C.Cartesian2(width / 2, height / 2);
+      // In Cesium 1.143.0 the pass has already been drawn and resolved when end reads and
+      // searches the colour buffer. Nobody uses those IDs on a sweep. Avoid copying every
+      // pixel to the CPU; the final pick at the original view still synchronises normally.
+      const target = intermediate && C.VERSION === '1.143.0' && scene.context?.webgl2 && scene.defaultView?.pickFramebuffer;
+      if (target && typeof target.end === 'function' && !Object.hasOwn(target, 'end') && Object.isExtensible(target)) {
+        // Local to this framebuffer and this synchronous pick, never the shared prototype.
+        Object.defineProperty(target, 'end', {configurable: true, value: () => []});
+        try {scene.pick(at, width, height);} finally {delete target.end;}
+      } else scene.pick(at, width, height);
       result.picks++;
       result.pickWindow = {width, height};
     } catch {/* a pick that cannot run compiles nothing, and that is all it was for */}
@@ -201,6 +210,10 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
   const restore = () => {if (resting) try {camera.setView(resting);} catch {/* nothing to put back */} place();};
   return new Promise(resolve => {
     let done = false, remove = null, timer = null, modelTimer = null, stage = 'load', stageFrames = 0, index = 0;
+    // Count the first draw group, the views visited and the restored view.
+    // Repeated frames, model waits and the timeout add no progress.
+    const total = sweep.length + 2;
+    onPass?.(0,total);
     const finish = () => {
       if (done) return;
       done = true;
@@ -233,14 +246,16 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
           return;
         }
         stageFrames = 0;
+        onPass?.(1,total);
         if (sweep.length) {stage = 'sweep'; index = 0; lookAt(0);} else stage = 'final';
         return;
       }
       if (stage === 'sweep') {
         if (stageFrames < WARM_UP_FRAMES) return;
-        pick();
+        pick(true);
         stageFrames = 0;
         index++;
+        onPass?.(1 + index,total);
         if (index < sweep.length) {lookAt(index); return;}
         restore();
         stage = 'final';
@@ -248,6 +263,7 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
       }
       if (stageFrames < (result.models ? MODEL_FRAMES : WARM_UP_FRAMES)) return;
       pick();
+      onPass?.(total,total);
       finish();
     }) ?? null;
     if (!remove) {finish(); return;}

@@ -220,17 +220,23 @@ export class SunShade {
     this.scene.aerodtHeightCasters ??= new Set();
     const nearest = new C.Sampler({minificationFilter: C.TextureMinificationFilter.NEAREST, magnificationFilter: C.TextureMagnificationFilter.NEAREST});
     const linear = new C.Sampler({minificationFilter: C.TextureMinificationFilter.LINEAR, magnificationFilter: C.TextureMagnificationFilter.LINEAR});
-    const picture = (width, height, pixelFormat, sampler = nearest) => {
+    // Register each allocation before the next one can fail. The framebuffer
+    // assumes ownership of its texture as soon as construction succeeds.
+    this.pictures = {};
+    const picture = (name, width, height, pixelFormat, sampler = nearest) => {
       const texture = new C.Texture({context, width, height, pixelFormat, pixelDatatype: C.PixelDatatype.HALF_FLOAT, sampler});
-      const framebuffer = new C.Framebuffer({context, colorTextures: [texture], destroyAttachments: true});
-      if (framebuffer.status !== undefined && framebuffer.status !== 36053) throw new Error('no picture of heights');
-      return {texture, framebuffer};
+      let framebuffer;
+      try { framebuffer = new C.Framebuffer({context, colorTextures: [texture], destroyAttachments: true}); }
+      catch (error) { texture.destroy(); throw error; }
+      this.pictures[name] = {texture, framebuffer};
+      const status = framebuffer.status;
+      if (status !== undefined && status !== 36053) throw new Error('no picture of heights');
     };
     const {RED, RG, RGBA} = C.PixelFormat, span = plan.near.span;
-    this.pictures = {all: picture(plan.width, plan.height, RGBA, linear),
-      city: picture(span, span, RED), crowns: picture(span, span, RED),
-      one: picture(span, span, RG), two: picture(span, span, RG),
-      sky: picture(SKY_STEPS, SKY_STEPS, RGBA), soft: picture(SKY_STEPS, SKY_STEPS, RGBA)};
+    picture('all', plan.width, plan.height, RGBA, linear);
+    picture('city', span, span, RED); picture('crowns', span, span, RED);
+    picture('one', span, span, RG); picture('two', span, span, RG);
+    picture('sky', SKY_STEPS, SKY_STEPS, RGBA); picture('soft', SKY_STEPS, SKY_STEPS, RGBA);
     this.atlas = this.pictures.all.texture;
     this.passState = new C.PassState(context);
     this.states = new Map();
@@ -238,8 +244,10 @@ export class SunShade {
     this.input = {};
     const uniformMap = {u_from: () => this.input.from, u_with: () => this.input.with ?? this.input.from, u_and: () => this.input.and ?? this.input.from,
       u_way: () => this.way, u_rim: () => this.rim, u_rimAt: () => this.rimAt};
-    this.passes = Object.fromEntries(Object.entries(PASSES).map(([name, source]) =>
-      [name, context.createViewportQuadCommand(source, {uniformMap, owner: this})]));
+    this.passes = {};
+    for (const [name, source] of Object.entries(PASSES)) {
+      this.passes[name] = context.createViewportQuadCommand(source, {uniformMap, owner: this});
+    }
     this.draws = new CityHeightDraws(C, this.scene);
     const ring = (name, {slots, sky, ...size}) => ({name, ...size, slots, sky, front: null, back: null, mix: 1, key: null, changed: null});
     this.rings = {near: ring('near', plan.near), far: ring('far', plan.far)};
@@ -474,12 +482,12 @@ export class SunShade {
     if (!this.plan && !this.rings) return;
     this.ready = false; this.plan = null; this.frame = null; this.presence = 0;
     this.hills?.clear(); this.hills = null;
-    if (!this.rings) return;
     this.rings = null; this.atlas = null;
     if (this.scene.aerodtShadeField === this.shared) this.scene.aerodtShadeField = null;
     for (const {framebuffer} of Object.values(this.pictures ?? {})) if (!framebuffer.isDestroyed?.()) framebuffer.destroy();
     for (const {shaderProgram} of Object.values(this.passes ?? {})) if (!shaderProgram.isDestroyed?.()) shaderProgram.destroy();
     this.draws?.destroy();
     this.pictures = this.passes = this.draws = null;
+    this.passState = this.states = this.input = null;
   }
 }

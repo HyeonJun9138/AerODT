@@ -80,6 +80,58 @@ test('the warm-up draws each appearance as its layer draws it, picks once, then 
  assert.equal(result.primitives,5);assert.equal(result.picked,true);assert.equal(result.picks,1);assert.ok(result.frames>=2*WARM_UP_FRAMES);
 });
 
+test('intermediate pick passes warm the full window without copying its colours, final and public picks still read',async()=>{
+ for(const kind of ['pinned','exception','other version','webgl1','sealed','custom']){
+  const C=engine(),{scene,render}=sceneStub(),draws=[],reads=[];
+  C.VERSION=kind==='other version'?'1.144.0':'1.143.0';
+  C.Cartesian3.fromDegrees=(longitude,latitude,height)=>({longitude,latitude,height});
+  Object.assign(scene.camera,{upWC:{x:0,y:1,z:0},setView(){}});
+  scene.context={webgl2:kind!=='webgl1'};
+  const read=()=>{reads.push(draws.length);return ['hit'];};
+  const fb=Object.create({end:read});
+  if(kind==='sealed')Object.preventExtensions(fb);
+  if(kind==='custom')fb.end=read;
+  scene.defaultView={pickFramebuffer:fb};
+  scene.pick=(_,w,h)=>{
+   draws.push([w,h]);
+   if(kind==='exception'&&draws.length===1)throw Error('pick interrupted');
+   return fb.end()[0];
+  };
+  const done=warmUpShaders({C,scene,createCanvas:canvas,
+    appearances:[{name:'box',appearance:()=>new C.PerInstanceColorAppearance({flat:true})}],
+    views:[{longitude:126.98,latitude:37.57,height:60000},{longitude:126.98,latitude:37.57,height:12000}]});
+  for(let i=0;i<4*WARM_UP_FRAMES;i++){
+   render();
+   assert.equal(fb.end,read,kind);assert.equal(Object.hasOwn(fb,'end'),kind==='custom');
+  }
+  const result=await done;
+  assert.deepEqual(draws,[[800,600],[800,600],[800,600]]);
+  assert.equal(result.picks,kind==='exception'?2:3);
+  assert.equal(scene.pick(null,3,3),'hit');
+  assert.deepEqual(reads,kind==='pinned'||kind==='exception'?[3,4]:[1,2,3,4],kind);
+ }
+});
+
+test('the map reports only completed warm-up passes and a deadline cannot claim the last pass',async()=>{
+ for (const expire of [false,true]) {
+  const C=engine(),{scene,render}=sceneStub(),steps=[];
+  C.Cartesian3.fromDegrees=(longitude,latitude,height)=>({longitude,latitude,height});
+  Object.assign(scene.camera,{upWC:{x:0,y:1,z:0},setView(){}});
+  let stop;
+  const done=warmUpShaders({C,scene,createCanvas:canvas,
+   views:[{longitude:126.98,latitude:37.57,height:60000},{longitude:126.98,latitude:37.57,height:12000}],
+   appearances:[{name:'a',appearance:()=>new C.PerInstanceColorAppearance({flat:true})}],
+   setTimer:fn=>{stop=fn;return 1;},clearTimer:()=>{},onPass:(ready,total)=>steps.push([ready,total])});
+  assert.deepEqual(steps,[[0,4]]);
+  render(); assert.equal(steps.length,1);
+  render(); assert.deepEqual(steps.at(-1),[1,4]);
+  if(expire)stop();
+  else for(let i=0;i<3*WARM_UP_FRAMES;i++)render();
+  await done;
+  assert.deepEqual(steps,expire?[[0,4],[1,4]]:[[0,4],[1,4],[2,4],[3,4],[4,4]]);
+ }
+});
+
 test('the city views are visited with the boxes carried along, each is picked, and the camera is put back',async()=>{
  const C=engine(),{scene,render,picks,added}=sceneStub();
  C.Cartesian3.fromDegrees=(longitude,latitude,height)=>({longitude,latitude,height});
@@ -187,7 +239,8 @@ test('the page warms the map up before it grades the display and before the open
  assert.ok(warm>0,'the app asks the globe to warm up');
  assert.ok(warm<grade&&grade<entry,'compiles land inside the loading screen, not in the cadence sample or the flight');
  const globe=readFileSync(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
- assert.match(globe,/warmUpShaders\(\)\s*\{/);
+ assert.match(globe,/warmUpShaders\(onPass\)\s*\{/);
+ assert.match(globe,/return warmUpShaders\(\{C,scene:v\.scene,views,onPass,/);
  assert.match(globe,/footprintAppearance\(/,'the same footprint shader the city is drawn with');
  assert.match(globe,/allowPicking:false,appearance:\(\)=>footprintAppearance/,'unpicked, as the city is');
  assert.match(globe,/name:'wall-faded'/,'the faded variants an edit needs');

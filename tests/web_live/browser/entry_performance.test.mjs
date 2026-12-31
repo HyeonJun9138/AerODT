@@ -43,7 +43,8 @@ test('the first watch overview does not visit the close-up deck, but still grade
  const app=readFileSync(new URL('../../../platform/web/app.js',import.meta.url),'utf8');
  const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const mapRest=new MapRest('));
  assert.match(app,/const watchBoot=operationsBoot&&firstMap\.item==='operations_watch';/);
- assert.match(boot,/!watchBoot\)await globe\.warmUpShaders\(\);/);
+ assert.match(boot,/!watchBoot\)await globe\.warmUpShaders\(mapPass\);/);
+ assert.match(app,/if\(mapOpening\)hearMap\('preview',\{pending:'drawing',ready,total\}\)/);
  assert.match(boot,/await displayQuality\.calibrate[\s\S]*globe\.waitForDeckTerrain\(\)/);
 });
 
@@ -61,7 +62,7 @@ test('home and independent studios defer the hidden map, but the first map is pr
  assert.ok(app.includes('const deferGlobe=!requiresSharedGlobe(startRoute)')&&app.includes('const startRoute=parseRoute(location.hash);'));
  const boot=app.slice(app.indexOf('const ensureSharedMap='),app.indexOf('const mapRest=new MapRest('));
  assert.ok(boot.includes('if(!deferGlobe)await ensureSharedMap()'));
- assert.ok(boot.includes('if(deferGlobe&&operationsMap.active)return'));
+ assert.match(boot,/if\(deferGlobe&&operationsMap\.active\)\{[\s\S]*?return globe\.waitForDeckTerrain\(\);/);
  const activate=app.slice(app.indexOf('const activateDomain=async'),app.indexOf('let entered=false'));
  assert.match(activate,/mapRest\.hold\(\)[\s\S]*coverDomain\(\)[\s\S]*await ensureSharedMap\(\)[\s\S]*activeDomain=id/);
  assert.ok(activate.includes('hideDomainReveal();throw error'));

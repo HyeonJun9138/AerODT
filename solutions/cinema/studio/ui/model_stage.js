@@ -843,7 +843,18 @@ export class ModelStage{
       }
     }
   }
-  nextFrame(){return new Promise(resolve=>this.window.requestAnimationFrame(resolve));}
+  nextFrame(signal){
+    return new Promise((resolve,reject)=>{
+      const cancel=()=>{
+        if(frame!=null)this.window.cancelAnimationFrame(frame);
+        reject(new DOMException('취소','AbortError'));
+      };
+      let frame;
+      if(signal?.aborted){cancel();return;}
+      frame=this.window.requestAnimationFrame(time=>{signal?.removeEventListener('abort',cancel);resolve(time);});
+      signal?.addEventListener('abort',cancel,{once:true});
+    });
+  }
   // Fit all eight corners into the export frame, independent of the panel insets.
   framePreset(view,width,height,fov){
     const {THREE}=this.parts,target=this.centre();
@@ -917,7 +928,7 @@ export class ModelStage{
           for(let index=0;index<samples;index++){
             this.sample(index,{width:w+pad*2,height:h+pad*2,fullWidth:width,fullHeight:height,x:x-pad+shiftX,y:y-pad+shiftY,tileX:x-pad,tileY:y-pad});
             done+=1;
-            if(index%4===3||index===samples-1){onProgress(refine?.7+.3*done/total:done/total);await this.nextFrame();if(signal?.aborted)throw new DOMException('취소','AbortError');}
+            if(index%4===3||index===samples-1){onProgress(refine?.7+.3*done/total:done/total);await this.nextFrame(signal);if(signal?.aborted)throw new DOMException('취소','AbortError');}
           }
           if(gl?.isContextLost())throw new Error('3D 화면에 다시 연결한 뒤 촬영해 주세요.');
           this.present();
@@ -939,16 +950,23 @@ export class ModelStage{
   // the drawing takes. Within a frame the samples are spread over half its time, so what turns is blurred as film is.
   record({width,height,fps=30,seconds=8,samples=12,loadMuxer,onProgress=()=>{},signal=null}={}){
     return this.takeover(async before=>{
+      let failure=null;
+      const check=()=>{
+        if(signal?.aborted)throw new DOMException('취소','AbortError');
+        if(failure)throw failure;
+      };
+      check();
       const Encoder=this.window.VideoEncoder,Frame=this.window.VideoFrame;
       if(!Encoder||!Frame)throw new Error('이 브라우저는 영상 저장 미지원');
       width-=width%2;height-=height%2;
       const bitrate=Math.round(width*height*fps*.16),choice=await pickCodec(Encoder,{width,height,fps,bitrate});
+      check();
       const {Muxer,ArrayBufferTarget}=await loadMuxer();
+      check();
       const muxer=new Muxer({target:new ArrayBufferTarget(),video:{codec:choice.container,width,height,frameRate:fps},fastStart:'in-memory'});
-      let failure=null;
       const encoder=new Encoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:error=>{failure=error;}});
-      encoder.configure(choice.config);
       try{
+        encoder.configure(choice.config);
         this.camera.aspect=width/height;this.resize(width,height);
         this.spinSpeed=rotationRate(this.rig.rpm,this.group,this.settings.rpm);
         const frames=Math.round(fps*seconds),turnPerFrame=TAU/frames,spinPerFrame=this.spinSpeed/fps;
@@ -972,14 +990,12 @@ export class ModelStage{
           }
           this.present();
           const picture=new Frame(this.canvas,{timestamp:Math.round(frame*1e6/fps),duration:Math.round(1e6/fps)});
-          encoder.encode(picture,{keyFrame:frame%(fps*2)===0});picture.close();
-          if(failure)throw failure;
+          try{encoder.encode(picture,{keyFrame:frame%(fps*2)===0});}finally{picture.close();}
+          check();
           onProgress((frame+1)/frames);
-          await this.nextFrame();
-          while(encoder.encodeQueueSize>4)await this.nextFrame();
-          if(signal?.aborted)throw new DOMException('취소','AbortError');
+          do{await this.nextFrame(signal);check();}while(encoder.encodeQueueSize>4);
         }
-        await encoder.flush();if(failure)throw failure;
+        await encoder.flush();check();
         muxer.finalize();
         return new Blob([muxer.target.buffer],{type:'video/mp4'});
       }finally{if(encoder.state!=='closed')encoder.close();}

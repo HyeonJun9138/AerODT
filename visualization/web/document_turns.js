@@ -73,6 +73,10 @@ export function takeDocumentTurns(C, {clock = () => performance.now(), turnMs = 
       typeof tiles?.requestContent !== 'function' || typeof C.Cesium3DTileOptimizations?.checkChildrenWithinParent !== 'function' ||
       !Number.isFinite(C.Cesium3DTileContentState?.UNLOADED)) return null;
   if (sets.aerodtDocumentTurns) return sets.aerodtDocumentTurns;
+  const writable = (target, key) => Object.getOwnPropertyDescriptor(target, key)?.writable;
+  const destroy = sets.destroy;
+  if (!Object.isExtensible(sets) || !writable(factory, 'externalTileset') || !writable(sets, 'prePassesUpdate') ||
+      !writable(tiles, 'requestContent') || (typeof destroy === 'function' && !writable(sets, 'destroy'))) return null;
   const external = factory.externalTileset, before = sets.prePassesUpdate, request = tiles.requestContent;
   const lines = new WeakMap(), busy = new Set(), LEFT = new Error('The view has left this document');
   const stats = {whole: 0, waited: 0, dropped: 0, tiles: 0, mostMs: 0};
@@ -87,6 +91,23 @@ export function takeDocumentTurns(C, {clock = () => performance.now(), turnMs = 
   // document dropped on its word was asked for and begun again after every one of its frames, and never finished.
   const left = (tile, frameNumber) => tile.isDestroyed?.() ||
     Boolean(tile._request?.cancelled && frameNumber - tile._touchedFrame > 2);
+  // A removed city no longer draws frames. Settle its outstanding content
+  // promises before Cesium destroys the tiles and their statistics.
+  const abandon = (tileset, statistics) => {
+    const line = lines.get(tileset);
+    for (const work of line.waiting) {
+      if (statistics) statistics.numberOfTilesTotal -= work.made;
+      stats.dropped++;
+      work.reject(LEFT);
+    }
+    busy.delete(tileset);
+    lines.delete(tileset);
+  };
+  const removing = function (...args) {
+    if (busy.has(this)) abandon(this, this.statistics);
+    return destroy.apply(this, args);
+  };
+  if (typeof destroy === 'function') sets.destroy = removing;
   // Goes on with the line until this frame's share is used up.
   const advance = (tileset, line, frameNumber, whole = false) => {
     const least = tileset.aerodtBusyTurn ? LEAST_TILES_BUSY : LEAST_TILES, open = whole || covered();
@@ -109,8 +130,8 @@ export function takeDocumentTurns(C, {clock = () => performance.now(), turnMs = 
       stats.mostMs = Math.max(stats.mostMs, line.spent);
     }
     if (line.waiting.length) busy.add(tileset); else busy.delete(tileset);
-    // A city taken down with documents in line draws no more frames: nothing would ever let go of it here.
-    for (const other of busy) if (other.isDestroyed?.()) busy.delete(other);
+    // A per-instance destroy implementation may have bypassed the prototype.
+    for (const other of busy) if (other.isDestroyed?.()) abandon(other);
   };
   factory.externalTileset = function (tileset, tile, resource, json, ...rest) {
     if (!tileset?.aerodtPhotoRequests || covered()) {stats.whole++; return external.call(this, tileset, tile, resource, json, ...rest);}
@@ -144,12 +165,21 @@ export function takeDocumentTurns(C, {clock = () => performance.now(), turnMs = 
       return undefined;
     });
   };
+  const installed = factory.externalTileset, updating = sets.prePassesUpdate, asking = tiles.requestContent;
   const handle = {
     stats(tileset) {return {...stats, waiting: lines.get(tileset)?.waiting.length ?? 0};},
     // Back to the engine's own way; what still stands in line is made at once, so that no tile loads for ever.
     release() {
-      for (const tileset of [...busy]) advance(tileset, lines.get(tileset), undefined, true);
-      factory.externalTileset = external; sets.prePassesUpdate = before; tiles.requestContent = request;
+      if (sets.aerodtDocumentTurns !== handle) return;
+      for (const tileset of [...busy]) {
+        if (!busy.has(tileset)) continue;
+        if (tileset.isDestroyed?.()) abandon(tileset);
+        else advance(tileset, lines.get(tileset), undefined, true);
+      }
+      if (factory.externalTileset === installed) factory.externalTileset = external;
+      if (sets.prePassesUpdate === updating) sets.prePassesUpdate = before;
+      if (tiles.requestContent === asking) tiles.requestContent = request;
+      if (sets.destroy === removing) sets.destroy = destroy;
       delete sets.aerodtDocumentTurns;
     },
   };

@@ -143,6 +143,19 @@ function leans(ring,height,block,blocks,{positions},{east,north,up}){
   }
   return false;
 }
+// The colour and dimensions belong to a whole wall or roof. Only the position on it varies by corner.
+const paintByte=value=>Math.round(clamp(value,0,1)*255);
+const facePosition=value=>Math.round(clamp(value/FACE_SPAN_M,0,1)*65535);
+function tellFace(told,first,count,width,height,paint,face,seeds){
+  const rg=(paintByte(paint[0])<<8)|paintByte(paint[1]),kind=(paintByte(paint[2])<<8)|(face<<4)|seeds[2];
+  const across=(Math.min(4095,Math.round(width*10))<<4)|seeds[0],rise=(Math.min(4095,Math.round(height*10))<<4)|seeds[1];
+  for(let i=first*4,end=i+count*4;i<end;i+=4){
+    told[i]=rg;told[i+1]=kind;told[i+2]=across;told[i+3]=rise;
+  }
+}
+function blankDistance(colours,v){
+  return Math.max(Math.abs(colours[v]/255-BLANK[0]),Math.abs(colours[v+1]/255-BLANK[1]),Math.abs(colours[v+2]/255-BLANK[2]));
+}
 function dressBlock(block,tile,frame,out,blocks,veil){
   const {positions,colours}=tile,{east,north,up}=frame,{first,walls}=block;
   const dot=(v,a)=>positions[3*v]*a[0]+positions[3*v+1]*a[1]+positions[3*v+2]*a[2];
@@ -155,7 +168,7 @@ function dressBlock(block,tile,frame,out,blocks,veil){
     area+=(e[i]*n[j]-e[j]*n[i])/2;
     if(length>longest){longest=length;axis=[dx/length,dy/length];}
     const v=4*(first+4*i),paint=toned([colours[v]*veil[0],colours[v+1]*veil[1],colours[v+2]*veil[2]],WALL_TONE);
-    const blank=1-smooth(.012,.035,Math.max(...[0,1,2].map(k=>Math.abs(colours[v+k]/255-BLANK[k]))));
+    const blank=1-smooth(.012,.035,blankDistance(colours,v));
     wall.push({length,paint,blank,east:dx,north:dy});
     sunny=Math.max(sunny,luma(paint)*(blank>.5?.7:1));sum+=length;
     for(let k=0;k<3;k++)mean[k]+=paint[k]*length;
@@ -186,12 +199,7 @@ function dressBlock(block,tile,frame,out,blocks,veil){
   const brick=kind==='low'&&own(5)<.24,tint=brick?BRICK:table[Math.min(7,Math.floor(pick*8))];
   const bright=(brick?.62:1)*(.74+.46*own(2)),light=luma(mean);
   const seeds=[Math.floor(own(3)*16),Math.floor(estate(4)*16),Math.floor(own(6)*16)];
-  const write=(v,x,y,sx,sy,paint,face)=>{
-    out.at[2*v]=Math.round(clamp(x/FACE_SPAN_M,0,1)*65535);out.at[2*v+1]=Math.round(clamp(y/FACE_SPAN_M,0,1)*65535);
-    const [r,g,b]=paint.map(c=>Math.round(clamp(c,0,1)*255));
-    out.told[4*v]=(r<<8)|g;out.told[4*v+1]=(b<<8)|(face<<4)|seeds[2];
-    out.told[4*v+2]=(Math.min(4095,Math.round(sx*10))<<4)|seeds[0];out.told[4*v+3]=(Math.min(4095,Math.round(sy*10))<<4)|seeds[1];
-  };
+  const {at,told}=out;
   for(let i=0;i<walls;i++){
     const w=wall[i],v=first+4*i,own_=luma(w.paint);
     // The pictures hold the shade of the hour they were taken in, the scene's own sun comes on top: keep a part of it and
@@ -199,29 +207,35 @@ function dressBlock(block,tile,frame,out,blocks,veil){
     // it follows (1.28 over Mokdong, 2026-12-30): an average over an outline takes in the trees and cars before it.
     // A wall without a picture takes the rest of the building's brightness, or a plain pale one.
     const said=Math.min(.60,(w.blank>.5?Math.max(light,.30):own_*.60+sunny*.40)*(kind==='glass'?1.05:1.28));
-    const paint=[0,1,2].map(k=>{
-      const seen=w.blank>.5||own_<.004?said:w.paint[k]*said/own_;
-      return seen+(said*bright*tint[k]-seen)*grey;
-    });
+    const paint=w.paint;
+    for(let k=0;k<3;k++){
+      const seen=w.blank>.5||own_<.004?said:paint[k]*said/own_;
+      paint[k]=seen+(said*bright*tint[k]-seen)*grey;
+    }
     let face=FACE[kind];
     if(kind==='slab')face=w.length<=19&&Math.abs(w.east*axis[0]+w.north*axis[1])<.6*w.length?FACE.end:w.east*turn>0?FACE.front:FACE.rear;
     if(w.length<2.4&&kind!=='glass')face=FACE.plain;
     // From left to right as seen from the street, or the number of the house would be in mirror writing.
-    const a=turn<0?w.length:0,b=w.length-a;
-    write(v,a,0,w.length,height,paint,face);write(v+1,b,0,w.length,height,paint,face);
-    write(v+2,b,height,w.length,height,paint,face);write(v+3,a,height,w.length,height,paint,face);
+    const a=turn<0?facePosition(w.length):0,b=turn<0?0:facePosition(w.length),h=facePosition(height);
+    tellFace(told,v,4,w.length,height,paint,face,seeds);
+    // The two lower corners already have a zero ordinate in the new Uint16Array.
+    at[2*v]=a;at[2*v+2]=b;
+    at[2*v+4]=b;at[2*v+5]=h;
+    at[2*v+6]=a;at[2*v+7]=h;
   }
   const roof=first+4*walls,c=4*roof,paint=toned([colours[c]*veil[0],colours[c+1]*veil[1],colours[c+2]*veil[2]],ROOF_TONE);
-  const blankRoof=Math.max(...[0,1,2].map(k=>Math.abs(colours[c+k]/255-BLANK[k])))<.02;
+  const blankRoof=blankDistance(colours,c)<.02;
   if(blankRoof){
     // Waterproofing green, grey and pale roofs in about the shares they have in Seoul.
     const r=own(7),kindly=r<.42?[.115,.235,.150]:r<.80?[.27,.275,.275]:[.42,.41,.385];
     for(let k=0;k<3;k++)paint[k]=kindly[k];
   }
   const face=kind==='hall'?FACE.metalRoof:FACE.flatRoof;
+  tellFace(told,roof,walls,length,depth,paint,face,seeds);
   for(let i=0;i<walls;i++){
     const x=e[i]*axis[0]+n[i]*axis[1]-cx,y=n[i]*axis[0]-e[i]*axis[1]-cy;
-    write(roof+i,x+FACE_SPAN_M/2,y+FACE_SPAN_M/2,length,depth,paint,face);
+    at[2*(roof+i)]=facePosition(x+FACE_SPAN_M/2);
+    at[2*(roof+i)+1]=facePosition(y+FACE_SPAN_M/2);
   }
   return turn>0;
 }

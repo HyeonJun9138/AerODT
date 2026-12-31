@@ -21,7 +21,11 @@
 // (or is about to be). Returns true when a context was actually released.
 export function releaseWidgetContext(widget){
   if(!widget)return false;
-  const canvas=widget.canvas??widget.scene?.canvas;
+  const inner=widget.cesiumWidget??widget;
+  const canvas=widget.canvas??widget.scene?.canvas??inner.canvas;
+  // A manual flight view installs only the resize hook. Release both before Cesium removes its scene.
+  try{inner.aerodtPace?.release();}catch{}
+  try{inner.aerodtCalm?.release();}catch{}
   // Destroyed whether or not a context can be found under it: the release is
   // in addition to the teardown, never instead of it.
   try{if(typeof widget.destroy==='function'&&!widget.isDestroyed?.())widget.destroy();}catch{}

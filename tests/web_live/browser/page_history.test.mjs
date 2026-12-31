@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pageDocument} from './page_dom.mjs';
+import {pageDocument, settle} from './page_dom.mjs';
+import {guardPage} from '../../../platform/web/shell/leave_guard.js';
 import {beginStep, followHistory, writeRoute} from '../../../platform/web/shell/route.js';
 import {flightLog, forgetFlight, rememberFlight} from '../../../solutions/aam/flight_simulation/ui/mission/flight_log.js';
 
@@ -30,6 +31,71 @@ test('one press of back leaves a flight, and the page it went back to is not the
   beginStep(); writeRoute(page('flight'), window); writeRoute(page('records'), window);
   window.history.go(-1); await settled();
   assert.deepEqual(opened, ['records', 'plan'], 'not the records once more');
+});
+
+test('only the final history entry opens when several fragment changes arrive together', async () => {
+  const window = browser(), opened = [];
+  const navigate = hash => {
+    window.history.pushState(null, '', hash);
+    window.history.go(0);
+  };
+  const stop = followHistory(route => {opened.push(route.view === 'home' ? 'home' : route.item ?? route.solution);}, {window});
+  navigate('#/uam/flight_design');
+  navigate('#/satellite/orbit_sim/orbit');
+  navigate('#/home');
+  await Promise.resolve();
+  assert.deepEqual(opened, ['home']);
+  navigate('#/uam/flight_map/records');
+  await Promise.resolve();
+  assert.deepEqual(opened, ['home', 'records'], 'a later step is its own navigation');
+  stop();
+});
+
+test('an obsolete location or released listener cannot start a late navigation', async () => {
+  const window = browser(), opened = [];
+  const stop = followHistory(route => {opened.push(route.item);}, {window});
+  window.history.pushState(null, '', '#/uam/flight_map/records');
+  window.history.go(0);
+  window.history.replaceState(null, '', '#/home');
+  await Promise.resolve();
+  assert.deepEqual(opened, []);
+  window.history.pushState(null, '', '#/uam/flight_map/plan');
+  window.history.go(0);
+  stop();
+  await Promise.resolve();
+  assert.deepEqual(opened, []);
+});
+
+test('a coalesced history step still asks before leaving unsaved work and honours cancel', async () => {
+  const window = browser(), opened = [], owner = {};
+  const stop = followHistory(route => {opened.push(route.item);}, {window});
+  let refused = 0, asked = 0;
+  guardPage(owner, () => {
+    asked++;
+    return {title: 'Leave?', action: 'Leave', cancel: 'Keep', stay: () => {refused++;}};
+  });
+  try {
+    window.history.pushState(null, '', '#/uam/flight_map/records');
+    window.history.go(0);
+    window.history.pushState(null, '', '#/uam/flight_design');
+    window.history.go(0);
+    await settle();
+    assert.equal(asked, 1);
+    window.document.body.querySelector('dialog button').click();
+    await settle();
+    assert.equal(refused, 1);
+    assert.deepEqual(opened, []);
+    window.history.pushState(null, '', '#/uam/flight_map/plan');
+    window.history.go(0);
+    await settle();
+    assert.equal(asked, 2);
+    window.document.body.querySelectorAll('dialog button')[1].click();
+    await settle();
+    assert.deepEqual(opened, ['plan']);
+  } finally {
+    guardPage(owner, null);
+    stop();
+  }
 });
 
 test('a flight deleted from the server is forgotten here too', () => {

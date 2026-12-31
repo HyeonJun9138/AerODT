@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MapRest,MAP_REST_DELAY_MS,firstMapView} from '../../../platform/web/shell/map_rest.js';
 
+test('loss while piloting pauses commands and defers retry while a separate studio covers the map',async()=>{
+  const {mapGraphicsLoss}=await import('../../../platform/web/shell/map_rest.js');
+  const seen=[];
+  let covered=true;
+  const loss=mapGraphicsLoss({covered:()=>covered,pause:()=>seen.push('pause'),show:message=>seen.push(message)});
+  loss.expose();
+  assert.deepEqual(seen,[]);
+  loss.stop('reload');
+  loss.stop('duplicate');
+  loss.expose();
+  assert.deepEqual(seen,['pause']);
+  covered=false;
+  loss.expose();loss.expose();
+  assert.deepEqual(seen,['pause','reload']);
+});
+
+test('failure to send a pause over a closing transport still offers a map retry',async()=>{
+  const {mapGraphicsLoss}=await import('../../../platform/web/shell/map_rest.js');
+  const seen=[];
+  const loss=mapGraphicsLoss({covered:()=>false,pause:()=>{throw Error('closed');},show:s=>seen.push(s)});
+  loss.stop('lost');
+  assert.deepEqual(seen,['lost']);
+});
+
 test('the shared view waits for demand, joins parallel entries and can retry an interrupted preparation',async()=>{
   let calls=0;
   const prepare=firstMapView(async()=>{

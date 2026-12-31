@@ -119,8 +119,15 @@ export function go(address,handed){
 // address goes back to it.
 export function followHistory(open,{window=globalThis.window}={}){
   const {history,location}=window;let returning=false;
-  const follow=()=>{
+  let revision=0;
+  const follow=async()=>{
+    const request=++revision;
     if(returning){returning=false;return undefined;}
+    // Fragment changes can dispatch popstate synchronously. Starting an intermediate
+    // solution here would reload the page before the final destination gets its turn.
+    const hash=location.hash;
+    await Promise.resolve();
+    if(request!==revision||location.hash!==hash)return undefined;
     const now=history.state?.at??0,before=at??now;
     // A flight that was left stands in the history as the page it went back to: twice the same page is one step.
     if(now!==before&&last&&location.hash===last){at=now;history.go(now<before?-1:1);return undefined;}
@@ -129,5 +136,5 @@ export function followHistory(open,{window=globalThis.window}={}){
       {document:window.document,refused:()=>{if(before!==now){returning=true;history.go(before-now);}}});
   };
   window.addEventListener('popstate',follow);
-  return ()=>window.removeEventListener('popstate',follow);
+  return ()=>{revision++;window.removeEventListener('popstate',follow);};
 }

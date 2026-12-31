@@ -260,7 +260,7 @@ export class OrbitDesignStudio{
     try{
       const {OrbitScene}=await this.loadScene();
       if(generation!==this.generation||!this.active)return false;
-      this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,onPick:id=>{
+      this.scene=new OrbitScene(C,this.sceneBox,{creditContainer:this.creditBox,covered:frame?.coveredByHome,onPick:id=>{
         if(this.active&&generation===this.generation)this.guide.pickPlace(id);
       },onStatus:status=>{
         if(generation!==this.generation)return;
