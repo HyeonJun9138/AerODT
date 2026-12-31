@@ -1550,7 +1550,7 @@ test('actual vertiport entry respects moving model budgets zero and one before t
   let loads=0;const engine={...C,Cartesian3:{...C.Cartesian3,fromDegrees:(x,y,z)=>({x,y,z})},BoundingSphere:class{},HeadingPitchRange:class{},Math:{toRadians:v=>v},Axis:{X:0,Y:1},Model:{fromGltfAsync:async()=>{loads++;return {ready:false,destroy(){},errorEvent:{addEventListener(){}}};}}};
   const scene=new EntityScene(engine,{scene:{primitives:new Collection()}});scene.matrix=()=>({});scene.performance.movingModelLoads=budget;
   scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/a.glb'}]});scene.replace({sequence:1,state_time:1,entities:[entity,{...entity,entity_id:'b'}]});
-  const prep=new DestinationPreparation(scene),host={C:engine,entityScene:scene,destinationPreparation:prep,motion:{cancel(){}},stopTracking(){},select(){},viewer:{camera:{flyToBoundingSphere(){}}}};
+  const prep=new DestinationPreparation(scene),host={ridesWith(){},cutsTo(){return false;},sendsAhead(){return false;},C:engine,entityScene:scene,destinationPreparation:prep,motion:{cancel(){}},stopTracking(){},select(){},viewer:{camera:{flyToBoundingSphere(){}}}};
   LiveGlobe.prototype.flyToVertiport.call(host,{longitude:1,latitude:2,altitude_m:3});assert.equal(loads,budget);
   prep.cancel();await new Promise(resolve=>setImmediate(resolve));scene.destroy();
  }

@@ -14,7 +14,7 @@ import {CHASE,outsideView} from '../../../visualization/web/chase_follow.js';
 const SAMPLE = {position: {latitude: 37.52, longitude: 127.02, altitude_m: 120}, heading_deg: 40};
 
 // Only what the approach touches; the globe itself is never constructed here.
-function harness({distance = 14264} = {}) {
+function harness({distance = 2400} = {}) {
   const flights = [];
   const C = {
     Cartesian3: Object.assign(class {}, {
@@ -67,12 +67,11 @@ test('the first exterior view fits the model without using a stale or invalid sp
 
 test('a longer way to come takes longer, within bounds anyone would sit through',()=>{
   const take = distance => {const {globe, flights} = harness({distance});
-    globe.flyToFlightSmoothly(SAMPLE); return flights[0].options.duration;};
+    globe.flyToFlightSmoothly(SAMPLE); return flights[0]?.options.duration;};
   assert.ok(take(600) >= 1.4, 'never snappier than a glide');
-  assert.ok(take(14264) > take(600), 'further is slower');
-  assert.ok(take(400000) <= 3.4, 'and never a journey');
-  // Measured: the old path was inside 400 m in about a second from 14 km out.
-  assert.ok(take(14264) >= 2, 'the 14 km case is seconds, not one');
+  assert.ok(take(2400) >= take(600), 'further is slower');
+  assert.ok(take(2400) <= 1.6, 'and never a journey');
+  assert.equal(take(14264), undefined, 'from far off nothing is flown over: flyToFlight cuts to it (approach_path.js TRAVEL)');
 });
 
 test('already alongside, there is nothing to glide through',async()=>{

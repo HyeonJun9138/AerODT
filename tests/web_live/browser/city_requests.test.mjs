@@ -169,3 +169,13 @@ test('the city and the map are wired to it', () => {
   assert.match(read('building_streaming.js'), /installFarBuildingRing\(C\);takeDocumentTurns\(C\);tendCityRequests\(C\);unloadInTurns\(C\);/);
   assert.match(read('globe.js'), /tiles\.aerodtRecovered=\(\)=>\{[^\n]*onBuildings\('ready','vworld_3d'\)/);
 });
+
+test('while a place is got ready the first requests of its city go before the photographs of the ground', async () => {
+  const C = cesium(), handle = tendCityRequests(C), city = new C.Cesium3DTileset(), tile = () => Object.assign(new C.Cesium3DTile(city), {_priority: 30200});
+  const usual = tile();await usual.requestContent();assert.equal(usual._priority, 30200);
+  city.aerodtFirst = 4;city.statistics.numberOfPendingRequests = 3;
+  const first = tile();await first.requestContent();assert.equal(first._priority, -1);
+  city.statistics.numberOfPendingRequests = 4;
+  const next = tile();await next.requestContent();assert.equal(next._priority, 30200, 'the others take their turn');
+  handle.release();
+});

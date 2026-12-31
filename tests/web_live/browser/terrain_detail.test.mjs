@@ -196,3 +196,9 @@ test('an engine that chooses its ground another way keeps the plain rule, and th
  assert.match(globe,/maximumScreenSpaceError=Math\.max\(rest,kept\?0:motionFloor,handFloor\)/);
  assert.match(globe,/if\(kept\)hazeOver=0;/);assert.match(globe,/this\.world\?\.haze\(environment,height,hazeOver\)/);
 });
+
+test('under the still of a cut the ground is given the detail of a view at rest at once',()=>{
+  const detail=new TerrainDetail();
+  assert.equal(detail.navigationWeight(true,1000),1);assert.ok(detail.navigationWeight(false,1500)>.5);
+  detail.stand();assert.equal(detail.navigationWeight(false,1533),0);
+});

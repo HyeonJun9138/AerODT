@@ -283,9 +283,9 @@ test('the map tells the ground queue, the detail and the request window when its
   // Before the arrival's early return: the number of a resting view must not stay behind in a flight.
   assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0||!!this.heldPicture?.watch,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
   assert.match(frame,/this\.detail\.observe\(this\.pendingTiles \?\? 0,this\.viewHeight\(\),now,\s*\{resting,onTime:/);
-  // A covered monitoring cut can use the spare queue. The live chase and
+  // A covered cut and a view that waits for the end of its way can use the spare queue. The live chase and
   // its non-blocking watchDetail must give it back. Never queue over a pilot.
-  assert.match(frame,/const coveredPick=this\.heldPicture\?\.watch==='watch-aircraft'&&!this\.recorder;/);
+  assert.match(frame,/const waiting=this\.waitsAhead\(\),coveredPick=\(waiting\|\|Boolean\(this\.heldPicture\?\.watch\)\)&&!this\.recorder;/);
   assert.match(frame,/const arriving=\(resting\|\|coveredPick\) && !this\.resting && !this\.cockpit\?\.active && !this\.entityScene\.manualDisplay && !this\.flightLayer\?\.sample\?\.manual &&/);
   assert.match(frame,/this\.portRequests\?\.prepareCity\(atPort && !portTiles\?\.tilesLoaded \|\| arriving\);/);
 });

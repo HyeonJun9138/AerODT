@@ -408,6 +408,7 @@
     "visualization/web/airspace_layer.js",
     "visualization/web/ambience_mix.js",
     "visualization/web/ambience_player.js",
+    "visualization/web/view_ahead.js",
     "visualization/web/approach_path.js",
     "visualization/web/apron_ahead.js",
     "visualization/web/apron_upload.js",

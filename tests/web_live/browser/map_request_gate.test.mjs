@@ -124,3 +124,10 @@ test('the flight room tells the gate how old the newest report was at every pict
   const timeline = read('solutions/aam/flight_simulation/ui/flight_timeline.js');
   assert.match(timeline, /const age = this\.age = \(mapped - last\.time\)\/this\.rate;/);
 });
+
+test('a few places can be left free for whoever asks next', () => {
+  const scheduler = {maximumRequests: 50, requestsByServer: {'dash:443': 12}}, gate = new MapRequestGate(scheduler, {origin: 'https://dash'});
+  const seen = places => gate.leaving(places, () => scheduler.requestsByServer['dash:443']);
+  assert.equal(seen(4), 8);assert.equal(seen(0), 12);assert.equal(seen(12), 12, 'never all of them');
+  assert.throws(() => gate.leaving(4, () => {throw new Error('no');}));assert.equal(scheduler.requestsByServer['dash:443'], 12);
+});

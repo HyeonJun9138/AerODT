@@ -52,6 +52,13 @@ export function departureOffset(start,end,t,clearance=60,result={}) {
   return result;
 }
 
+// Where the view stops travelling to what is pressed (m). From further off it is a cut: the picture stays until the place
+// is there and dissolves into it. A flight over that distance shows nothing but ground and buildings that are still on
+// their way, of places nobody asked for. A phone takes in a new neighbourhood slowly and cuts sooner. From nearer the view
+// travels, and sets out once the end of the way is loaded (view_ahead.js), or after `waitMs`. `seconds`: the way to a
+// place on the ground. The engine's own curve stands still for its first third and then leaps; this one sets out at once.
+export const TRAVEL=Object.freeze({metres:2500,handheldMetres:600,waitMs:1200,seconds:1.4});
+
 // Longer when the distance changes more, bounded so a pick always answers
 // soon. A long descent crosses many tile levels; the extra time lets more of
 // them arrive while the camera is still moving rather than after it stops.
@@ -64,6 +71,12 @@ export function approachDuration(startRange,endRange) {
 // round in three seconds, never faster than about 90 degrees a second in its middle.
 export function turnDuration(degrees) {
   return Math.min(3060,900+12*Math.abs(Number.isFinite(degrees)?degrees:0));
+}
+
+// How much of what the view was riding with is still in its movement, `done` of the way: it leaves the one aircraft as
+// gently as it comes to the other, instead of taking on the other's speed at one blow.
+export function parting(done) {
+  const x=Math.max(0,Math.min(1,done/.45));return 1-x*x*(3-2*x);
 }
 
 // Plain {x,y,z} vector helpers: no engine objects, no allocation beyond result.

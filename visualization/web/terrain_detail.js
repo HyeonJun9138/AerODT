@@ -39,6 +39,8 @@ export class TerrainDetail {
     const progress=Math.min(1,Math.max(0,(now-this.lastNavigation-150)/1000));
     return 1-progress*progress*(3-2*progress);
   }
+  // Under the still of a cut nobody has seen the view move: it is given the detail of a view at rest at once.
+  stand() {this.lastNavigation=null;this.flown=this.landed=false;}
   // Every picture. Where a flight has landed no further turn of a wheel is waited for, and what counts as movement for
   // another 0.3 s is the flight itself. So that second begins with the landing and not 0.45 s after it: the ground
   // round the middle had its finest photos 0.7 s after the landing (mean of four vertiports) instead of 1.05 (of four

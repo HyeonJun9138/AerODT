@@ -123,6 +123,14 @@ export class MapRequestGate {
     }
   }
 
+  // Runs `ask` with `places` of the dashboard's requests left free for whoever asks after it.
+  leaving(places, ask) {
+    const {key} = this, limits = this.scheduler?.requestsByServer, all = limits?.[key];
+    if (!(places > 0) || !(all > places)) return ask();
+    limits[key] = all - places;
+    try {return ask();} finally {limits[key] = all;}
+  }
+
   // The flight is over or the view is closed: the map has the line to itself.
   release() {
     this.prepareCity(false);

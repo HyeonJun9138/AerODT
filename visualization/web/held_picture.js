@@ -43,6 +43,7 @@ export function dissolve(parts, fadeMs = 240, immediate = false) {
 // The labels, controls and the scene's own drawing buffer stay untouched.
 export const WATCH_VIEW = Object.freeze({
   bounds: [230, 4500, 2100], fadeMs: 620, noticeMs: 780, soundMs: 1100,
+  nearM: 1200,   // the city as far off as this has to be there: beyond it blocks come in all the time while an aircraft flies
 });
 
 export function focusView(canvas, fadeMs, small = false) {

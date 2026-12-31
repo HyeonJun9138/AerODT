@@ -199,6 +199,31 @@ test('a slow city can finish after the aircraft is usable without holding the ca
   pick();g.endWatchView();assert.equal(g.watchPreparation,'');
 });
 
+test('a cut over a city that comes in without end opens once the ground and the blocks near by are there', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=100;t.mock.method(performance,'now',()=>now);
+  const p=page(),g=p.globe,far={_contentState:1,_distanceToCamera:5000},near={_contentState:0,_distanceToCamera:300},plane={entity:{entity_id:'a'},model:{ready:true}};
+  Object.assign(g,{is2D:()=>false,settled:false,groundStands:()=>true,
+    vworld3d:{enabled:true,near:true,tileset:{show:true,tilesLoaded:false,_requestedTiles:[near,far],_requestedTilesInFlight:[],_processingQueue:[]}}});
+  g.items.set('a',plane);g.holdWatchView(plane);
+  for(let k=0;k<6;k+=1){now+=100;p.frame();}
+  assert.ok(g.heldPicture,'a block near by is still to come');
+  near._contentState=3;
+  for(let k=0;k<3;k+=1){now+=33;p.frame();}
+  assert.ok(g.heldPicture,'it may name others');
+  now+=33;p.frame();assert.equal(g.heldPicture,null,'those far off may follow');
+});
+
+test('under the still of a cut the map loads as under a loading cover, and one cover is taken and given back once', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe;g.is2D=()=>false;
+  g.holdWatchView({entity:{entity_id:'a'}});assert.equal(g.covers,1);assert.equal(g.viewer.scene.aerodtCovered,true);
+  g.holdWatchView();assert.equal(g.covers,1,'the next pick stays under the same still');
+  g.takeOver();assert.equal(g.covers,0);assert.equal(g.viewer.scene.aerodtCovered,false);
+  g.holdWatchView();t.mock.timers.tick(4500);assert.equal(g.covers,0,'its bound gives it back as well');
+  g.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>false});assert.equal(g.covers,0,'a change of the look is no such cover');
+});
+
 test('a second watch pick replaces the first wait, a hand takes over and a lost renderer cannot strand a cover', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   const p=page(),g=p.globe;

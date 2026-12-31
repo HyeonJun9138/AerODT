@@ -279,7 +279,7 @@ test('a view button and the ground are measured from the aircraft while it still
       Object.assign(w.camera, {directionWC: looking(200, -10).direction, upWC: looking(200, -10).up});
       w.globe.keepAboveGround = () => {};
       w.globe.focus(true, 0); let now = 0;
-      while (now < 700) {now += 16; w.globe.stepApproach(now);}
+      while (now < 560) {now += 16; w.globe.stepApproach(now);}
       w.globe.settleApproach(); return {w, now: follow(w, 6, now)};
     };
     const {w, now} = stopped();

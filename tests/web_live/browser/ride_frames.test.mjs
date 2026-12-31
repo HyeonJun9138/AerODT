@@ -17,7 +17,7 @@ const arrived = (w, style = 'heading') => {
 
 test('a flight that is pressed while another aircraft is followed, or on the way to one, is gone to at once', () => {
   for (const style of ['heading', 'free']) for (const halfway of [false, true]) for (const playing of [false, true]) {
-    const w = rideWorld({style}); w.add('LIVE1', {x: 3000, y: 2000, z: 500}, {source: 'live'});
+    const w = rideWorld({style}); w.add('LIVE1', {x: 2200, y: 1500, z: 500}, {source: 'live'});
     w.globe.flightLayer.sample = w.sample;
     w.as(() => w.globe.select('LIVE1', {focus: true}));
     for (let k = 0; halfway ? k < 40 : w.globe.approach && k < 400; k += 1) w.frame();
@@ -101,7 +101,7 @@ test('another flight on the map is seen from behind from its first picture, and 
 
 test('the glide to a flight that is flown by hand ends in the place it is then followed from', async () => {
   for (const nose of [0, 120]) for (const low of [0, 292]) {        // on a tower, and on a deck near the ground
-    const w = rideWorld({heading: nose, ground: () => low, eye: {x: 5000, y: 9000, z: 4000}}); w.sample.manual = true; w.globe.flightLayer.sample = w.sample;
+    const w = rideWorld({heading: nose, ground: () => low, eye: {x: 1100, y: 1900, z: 1000}}); w.sample.manual = true; w.globe.flightLayer.sample = w.sample;
     const glide = w.as(() => w.globe.flyToFlightSmoothly(w.sample)), [flight] = w.camera.flights;
     assert.ok(flight.duration >= 1.4 && flight.duration <= 3.4);
     w.camera.setView(flight); flight.complete(); assert.equal(await glide, true);

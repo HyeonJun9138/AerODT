@@ -1,4 +1,4 @@
-// What the photo city asks the server for, in two cases where Cesium 1.143 does nothing.
+// What the photo city asks the server for, in three cases where Cesium 1.143 does nothing.
 //
 // The sides of the picture while the camera travels. Cesium holds every tile well off the middle back
 // (`priorityDeferred`) until the camera has kept its place for `foveatedTimeDelay`. Behind an aircraft it never does,
@@ -12,6 +12,10 @@
 // 10 and 60 seconds, a few tiles at a time so that a relay coming back is not met by all of them at once. An answer
 // that says the tile does not exist (404), or a file that cannot be read, is final. A tile nobody looks at any more is
 // only made ready to be asked for.
+//
+// A place that is got ready before it is shown (view_ahead.js). Cesium ranks the photographs of the ground before every
+// block, and there are always more of them than places: the city's first request went out once the ground was complete,
+// 1.3 s after a cut. `aerodtFirst` says how many of its requests go before the ground meanwhile.
 //
 // Display only; revalidate against the Cesium source when upgrading.
 export const SIDE_WAIT_S = .15, SIDE_REQUESTS = 4;
@@ -89,6 +93,8 @@ export function tendCityRequests(C, {clock = () => performance.now(), random = M
     if (tileset.aerodtGroundFirst) return undefined;
     // Only as many sides as there are idle connections, however many the lifted wait lets through.
     if (tileset.foveatedTimeDelay === 0 && this.priorityDeferred && underWay(tileset) >= sideRequests(tileset)) return undefined;
+    // The scheduler asks for the rank again in this same picture; the next look at the city sets it anew.
+    if (tileset.statistics?.numberOfPendingRequests < tileset.aerodtFirst) this._priority = -1;
     const asked = request.apply(this, args);
     if (typeof asked?.then !== 'function') return asked;
     return asked.then(content => {

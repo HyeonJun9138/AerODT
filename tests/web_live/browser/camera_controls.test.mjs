@@ -1044,12 +1044,12 @@ test('opening the operations map hands the first visible frame to Seoul, without
  assert.equal(reset,1,'an instant reset starts at full resolution');
 });
 
-test('a distant watch pick holds the old view, then anchors once at the latest position',()=>{
+for(const monitor_replay of [true,undefined])test(`a distant pick of a ${monitor_replay?'watched':'simulated'} day holds the old view, then anchors once at the latest position`,()=>{
  const {globe,camera}=cameraHarness({tracking:false,selected:null});
  globe.operationsView=true;globe.entityScene.sizeOf=()=>12;
  camera.positionWC.z=700000;
  const item=globe.items.get('a');
- item.entity={kind:'uam',entity_id:'a',source:'scenario',monitor_replay:true,heading_deg:35};item.assetId='airtaxi';
+ item.entity={kind:'uam',entity_id:'a',source:'scenario',monitor_replay,heading_deg:35};item.assetId='airtaxi';
  let loading=false;
  globe.entityScene.prepareFocus=()=>{loading=true;return true;};
  globe.select('a',{focus:true});
@@ -1235,8 +1235,8 @@ function coarseArrival(){
  C.Cartographic=class {static fromCartesian(p,_e,r={}){return Object.assign(r,{height:p.z});}};
  globe.onDestinationPreparation=({phase})=>phases.push(phase);
  globe.viewer.scene.globe.getHeight=()=>76;
- camera.positionWC={x:0,y:-15000,z:451};
- globe.focus(true,0);
+ camera.positionWC={x:0,y:-2400,z:451};
+ globe.focus(true,0);globe.approach.duration=3000;
  globe.stepApproach(1900);
  camera.positionWC={x:0,y:-280,z:125};
  return {globe,item,camera,phases};

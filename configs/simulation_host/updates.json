@@ -1312,5 +1312,15 @@
       "The low clouds of an overcast sky no longer have crumbling edges; they are light on top and shaded underneath, so one sees how thick they are",
       "The low clouds of rain and snow are drawn the same way"
     ]
+  },
+  {
+    "ko": [
+      "지도에서 멀리 있는 기체나 버티포트를 누르면 중간을 지나가지 않고 그곳의 화면으로 바로 바뀝니다. 땅, 건물, 기체를 불러온 뒤에 겹쳐 바뀝니다.",
+      "2.5 km 안에 있는 것을 누르면 도착할 곳을 먼저 불러온 뒤 이동합니다. 불러오는 동안에는 보던 화면이 이어집니다."
+    ],
+    "en": [
+      "Pressing an aircraft or vertiport far away on the map now switches straight to its view, once the ground, buildings and aircraft there have loaded.",
+      "For anything within 2.5 km the destination loads first and then the view moves. Until then the current view goes on."
+    ]
   }
 ]

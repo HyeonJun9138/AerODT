@@ -106,7 +106,7 @@ test('a view at rest finishes more tiles a frame, only as far as the frames leav
 
 test('the map says every frame whether it rests: nothing followed, no hand on it, no film being taken', () => {
   const globe = readFileSync(new URL('../../../visualization/web/globe.js', import.meta.url), 'utf8');
-  assert.match(globe, /this\.tileBudget\?\.rest\(\{still:resting&&!this\.recorder,recentMs:this\.timing\.recentMs,cpuMs:info\.cpuMs,periodMs:info\.periodMs\}\);/);
+  assert.match(globe, /this\.tileBudget\?\.rest\(\{still:\(resting\|\|this\.waitsAhead\(\)\)&&!this\.recorder,recentMs:this\.timing\.recentMs,cpuMs:info\.cpuMs,periodMs:info\.periodMs\}\);/);
   assert.match(globe, /const resting=this\.eyeRest\?\.observe\(v\.camera,now\)===true&&!moving/);
 });
 

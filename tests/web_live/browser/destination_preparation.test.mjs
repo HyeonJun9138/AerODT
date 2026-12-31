@@ -76,7 +76,7 @@ test('manual cancellation releases priorities without destroying cached models',
 });
 import {LiveGlobe} from '../../../visualization/web/globe.js';
 test('vertiport flight prepares before animation, arrival checks readiness, old cancellation cannot cancel new target',()=>{
- const calls=[];let options;const host={C:{Cartesian3:{fromDegrees:(x,y,z)=>({x,y,z})},BoundingSphere:class{},HeadingPitchRange:class{},Math:{toRadians:v=>v}},
+ const calls=[];let options;const host={ridesWith(){},cutsTo(){return false;},sendsAhead(){return false;},C:{Cartesian3:{fromDegrees:(x,y,z)=>({x,y,z})},BoundingSphere:class{},HeadingPitchRange:class{},Math:{toRadians:v=>v}},
   motion:{cancel(){}},stopTracking(){},select(){},entityScene:{modelsMoving:false},destinationPreparation:{start:c=>{assert.equal(host.entityScene.modelsMoving,true);calls.push('start');return 7;},arrive:t=>calls.push(['arrive',t]),cancel:()=>calls.push('cancel'),active:{token:7}},
   viewer:{camera:{flyToBoundingSphere:(_b,o)=>{calls.push('fly');options=o;}}}};
  LiveGlobe.prototype.flyToVertiport.call(host,{longitude:127,latitude:37});assert.deepEqual(calls,['start','fly']);
@@ -86,7 +86,7 @@ test('vertiport flight prepares before animation, arrival checks readiness, old 
 test('vertiport framing leaves the requested map area visible beside an editor',()=>{
  let sphere,prepared;
  class Vector {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new Vector(x,y,z);}}
- const host={C:{Cartesian3:Vector,Math:{toRadians:v=>v*Math.PI/180},
+ const host={ridesWith(){},cutsTo(){return false;},sendsAhead(){return false;},C:{Cartesian3:Vector,Math:{toRadians:v=>v*Math.PI/180},
   Transforms:{eastNorthUpToFixedFrame:point=>point},Matrix4:{multiplyByPoint:(origin,offset)=>new Vector(origin.x+offset.x,origin.y+offset.y,origin.z+offset.z)},
   BoundingSphere:class{constructor(center){this.center=center;}},HeadingPitchRange:class{}},
   motion:{cancel(){}},stopTracking(){},select(){},destinationPreparation:{start:point=>{prepared=point;}},
