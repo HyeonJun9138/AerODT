@@ -177,6 +177,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from communication.python.manual_runtime import ManualRuntime
+from communication.python.native_model_artifacts import artifact_path
 from solutions.aam.integrated_operations.mission.manual_flight import ManualFlight
 
 PLAN = {"legs": [{"stage": "cruise", "kind": "air", "speed_mps": 55,
@@ -314,3 +315,35 @@ def test_a_hold_taken_from_a_lever_that_is_the_thrust_begins_where_the_height_is
     # The hand has it back as soon as it moves the lever.
     assert hold.update(sample(), {**pilot, "throttle": .73}, .05) is None
     assert hold.mode == OFF
+
+
+@pytest.mark.parametrize("mode", [POSITION, ALTITUDE])
+def test_kp2a_hold_takes_the_climb_from_a_joystick_and_yields_to_the_lever(mode, tmp_path):
+    # Exercise the KP-2A the pilot flies, independently of the legacy model fixture.
+    aircraft = ManualRuntime(path=artifact_path("manual", "kp2a_tiltrotor"))
+    flight = ManualFlight(PLAN, [127, 37, 80], aircraft, tmp_path)
+    try:
+        for _ in range(110):
+            flight.step(stick(throttle=.23), 25)
+        for _ in range(150):
+            flight.step(stick(throttle=.10), 25)
+        pilot = stick(throttle=.755, direct_power=True, input_source="joystick")
+        for _ in range(30):
+            state = flight.step(pilot, 25)
+        assert state["airborne"] and -state["velocity_ned_mps"][2] > .2
+        target = state["position"]
+        reply = flight.hold_request(mode)
+        assert reply["accepted"] and reply["sample"]["hold"]["mode"] == mode
+        for _ in range(600):
+            state = flight.step(pilot, 25)
+            assert state["hold"]["mode"] == mode
+            assert abs(state["position"]["altitude_m"] - target["altitude_m"]) < 1
+        assert abs(state["position"]["altitude_m"] - target["altitude_m"]) < .1
+        if mode == POSITION:
+            assert abs(state["position"]["latitude"] - target["latitude"]) < 1e-6
+            assert abs(state["position"]["longitude"] - target["longitude"]) < 1e-6
+        state = flight.step({**pilot, "throttle": .83}, 25)
+        assert not state["hold"]["engaged"]
+        assert "스로틀" in state["hold"]["message"]
+    finally:
+        flight.close("stopped")

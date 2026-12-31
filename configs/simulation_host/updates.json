@@ -1258,5 +1258,17 @@
       "The live operations map prepares route text in batches and primes vegetation on capable PCs to reduce stutter when you first select an aircraft.",
       "The scene keeps rendering while the river bus prepares its water effects for the first time."
     ]
+  },
+  {
+    "ko": [
+      "직접 조종 중 AP·HOVER·ALT를 사용할 수 없는 이유를 버튼에서 확인할 수 있습니다. NAV의 위치 유지 버튼도 HOVER로 표시됩니다.",
+      "조종석에서 응답 대기와 작동 중인 모드를 구분하고, 주 비행 계기에서 HOVER와 ALT HOLD를 확인할 수 있습니다. 조작으로 유지가 해제되면 이유를 알려줍니다.",
+      "고도 유지에서 항로 자동 조종으로 전환할 때 두 모드가 동시에 켜진 것으로 잠시 표시되던 문제를 고쳤습니다."
+    ],
+    "en": [
+      "In manual flight, AP, HOVER and ALT explain why they are unavailable. The NAV position hold button is now also labeled HOVER.",
+      "Pending and active modes look different. The PFD shows HOVER or ALT HOLD, and the pilot gets a reason when an input cancels a hold.",
+      "Switching from altitude hold to route autopilot no longer briefly shows both modes as active."
+    ]
   }
 ]

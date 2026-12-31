@@ -236,3 +236,14 @@ test('nearest traffic is listed with range, bearing and relative height, and the
  p.update({entity:{entity_id:'U1',latitude_deg:0,longitude_deg:0}},200);assert.equal(p.trafficRows.filter(row=>!row.hidden).length,0);assert.equal(p.trafficTitle.textContent,'TRAFFIC —','no traffic data is not an empty sky');
  p.destroy();
 });
+
+test('hold mode and the original stick source can be read together',()=>{
+ const p=make();
+ p.setControlInputs({source:'joystick',hold:{mode:'position',engaged:true}});
+ assert.equal(p.inputMode.textContent,'HOVER');assert.equal(p.inputSource.textContent,'JOYSTICK');
+ p.setControlInputs({source:'keyboard',hold:{mode:'altitude',engaged:true}});
+ assert.equal(p.inputMode.textContent,'ALT HOLD');
+ p.setControlInputs({source:'keyboard',hold:{mode:'off',engaged:false}});
+ assert.equal(p.inputMode.textContent,'COMMAND');
+ p.destroy();
+});

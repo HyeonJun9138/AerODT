@@ -30,3 +30,35 @@ test('AP RPC accepts only matching acknowledgement, releases pending state and c
  assert.equal(s.autopilotPending,null);
  }finally{clearTimeout(s.autopilotTimer);}
 });
+
+test('NAV explains the current gate and shows only the command confirmed by the server',()=>{
+ const calls=[],p=new CockpitConsole({document:fakeDocument,onControl:(...args)=>calls.push(args)});
+ const ap=p.autopilotButton,alt=p.holdAltitudeButton,hover=p.holdPositionButton;
+ const controls={active:true,enabled:true,autopilotSupported:true};
+ const paint=(data={},over={})=>p.update({controls:{...controls,...over},
+   telemetry:{airborne:true,mode:'multirotor',tilt_deg:0,speed_mps:0,...data}});
+ paint({airborne:false});
+ for(const key of [ap,alt,hover]){assert.ok(key.disabled);assert.match(key.title,/이륙|비행 중/);key.click();}
+ assert.deepEqual(calls,[]);
+ paint();
+ assert.ok(ap.disabled);assert.match(ap.title,/28 m\/s/);
+ assert.equal(hover.textContent,'HOVER');assert.ok(!hover.disabled&&!alt.disabled);
+ paint({speed_mps:8.1});assert.ok(hover.disabled);assert.match(hover.title,/8 m\/s/);
+ paint({speed_mps:8,tilt_deg:15});assert.equal(hover.disabled,false);
+ paint({tilt_deg:16});assert.ok(hover.disabled);assert.match(hover.title,/멀티로터/);
+ paint({mode:'fixed_wing',tilt_deg:85,speed_mps:28});assert.ok(!ap.disabled&&!alt.disabled&&hover.disabled);
+ const hold={engaged:true,mode:'altitude',altitude_m:145};
+ paint({hold:{mode:'off'}},{hold,autopilotPending:true});
+ assert.equal(alt.getAttribute('aria-pressed'),'true');assert.equal(ap.getAttribute('aria-pressed'),'false');
+ assert.equal(p.targets.altitude,145);
+ for(const key of [ap,alt,hover])assert.ok(key.disabled);
+ paint({hold},{autopilot:{enabled:true,target_speed_mps:52}});
+ assert.equal(alt.getAttribute('aria-pressed'),'false');assert.equal(p.targets.altitude,null);
+ assert.equal(ap.disabled,false);assert.match(ap.title,/해제/);
+ paint({hold},{active:false});
+ assert.ok(!alt.disabled&&hover.disabled&&ap.disabled);alt.click();
+ assert.deepEqual(calls,[['hold','altitude']]);
+ paint({}, {holdPending:true});
+ for(const key of [ap,alt,hover])assert.ok(key.disabled);
+ p.destroy();
+});

@@ -38,8 +38,14 @@ def test_full_manual_session_midflight_engage_turn_and_stick_override():
             for _ in range(100):flight.step({**COMMAND,'throttle':.36,'flight_mode':'multirotor'},12)
             for _ in range(450):sample=flight.step(COMMAND,25)
             before=sample['position'].copy();time=sample['time_s']
+            held=flight.hold_request('altitude')
+            assert held['accepted'] and held['sample']['hold']['engaged']
             reply=flight.autopilot_request(True)
             assert reply['accepted']
+            # The reply itself drives the lamps, even before the next physics tick.
+            assert reply['sample']['autopilot']['enabled']
+            assert not reply['sample']['hold']['engaged']
+            assert reply['sample']['hold']['altitude_m'] is None
             assert reply['sample']['position']==before and reply['sample']['time_s']==time
             for _ in range(1700):sample=flight.step(COMMAND,25)
             assert sample['autopilot']['enabled']

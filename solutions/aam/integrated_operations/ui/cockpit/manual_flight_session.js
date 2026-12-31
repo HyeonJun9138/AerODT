@@ -71,7 +71,7 @@ export class ManualFlightSession {
    return {...this.lastCommand,entity_id:this.twin?`scenario:${this.twin}`:'preview:selected-flight',active:input.active,throttle:this.display?.latest?.autopilot?.enabled?(this.display.latest.throttle??input.leverAt):input.leverAt,mode:input.mode,source:input.source,enabled:input.active&&!locked,
     touchSticks:Boolean(this.panel.touch),
     autopilot:this.display?.latest?.autopilot,autopilotPending:Boolean(this.autopilotPending),autopilotSupported:this.capabilities?.includes('autopilot_v1'),
-    hold:this.display?.latest?.hold,holdPending:Boolean(this.holdPending),
+    hold:this.display?.latest?.hold,holdPending:Boolean(this.holdPending),holdWaitingFor:this.holdPending?this.holdWaitingFor:null,
     pending:Boolean(this.groundPending),error:this.groundError,groundChargeSupported:this.capabilities?.includes('ground_handling_v2'),groundProcedureSeparated:this.capabilities?.includes('ground_handling_v3'),groundSupported:this.capabilities?.includes('ground_handling_v1'),nextFlightSupported:this.capabilities?.includes('next_flight_v1')};
   }
   control(action,value){
@@ -92,6 +92,15 @@ export class ManualFlightSession {
    if(action==='throttle'&&i.source!=='joystick')i.setLever(value);
    p.paint(this.lastCommand);
   }
+  receiveState(sample,now){
+   const before=this.display.latest;
+   if(this.display.push(sample,now)===false)return;
+   // A stick override or touchdown can release the hold without a button reply.
+   // Explicit releases already carry the same state in their acknowledgement.
+   if(before?.autopilot?.enabled&&!sample?.autopilot?.enabled)this.notify(sample?.autopilot?.message??'AP 해제');
+   if(before?.hold?.engaged&&sample?.hold?.mode==='off')this.notify(sample.hold.message||'유지가 해제됐습니다');
+   if(now-(this.lastTelemetry??-Infinity)>=100){this.lastTelemetry=now;this.onTelemetry(sample);}
+  }
   handleAutopilotAck(message){
    if(message.request_id!==this.autopilotPending)return;
    clearTimeout(this.autopilotTimer);this.autopilotPending=null;
@@ -102,7 +111,7 @@ export class ManualFlightSession {
    if(message.message)this.notify(message.message);
   }
   setAutopilot(enabled){
-   if(this.autopilotPending||!this.readControls()?.autopilotSupported||this.socket?.readyState!==1)return;
+   if(this.holdPending||this.autopilotPending||!this.readControls()?.autopilotSupported||this.socket?.readyState!==1)return;
    const id=`ap-${++this.groundSequence}`;this.autopilotPending=id;this.autopilotWanted=Boolean(enabled);
    this.socket.send(JSON.stringify({type:'autopilot',enabled:Boolean(enabled),request_id:id}));
    this.autopilotTimer=setTimeout(()=>{if(this.autopilotPending===id){this.autopilotPending=null;this.notify('AP 응답 지연, 상태 확인 필요');}},5000);
@@ -120,12 +129,12 @@ export class ManualFlightSession {
   // is how a pilot takes it off, and they should not have to find a second
   // button to do it.
   setHold(mode){
-   if(this.holdPending||this.socket?.readyState!==1)return;
+   if(this.autopilotPending||this.holdPending||this.socket?.readyState!==1)return;
    const engaged=this.display?.latest?.hold?.mode;
    const wanted=mode==='off'||mode===engaged?'off':mode;
    // Letting go of a hold that was never on changes nothing, and is not heard.
    this.holdCue=wanted!=='off'?'ui.on':engaged&&engaged!=='off'?'ui.off':null;
-   const id=`hold-${++this.groundSequence}`;this.holdPending=id;
+   const id=`hold-${++this.groundSequence}`;this.holdPending=id;this.holdWaitingFor=wanted==='off'?engaged:wanted;
    this.socket.send(JSON.stringify({type:'hold',mode:wanted,request_id:id}));
    this.holdTimer=setTimeout(()=>{if(this.holdPending===id){this.holdPending=null;this.notify('유지 응답 지연, 상태 확인 필요');}},5000);
   }
@@ -262,7 +271,7 @@ export class ManualFlightSession {
      if(this.twin){this.pollPsu();this.psuTimer=setInterval(()=>this.pollPsu(),1000);}
      this.loop();
     }else if(message.type==='resumed'){this.inFlight=0;if(!this.resumePending)return;this.resumePending=false;this.autoRecovery=false;this.pauseReason=null;this.pauseAcknowledged=false;this.lastAck=performance.now();this.panel.input.start();this.panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');}
-    else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.keyWaits)this.sendKey();if(this.display.latest?.autopilot?.enabled&&!message.sample?.autopilot?.enabled)this.notify(message.sample?.autopilot?.message??'AP 해제');this.display.push(message.sample,performance.now());if(performance.now()-(this.lastTelemetry??-Infinity)>=100){this.lastTelemetry=performance.now();this.onTelemetry(message.sample);}}
+    else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.keyWaits)this.sendKey();this.receiveState(message.sample,this.lastAck);}
      else if(message.type==='ground_ack'){
       if(message.request_id!==this.groundPending)return;
       this.onSound?.(message.accepted?'received':'error');

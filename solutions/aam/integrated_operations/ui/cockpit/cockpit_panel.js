@@ -247,6 +247,9 @@ export class CockpitPanel {
     const c=controls?.source==='observation'?null:controls;
     const ap=c?.autopilot?.enabled===true;
     const source=!c?'NO INPUT':ap?'AP THR':c.enabled===false?'HELD':({joystick:'JOYSTICK',keyboard:'KEYBOARD',screen:'SCREEN'})[c.source]??'MANUAL';
+    const hold=c?.hold?.engaged?c.hold.mode:null;
+    const mode=ap?'AP NAV':hold==='position'?'HOVER':hold==='altitude'?'ALT HOLD':'COMMAND';
+    write(this.inputMode,mode);attr(this.inputMode,'data-guided',String(mode!=='COMMAND'));
     write(this.inputSource,source);
     for(const key of ['throttle','roll','pitch','yaw']){
       const raw=ap&&key!=='throttle'?null:c?.[key];

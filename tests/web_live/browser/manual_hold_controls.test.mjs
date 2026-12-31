@@ -19,7 +19,7 @@ function sessionOf(engaged = null) {
   const session = Object.create(ManualFlightSession.prototype);
   Object.assign(session, {
     socket: {readyState: 1, send: text => sent.push(JSON.parse(text))},
-    display: {latest: engaged ? {hold: {mode: engaged}} : {}, push() {}},
+    display: {latest: engaged ? {hold: {mode: engaged, engaged: true}} : {}, push() {}},
     groundSequence: 0, notify() {}, onSound() {},
   });
   return {session, sent};
@@ -84,4 +84,29 @@ test('nothing is sent when there is no socket to send it on', () => {
   Object.assign(session, {socket: null, display: {latest: {}}, groundSequence: 0, notify() {}});
   session.setHold('altitude');
   assert.equal(session.holdPending, undefined);
+});
+
+test('a hold and a route change cannot both wait for the same aircraft',()=>{
+ const {session,sent}=sessionOf();
+ session.readControls=()=>({autopilotSupported:true});
+ try{
+  session.setAutopilot(true);session.setHold('position');
+  assert.deepEqual(sent.map(x=>x.type),['autopilot']);
+  session.handleAutopilotAck({request_id:sent[0].request_id,accepted:false});
+  session.setHold('altitude');session.setAutopilot(true);
+  assert.deepEqual(sent.map(x=>x.type),['autopilot','hold']);
+ }finally{clearTimeout(session.autopilotTimer);clearTimeout(session.holdTimer);}
+});
+
+test('a hold released by the aircraft explains why once and ignores old packets',()=>{
+ const {session}=sessionOf('position'),notes=[];
+ session.notify=m=>notes.push(m);
+ session.display.push=sample=>{if(sample.old)return false;session.display.latest=sample;return true;};
+ session.onTelemetry=()=>{};
+ const released={hold:{mode:'off',engaged:false,message:'직접 조종 입력, 유지 해제'}};
+ session.receiveState({...released,old:true},100);
+ assert.deepEqual(notes,[]);
+ session.receiveState(released,150);
+ session.receiveState(released,200);
+ assert.deepEqual(notes,[released.hold.message]);
 });

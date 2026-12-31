@@ -396,6 +396,8 @@ FlightReply ManualFlight::RequestAutopilot(const Json& enabled) {
     reply.message = refusal.what();
   }
   if (auto sample = CopyOfLast()) {
+    // Report the release in this reply only if a hold was actually on.
+    if (sample->hold.Engaged()) sample->hold = hold_.State();
     sample->autopilot = autopilot_.State();
     sample_ = std::move(sample);
   }
