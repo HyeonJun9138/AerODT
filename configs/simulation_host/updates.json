@@ -1219,12 +1219,14 @@
     "ko": [
       "조종석 계기판에 고도 안내를 넣었습니다. 지금 올라갈지, 내려갈지, 유지할지와 목표 고도, 다음 상승이나 강하까지 남은 거리를 한 줄로 알려 줍니다.",
       "고도 눈금 옆에 계획 고도와의 차이를, 승강계에 필요한 수직 속도를 표시합니다. 순항에서는 기수를 맞출 막대가, 이착륙에서는 추력 레버를 올릴지 내릴지가 나옵니다.",
-      "지면에서의 높이를 숫자와 눈금의 땅으로 표시하고, 착륙할 때 200 ft 아래로 내려가면 노란색으로 바꿉니다. 자동 비행에서 비어 있던 승강계도 움직입니다."
+      "지면에서의 높이를 숫자와 눈금의 땅으로 표시하고, 착륙할 때 200 ft 아래로 내려가면 노란색으로 바꿉니다. 자동 비행에서 비어 있던 승강계도 움직입니다.",
+      "실시간 모니터링과 다중 운용에서 멀리 있는 기체를 고르고 조종석을 누르면 열리지 않던 문제를 고쳤습니다."
     ],
     "en": [
       "The pilot's display now says what to do about the height in one line: climb, descend or hold, the height to reach, and the distance to the next climb or descent.",
       "A scale beside the altitude shows how far the aircraft is off the planned height, and the vertical speed scale shows the climb that is needed. In cruise a bar shows where to hold the nose; for take-off and landing a mark shows more or less thrust lever.",
-      "The height over the ground is shown as a number and as ground on the altitude scale, and turns amber below 200 ft on the way down. The vertical speed now also moves in automatic flights."
+      "The height over the ground is shown as a number and as ground on the altitude scale, and turns amber below 200 ft on the way down. The vertical speed now also moves in automatic flights.",
+      "The cockpit of a distant aircraft now opens from live monitoring and fleet operations. Before, it kept waiting."
     ]
   }
 ]

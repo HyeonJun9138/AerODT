@@ -297,8 +297,9 @@ export class CockpitView {
    g.entityScene.layers[e.kind]?.visible!==false&&g.entityScene.layers[e.kind]?.showModels!==false);
  }
  usable(item){
+  // One chosen from afar stands as its picture (`located`), its model ready behind it: the seat brings the camera to it.
   return this.eligible(item)&&item.modelVariant!=='distant'&&!item.modelPartsPending&&item.modelTexturesReady!==false&&
-    item.model?.ready===true&&item.model.show!==false&&!item.model.isDestroyed?.();
+    item.model?.ready===true&&(item.model.show!==false||item.located===true)&&!item.model.isDestroyed?.();
  }
  requestEntry(now=performance.now(),{single=false}={}){
   const g=this.globe;if(g.entryActive||g.transitioning||g.sceneMode==='2d')return false;
