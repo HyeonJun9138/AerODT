@@ -83,6 +83,23 @@ test('overlay and compute-like passes, linked programs and contexts without the 
   assert.equal(C.DrawCommand.prototype.aerodtParallelCompile, undefined);
 });
 
+test('the river mask shares the hull link, while regular terrain classification is never skipped', () => {
+  const {C, executed} = cesium(), gl = glWith(), context = {_gl:gl};
+  const pass = C.Pass.TERRAIN_CLASSIFICATION = 3;
+  const handle = compileShadersInParallel(C);
+  const owner = {aerodtDeferredMask:true}, shader = shaderProgram();
+  const mask = new C.DrawCommand({owner, _shaderProgram:shader, pass});
+  const hull = new C.DrawCommand({owner, _shaderProgram:shader, pass:C.Pass.OPAQUE});
+  const native = new C.DrawCommand({owner:{}, _shaderProgram:shaderProgram(), pass});
+  mask.execute(context); hull.execute(context); native.execute(context);
+  assert.deepEqual(executed,[native]);
+  assert.equal(handle.stats().started,1);
+  gl.done.add(gl.calls.find(call=>call[0]==='link')[1]);
+  mask.execute(context); hull.execute(context);
+  assert.deepEqual(executed,[native,mask,hull]);
+  handle.release();
+});
+
 test('a program whose owner is destroyed mid-compile is dropped by the sweep', () => {
   const {C} = cesium(), gl = glWith(), context = {_gl: gl};
   const handle = compileShadersInParallel(C);

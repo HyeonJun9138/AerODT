@@ -77,6 +77,9 @@ export class RiverBuses{
     // The river part draws bow waves and wakes from these (nearest first); the objects stay, their numbers change.
     this.wakes=[];this.wakePool=Array.from({length:WAKES},()=>({position:new C.Cartesian3(),ahead:new C.Cartesian3(),speed:0,turn:0,length:0,beam:0,strength:0}));
     this.scene.aerodtWakes=this.wakes;
+    // The water mask runs before the opaque hull, using the same program.
+    // Let the first pass start that link too, or it blocks both draws.
+    this.aerodtDeferredMask=true;
     this.scratch={place:new C.Cartographic(),east:new C.Cartesian3(),north:new C.Cartesian3(),left:new C.Cartesian3(),matrix:new C.Matrix4()};
     this.primitive=this.scene.primitives.add({update:frame=>this.draw(frame),isDestroyed:()=>Boolean(this.closed),destroy:()=>this.release()});
   }
