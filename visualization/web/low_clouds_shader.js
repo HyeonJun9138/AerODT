@@ -57,7 +57,7 @@ vec2 scrapAt(vec3 at,float level){
 }
 // How much water a place in the scraps has, from what the volume says about it. It knows of none where the skin has been moved
 // out to: there the way inside alone says it.
-float scrapWater(vec2 body){return smoothstep(-18.,64.,body.x)*mix(body.y,1.,clamp((u_lowLayer.y+10.)/45.,0.,.9));}
+float scrapWater(vec2 body){return smoothstep(-30.,95.,body.x)*mix(body.y,1.,clamp((u_lowLayer.y+10.)/45.,0.,.9));}
 // How far the top of the fog is above a place; it rolls in long waves with smaller ones on them.
 float underFog(vec2 at,float height){
   vec2 broad=textureLod(u_wisps,vec3(at/2900.,.31),0.).rg,small=textureLod(u_wisps,vec3(at/760.,.67),0.).rg;
@@ -83,47 +83,54 @@ void main(){
   float squash=min(1.,u_lowLayer.x/${SCRAPS.high}.)*.9,pace=.76+.24*shift;   // every ray has its own stride, or the skins show rings
   // What hangs overhead hides nothing of the ground.
   float through=1.,where=0.,clearing=u_lowOpen.x*(1.-.85*smoothstep(.02,.34,way.z));
-  vec2 light=vec2(0.);
+  vec2 light=vec2(0.),lamp=vec2(0.);
   float texel=2./(czm_projection[1][1]*czm_viewport.w);   // metres a ray of the small picture spans at 1 m away
   d+=shift*(scraps&&!fog?clamp(d*.008,3.5,40.):min(4.+d*.035,60.));
+  d=min(d,end);
+  // Between two places on a ray the cloud thickens or thins evenly: its skin is seen at once and not step by step.
+  float held=-1.,gap=d-max(min(a,b),0.);
   for(int i=0;i<${LOW_STEPS};i++){
-    if(d>=end||through<.03)break;
+    if(through<.03)break;
     vec3 at=vec3(u_lowEye.xy+way.xy*d,u_lowEye.z+way.z*d);
     float parted=mix(1.,mix(u_lowOpen.w,1.,smoothstep(u_lowOpen.y,u_lowOpen.z,d)),clearing);
     float height=at.z+floorAt,len=min(4.+d*.035,60.+max(d-2500.,0.)*.02)*(scraps&&!fog?2.8-1.8*parted:1.)*pace,open=1.e5,thick=0.,above=0.,below=0.,thread=.5,wave=0.,side=0.,about=1.-smoothstep(90.,480.,d);
     if(scraps){
-      // Short steps through the skin. It is thin and shuts within some twenty metres: strides longer than that meet it in one
-      // ray and miss it in the next, and the edge of a cloud is a comb of single rays. They grow with their number, so that a
-      // ray along the skins of near clouds still comes to the far ones.
-      float fine=clamp(d*.008,3.5,40.)*(1.+.01*float(i)+.0008*float(i*i))*pace,wide=len;
+      // Even steps through a cloud, longer ones past it. They grow a little with their number, so that a ray along near clouds
+      // still comes to the far ones: much, and thin edges fall into stripes, single rays that met them and rays that did not.
+      float fine=clamp(d*.013,4.,60.)*(1.+.010*float(i))*pace,wide=len;
       vec2 body=scrapAt(at,0.);
-      if(body.x>-62.&&at.z>0.&&at.z<u_lowLayer.x){
-        // The eddies one cell of the volume cannot hold: they pull its edges out into threads.
+      if(body.x>-90.&&at.z>0.&&at.z<u_lowLayer.x){
+        // The eddies one cell of the volume cannot hold, the great ones first and small ones on them. Each moves the air by
+        // less than its own size: the edge of a cloud is drawn out into tongues and threads, and never folded into crumbs.
         vec3 place=vec3(at.xy+u_lowReach.zw,at.z*1.2);
         // What is finer than a ray or a step sees is averaged, not met by chance.
-        float grain=max(d*texel,.4*fine);
-        vec2 w=textureLod(u_wisps,place/${WISPS.broad}.,max(0.,log2(grain*${WISPS.cells}./${WISPS.broad}.))).rg;
-        body=scrapAt(at+vec3(w.r-.5,w.g-.5,(w.r-w.g)*.35)*110.,0.);
-        float water=scrapWater(body),finest=max(0.,log2(grain*${WISPS.cells}./${WISPS.fine}.));
-        len=mix(fine,wide,smoothstep(20.,110.,body.x));
+        float grain=max(d*texel,.4*fine),seen=log2(grain*${WISPS.cells}./${WISPS.broad}.);
+        vec2 roll=textureLod(u_wisps,place/${WISPS.great}.+vec3(.37,.11,.6),max(0.,seen-2.)).rg,w=vec2(.5);
+        body=scrapAt(at+vec3(roll.r-.5,roll.g-.5,(roll.r-roll.g)*.35)*130.,0.);
+        if(body.x>-52.){
+          w=textureLod(u_wisps,place/${WISPS.broad}.,max(0.,seen)).rg;
+          body.x+=(w.r-.5)*20.;
+        }
+        float water=scrapWater(body);
+        len=mix(fine,wide,smoothstep(40.,130.,body.x));
         if(water>.004){
           float near=1.-smoothstep(700.,2200.,d);
-          vec2 e=near>0.?textureLod(u_wisps,(place.yzx+vec3(w.g*30.))/${WISPS.fine}.,finest).rg:vec2(.5);
-          float threads=.5*w.r+.2*w.g+.3*mix(.5,.7*e.r+.3*e.g,near);
-          water=clamp(water*2.3-(1.-threads)*1.45,0.,1.)*(.2+1.7*threads*threads);
+          vec2 e=near>0.?textureLod(u_wisps,(place.yzx+vec3(w.g*30.))/${WISPS.fine}.,max(0.,log2(grain*${WISPS.cells}./${WISPS.fine}.))).rg:vec2(.5);
+          float small=mix(.5,.7*e.r+.3*e.g,near),threads=.50*roll.g+.34*w.r+.05*w.g+.11*small;
+          // Dry air eats into it from outside: thin there, and thick only some way in.
+          water=clamp(water*1.75-(1.-threads)*.95,0.,1.);
+          water*=water*(1.6-.6*water);
           // What drifts past close to the eye is finer: without it the heart of a cloud is one even grey.
-          thread=about>0.?mix(threads,.25*w.r+.4*e.r+.35*textureLod(u_wisps,(place.zxy+vec3(e.g*9.))/43.,finest+.95).r,about):threads;
+          thread=about>0.?mix(threads,.25*w.r+.4*e.r+.35*textureLod(u_wisps,(place.zxy+vec3(e.g*9.))/43.,max(0.,log2(grain*${WISPS.cells}./43.))).r,about):threads;
         }
         if(water>.003){
           // Close to the eye the folds part: between them one sees some way, and they pass.
           thick=u_lowLayer.z*water*u_lowLayer.w*parted*mix(1.,.22+1.05*smoothstep(.34,.66,thread),about);
-          vec2 over=scrapAt(at+vec3(0.,0.,74.),0.);
-          float up=scrapWater(over);
-          above=u_lowLayer.z*(water*46.+up*72.);
+          above=u_lowLayer.z*(water*24.+scrapWater(scrapAt(at+vec3(0.,0.,80.),0.))*150.+.28*max(body.x,0.));
           below=u_lowLayer.z*water*clamp(at.z*.5,20.,130.);
         }
       }
-      open=body.x>-62.?max(fine,(-body.x-22.)*.5*squash*pace):max(wide,(-body.x-54.)*squash*pace);
+      open=body.x>-90.?max(1.7*fine,(-body.x-34.)*.5*squash*pace):max(wide,(-body.x-82.)*squash*pace);
     }
     if(fog){
       float under=underFog(at.xy,height);
@@ -144,23 +151,30 @@ void main(){
       open=min(open,under>-30.?len:max(len,-under*.55*pace));
     }
     if(thick>1.e-5){
-      float last=min(len,end-d);
       if(u_lowSubject.w>0.){
         vec3 from=way*d;
         float along=clamp(dot(from,u_lowSubject.xyz)/dot(u_lowSubject.xyz,u_lowSubject.xyz),0.,1.);
         thick*=mix(1.,mix(.22,1.,smoothstep(16.,120.,distance(from,u_lowSubject.xyz*along))),u_lowSubject.w);
       }
       thick*=1.-smoothstep(.72,1.,d/u_lowReach.x);
-      float pass=exp(-thick*last),part=through*(1.-pass);
       // The sky above and the ground below, each through what lies between: light comes out of a cloud after many turns,
       // so it fades slowly.
       // What is drawn out thin catches more light than what hangs thick beside it: the mist inside is never one even grey.
-      float relief=mix(.58+.84*thread,clamp(1.+(thread-.5)*3.6,.3,2.),about)+wave;
-      light+=part*vec2(relief+side,relief)*vec2((1.+mix(.22,.5,about)*way.z)*(.34+.66/(1.+u_lowReach.y*above)),1./(1.+.55*below));
-      where+=part*(d+last*.4);
+      float relief=mix(.80+.40*thread,clamp(1.+(thread-.5)*3.6,.3,2.),about)+wave;
+      lamp=vec2(relief+side,relief)*vec2((1.+mix(.22,.5,about)*way.z)*(.20+.80/(1.+u_lowReach.y*above)),1./(1.+.55*below));
+    }
+    float mean=.5*(thick+(held<0.?thick:held));
+    if(mean>1.e-5){
+      float pass=exp(-mean*gap),part=through*(1.-pass);
+      light+=part*lamp;
+      where+=part*(d-gap*.6);
       through*=pass;
-      d+=len;
-    }else d+=open;
+    }
+    if(d>=end)break;
+    held=thick;
+    float on=thick>1.e-5?len:open;
+    gap=min(thick>1.e-5?len:min(open,len),end-d);
+    d=min(d+on,end);
   }
   float cover=1.-through;
   if(cover<.003)return;

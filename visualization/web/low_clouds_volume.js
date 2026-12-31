@@ -3,7 +3,7 @@
 // side across its width: how far a place is inside a cloud, how much water hangs there, broad and fine wisps.
 export const SCRAPS_URL='/visual-assets/environment/low_clouds/scraps.webp';
 export const SCRAPS=Object.freeze({side:8192,high:640,range:256,cells:256,layers:40});   // metres; cells across and up
-export const WISPS=Object.freeze({cells:64,broad:310,fine:83});                          // metres one repeat covers
+export const WISPS=Object.freeze({cells:64,great:1240,broad:310,fine:83});               // metres one repeat covers
 export const SHEET=Object.freeze({width:2048,height:2816});
 
 // One byte a pixel is all there is in it: red stands for the grey. `half`: every second cell sideways, for a phone.

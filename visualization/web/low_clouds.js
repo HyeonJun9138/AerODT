@@ -18,8 +18,8 @@ import {SCRAPS,WISPS,holdScraps,dropScraps} from './low_clouds_volume.js';
 
 export const LOW_CLOUDS_STAGE='aerodt_low_clouds';
 const MARCH=LOW_CLOUDS_STAGE+'_march',SMOOTH=LOW_CLOUDS_STAGE+'_smooth',LAY=LOW_CLOUDS_STAGE+'_lay';
-// The small picture's share of the finished one, each way. Below a third the torn edges of the scraps come out as a mosaic of
-// single rays; a machine on the light setting has a coarser one. A heap has a firm skin with knobs on it.
+// The small picture's share of the finished one, each way. The scraps have soft edges and stay whole in a coarse picture too: a
+// machine on the light setting and a phone have one. A heap has a firm skin with knobs on it.
 export const LOW_SCALE=Object.freeze({scraps:Object.freeze({desktop:.4,light:1/3,handheld:1/4}),heaps:Object.freeze({desktop:.3,light:.3,handheld:1/5})});
 const LINGER_MS=2500;            // switching a stage rebuilds the picture's buffers: it goes a little after the last use
 const JUMP_M=2500;               // an eye that moved this far between two pictures was put there
@@ -237,7 +237,7 @@ export class LowClouds{
     const slant=flat>0&&low.fog>0?smooth(.01,.07,up)*Math.min(7,flat/Math.max(up,.01)):0;
     Object.assign(v.side,{x:flat>0?SIDE_M*e/flat:0,y:flat>0?SIDE_M*n/flat:0,z:slant/SIDE_M});
     // Past 3.3 the haze has taken all but a thirtieth of it.
-    set(v.reach,Math.min(this.small?8000:11000,3.3/look.haze.extinction),.55,wrap(eye.x,far)-x,wrap(eye.y,far)-y);
+    set(v.reach,Math.min(this.small?8000:11000,3.3/look.haze.extinction),1,wrap(eye.x,far)-x,wrap(eye.y,far)-y);
   }
   bindHeaps(place,eye,amount,cloud){
     const v=this.values,{heaps,scene}=this;

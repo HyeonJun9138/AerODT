@@ -201,7 +201,29 @@ test('torn edges are drawn fine enough not to be seen as squares, and a light se
 });
 test('the wisps are read as coarse as a ray sees them',()=>{
   assert.match(LOW_MARCH_SHADER,/float grain=max\(d\*texel/);
-  assert.ok((LOW_MARCH_SHADER.match(/,finest/g)??[]).length>=2);
+  // Every reading of them inside a cloud asks for a level that follows the ray, and none for the finest one outright.
+  const inside=LOW_MARCH_SHADER.slice(LOW_MARCH_SHADER.indexOf('float grain='),LOW_MARCH_SHADER.indexOf('float mist='));
+  const read=inside.slice(0,inside.indexOf('if(fog)')).split('textureLod(u_wisps,').slice(1);
+  assert.equal(read.length,4);
+  for(const text of read)assert.match(text,/max\(0\.,(seen|log2\(grain)/);
+  assert.doesNotMatch(LOW_MARCH_SHADER,/undefined|NaN/);
+});
+test('an eddy moves the edge of a cloud by less than its own size',()=>{
+  // Moved by more, the edge folds over itself and comes out as crumbs (the owner, 2027-01-01: "되게 픽셀같고").
+  const reach=Number(LOW_MARCH_SHADER.match(/\(roll\.r-roll\.g\)\*\.35\)\*(\d+)\./)[1]),small=Number(LOW_MARCH_SHADER.match(/body\.x\+=\(w\.r-\.5\)\*(\d+)\./)[1]);
+  assert.ok(reach/2<WISPS.great/8,`${reach}`);
+  assert.ok(small/2<WISPS.broad/8,`${small}`);
+  assert.ok(Number.isInteger(WISPS.broad*WISPS.cells/WISPS.great),'the great ones close where the wind starts anew');
+});
+test('a ray joins its places and ends on what stands in its way',()=>{
+  assert.match(LOW_MARCH_SHADER,/float mean=\.5\*\(thick\+\(held<0\.\?thick:held\)\)/);
+  assert.match(LOW_MARCH_SHADER,/d=min\(d\+on,end\)/);
+  // The same walk along a line, through a cloud that thickens and thins evenly: wherever the ray begins its steps, it
+  // meets the same cloud. Step by step it missed up to a half of a thin one.
+  const cloud=x=>.02*Math.max(0,1-Math.abs(x-100)/30),walk=(from,step)=>{let d=from,held=-1,gap=from,sum=0;
+    for(let i=0;i<80;i++){const thick=cloud(d);sum+=.5*(thick+(held<0?thick:held))*gap;if(d>=200)break;held=thick;gap=Math.min(step,200-d);d=Math.min(d+step,200);}return sum;};
+  const met=Array.from({length:12},(_,i)=>walk(i*18/12,18));
+  assert.ok(Math.max(...met)-Math.min(...met)<.12*.6,met.map(v=>v.toFixed(3)).join());
 });
 
 test('nothing appears at once: what is ready late fades in',()=>{

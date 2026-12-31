@@ -1273,7 +1273,7 @@
   },
   {
     "ko": [
-      "직접 조종 중 AP·HOVER·ALT를 사용할 수 없는 이유를 버튼에서 확인할 수 있습니다. NAV의 위치 유지 버튼도 HOVER로 표시됩니다.",
+      "직접 조종 중 AP, HOVER, ALT를 사용할 수 없는 이유를 버튼에서 확인할 수 있습니다. NAV의 위치 유지 버튼도 HOVER로 표시됩니다.",
       "조종석에서 응답 대기와 작동 중인 모드를 구분하고, 주 비행 계기에서 HOVER와 ALT HOLD를 확인할 수 있습니다. 조작으로 유지가 해제되면 이유를 알려줍니다.",
       "고도 유지에서 항로 자동 조종으로 전환할 때 두 모드가 동시에 켜진 것으로 잠시 표시되던 문제를 고쳤습니다."
     ],
@@ -1301,6 +1301,16 @@
     "en": [
       "A server update is announced in a window in the middle of the screen: the time left, the time it has taken, and the way back in when it is done",
       "Home no longer blames the vertiports and routes when the server is being updated or the sign-in is gone; it says which of the two it is"
+    ]
+  },
+  {
+    "ko": [
+      "흐린 날 낮게 뜬 구름의 부스러진 가장자리를 부드럽게 바꿨습니다. 위는 밝고 아래는 그늘져 두께가 보입니다.",
+      "비와 눈이 오는 날의 낮은 구름에도 같이 적용됩니다."
+    ],
+    "en": [
+      "The low clouds of an overcast sky no longer have crumbling edges; they are light on top and shaded underneath, so one sees how thick they are",
+      "The low clouds of rain and snow are drawn the same way"
     ]
   }
 ]
