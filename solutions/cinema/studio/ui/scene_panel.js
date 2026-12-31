@@ -159,7 +159,7 @@ export class ScenePanel{
     const row=key=>this.lights.get(key).root;
     return h('div',{class:'mg-page',hidden:''},this.section('looks',null,this.looks.root),this.section('light',null,row('exposure'),row('azimuth')),
       this.fold(row('environment'),row('key'),row('shadow'),row('softness'),row('bloom'),this.occlusion.root,this.grid.root,h('div',{class:'mg-stack'},h('span',{class:'mg-label',text:'색감'}),this.tone.root)),
-      button(document,{label:'처음 값으로',icon:'undo',press:()=>page.resetLight()}));
+      button(document,{label:'기본값으로',icon:'undo',press:()=>page.resetLight()}));
   }
   paintLight(){
     const {settings}=this.page,place=placeOf(settings),list=plain(place)?PLAIN_LIGHTS:place==='studio'?STUDIO_LIGHTS:[];

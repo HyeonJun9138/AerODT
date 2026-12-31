@@ -60,7 +60,7 @@ export class SimulatorRulebook{
     this.pane=h('div',{class:'pl-applied'},h('div',{class:'pl-applied__page'},h('section',{class:'pl-picture'},this.name,this.picture),
       h('section',{class:'pl-order'},h('h3',{text:'판단 순서'}),this.steps)));
     host.append(this.pane);
-    this.panel=sidePanel(document,host,{title:'설정',open,onToggle:onPanel});
+    this.panel=sidePanel(document,host,{title:'규칙 설정',open,onToggle:onPanel});
     this.example=new ExamplePlay({document,window:win,host:this.picture});
     this.render();
   }

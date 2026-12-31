@@ -62,7 +62,7 @@ test('an expired timetable is forgotten, and settings of a file are taken over',
 // ---- the page -------------------------------------------------------------------
 function page() {
   const document = miniDocument(); document.head ??= document.createElement('head');
-  const window = {setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id), requestAnimationFrame: fn => setTimeout(fn, 0), innerWidth: 1600, innerHeight: 900, matchMedia: () => ({matches: false, addEventListener() {}, removeEventListener() {}})}; document.defaultView = window;
+  const window = {setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id), requestAnimationFrame: fn => setTimeout(fn, 0), cancelAnimationFrame: id => clearTimeout(id), innerWidth: 1600, innerHeight: 900, matchMedia: query => ({matches: /reduced-motion/.test(query), addEventListener() {}, removeEventListener() {}})}; document.defaultView = window;
   const top = document.createElement('div'), views = document.createElement('div'), tools = document.createElement('div'), stage = document.createElement('div'); top.append(views, tools); document.documentElement.append(top, stage);
   const bar = new PageBar({document, views, tools});
   const status = {state: 'playing', scenario_id: 'S1', loaded: true, control_open: true, time_s: 25200, flights: 2, flights_completed: 0, active: 1, airborne: 1};

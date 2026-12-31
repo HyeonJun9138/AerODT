@@ -159,7 +159,7 @@ export class ReferenceCheck extends StepPage{
   summary(row){
     const {setup,t}=this,list=key=>setup.rowValues(row,key).join(', '),speeds=setup.rowValues(row,'wind.speed_mps'),flights=setup.combinations(row)*row.repeats;
     if(row.invalidNumbers.size)return t('입력 확인','Check input');
-    return [list('cruise_altitude_m')+' m',list('cruise_speed_mps')+' m/s',speeds.every(v=>v===0)?t('무풍','Calm'):t('바람 ','Wind ')+speeds.join(', ')+' m/s',flights>1?t(flights+'건',flights+' flights'):''].filter(Boolean).join(' / ');
+    return [list('cruise_altitude_m')+' m',list('cruise_speed_mps')+' m/s',speeds.every(v=>v===0)?t('무풍','Calm'):t('바람 ','Wind ')+speeds.join(', ')+' m/s',flights>1?t(flights+'건',flights+' flights'):''].filter(Boolean).join(', ');
   }
   nameOf(row){return row.name===`조건 ${row.number}`?this.t('조건 ','Condition ')+row.number:row.name;}
   drawPlan(){

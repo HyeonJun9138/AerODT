@@ -151,7 +151,7 @@ test('adding: the mode strip says so, a ground click opens a tagged form, the pl
   body.querySelector('#route-add').click();
   assert.equal(panel.adding, true);
   assert.equal(mode(), 'adding');
-  assert.equal(body.querySelector('#route-add').textContent, '지점 추가 끝내기');
+  assert.equal(body.querySelector('#route-add').textContent, '지점 추가 종료');
   assert.equal(events.editing[events.editing.length - 1].crosshair, true, 'the cursor says the next click places a waypoint');
   panel.mapClick({ground: {latitude: 37.531, longitude: 126.931, height: 20}, screen: {x: 400, y: 300}});
   assert.equal(card.isOpen, true);

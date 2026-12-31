@@ -23,7 +23,7 @@ const above = document => Boolean(document.querySelector('dialog[open],:popover-
 export function installStageOnly(document = globalThis.document, {available = () => true} = {}) {
   const view = document.defaultView, exit = buildElement(document, 'button', {type: 'button', class: 'stage-only-exit', onclick: () => toggleStageOnly(document, false)}, iconNode(document, 'contract', {size: 18, className: 'adt-icon'}));
   document.body.append(exit);
-  const words = () => { const label = readHomeLanguage() === 'en' ? 'Exit full screen' : '전체 화면 끝내기'; exit.title = label + ' (Esc)'; exit.setAttribute('aria-label', label); };
+  const words = () => { const label = readHomeLanguage() === 'en' ? 'Exit full screen' : '전체 화면 종료'; exit.title = label + ' (Esc)'; exit.setAttribute('aria-label', label); };
   const key = event => {
     if (event.key === 'Escape' && isStageOnly(document) && !above(document)) { event.preventDefault(); event.stopImmediatePropagation(); toggleStageOnly(document, false); return; }
     if (event.code !== 'KeyF' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || typing(event.composedPath?.()[0] ?? event.target)) return;

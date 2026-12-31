@@ -1046,7 +1046,7 @@
   {
     "ko": [
       "임무 비행에서 고정익을 직접 조종할 때 오래 선회한 뒤에도 반대 방향 입력에 빠르게 반응합니다. 조작을 놓으면 기울기를 줄이고 진행 방향을 유지합니다.",
-      "기종별 상승·하강 응답을 조정하고, 감속 후 하강을 멈출 때 기체가 계속 가속하거나 기수가 과도하게 내려가는 현상을 개선했습니다.",
+      "기종별 상승과 하강 응답을 조정하고, 감속 후 하강을 멈출 때 기체가 계속 가속하거나 기수가 과도하게 내려가는 현상을 개선했습니다.",
       "KP-2A 직접 조종에서 앞 로터가 완전히 전환되면 뒤쪽 양력 로터가 멈춥니다. 수직비행으로 복귀할 때는 순서에 맞춰 다시 회전합니다."
     ],
     "en": [
@@ -1187,6 +1187,18 @@
       "On an iPhone Duo, the app opened from the home screen draws maps and flights on into the strip beside the clock; buttons and panels stay clear of it",
       "The bar of a new mission takes two rows on a narrow screen, tablet or small window, so aircraft, places and weather are never cut short",
       "The thumb circles no longer lie under the bar in flight, and take-off and end stay in sight beside the open flight panel"
+    ]
+  },
+  {
+    "ko": [
+      "임무 생성이 입체 지도로 바뀌었습니다. 고른 기체가 고른 항로를 고도와 단계에 맞춰 날고, 시간대와 날씨, 바람이 지도에 바로 나타납니다. 오른쪽 비행 개요에 기체 제원, 거리, 시간, 배터리, 고도가 함께 보입니다.",
+      "다중 운용의 시간표에 지도가 생겼습니다. 하루의 모든 비행을 아래 시각 띠로 재생하거나 끌어서 볼 수 있고, 기체별 표에도 같은 시각이 표시됩니다. 기체 구성은 그림과 막대로 고릅니다.",
+      "버튼의 말과 칸의 정렬을 전체 화면에서 하나로 맞췄습니다. 시작은 시작, 되돌리기는 기본값으로, 없애기는 삭제로 통일됩니다."
+    ],
+    "en": [
+      "A new mission stands on a relief map: the chosen aircraft flies the chosen route at its real height and stages, with the time of day, weather and wind on the map and its facts, distance, time, battery and height beside it",
+      "The timetable of fleet operations has a map: every flight of the day plays along a strip of the hours you can drag, the chart by aircraft shows the same moment, and the fleet mix is chosen with pictures and one bar",
+      "The words of the buttons and the lines of the fields are the same on every page: start for starting, defaults for going back, delete for removing"
     ]
   }
 ]

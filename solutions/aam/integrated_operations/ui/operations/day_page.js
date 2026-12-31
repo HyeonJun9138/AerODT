@@ -53,7 +53,7 @@ export class DayPage {
     frame.bar.set({doc: null, views: null, state: null, tools: [], primary: null, menu: () => this.menu()});
     this.results = new DayResults({document, host: this.stage, get: this.readResult, onRecord: () => this.paintBar(),
       onAircraft: id => {if (this.mode === 'day') this.go('run'); else void go('#/uam/design_analysis/operations/multi'); this.panel?.openAircraft(id);},
-      emptyAction: mode === 'results' ? {label: '다중 운용 열기', press: () => void go('#/uam/design_analysis/operations/multi')} : null});
+      emptyAction: mode === 'results' ? {label: '다중 운용', icon: 'network', press: () => void go('#/uam/design_analysis/operations/multi')} : null});
     if (mode === 'day') this.openDay(); else void this.openResults();
     document.addEventListener('keydown', event => this.escape(event), {signal: this.session.signal});
   }
@@ -62,12 +62,12 @@ export class DayPage {
     const settle = on => {this.paintBar(); if (on) this.paint();};
     this.setupPanel = sidePanel(document, stage, {id: 'day-setup-panel', title: '운항 설정', open: wide, onToggle: settle});
     this.setupPanel.root.setAttribute('data-map-cover', '');
-    this.undo = button(document, {label: '초기화', kind: 'bare', size: 's', press: () => void this.askReset()}); this.setupPanel.actions.append(this.undo);
+    this.undo = button(document, {label: '기본값으로', kind: 'bare', size: 's', press: () => void this.askReset()}); this.setupPanel.actions.append(this.undo);
     this.tablePanel = sidePanel(document, stage, {id: 'day-table-panel', title: '시간표 요약', open: false, onToggle: settle});
     this.tablePanel.root.setAttribute('data-map-cover', '');
     this.setup = new DaySetup({document, plan, body: this.setupPanel.body, weather: this.weather, rules: {text: () => '기본', open: () => void go('#/uam/design_analysis/psu')}, network: this.network && {text: this.network.text, open: () => this.editNetwork()}, onArea: on => this.area(on), areaOn: () => Boolean(this.scrap), speeds: this.speeds, notify: this.notify,
       onRegion: () => this.showScope(), onLook: () => {if (this.pinned) this.pins(true);}});
-    this.table = new DayTimetable({document, plan, host: stage, body: this.tablePanel.body, onEdit: () => this.go('setup')});
+    this.table = new DayTimetable({document, window: this.window, plan, host: stage, body: this.tablePanel.body, network: () => plan.api.network?.(), onEdit: () => this.go('setup'), ...this.tableOptions});
     this.making = progressCard(document, '시간표 생성');
     this.panel = new RunningPanel({document, window: this.window, stage, globe: this.globe, onOpen: () => this.paintBar(), notify: this.notify, rules: () => void go('#/uam/design_analysis/psu'), ...this.running});
     this.panel.setWhole(this.strip.whole); if (this.strip.decks) this.panel.setDecks(this.strip.decks, this.environment());
@@ -83,7 +83,7 @@ export class DayPage {
   }
   close() {
     if (!this.mode) return;
-    this.word?.remove(); this.word = null; this.keepStrip(false); this.editor?.close(); this.session.abort(); this.pins(false); this.results?.unmount(); this.table?.unmount(); this.panel?.destroy(); this.setupPanel?.destroy(); this.tablePanel?.destroy();
+    this.word?.remove(); this.word = null; if (this.mode === 'day') this.rest(false); this.keepStrip(false); this.editor?.close(); this.session.abort(); this.pins(false); this.results?.unmount(); this.table?.unmount(); this.panel?.destroy(); this.setupPanel?.destroy(); this.tablePanel?.destroy();
     if (this.stage) delete this.stage.dataset.day;
     this.bar.bar.set({doc: null, views: null, state: null, tools: [], primary: null, menu: null}); this.bar.release?.();
     this.mode = this.results = this.table = this.panel = this.setup = this.setupPanel = this.tablePanel = this.barStamp = null; this.recording('current'); this.mark(this.control.status);
@@ -112,10 +112,12 @@ export class DayPage {
     // One of them closing says so on the stage, also when another already stood open.
     if ([this.setupPanel, this.tablePanel, this.panel.panel].some(panel => panel.isOpen)) this.stage.dataset.panel = 'open';
     if (step === 'result') {this.results.mount(); this.results.choose(this.flying ? 'simulation' : this.ended ?? 'current'); void this.results.readRecords().then(() => this.isOpen && this.paintBar());} else this.recording('current');
-    this.pins(step === 'setup'); this.paint();
+    this.pins(step === 'setup'); this.rest(step === 'timetable' || step === 'result'); this.paint();
     return true;
   }
-  async askReset() {if (await ask(this.document, {title: '운항 설정 초기화', detail: '버티포트, 운항 시간, 수요, 기체 구성이 처음 값으로 변경', action: '초기화'})) this.plan.reset();}
+  // The timetable and the results cover the map wholly: nothing is drawn behind them.
+  rest(on) {this.globe()?.setResting?.(on || Boolean(this.rested()));}
+  async askReset() {if (await ask(this.document, {title: '운항 설정 기본값', detail: '버티포트, 운항 시간, 수요, 기체 구성 변경', action: '기본값으로'})) this.plan.reset();}
   // The routes and the vertiports in use, edited in the panel of the settings.
   editNetwork() {
     const {setupPanel, document} = this, host = document.createElement('div'), editor = this.network.open(host); host.className = 'day-network';
@@ -131,6 +133,7 @@ export class DayPage {
     if (this.table?.root) {this.table.drawnFor = null; this.table.update(); if (this.hasFlights && roomForPanel(this.window)) this.tablePanel.open();}
   }
   async start() {
+    this.table?.time?.pause(); this.rest(false);
     const status = await this.plan.start();
     if (status && this.isOpen) {this.go('run'); void this.control.play();}
   }

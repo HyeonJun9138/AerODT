@@ -23,10 +23,13 @@ export class MissionComposer {
   constructor({document, window, host, weather, onChange, onSwap, onAim, onInvite, onStart}) {
     Object.assign(this, {document, window, host, weather, onChange, onSwap, onAim, onInvite, onStart});
     const el = this.el = (tag, props, ...children) => buildElement(document, tag, props, ...children);
-    this.fields = new Map();
+    this.fields = new Map(); this.people = el('b', {}); this.crew = el('span', {class: 'ms-field__more'}, el('small', {text: '승객'}), this.people);
+    this.sky = el('span', {class: 'ms-sky', 'aria-hidden': 'true'}); this.airs = ['시간대', '날씨', '바람'].map(label => {const value = el('b', {}); return {value, node: el('span', {class: 'ms-field__part'}, el('small', {text: label}), value)};});
     const field = (id, label, lead) => {
       const value = el('b', {}), node = el('button', {type: 'button', class: 'ms-field', 'data-field': id, 'aria-haspopup': 'menu'}, lead, el('span', {}, el('small', {text: label}), value));
       node.onclick = () => this.open(id);
+      if (id === 'craft') node.append(this.crew);
+      if (id === 'conditions') node.append(...this.airs.map(part => part.node));
       this.fields.set(id, {node, value, label, lead});
       return node;
     };
@@ -43,21 +46,24 @@ export class MissionComposer {
       field('craft', '기체', this.photo),
       el('div', {class: 'ms-leg'}, field('from', '출발', el('i', {class: 'ms-end', 'data-end': 'a', text: 'A'})), this.swap, field('to', '도착', el('i', {class: 'ms-end', 'data-end': 'b', text: 'B'})), this.clear),
       el('div', {class: 'ms-control'}, el('small', {text: '조종'}), this.control.root),
-      field('conditions', '날씨', iconNode(document, 'sun', {size: 20, className: 'adt-icon'})), this.start);
+      field('conditions', '날씨', this.sky), this.start);
     host.append(this.root);
     // Enter in a field opens it; with Ctrl it starts the flight from wherever the hand is.
     this.root.addEventListener('keydown', event => {if (event.key === 'Enter' && event.ctrlKey) {event.preventDefault(); onStart();}});
   }
-  set(id, text) {const {node, value, label} = this.fields.get(id); updateReadout(value, text); node.setAttribute('aria-label', label + ', ' + text);}
+  set(id, text, more = '') {const {node, value, label} = this.fields.get(id); updateReadout(value, text); node.setAttribute('aria-label', [label, text, more].filter(Boolean).join(', '));}
   // state: mission_rules.js read(); world: {crafts, places, reach, taken: {count, capacity} | null}
   paint(state, world) {
     this.state = state; this.world = world;
     const {craft, from, to, control, passengers, limits} = state;
     if (craft?.preview && this.photo.getAttribute('src') !== craft.preview) this.photo.src = craft.preview;
     this.photo.hidden = !craft?.preview;
-    this.set('craft', [craft?.name, passengers === null ? null : passengers ? `승객 ${passengers}명` : '승객 없음'].filter(Boolean).join(', '));
+    const people = passengers === null ? '' : passengers ? `${passengers}명` : '없음'; this.crew.hidden = !people; updateReadout(this.people, people);
+    this.set('craft', craft?.name ?? '', people && '승객 ' + people);
+    const icon = this.weather.icon?.() ?? 'sun'; if (this.sky.dataset.icon !== icon) {this.sky.dataset.icon = icon; this.sky.replaceChildren(iconNode(this.document, icon, {size: 24, className: 'adt-icon'}));}
     this.set('from', from?.name ?? '없음'); this.set('to', to?.name ?? '없음');
     this.set('conditions', this.weather.words({calm: state.calm}).filter(Boolean).join(', '));
+    this.weather.parts?.({calm: state.calm}).forEach((text, i) => {const {node, value} = this.airs[i]; node.hidden = !text; updateReadout(value, text);});
     this.control.set(control);
     for (const id of CONTROLS) this.control.enable(id, !limits[id], limits[id]);
     this.with.paint(control === 'together', world);

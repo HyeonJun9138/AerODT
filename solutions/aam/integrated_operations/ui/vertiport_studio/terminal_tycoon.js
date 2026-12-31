@@ -398,7 +398,7 @@ export class TerminalTycoon{
     const ready=Boolean(this.result&&!this.stale);
     offerPanel(this.panels,'transport',ready,true);
     this.playButton.disabled=!ready;this.slider.disabled=!ready;
-    this.playButton.firstChild.textContent=this.play.playing?'멈춤':'재생';
+    this.playButton.firstChild.textContent=this.play.playing?'일시정지':'재생';
     this.runButton.firstChild.textContent=this.result?'다시 운영':'운영 시작';
   }
   // The settings panel: the chosen facility, or how passengers behave; the panel's head names which.
@@ -449,7 +449,7 @@ export class TerminalTycoon{
       h('dt',{text:'가장 긴 줄'}),h('dd',{text:`${stat.max_queue}명`}),
       h('dt',{text:'가동률'}),h('dd',{text:`${Math.round(stat.utilization*100)}%`})));
     rows.push(h('div',{class:'tt-actions'},this.button('회전',{title:'회전 (R)',onclick:()=>this.rotate(item.id)}),
-      this.button('지우기',{title:'지우기 (Delete)',onclick:()=>this.remove(item.id)})));
+      this.button('삭제',{title:'삭제 (Delete)',onclick:()=>this.remove(item.id)})));
     return this.card(...rows);
   }
   passengerCard(){

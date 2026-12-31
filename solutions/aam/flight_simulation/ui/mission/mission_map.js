@@ -1,6 +1,6 @@
 // The map of 임무 생성: a relief of the land drawn beforehand (maps/, tools/visual_assets/render_operations_map.py), and
-// over it the routes, the places a flight can begin or end at, and the route of the flight that is being chosen. No 3D and
-// no picture of a provider: it is there at once. The wheel or two fingers change its size, a drag moves it, and both come
+// over it the routes, the places a flight can begin or end at, and the route of the flight that is being chosen. It stands in
+// where the 3D map (mission_scene.js, which has its marks and its hand from here) cannot be drawn. The wheel or two fingers change its size, a drag moves it, and both come
 // to rest softly. What a press on a place means belongs to the page (onPick).
 import {buildElement, buildSvg} from '../../../../../platform/web/dom_builder.js';
 import {AREAS} from './maps/areas.js';
@@ -226,13 +226,11 @@ export class MissionMap {
   // Every mark at its place for the view of this moment. Marks keep their size, names their size and their side.
   place() {
     if (!this.view || !this.area) return;
-    const {k, x, y} = this.view, matrix = `matrix(${k} 0 0 ${k} ${one(x)} ${one(y)})`;
-    this.land.style.transform = `translate(${one(x)}px,${one(y)}px) scale(${k})`;
-    for (const node of [this.lanes, this.edge, this.path]) node.setAttribute('transform', matrix);
+    this.lay();
     const shown = [], ports = [];
     const rank = mark => mark.end ? 0 : mark === this.hot ? 1 : mark.off ? 4 : mark.place.port ? 2 : 3;
     for (const mark of [...this.marks.values()].sort((a, b) => rank(a) - rank(b))) {
-      let px = mark.at[0] * k + x, py = mark.at[1] * k + y;
+      let [px, py] = this.spot(mark);
       // A landmark on top of a vertiport steps aside until the map is large enough to hold both.
       if (!mark.place.port) for (const port of ports) {
         const dx = px - port.px, dy = py - port.py, far = Math.hypot(dx, dy), apart = port.r + mark.r + 5;
@@ -254,9 +252,16 @@ export class MissionMap {
       mark.name.style.display = at ? '' : 'none'; mark.box = at ? [mark.px + at.x, mark.py + at.y - 9, mark.px + at.x + at.wide, mark.py + at.y + 9] : null;
       if (at) {mark.name.setAttribute('x', one(at.x)); mark.name.setAttribute('y', one(at.y + 4.5));}
     }
+  }
+  // The land and the ways on it for the view of this moment; where a place is on the page.
+  lay() {
+    const {k, x, y} = this.view, matrix = `matrix(${k} 0 0 ${k} ${one(x)} ${one(y)})`;
+    this.land.style.transform = `translate(${one(x)}px,${one(y)}px) scale(${k})`;
+    for (const node of [this.lanes, this.edge, this.path]) node.setAttribute('transform', matrix);
     if (this.at) {const [px, py] = onPicture(this.picture, ...this.at); this.dot.setAttribute('cx', one(px * k + x)); this.dot.setAttribute('cy', one(py * k + y));}
     this.dot.style.display = this.at ? '' : 'none';
   }
+  spot(mark) {const {k, x, y} = this.view; return [mark.at[0] * k + x, mark.at[1] * k + y];}
 
   point(event) {const box = this.root.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top];}
   // The place under a point: its mark, with room for a finger, or its name.

@@ -7,6 +7,11 @@
   "개념 기체": "Concept aircraft",
   "개념 기체는 계획 비행만": "Concept aircraft fly planned routes only",
   "거리": "Distance",
+  "비행 개요": "Flight overview",
+  "도착 후보": "Destinations",
+  "평균 속도": "Average speed",
+  "착륙 배터리": "Battery at landing",
+  "승객 좌석 {}석": "{} passenger seats",
   "계획 비행을 지원하지 않는 설계": "Design without planned flight",
   "고도 변화": "Height over time",
   "기체 검색": "Search aircraft",
@@ -49,5 +54,8 @@
   "비행 기록 삭제": "Delete flight record",
   "연결 지연, 대기 또는 다시 시도": "Slow connection, wait or try again",
   "화면 구성 요소 수신 실패, 연결 확인 후 다시 시도": "Page not received, check the connection and try again",
-  "첫 화면 준비 중": "Preparing the first page"
+  "첫 화면 준비 중": "Preparing the first page",
+  "너비": "Width",
+  "로터": "Rotors",
+  "체공 시간": "Endurance"
 }

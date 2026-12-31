@@ -148,6 +148,7 @@ export async function loadFlightChoices(tasks,language,signal,request=globalThis
         group.items.push({task,modelId:model.id,exterior:look.exterior,name,hint,homeOnly:family==='conventional',
           plan,vdt:vdt?{id:vdt,exterior:look.exterior}:null,
           limits:{plan:plan?'':word(LIMITS.plan),together:vdt?'':word(LIMITS.together)},
+          facts:{span:model.span_m,mass:model.mass_kg,rotors:model.dynamics?.rotor_count,minutes:model.endurance_minutes},
           purpose:en?model.purpose_en:model.purpose,preview:look.preview_url,modelUrl:look.model_url??model.model_url,
           keywords:[name,name.replace(/^KP-2/,'KP2'),model.id,model.id==='kp2_mini'?'KP-2 Mini KP2 Mini 목재':'',
             group.label,hint,model.aam_practice?'AAM 조종 연습 AAM practice':''].filter(Boolean).join(' ')});

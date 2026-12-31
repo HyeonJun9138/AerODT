@@ -266,6 +266,9 @@ body:not([data-app-surface="map"]) #map-stage{display:none}
   /* The chip of what is followed takes the title's place. */
   :is(.app-topbar,.studio-shell__bar):has(.adt-bar__note:not([hidden])) h1{display:none}
   .adt-bar__note{padding-inline:8px}
+  /* The name of what is open keeps the most of a narrow bar. */
+  :is(.adt-bar__doc,.adt-bar__views,.adt-bar__choice) .adt-btn{padding-inline:9px 7px;gap:3px}
+  .studio-shell__bar{column-gap:4px}
 }
 
 /* 전체 화면 (stage_only.js): the stage alone. The logo of the map, the strip and the weather stay. */

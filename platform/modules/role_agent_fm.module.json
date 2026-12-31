@@ -94,6 +94,8 @@
     "solutions/aam/integrated_operations/mission/src/timetable_request_fleet.cpp",
     "solutions/aam/integrated_operations/mission/src/turnaround_planning.cpp",
     "solutions/aam/integrated_operations/ui/planning/city_boundaries.js",
+    "solutions/aam/integrated_operations/ui/planning/day_scene.js",
+    "solutions/aam/integrated_operations/ui/planning/day_time.js",
     "solutions/aam/integrated_operations/ui/planning/day_timetable.js",
     "solutions/aam/integrated_operations/ui/planning/day_setup.js",
     "solutions/aam/integrated_operations/ui/planning/day_plan.js",

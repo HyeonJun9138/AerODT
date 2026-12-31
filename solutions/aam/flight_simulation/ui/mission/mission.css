@@ -1,8 +1,8 @@
 /* 임무 생성: the map with everything of a mission on it.
    The parts (buttons, menus, tiles, sliders) look as parts.css says; here is only where they stand and what is this page's own. */
-.ms{--ms-from:var(--adt-color-accent);--ms-to:#c2542f;--ms-water:#93c1e0;--ms-edge:#fff;
+.ms{--ms-from:var(--adt-color-accent);--ms-water:#93c1e0;--ms-edge:#fff;
   display:flex;flex-direction:column;gap:12px;box-sizing:border-box;height:100%;padding:12px;color:var(--adt-color-text-1);font-size:var(--adt-text-body)}
-[data-theme="dark"] .ms{--ms-to:#e58a5f;--ms-water:#1d3a4d;--ms-edge:#0e151b}
+[data-theme="dark"] .ms{--ms-water:#1d3a4d;--ms-edge:#0e151b}
 .ms [hidden]{display:none!important}
 .ms-stage{container:mission/inline-size;position:relative;flex:1;min-height:0;overflow:hidden;border-radius:var(--adt-radius-panel);background:var(--ms-water);box-shadow:var(--adt-shadow-card)}
 
@@ -22,9 +22,9 @@
 .ms-pin__letter{font:700 13.5px var(--adt-font);fill:#fff}
 .ms-pin[data-end] circle,.ms-pin[data-end] rect{r:13px;stroke-width:3}
 .ms-pin[data-end] rect{x:-13px;y:-13px;width:26px;height:26px;rx:8px}
-.ms-pin[data-end="a"] :is(circle,rect){fill:var(--ms-from)}.ms-pin[data-end="b"] :is(circle,rect){fill:var(--ms-to)}
+.ms-pin[data-end="a"] :is(circle,rect){fill:var(--ms-from)}.ms-pin[data-end="b"] :is(circle,rect){fill:var(--adt-color-surface-float);stroke:var(--ms-from)}.ms-pin[data-end="b"] .ms-pin__letter{fill:var(--ms-from)}
 .ms-pin[data-end] .ms-pin__name{font-size:14.5px;fill:var(--adt-color-text-1)}
-[data-theme="dark"] .ms-pin__letter{fill:#06202e}
+[data-theme="dark"] .ms-pin[data-end="a"] .ms-pin__letter{fill:#06202e}
 .ms-pin[data-off]{opacity:.45}
 .ms-pin[data-hot] .ms-pin__mark{transform:scale(1.28)}
 .ms-pin[data-hot]{opacity:1}
@@ -39,6 +39,13 @@
 @media(max-width:640px) and (min-height:501px){:root[data-edge="right"] .ms-map{margin-right:calc(-1*var(--adt-edge-right))}}
 @media(max-height:500px){:root[data-edge="right"] .ms-composer{width:calc(330px + var(--adt-edge-right));padding-right:calc(var(--adt-edge-right) + 12px)}}
 
+/* the same map in 3D (mission_scene.js): the picture is drawn, its marks lie over it */
+.ms-scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ms-map--scene>.ms-land,.ms-map--scene :is(.ms-lanes,.ms-route,.ms-dot){display:none}
+.ms-map--scene .ms-pin:not([data-end]) circle{r:4.5px;stroke-width:2}
+.ms-map--scene .ms-pin--place rect{rx:5px}.ms-map--scene .ms-pin--place[data-off]{opacity:0}
+.ms-credit{position:absolute;z-index:1;right:14px;bottom:6px;padding:0 7px;border-radius:var(--adt-radius-tag);background:color-mix(in srgb,var(--adt-color-surface-float) 72%,transparent);font-size:var(--adt-text-meta);line-height:18px;color:var(--adt-color-text-2);pointer-events:none}
+
 /* over the map */
 .ms-top{position:absolute;z-index:2;left:12px;top:12px;display:grid;justify-items:start;gap:12px;pointer-events:none}
 .ms-top>*,.ms-top__row>*{pointer-events:auto}
@@ -48,55 +55,110 @@
 .ms-whole{position:absolute;z-index:2;right:12px;bottom:112px;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 .ms-lost{position:absolute;z-index:4;left:50%;top:50%;translate:-50% -50%;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 
-/* what the flight will be */
-.ms-card{box-sizing:border-box;width:332px;padding:14px 16px 12px;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
-.ms-card[data-on="false"]{display:none}
-.ms-card h2{margin:0 0 8px;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold)}
+/* what the flight will be (mission_overview.js): the panel at the right, or a small card on a narrow stage */
+.ms-stage{--adt-panel-width:360px}
+.ms-card{display:grid;gap:18px}
+.ms-card section{display:grid;gap:12px}
+.ms-top>.ms-card{display:block;box-sizing:border-box;width:332px;padding:14px 16px 12px;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
+.ms-top>.ms-card[data-on="false"],.ms-top>.ms-card :is(.mo-craft,.mo-guests,.mo-near,.mo-stages,.mo-battery){display:none}
+.ms-card[data-way="none"] .mo-route,.ms-card[data-way="plan"] .mo-near{display:none}
+.ms-card h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:var(--adt-text-body);font-weight:var(--adt-weight-semibold)}
+.ms-card h3>span{margin-left:auto;font-size:var(--adt-text-small);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
+.mo-route>h3{font-size:var(--adt-text-title)}
+.mo-craft>img{width:100%;height:156px;object-fit:contain;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.mo-craft>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.mo-craft b{font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold)}
+.mo-craft span{font-size:var(--adt-text-small);color:var(--adt-color-text-2)}
+.mo-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;margin:0}.mo-facts[hidden]{display:none}
+.mo-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-height:24px}
+.mo-facts dt{color:var(--adt-color-text-2);font-size:var(--adt-text-small)}.mo-facts dd{margin:0;font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mo-list{display:grid;gap:2px;margin:0 -8px}
+.mo-place{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:44px;padding:4px 8px;border:0;border-radius:var(--adt-radius-control);background:none;color:var(--adt-color-text-1);font:inherit;text-align:left;cursor:pointer}
+.mo-place:hover{background:var(--adt-color-surface-raised)}
+.mo-place:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
+.mo-place>img{width:56px;height:36px;object-fit:cover;border-radius:var(--adt-radius-tag);background:var(--adt-color-surface-inset)}
+.mo-place>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--adt-weight-semibold)}
+.mo-place>span{color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
 .ms-numbers{display:flex;justify-content:space-between;gap:8px;transition:opacity var(--adt-motion-hover)}
+.adt-panel__body .ms-numbers{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;padding:14px 16px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-raised)}
 .ms-numbers>div{display:grid;gap:2px;min-width:0}
 .ms-numbers span{font-size:var(--adt-text-meta);color:var(--adt-color-text-3);white-space:nowrap}
 .ms-numbers strong{display:flex;align-items:baseline;gap:3px;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.adt-panel__body .ms-numbers strong{font-size:var(--adt-text-page)}
+.ms-top>.ms-card :is([data-id="speed"],[data-id="height"],.mo-ends){display:none}
+.mo-ends{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mo-ends>div{position:relative;overflow:hidden;height:108px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.mo-ends img{width:100%;height:100%;object-fit:cover}
+.mo-ends>div>.ms-end{position:absolute;left:8px;top:8px}
+.mo-ends .ms-end[data-end="b"]{background:var(--adt-color-surface-float)}
+@media(max-height:1040px){.mo-ends{display:none}}
 .ms-numbers small{font-size:var(--adt-text-meta);font-weight:var(--adt-weight-medium);color:var(--adt-color-text-2)}
-.ms-profile{display:block;width:100%;height:60px;margin-top:10px;touch-action:pan-y;cursor:crosshair}
+.mo-battery{height:8px;margin-top:-4px;border-radius:var(--adt-radius-pill);background:var(--adt-color-track);overflow:hidden}
+.mo-battery[hidden]{display:none}
+.mo-battery>i{display:block;width:var(--left,0%);height:100%;border-radius:inherit;background:var(--adt-color-accent)}
+.mo-now{display:flex;gap:10px}.mo-now>b{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
+.mo-graph{position:relative;margin-top:10px}
+.mo-bead{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;box-sizing:border-box;border:3px solid var(--adt-color-accent);border-radius:50%;background:var(--adt-color-surface-float);pointer-events:none}
+.ms-profile{display:block;width:100%;height:104px;touch-action:pan-y;cursor:crosshair}
+.ms-top .ms-profile{height:60px}
 .ms-profile__area{fill:var(--adt-color-accent-soft)}
+.ms-profile__done{fill:color-mix(in srgb,var(--adt-color-accent) 34%,transparent)}
 .ms-profile__line{stroke:var(--adt-color-accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.ms-profile__bands line{stroke:var(--adt-color-border);stroke-width:1;vector-effect:non-scaling-stroke}
 .ms-profile__mark{stroke:var(--adt-color-text-2);stroke-width:1;vector-effect:non-scaling-stroke}
-.ms-stages{display:flex;justify-content:space-between;gap:4px;min-height:18px;margin-top:4px;font-size:var(--adt-text-meta);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
-.ms-stages span{flex:1 0 auto;text-align:center;white-space:nowrap}
-.ms-stages b{font-weight:var(--adt-weight-semibold);color:var(--adt-color-text-1)}
-.ms-card[data-waiting] :is(.ms-numbers,.ms-profile,.ms-stages){opacity:.4}
+.mo-stages{display:grid;gap:2px;margin:0 -8px}
+.mo-stages>div{display:grid;grid-template-columns:72px minmax(0,1fr) 40px;align-items:center;gap:12px;min-height:30px;padding:0 8px;border-radius:var(--adt-radius-control);color:var(--adt-color-text-2)}
+.mo-stages>div[data-now]{background:var(--adt-color-accent-soft);color:var(--adt-color-text-1)}
+.mo-stages i{display:block;height:6px;border-radius:var(--adt-radius-pill);background:var(--adt-color-track);overflow:hidden}
+.mo-stages b{display:block;height:100%;border-radius:inherit;background:var(--adt-color-status-idle)}
+.mo-stages>div[data-now] b{background:var(--adt-color-accent)}
+.mo-stages small{font-size:var(--adt-text-small);text-align:right;font-variant-numeric:tabular-nums}
+.ms-card[data-waiting] :is(.ms-numbers,.mo-battery,.mo-height,.mo-stages){opacity:.4}
 
 /* the composer */
-.ms-composer{position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:4px;box-sizing:border-box;max-width:1320px;margin:0 auto;padding:8px;border-radius:20px;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
+.ms-composer{position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:4px;box-sizing:border-box;max-width:1352px;margin:0 auto;padding:8px;border-radius:20px;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 .ms-field{display:flex;align-items:center;gap:12px;flex:1 1 0;min-width:0;height:62px;padding:0 14px;border:0;border-radius:var(--adt-radius-card);background:none;color:var(--adt-color-text-2);font:inherit;text-align:left;cursor:pointer;transition:background var(--adt-motion-hover)}
 .ms-field:hover,.ms-field[aria-expanded="true"]{background:var(--adt-color-surface-raised)}
 .ms[data-hand="keys"] .ms-field:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}.ms-field:focus{outline:0}
-.ms-field>span{display:grid;min-width:0}
-.ms-field small{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
-.ms-field b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:1.35;color:var(--adt-color-text-1)}
+.ms-field>span{display:grid;grid-template-rows:18px 30px;min-width:0}
+.ms-field>:is(.ms-field__more,.ms-field__part){flex:none}
+.ms-field>:is(.ms-field__more,.ms-field__part)[hidden]{display:none}
+.ms-field>.ms-field__more{min-width:46px;margin-left:auto}
+.ms-field[data-field="conditions"]>span:not([class]){display:none}
+.ms-field[data-field="conditions"]{gap:16px}.ms-field>.ms-field__part:nth-of-type(3){min-width:56px}.ms-field>.ms-field__part:nth-of-type(4){min-width:74px}.ms-field>.ms-field__part:nth-of-type(5){min-width:104px}
+.ms-field>.ms-sky.ms-sky{display:grid;place-content:center;grid-template-rows:none;flex:none;width:24px;height:24px;margin-right:-4px;color:var(--adt-color-text-1)}
+.ms-field small{font-size:var(--adt-text-meta);line-height:18px;color:var(--adt-color-text-3)}
+.ms-field b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--adt-text-title);font-weight:var(--adt-weight-semibold);line-height:30px;color:var(--adt-color-text-1)}
 .ms-field[data-empty="true"] b{color:var(--adt-color-text-3)}
 .ms-field[data-field="conditions"] b{word-break:keep-all;text-wrap:balance}
 .ms-field[aria-disabled="true"]{cursor:default}.ms-field[aria-disabled="true"]>*{opacity:.45}
 .ms-field[aria-disabled="true"]:hover{background:none}
 .ms-field.ms-field[data-wrong]{box-shadow:inset 0 0 0 2px var(--adt-color-status-danger)}
-.ms-field>.adt-icon{flex:none}
-.ms-field[data-field="craft"]{flex-grow:1.7;padding-left:8px}
-.ms-field[data-field="conditions"]{flex-grow:1.5}
+.ms-field[data-field="craft"]{flex:1 1 284px;padding-left:8px}
+.ms-field[data-field="conditions"]{flex:0 1 auto}
 .ms-field[data-aim]{box-shadow:inset 0 0 0 2px var(--ms-from)}
 .ms[data-hand="keys"] .ms-composer:has(.ms-field:focus-visible) .ms-field[data-aim]{box-shadow:none}
-.ms-control{display:grid;flex:none;gap:2px;padding:0 10px}
-.ms-control>small{padding-left:4px;font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
-.ms-field__photo{flex:none;width:84px;height:48px;object-fit:contain}
-.ms-leg{position:relative;display:flex;align-items:center;flex:2 1 0;min-width:0;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
+.ms-control{display:grid;grid-template-rows:18px 30px;flex:none;padding:0 10px}
+.ms-control>.adt-seg{align-self:center;padding:2px}.ms-control .adt-seg button{min-height:26px}
+.ms-control>small{padding-left:4px;font-size:var(--adt-text-meta);line-height:18px;color:var(--adt-color-text-3)}
+.ms-field__photo{flex:none;width:92px;height:54px;object-fit:contain}
+[data-panel="open"]>.ms-composer{right:calc(var(--adt-panel-width) + 24px)}
+[data-panel="open"]>.ms-whole,[data-panel="open"]>.ms-map>.ms-credit{right:calc(var(--adt-panel-width) + 26px)}
+/* Too narrow for both beside each other: the composer keeps the whole width and the panel ends above it. */
+@container mission (max-width:1720px){[data-panel="open"]>.ms-composer{right:12px}.ms-stage>.adt-panel{bottom:102px}.ms-map>.ms-credit{bottom:98px}.ms-stage .mo-craft>img{height:104px}.ms-card{gap:12px}.ms-card section{gap:8px}.adt-panel__body .ms-profile{height:84px}.mo-stages>div{min-height:28px}}
+.ms-leg{position:relative;display:flex;align-items:center;flex:1.2 1 344px;min-width:0;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-inset)}
 .ms-end{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:var(--ms-from);color:var(--adt-color-on-accent);font:700 12.5px var(--adt-font)}
-.ms-end[data-end="b"]{background:var(--ms-to)}
-.ms-field[data-empty="true"] .ms-end{background:var(--adt-color-track);color:var(--adt-color-text-2)}
+.ms-end[data-end="b"]{background:none;box-shadow:inset 0 0 0 2px var(--ms-from);color:var(--ms-from)}
+.ms-field[data-empty="true"] .ms-end{box-shadow:inset 0 0 0 2px var(--adt-color-track);color:var(--adt-color-text-2)}
 .ms-swap{flex:none;border-radius:50%;background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-raised)}
 .ms-clear{position:absolute;right:8px;top:50%;translate:0 -50%}
 .ms-leg:has(>.ms-clear:not([hidden])) .ms-field[data-field="to"]{padding-right:44px}
 .ms-composer>.adt-btn--primary{flex:none;margin-left:4px}
 .ms-together{position:absolute;right:0;bottom:calc(100% + 8px);display:flex;align-items:center;gap:12px;box-sizing:border-box;max-width:100%;padding:8px;border-radius:var(--adt-radius-card);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
 .ms-together .adt-input{width:180px;min-width:0}
+/* In the panel beside the map: its own section, one under the other. */
+.mo-guests>.ms-together{position:static;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:0;border-radius:0;background:none;box-shadow:none}.mo-guests>.ms-together[hidden]{display:none}
+.mo-guests .adt-input{width:100%}.mo-guests .ms-crowd{grid-column:1/-1;order:1}
 .ms-composer:has(>.ms-together:not([hidden]))>.ms-say{bottom:calc(100% + 68px)}
 .ms-say{position:absolute;left:clamp(0px,var(--at,0px),calc(100% - 200px));bottom:calc(100% + 8px);margin:0;max-width:min(460px,100%);box-sizing:border-box;padding:8px 14px;border-radius:var(--adt-radius-control);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay);color:var(--adt-color-status-danger);font-weight:var(--adt-weight-semibold)}
 .ms-say[data-end]{left:auto;right:0}.ms-say[data-tone="info"]{color:var(--adt-color-text-1)}
@@ -121,6 +183,7 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
 .ms-conditions .mx-tools__scene :is(.scene-row,.wind-setting){column-gap:var(--adt-space-2)}
 .ms-conditions .wind-setting__exact>summary{font-size:var(--adt-text-body)}
 .ms-conditions .wind-setting__number{flex:1;min-width:0}
+html:lang(ko) .ms-conditions .scene-row[data-scene-row="weather"] .scene-choices{display:flex}html:lang(ko) .ms-conditions .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 1 auto;padding-inline:4px}
 @container conditions (max-width:360px){
   .ms-conditions :is(.scene-row:not(.scene-row--number),.wind-setting){grid-template-columns:minmax(0,1fr)}
   .ms-conditions .wind-setting>:not(.scene-row-label){grid-column:1}
@@ -133,19 +196,24 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
   .ms-pin__mark{transition:transform var(--adt-motion-spring) var(--adt-spring)}
   .ms-pin{transition:opacity .2s ease}
   .ms-route.is-new{animation:ms-show .35s var(--adt-ease)}
-  .ms-card[data-on="true"]{animation:ms-in .25s var(--adt-ease)}
+  .ms-top>.ms-card[data-on="true"],.mo-route,.mo-near{animation:ms-in .25s var(--adt-ease)}
+  .mo-battery>i{transition:width var(--adt-motion-page) var(--adt-ease)}
   .ms-say{animation:ms-in .2s var(--adt-ease)}
 }
 @keyframes ms-show{from{opacity:0}}
 @keyframes ms-in{from{opacity:0;transform:translateY(6px)}}
 
 /* What the bar has is the stage's width, not the window's: a sidebar may stand open beside it. */
-@media(max-width:1440px){@container mission (min-width:1000px){.ms-field>.adt-icon{display:none}.ms-composer>.ms-field[data-field="craft"]{flex:0 1 206px}.ms-composer>.ms-field[data-field="conditions"]{flex:0 1 152px;padding:0 8px}.ms-field__photo{width:60px}
+@media(max-width:1440px){@container mission (min-width:1000px){.ms-field>.ms-sky.ms-sky{display:none}.ms-composer>.ms-field[data-field="craft"]{flex:0 1 214px;gap:8px}.ms-composer>.ms-field[data-field="conditions"]{padding:0 8px;gap:12px}.ms-field>.ms-field__more{min-width:28px}.ms-field__photo{width:60px}
   .ms-leg{flex:1 1 300px}.ms-leg .ms-field{padding:0 6px 0 10px;gap:8px}.ms-leg:has(>.ms-clear:not([hidden])) .ms-field[data-field="from"]{padding-right:22px}.ms-leg:has(>.ms-clear:not([hidden])) .ms-field[data-field="to"]{padding:0 34px 0 22px}
-  .ms-field:not(.ms-leg .ms-field) b{white-space:normal;word-break:keep-all;font-size:var(--adt-text-body);line-height:1.2}}}
+  .ms-field:not(.ms-leg .ms-field) b{font-size:var(--adt-text-body)}.ms-field>.ms-field__part{min-width:0!important}}}
 /* A middle width (an opened folding phone, a tablet, a small window with the sidebar open): two lines with room for every word,
    기체 over 조종, and the leg over 날씨 and 비행 시작. */
 @media(min-width:641px) and (min-height:501px),(min-width:981px){@container mission (max-width:999px){
+  .ms-field>.ms-field__part{display:none}.ms-field[data-field="conditions"]>span:not([class]){display:grid}.ms-field[data-field="conditions"]{gap:12px}
+  .ms-map>.ms-credit{bottom:160px}
+  .ms-top{display:flex;align-items:flex-start}.ms-top>.ms-card{width:auto;min-width:360px;padding:8px 16px}.ms-top>.ms-card :is(.mo-height,.mo-route>h3){display:none}
+  .ms-control{grid-template-rows:18px auto}.ms-control>.adt-seg{padding:3px}
   .ms-composer{display:grid;grid-template-columns:minmax(216px,auto) minmax(0,1fr) auto;gap:6px 8px}
   .ms-field{height:56px;padding:0 10px;gap:10px}
   .ms-field__photo{width:68px;height:44px}
@@ -161,17 +229,18 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
   .ms-composer>.adt-btn--primary{height:52px;margin:0}
   .ms-whole{bottom:168px}
 }
-@container mission (max-width:640px){.ms-field[data-field="conditions"]>.adt-icon{display:none}}}
+@container mission (max-width:640px){.ms-field[data-field="conditions"]>.ms-sky{display:none}}}
 /* A narrow page: the map above, the four rows and 비행 시작 under it. */
 @media(max-width:640px),(max-width:860px) and (max-height:500px){
   .ms{padding:0;gap:0}
   .ms-stage{display:flex;flex-direction:column;border-radius:0;box-shadow:none;background:var(--adt-color-bg)}
   .ms-map{position:relative;inset:auto;flex:1;min-height:0;background:var(--ms-water)}
+  .ms-map>.ms-credit{right:6px;bottom:4px}
   .ms-composer{position:relative;inset:auto;flex:none;flex-direction:column;align-items:stretch;gap:2px;width:100%;margin:0;padding:8px 12px max(12px,env(safe-area-inset-bottom));border-radius:var(--adt-radius-panel) var(--adt-radius-panel) 0 0}
   .ms-field{flex:none!important;height:48px;padding:0 10px!important;gap:12px}
-  .ms-field>.adt-icon{display:block}
+  .ms-field>.ms-field__part{display:none}.ms-field[data-field="conditions"]>span:not([class]){display:flex}
   .ms-field__photo{width:52px;height:36px}
-  .ms-field:not(.ms-leg .ms-field)>:is(.adt-icon){width:52px;box-sizing:border-box}
+  .ms-field>.ms-sky.ms-sky{display:grid;width:52px;margin:0}.ms-field[data-field="conditions"]{gap:12px}
   .ms-field>span{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
   .ms-leg{flex:none}
   .ms-leg .ms-field{flex:1 1 0!important;height:54px;gap:10px}
@@ -180,9 +249,8 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
   .ms-composer>.adt-btn--primary{width:100%;margin:6px 0 0}
   .ms-swap{min-width:44px;min-height:44px}
   .ms-whole{bottom:auto;top:12px;min-width:44px;min-height:44px}
-  .ms-card{width:calc(100vw - 24px);max-width:420px;padding:10px 14px}
-  .ms-card :is(.ms-profile,.ms-stages){display:none}
-  .ms-card h2{display:none}
+  .ms-top>.ms-card{width:calc(100vw - 24px);max-width:420px;padding:10px 14px}
+  .ms-top>.ms-card :is(.mo-height,.mo-route>h3){display:none}
   .ms-top{right:12px}
   .ms-say{left:12px;right:12px}
 }
@@ -191,14 +259,15 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
   .ms{padding:0}
   .ms-stage{display:flex;flex-direction:row;border-radius:0;box-shadow:none;background:var(--adt-color-bg)}
   .ms-map{position:relative;inset:auto;flex:1;min-width:0;height:auto}
+  .ms-map>.ms-credit{right:6px;bottom:4px}
   .ms-composer{position:relative;inset:auto;flex:none;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;width:330px;margin:0;padding:8px 12px;border-radius:0;overflow:auto}
   .ms-field{flex:none!important;height:46px;padding:0 10px!important}
   .ms-field>span{flex:1;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-  .ms-field>.adt-icon{display:block}
+  .ms-field>.ms-field__part{display:none}.ms-field[data-field="conditions"]>span:not([class]){display:flex}
   .ms-leg{flex:none}.ms-leg .ms-field{flex:1 1 0!important;gap:8px}.ms-leg .ms-field>span{display:grid;gap:0}
   .ms-field__photo{width:52px;height:34px}
   .ms-composer>.adt-btn--primary{width:100%;margin:6px 0 0}
-  .ms-card{width:320px;padding:8px 12px}.ms-card :is(.ms-profile,.ms-stages,h2){display:none}
+  .ms-top>.ms-card{width:320px;padding:8px 12px}.ms-top>.ms-card :is(.mo-height,.mo-route>h3){display:none}
   .ms-whole{bottom:12px;top:auto;right:342px}
 }
 @media(max-width:640px),(max-height:500px) and (max-width:980px){
@@ -225,5 +294,5 @@ html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
 .ms-pop[data-sheet]:is(.ms-pop--conditions,.ms-pop--control){width:auto;max-width:none}
 .ms-pop[data-sheet] :is(.scene-choices button,.adt-seg button,.adt-input,.adt-search){min-height:44px}
 /* The rows beside it leave the map little width: the numbers of the flight stand two by two. */
-@media(max-height:500px) and (max-width:980px){@container mission (max-width:680px){.ms-top{right:342px}.ms-card{width:100%}.ms-numbers{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}}}
+@media(max-height:500px) and (max-width:980px){@container mission (max-width:680px){.ms-top{right:342px}.ms-top>.ms-card{width:100%}.ms-numbers{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}}}
 @media(max-height:500px) and (max-width:980px){.ms-control{gap:8px;padding-left:10px}.ms-control .adt-seg button{min-width:52px;padding:0 10px}}

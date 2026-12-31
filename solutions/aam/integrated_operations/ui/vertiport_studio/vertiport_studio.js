@@ -211,12 +211,12 @@ export class VertiportStudio extends DesignPage{
   boardKey(event){if(this.inTerminal)this.tycoon?.key(event);else if(this.view==='plan')this.plan.onKey(event);}
   helpRows(){
     const scene=[['왼쪽 끌기','회전'],['오른쪽 끌기','이동'],['휠','확대, 축소']];
-    if(this.inTerminal)return [['시설 고르고 바닥 누르기','놓기'],['끌기','옮기기'],['R, Shift R','회전'],['Delete','지우기'],['Ctrl Z, Ctrl Y','되돌리기, 다시 하기'],
+    if(this.inTerminal)return [['시설 고르고 바닥 누르기','놓기'],['끌기','옮기기'],['R, Shift R','회전'],['Delete','삭제'],['Ctrl Z, Ctrl Y','되돌리기, 다시 하기'],
       ['Q, E','돌려 보기'],['0','전체 보기'],['왼쪽 끌기','화면 이동'],['오른쪽 끌기','회전'],['휠','확대, 축소']];
     if(this.view==='scene')return scene;
     return [['V, F, P, T','선택, FATO, 주기장, 유도로'],['누르기','고른 것 놓기'],['차례로 누르기','유도로 잇기, 빈 곳은 연결점'],['끌기','옮기기, 줄 맞춤'],
-      ['Shift 끌기','맞춤 없이 옮기기'],['방향키','1 m 이동, Shift는 5 m'],['Ctrl D','복제'],['Delete','지우기'],['Ctrl Z, Ctrl Y','되돌리기, 다시 하기'],['Ctrl S','저장'],
-      ['휠, +, −','확대, 축소'],['0','전체 보기'],['빈 곳 끌기','화면 이동'],['Space','재생, 일시정지'],['Esc','도구 끝내기']];
+      ['Shift 끌기','맞춤 없이 옮기기'],['방향키','1 m 이동, Shift는 5 m'],['Ctrl D','복제'],['Delete','삭제'],['Ctrl Z, Ctrl Y','되돌리기, 다시 하기'],['Ctrl S','저장'],
+      ['휠, +, −','확대, 축소'],['0','전체 보기'],['빈 곳 끌기','화면 이동'],['Space','재생, 일시정지'],['Esc','도구 해제']];
   }
 
   // ---- the drawing ----------------------------------------------------------------------------------------------------
@@ -417,7 +417,7 @@ export class VertiportStudio extends DesignPage{
       const before=this.result?.summary??null,{design,operations,fees}=this;
       const result=await this.api.analyze({design,operations,fees});
       if(this.disposed)return;
-      if(design!==this.design||operations!==this.operations||fees!==this.fees){this.say('실행 중 변경, 다시 실행 필요','caution');return;}
+      if(design!==this.design||operations!==this.operations||fees!==this.fees){this.say('계산 중 변경, 다시 시작 필요','caution');return;}
       Object.assign(this,{result,previous:before,stale:false,checks:result.checks});this.play.t=0;
       // Heard arriving: the chime after a long run, a short acknowledgement after one over at once (shell/sound decides).
       soundCue('ntf.done',{elapsedMs:Date.now()-started},this.document);
@@ -443,7 +443,7 @@ export class VertiportStudio extends DesignPage{
       this.doubt(result.checks),
       this.figures([{label:s.saturated?'시간당 최대':'시간당',value:number(s.movements_per_hour,1),unit:'회',tip:'이륙과 착륙 합계'},
         {label:'시간당 회전',value:number(s.turnarounds_per_hour,1),unit:'대',tip:`턴어라운드 ${duration(s.turnaround_s)}`},{label:'병목',value:limits.limiting_label,tone:'caution'}]),
-      was?this.part('지난 실행과 비교',null,this.row('시간당 이륙과 착륙',big(`${number(was.movements_per_hour,1)} → ${number(s.movements_per_hour,1)}회`)),
+      was?this.part('지난 결과와 비교',null,this.row('시간당 이륙과 착륙',big(`${number(was.movements_per_hour,1)} → ${number(s.movements_per_hour,1)}회`)),
         this.row('출발 대기',big(`${duration(was.mean_departure_wait_s)} → ${duration(s.mean_departure_wait_s)}`))):null,
       ...warnings.map(text=>h('p',{class:'dp-warn',text})),
       this.nowBox?this.part('지금',null,this.nowBox):null,

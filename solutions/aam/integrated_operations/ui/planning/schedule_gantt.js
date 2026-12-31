@@ -11,13 +11,17 @@
 // A day of two thousand flights is two thousand rectangles, which a canvas
 // draws in a frame and two thousand positioned elements do not.
 //
+// Every bar wears the colour of its seats, filled as far as its seats are taken; the line between two bars is the aircraft
+// on its stand. A moment of the day (day_time.js) stands over the rows as a line, and what flies then is lit.
+//
 // It decides nothing about the schedule. The rows and bars are worked out by
 // `ganttModel` from the flights the review was given, and that is a plain
 // function so it can be checked without a screen.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {interiorText} from '../../../../../platform/web/shell/interior_language.js';
+import {airTime, seatGroup} from './day_time.js';
 
-export const ROW_HEIGHT = 31, GROUP_HEIGHT = 36, AXIS_HEIGHT = 34, GUTTER_WIDTH = 154;
+export const ROW_HEIGHT = 32, GROUP_HEIGHT = 34, AXIS_HEIGHT = 34, GUTTER_WIDTH = 160;
 export const MIN_HOUR_PX = 24, MAX_HOUR_PX = 720;
 // A flight with no arrival yet still has to be seen: it is drawn this long,
 // dashed, so it reads as open-ended rather than as a short flight.
@@ -122,13 +126,28 @@ const TOKENS = {
   line: ['--adt-color-border', 'rgba(20,33,43,.12)'], strong: ['--adt-color-border-strong', 'rgba(20,33,43,.26)'],
   text: ['--adt-color-text-1', '#14212b'], soft: ['--adt-color-text-2', '#3f505d'], faint: ['--adt-color-text-3', '#55666f'],
   accent: ['--adt-color-accent', '#0b6fb8'], onAccent: ['--adt-color-on-accent', '#ffffff'],
-  arrival: ['--adt-color-status-ok', '#1e7b4f'], open: ['--adt-color-status-caution', '#8a5a00'],
+  seat0: ['--adt-color-seat-2', '#8a5be0'], seat1: ['--adt-color-seat-4', '#12a08c'], seat2: ['--adt-color-seat-6', '#0a66aa'], open: ['--adt-color-status-caution', '#8a5a00'],
   font: ['--adt-font', 'sans-serif'],
 };
 
+// What a flight is, beside the hand: the same on the chart and over the map. names: {portName, modelLabel}.
+export function flightTip(el, flight, names) {
+  const span = flightSpan(flight), fact = (label, value) => value && el('span', {}, el('span', {text: label}), el('b', {text: value})), battery = seconds(flight.estimated_arrival_soc_pct);
+  return [el('strong', {text: `${names.portName(flight.origin_vertiport_id)} → ${names.portName(flight.destination_vertiport_id)}`}),
+    fact('시각', `${clockText(span?.start)} ~ ${span?.resolved ? clockText(span.end) : '미정'}`), fact('기체', [flight.aircraft_id, names.modelLabel(flight)].filter(Boolean).join(', ')),
+    fact('승객', `${flight.passenger_count ?? 0}명 / ${flight.seat_capacity ?? 0}석`), fact('착륙 배터리', finite(battery) ? `${Math.round(battery)} %` : null)].filter(Boolean);
+}
+// Dark or white letters, whichever reads better on a colour.
+export function inkOn(colour) {
+  const parts = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(colour).trim()); if (!parts) return '#ffffff';
+  const [red, green, blue] = parts.slice(1).map(value => {const v = parseInt(value, 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;});
+  return .2126 * red + .7152 * green + .0722 * blue > .24 ? '#0b1620' : '#ffffff';
+}
+
 export class ScheduleGantt {
-  constructor({document = globalThis.document, portName = id => id, modelLabel = () => '', onSelect = () => {}} = {}) {
-    Object.assign(this, {document, portName, modelLabel, onSelect});
+  // onSeek(seconds): the hand on the hours at the top. onSpan(span): which part of the day is in sight, or null for all of it.
+  constructor({document = globalThis.document, portName = id => id, modelLabel = () => '', onSelect = () => {}, onSeek = null, onSpan = () => {}} = {}) {
+    Object.assign(this, {document, portName, modelLabel, onSelect, onSeek, onSpan}); this.now = null;
     this.model = ganttModel([]); this.hourPx = 0; this.fitted = true;
     this.hover = null; this.selected = null; this.frame = 0; this.colours = null; this.widths = new Map();
   }
@@ -139,11 +158,13 @@ export class ScheduleGantt {
     this.size = this.el('div', {class: 'sg-size'}, this.canvas);
     this.scroller = this.el('div', {class: 'sg-scroll', tabindex: '0', role: 'img', 'aria-label': '기체별 운항 간트 차트',
       onscroll: () => {this.hideTip(); this.request();}, onmousemove: event => this.point(event), onmouseleave: () => this.point(null),
+      onpointerdown: event => this.grip(event), onpointermove: event => {if (this.seeking) this.onSeek(this.timeAt(this.barUnder(event).x));}, onpointerup: () => {this.seeking = false;}, onpointercancel: () => {this.seeking = false;},
       onclick: event => this.pick(event), onkeydown: event => this.key(event)}, this.size);
     this.scroller.addEventListener?.('wheel', event => this.wheel(event), {passive: false});
     this.tip = this.el('div', {class: 'sg-tip', role: 'tooltip', hidden: ''});
     this.tip.hidden = true;
-    this.root = this.el('div', {class: 'sg'}, this.scroller, this.tip);
+    this.line = this.el('div', {class: 'sg-now', 'aria-hidden': 'true'}, this.el('b', {})); this.line.hidden = true;
+    this.root = this.el('div', {class: 'sg'}, this.scroller, this.line, this.tip);
     const view = this.document.defaultView ?? globalThis;
     if (view.ResizeObserver) {this.resizes = new view.ResizeObserver(() => this.layout()); this.resizes.observe(this.scroller);}
     // The chart is painted, not styled: a theme change has to be heard, or the
@@ -187,6 +208,25 @@ export class ScheduleGantt {
       style.height = `${Math.ceil(AXIS_HEIGHT + this.model.height + PAD_BOTTOM)}px`;
     }
     this.request();
+  }
+  // ---- the moment of the day -------------------------------------------------
+  setMoment(time, playing = false) {
+    this.now = time; if (!this.scroller) return;
+    // A day that plays is followed where only a part of it is in sight.
+    const {width} = this.viewport(), x = this.xOf(time);
+    if (playing && !this.fitted && width && (x > width - 24 || x < GUTTER_WIDTH)) this.scroller.scrollLeft = Math.max(0, (time - this.model.start) / HOUR * this.hourPx - (width - GUTTER_WIDTH) * .12);
+    this.standLine();
+    const minute = Math.floor(time / 60); if (this.minute !== minute) {this.minute = minute; this.request();}
+  }
+  standLine() {
+    const {line} = this; if (!line) return;
+    const {width} = this.viewport(), x = this.now === null ? -1 : this.xOf(this.now); line.hidden = !this.model.rows.length || x < GUTTER_WIDTH - 1 || x > width;
+    if (line.hidden || !line.style) return;
+    line.style.transform = `translateX(${x.toFixed(1)}px)`; const text = clockText(this.now); if (line.firstChild.textContent !== text) line.firstChild.textContent = text;
+  }
+  grip(event) {
+    const {x, y} = this.barUnder(event); if (event.button || !this.onSeek || y >= AXIS_HEIGHT || x < GUTTER_WIDTH) return;
+    this.scroller.setPointerCapture?.(event.pointerId); this.seeking = true; this.onSeek(this.timeAt(x));
   }
   fit() {this.fitted = true; this.layout();}
   // Zooming keeps the moment under `anchorX` (the pointer, or the middle of
@@ -235,13 +275,7 @@ export class ScheduleGantt {
     if (hit.bar !== this.hover) {this.hover = hit.bar; this.request();}
     if (this.scroller.style) this.scroller.style.cursor = hit.bar ? 'pointer' : '';
     if (!hit.bar) {this.tip.hidden = true; return;}
-    const f = hit.bar.flight;
-    const model = this.modelLabel(f);
-    this.tip.replaceChildren(
-      this.el('strong', {text: `${f.flight_plan_id}, ${f.aircraft_id}`}),
-      ...(model ? [this.el('span', {text: model})] : []),
-      this.el('span', {text: `${this.portName(f.origin_vertiport_id)} → ${this.portName(f.destination_vertiport_id)}`}),
-      this.el('span', {text: `${clockText(hit.bar.start)} – ${hit.bar.resolved ? clockText(hit.bar.end) : '도착 미정'}, ${f.passenger_count ?? 0}명 / ${f.seat_capacity ?? 0}석`}));
+    this.tip.replaceChildren(...flightTip(this.el.bind(this), hit.bar.flight, this));
     this.tip.hidden = false;
     const {width, height} = this.viewport(), tipWidth = this.tip.offsetWidth || 220, tipHeight = this.tip.offsetHeight || 64;
     if (this.tip.style) {
@@ -250,7 +284,7 @@ export class ScheduleGantt {
     }
   }
   pick(event) {
-    const {bar} = this.barUnder(event);
+    const {bar, y} = this.barUnder(event); if (y < AXIS_HEIGHT) return;
     this.select(bar && bar === this.selected ? null : bar);
   }
   select(bar) {
@@ -350,7 +384,7 @@ export class ScheduleGantt {
       context.beginPath(); context.moveTo(x, AXIS_HEIGHT); context.lineTo(x, height); context.stroke();
     }
     context.globalAlpha = 1;
-    context.font = `600 11px ${c.font}`;
+    this.air = this.now === null ? null : flight => {const air = airTime(flight); return Boolean(air) && this.now >= air[0] && this.now < air[1];};
     for (let index = firstRow; index < rows.length; index++) {
       const row = rows[index], y = AXIS_HEIGHT + row.top - scrollTop;
       if (y > height) break;
@@ -361,6 +395,11 @@ export class ScheduleGantt {
       context.strokeStyle = c.line; context.globalAlpha = .5;
       context.beginPath(); context.moveTo(GUTTER_WIDTH, Math.round(y + row.height) - .5); context.lineTo(width, Math.round(y + row.height) - .5); context.stroke();
       context.globalAlpha = 1;
+      // On its stand between two flights.
+      const middle = Math.round(y + row.height / 2) - .5, tone = c['seat' + seatGroup(row.seats)];
+      context.strokeStyle = tone; context.globalAlpha = .4; context.beginPath();
+      row.bars.forEach((bar, at) => {const after = row.bars[at + 1]; if (!after || after.start < fromTime || bar.end > toTime) return; context.moveTo(this.xOf(bar.end) + 2, middle); context.lineTo(this.xOf(after.start) - 3, middle);});
+      context.stroke(); context.globalAlpha = 1;
       for (const bar of row.bars) {
         if (bar.end < fromTime) continue;
         if (bar.start > toTime) break;
@@ -379,19 +418,19 @@ export class ScheduleGantt {
       if (row.kind === 'group') {
         context.fillStyle = c.band; context.fillRect(0, y, GUTTER_WIDTH, row.height);
         context.textAlign = 'left';
-        context.fillStyle = c.text; context.font = `600 12px ${c.font}`;
-        const label=interiorText(row.label),stats=interiorText(`기체 ${row.aircraft}대, 비행 ${row.flights}편`);
-        const room=GUTTER_WIDTH-20;
-        context.fillText(label,12,middle-6,room);
-        context.fillStyle = c.soft; context.font = `500 11px ${c.font}`;
-        context.fillText(stats,12,middle+7,room);
+        context.fillStyle = c.text; context.font = `600 13px ${c.font}`;
+        const label = interiorText(row.label), room = GUTTER_WIDTH - 32 - Math.min(78, this.textWidth(context, label)); context.fillText(label, 12, middle, 78);
+        // As much beside the name as there is room for.
+        context.fillStyle = c.soft; context.font = `500 12px ${c.font}`; context.textAlign = 'right';
+        const stats = [`${row.aircraft}대, ${row.flights}편`, `${row.flights}편`].map(text => interiorText(text)).find(text => this.textWidth(context, text) <= room); if (stats) context.fillText(stats, GUTTER_WIDTH - 10, middle);
         continue;
       }
-      const focused=row.bars.includes(this.selected)||row.bars.includes(this.hover);
-      if(focused){context.fillStyle=c.accent;context.fillRect(0,y+4,3,row.height-8);}
-      context.fillStyle=focused?c.accent:c.text;
-      context.font = `500 11px ${c.font}`; context.textAlign = 'left';
-      context.fillText(String(row.id), 12, middle,GUTTER_WIDTH-60);
+      const focused = row.bars.includes(this.selected) || row.bars.includes(this.hover);
+      if (focused) {context.fillStyle = c.accent; context.globalAlpha = .09; context.fillRect(0, y, GUTTER_WIDTH, row.height); context.globalAlpha = 1;}
+      context.fillStyle = c['seat' + seatGroup(row.seats)]; context.beginPath(); context.arc(17, middle, 4, 0, Math.PI * 2); context.fill();
+      context.fillStyle = focused ? c.accent : c.text;
+      context.font = `500 12px ${c.font}`; context.textAlign = 'left';
+      context.fillText(String(row.id), 28, middle, GUTTER_WIDTH - 74);
       if (row.seats) {context.fillStyle = c.faint; context.textAlign = 'right'; context.fillText(interiorText(`${row.seats}석`), GUTTER_WIDTH - 10, middle);}
     }
     context.restore();
@@ -402,7 +441,7 @@ export class ScheduleGantt {
     context.fillStyle = c.ground; context.fillRect(0, 0, width, AXIS_HEIGHT);
     context.save();
     context.beginPath(); context.rect(GUTTER_WIDTH, 0, width - GUTTER_WIDTH, AXIS_HEIGHT); context.clip();
-    context.font = `500 11px ${c.font}`; context.textAlign = 'left';
+    context.font = `500 12px ${c.font}`; context.textAlign = 'left';
     let nextLabel = GUTTER_WIDTH;
     for (let time = Math.ceil(Math.max(start, fromTime - step) / step) * step; time <= Math.min(end, toTime); time += step) {
       const x = this.xOf(time), whole = time % HOUR === 0;
@@ -416,39 +455,33 @@ export class ScheduleGantt {
       nextLabel = right + 8;
     }
     context.restore();
-    context.fillStyle = c.soft; context.font = `500 11px ${c.font}`; context.textAlign = 'left';
-    context.fillText(interiorText('기체 / 좌석'), 12, AXIS_HEIGHT / 2);
+    context.fillStyle = c.soft; context.font = `500 12px ${c.font}`; context.textAlign = 'left';
+    context.fillText(interiorText('기체'), 12, AXIS_HEIGHT / 2); context.textAlign = 'right'; context.fillText(interiorText('좌석'), GUTTER_WIDTH - 10, AXIS_HEIGHT / 2); context.textAlign = 'left';
     context.strokeStyle = c.strong; context.beginPath();
     context.moveTo(0, AXIS_HEIGHT - .5); context.lineTo(width, AXIS_HEIGHT - .5); context.stroke();
+    this.standLine(); this.onSpan(this.fitted ? null : [Math.max(start, fromTime), Math.min(end, toTime)]);
   }
   drawBar(context, c, bar, rowTop) {
     const x = this.xOf(bar.start), right = this.xOf(bar.end);
     const width = Math.max(2, right - x - 1), y = rowTop + BAR_INSET, height = ROW_HEIGHT - BAR_INSET * 2;
     const active = bar === this.selected || bar === this.hover;
-    const colour = !bar.resolved ? c.open : bar.role === 'arrival' ? c.arrival : c.accent;
-    // A lightly tinted block keeps a dense day legible. Its leading edge
-    // marks departure and stays visible even when the name will not fit.
-    context.globalAlpha=bar.role ? (active ? 1 : width<24 ? .8 : .24) : .09;
-    context.fillStyle=colour;
-    const radius=Math.min(4,width/2);
-    context.beginPath();
-    if(context.roundRect)context.roundRect(x,y,width,height,radius);else context.rect(x,y,width,height);
-    context.fill();
-    if(bar.role&&!active&&width>=24){
-      context.globalAlpha=1;
-      context.fillRect(x,y+2,3,height-4);
+    const f = bar.flight, colour = bar.resolved ? c['seat' + seatGroup(f.seat_capacity)] : c.open, lit = Boolean(bar.role) && (active || this.air?.(f));
+    const radius = Math.min(5, width / 2), shape = wide => {context.beginPath(); if (context.roundRect) context.roundRect(x, y, wide, height, radius); else context.rect(x, y, wide, height); context.fill();};
+    // Pale for the seats there are, stronger as far as they are taken; what is in the air at this moment is lit whole.
+    context.fillStyle = colour; context.globalAlpha = !bar.role ? .1 : lit ? 1 : width < 24 ? .6 : .2; shape(width);
+    if (bar.role && !lit && width >= 24) {
+      const load = f.seat_capacity ? Math.min(1, (f.passenger_count ?? 0) / f.seat_capacity) : 0;
+      if (load > 0) {context.save(); context.beginPath(); context.rect(x, y, width * load, height); context.clip(); context.globalAlpha = .28; shape(width); context.restore();}
+      // Seen from one vertiport: the strong edge is where the flight touches it.
+      if (bar.role !== 'any') {context.globalAlpha = 1; context.fillRect(bar.role === 'arrival' ? x + width - 3 : x, y + 2, 3, height - 4);}
     }
-    if(bar.role&&width>=24){
-      const f=bar.flight;
-      const from=interiorText(this.portName(f.origin_vertiport_id)),to=interiorText(this.portName(f.destination_vertiport_id));
-      const short=bar.role==='arrival'?from:to;
-      const labels=[`${from} → ${to}`,bar.role==='arrival'?`${from} →`:`→ ${to}`,short];
-      context.font=`600 11px ${c.font}`;
-      const text=labels.find(label=>this.textWidth(context,label)<=width-9);
-      if(text){
-        context.fillStyle=active?c.onAccent:c.text;context.textAlign='center';context.globalAlpha=1;
-        context.fillText(text,x+width/2+1,y+height/2+.5);
-        context.textAlign='left';
+    if (bar.role && width >= 24) {
+      const from = interiorText(this.portName(f.origin_vertiport_id)), to = interiorText(this.portName(f.destination_vertiport_id));
+      context.font = `600 12px ${c.font}`;
+      const text = [`${from} → ${to}`, bar.role === 'arrival' ? from : to].find(label => this.textWidth(context, label) <= width - 10);
+      if (text) {
+        context.fillStyle = lit ? inkOn(colour) : c.text; context.textAlign = 'center'; context.globalAlpha = 1;
+        context.fillText(text, x + width / 2, y + height / 2 + .5); context.textAlign = 'left';
       }
     }
     context.globalAlpha = 1;

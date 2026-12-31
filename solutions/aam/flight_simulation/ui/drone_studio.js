@@ -2316,7 +2316,7 @@ export class DroneStudio {
       media.src = item.url;
       if (item.kind === 'video') media.controls = true;
       else media.alt = this.text('비행 사진', 'Flight photo');
-      const download = this.el('a', 'adt-btn adt-btn--s', this.text('내려받기', 'Download'));
+      const download = this.el('a', 'adt-btn adt-btn--s', this.text('내보내기', 'Export'));
       download.href = item.url; download.download = item.name;
       const caption = this.el('div', 'drs-media-caption');
       caption.append(this.el('span', null, elapsed(item.time) + ', ' + num(item.altitude) + ' m, ' +

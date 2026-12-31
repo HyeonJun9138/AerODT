@@ -56,6 +56,13 @@
   /* Fields and choices: a sunken field, a track with a raised thumb */
   --adt-color-field:rgba(5,10,14,.38);
   --adt-color-field-border:rgba(233,241,245,.22);
+  /* The seats of an aircraft (2, 4, 6), wherever a day is counted by them: told apart also with weak colour vision. */
+  --adt-color-seat-2:#8459d8;
+  --adt-color-seat-4:#32b487;
+  --adt-color-seat-6:#499fe3;
+  --adt-color-on-seat-2:#ffffff;
+  --adt-color-on-seat-4:#0b1620;
+  --adt-color-on-seat-6:#0b1620;
   --adt-color-track:rgba(233,241,245,.09);
   --adt-color-thumb:#3a4a56;
   /* The down arrow of a list to choose from, in the colour of the quiet text */
@@ -184,6 +191,12 @@
   --adt-color-danger-soft:color-mix(in srgb,var(--adt-color-status-danger) 10%,transparent);
   --adt-color-field:#ffffff;
   --adt-color-field-border:rgba(20,33,43,.2);
+  --adt-color-seat-2:#8a5be0;
+  --adt-color-seat-4:#12a08c;
+  --adt-color-seat-6:#0a66aa;
+  --adt-color-on-seat-2:#ffffff;
+  --adt-color-on-seat-4:#0b1620;
+  --adt-color-on-seat-6:#ffffff;
   --adt-color-track:rgba(20,33,43,.075);
   --adt-color-thumb:#ffffff;
   --adt-arrow-down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235d6d79' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E");

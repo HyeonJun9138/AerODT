@@ -1,0 +1,19 @@
+{
+  "shore_streets_buildings": {
+    "attribution": "© OpenStreetMap contributors, via Geofabrik",
+    "copyright": "https://www.openstreetmap.org/copyright",
+    "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "derived_from": [
+      "models/visual_assets/environment/water",
+      "models/visual_assets/environment/street_lights"
+    ]
+  },
+  "heights": {
+    "seoul": "SRTM (public domain)",
+    "ulsan": "FABDEM V1-2, University of Bristol and Fathom, CC BY-NC-SA 4.0"
+  },
+  "tools": [
+    "tools/visual_assets/render_operations_map.py",
+    "tools/visual_assets/build_mission_land.py"
+  ]
+}

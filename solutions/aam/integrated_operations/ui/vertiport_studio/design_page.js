@@ -1,5 +1,5 @@
 // What the two design pages (버티포트, 항로) share, so that both are used the same way (DESIGN.md v3):
-//   the bar     the document ▾ (what can be opened, drawn small, and the file rows), the steps, the state (저장, 점검), 시뮬레이션 실행
+//   the bar     the document ▾ (what can be opened, drawn small, and the file rows), the steps, the state (저장, 점검), 시뮬레이션 시작
 //   the stage   the drawing, its choice (도면, 3D) at the upper left, the tools under it, the map tools at the lower right
 //   the panel   what is chosen, or the whole; the conditions; the results
 //   the strip   the replay, at the foot
@@ -103,7 +103,7 @@ export class DesignPage extends StudioKit{
     if(!this.bar||!this.panel)return;
     const name=this.documentName,undo=this.undoState(),ready=this.hasResult;
     if(this.shownName!==name){this.shownName=name;this.bar.set({doc:{label:name,title:'열기와 파일',open:anchor=>this.openDocuments(anchor)}});}
-    const reason='실행 뒤 표시';
+    const reason='시뮬레이션 뒤 표시';
     this.bar.set({
       views:{kind:'steps',label:'작업 단계',value:this.step,onChange:id=>this.setStep(id),
         items:this.steps.map(step=>step.id==='result'&&!ready?{...step,disabled:true,reason}:step)},
@@ -112,7 +112,7 @@ export class DesignPage extends StudioKit{
         {id:'redo',icon:'redo',folds:true,label:'다시 하기',value:'Ctrl Y',press:undo.forward,disabled:!undo.redo,reason:'다시 할 변경 없음'},
         ...stageTools({panel:{label:this.panelName,pressed:this.panel.isOpen,press:()=>this.panel.toggle()}})],
       menu:()=>moreRows({rows:[{icon:'focus',label:'전체 보기',hint:'0',press:()=>this.viewed?.()?.fit?.()}],help:()=>this.openHelp(),document:this.document}),
-      primary:{label:ready?'다시 실행':'시뮬레이션 실행',short:'실행',icon:'start',busy:this.running,press:()=>void this.run()},
+      primary:{label:ready?'다시 시작':'시뮬레이션 시작',short:'시작',icon:'start',busy:this.running,press:()=>void this.run()},
     });
     if(!this.stateShown){this.stateShown=true;this.bar.set({state:this.state});}
     this.staleChip.hidden=!(ready&&this.stale);this.paintSaved();
@@ -146,8 +146,8 @@ export class DesignPage extends StudioKit{
   }
   // A run that could not be made names its reasons where they are listed, each with the way to its place.
   runFailed(error){
-    if(!(this.checkList()??[]).some(item=>item.level==='error')){this.fail('실행 실패',error);return;}
-    this.say('실행 실패','caution');this.openChecks();
+    if(!(this.checkList()??[]).some(item=>item.level==='error')){this.fail('시뮬레이션 실패',error);return;}
+    this.say('시뮬레이션 실패','caution');this.openChecks();
   }
   // A word about what just happened. A failure stays until the next word; the rest pass by themselves.
   say(text,level='',tip=text){

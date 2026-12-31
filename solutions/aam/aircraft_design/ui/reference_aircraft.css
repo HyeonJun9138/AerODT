@@ -47,8 +47,9 @@
 .fd-body .fs-choice select,.fd-body .fs-field input{width:100%}
 .fd-body .fs-many{border:0;width:28px;height:28px;border-radius:var(--adt-radius-tag)}
 .fd-body .fs-number{position:relative;display:flex;align-items:center;gap:6px}
-.fd-body .fs-number input{flex:1;min-width:0;text-align:right}
-.fd-body .fs-number__unit{min-width:26px;color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
+.fd-body .fs-number input{flex:1;min-width:0;padding-right:44px;text-align:right}
+/* The unit stands inside the field, so that every field of the panel ends on one line. */
+.fd-body .fs-number__unit{position:absolute;right:12px;top:50%;translate:0 -50%;pointer-events:none;color:var(--adt-color-text-3);font-size:var(--adt-text-small)}
 .fd-body .fs-number__note:empty{display:none}
 .fd-body .fs-number__note{font-size:var(--adt-text-small);color:var(--adt-color-text-3)}
 .fd-body .fs-number__note[data-error=true]{color:var(--adt-color-status-danger)}

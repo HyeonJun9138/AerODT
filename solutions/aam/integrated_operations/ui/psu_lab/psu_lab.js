@@ -120,7 +120,7 @@ export class PsuLab{
     this.speedButton=button(d,{label:'300×',kind:'bare',size:'s',title:'재생 속도',press:node=>this.openSpeeds(node?.currentTarget??this.speedButton)});
     this.dayButton=button(d,{label:'하루 전체',kind:'soft',size:'s',press:()=>this.wholeDay()});this.dayButton.hidden=true;
     this.strip.add(this.playButton,this.clockNode,h('div',{class:'pl-scrub'},this.curve,this.slider,h('div',{class:'pl-scrub__ends'},this.from,this.to)),this.speedButton,this.dayButton);
-    this.panel=sidePanel(d,this.labStage,{title:'설정',tabs:[{id:'rules',label:'처리 규칙'},{id:'traffic',label:'조건'},{id:'result',label:'결과'}],value:'rules',open:this.wide,
+    this.panel=sidePanel(d,this.labStage,{title:'규칙 설정',tabs:[{id:'rules',label:'처리 규칙'},{id:'traffic',label:'조건'},{id:'result',label:'결과'}],value:'rules',open:this.wide,
       onTab:id=>{this.tab=id;this.renderPanel();},onToggle:()=>this.paintBar()});
     this.editor=new RuleEditor({lab:this,host:this.panel.body});
     // On the document: a pressed button that is gone after its change must not take the keys with it.
@@ -140,7 +140,7 @@ export class PsuLab{
     this.bar.set({
       views:{kind:'tabs',label:'화면',value:this.view,items:[{id:'applied',label:'적용 규칙'},{id:'lab',label:'규칙 실험'}],onChange:id=>{this.showView(id);}},
       doc:lab&&this.book?{label:this.bookName(this.book),title:'실험안',open:node=>this.openTrial(node)}:null,
-      tools:stageTools({say,panel:panel?{label:'설정',pressed:panel.isOpen,press:()=>panel.toggle()}:null}),
+      tools:stageTools({say,panel:panel?{label:'규칙 설정',pressed:panel.isOpen,press:()=>panel.toggle()}:null}),
       menu:()=>moreRows({say,document:this.document,help:()=>this.showHelp(),rows:lab?[
         {icon:'undo',label:'되돌리기',hint:'Ctrl Z',disabled:!this.history?.canUndo,reason:'되돌릴 변경 없음',press:()=>this.step(-1)},
         {icon:'redo',label:'다시 하기',hint:'Ctrl Y',disabled:!this.history?.canRedo,reason:'다시 할 변경 없음',press:()=>this.step(1)}]:[

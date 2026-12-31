@@ -200,7 +200,7 @@ export class CommStudio {
     const window=dialogWindow(this.document,{title:'도움말',width:'420px',onClose:()=>window.root.remove?.()});
     const rows=this.view==='globe'?[['회전','끌기'],['확대, 축소','휠'],['기울이기','Ctrl + 끌기']]:
       [['수신 지점 선택','지도 누르기'],['기지국 이동','끌기'],['지도 이동','끌기, 방향키'],['확대, 축소','휠, + −'],['전체 보기','0'],
-        ['되돌리기, 다시 하기','Ctrl + Z, Ctrl + Y'],['기지국 삭제','Delete'],['도구 끝내기','Esc']];
+        ['되돌리기, 다시 하기','Ctrl + Z, Ctrl + Y'],['기지국 삭제','Delete'],['도구 해제','Esc']];
     window.body.append(this.h('dl',{class:'adt-kv cs-help'},...rows.flatMap(([what,how])=>[this.h('dt',{text:what}),this.h('dd',{text:how})])));
     window.open();
   }
@@ -688,7 +688,7 @@ export class CommStudio {
     const options=list=>[{value:'',label:'선택'},...list.map(port=>({value:port.id,label:port.name}))];
     const from=picker(d,{label:'출발',value:pair.from??'',options:options(ports),onChange:id=>void this.chooseRoute(id,this.pair?.to??'')});
     const to=picker(d,{label:'도착',value:pair.to??'',options:options(pair.from?ports.filter(port=>port.id!==pair.from&&this.routes.reaches(pair.from,port.id)):ports),onChange:id=>void this.chooseRoute(this.pair?.from??'',id)});
-    const clear=points.length?button(d,{label:'항로 지우기',icon:'trash',kind:'bare',size:'s',iconOnly:true,press:()=>{this.pair=null;this.drawing=[];this.set({route:[]});}}):null;
+    const clear=points.length?button(d,{label:'항로 삭제',icon:'trash',kind:'bare',size:'s',iconOnly:true,press:()=>{this.pair=null;this.drawing=[];this.set({route:[]});}}):null;
     return [this.section(null,null,from.root,to.root),
       this.section('항로 수신',clear,points.length?null:empty(d,'항로 없음',{label:'항로 그리기',icon:'route',press:()=>this.setTool('route')})),this.results];
   }

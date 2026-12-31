@@ -228,5 +228,17 @@
   "시뮬레이션 실행": "Run simulation",
   "{} (에어택시), {}": "{} (Air taxi), {}",
   "{} ({}), 착륙 대기": "{} ({}), Holding to land",
-  "문제 {}건, 결과 참고용": "Issues: {}, results for reference only"
+  "문제 {}건, 결과 참고용": "Issues: {}, results for reference only",
+  "다시 시작": "Start again",
+  "시뮬레이션 뒤 표시": "After a simulation",
+  "시뮬레이션 실패": "Simulation failed",
+  "계산 중 변경, 다시 시작 필요": "Changed during the run, start again",
+  "지난 결과와 비교": "Against the last result",
+  "도구 해제": "Release tool",
+  "항로 삭제": "Delete route",
+  "전체 화면 종료": "Exit full screen",
+  "지점 추가 종료": "Stop adding points",
+  "운항 설정 기본값": "Default settings",
+  "버티포트, 운항 시간, 수요, 기체 구성 변경": "Vertiports, hours, demand and fleet change",
+  "규칙 설정": "Rule settings"
 }

@@ -276,7 +276,7 @@ export class RoutePanel {
     this.status.querySelector('#route-mode-text').textContent = text;
     this.status.setAttribute('title', [MODES[mode].hint, this.status.getAttribute('data-help')].filter(Boolean).join('\n'));
     this.addButton?.setAttribute('aria-pressed', String(this.adding));
-    if (this.addButton) this.addButton.textContent = this.adding ? '지점 추가 끝내기' : '지점 추가';
+    if (this.addButton) this.addButton.textContent = this.adding ? '지점 추가 종료' : '지점 추가';
     if (this.clearButton) this.clearButton.hidden = !this.selected;
   }
   showSummary() {

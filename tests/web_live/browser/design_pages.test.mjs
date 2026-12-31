@@ -93,7 +93,7 @@ test('one bar: the document, three steps, the state and one blue 실행; nothing
 test('the tool of the panel has the word of the panel it opens, and the blue button says what it runs',()=>{
   for(const [{s},whole,second] of [[vertiport(),'배치','운영 조건'],[routes(),'항로망','교통']]){
     const tool=()=>s.bar.tool('panel').textContent,head=()=>s.panel.root.querySelector('.adt-panel__title').textContent;
-    assert.deepEqual([tool(),head(),s.bar.parts.primary.label,s.bar.parts.primary.short],[whole,whole,'시뮬레이션 실행','실행']);
+    assert.deepEqual([tool(),head(),s.bar.parts.primary.label,s.bar.parts.primary.short],[whole,whole,'시뮬레이션 시작','시작']);
     s.setStep('operate');assert.equal(tool(),second);
     s.destroy();
   }
@@ -129,13 +129,13 @@ test('a run opens 결과 with its arrival heard; a change makes it 지난 결과
   const done=events.find(event=>event.kind==='ntf.done');
   assert.ok(done.elapsedMs>=0&&done.elapsedMs<3000);assert.equal(s.step,'result');
   assert.equal(s.notice.textContent,'',s.notice.title);
-  assert.deepEqual([s.staleChip.hidden,s.strip.root.hidden,s.bar.main?.textContent??'다시 실행'],[true,false,'다시 실행']);
+  assert.deepEqual([s.staleChip.hidden,s.strip.root.hidden,s.bar.main?.textContent??'다시 시작'],[true,false,'다시 시작']);
   // Its pads are counted per second from here: play and pause are heard as a switch.
   s.setStep('operate');s.setOps({landing_s:70});
   assert.deepEqual([s.staleChip.hidden,s.staleChip.textContent],[false,'지난 결과']);
   events.length=0;run=async()=>{s.operations={...s.operations};return answer();};await s.run();
   assert.equal(events.some(event=>event.kind==='ntf.done'),false,'the conditions changed under it');
-  run=async()=>{throw new Error('x');};await s.run();assert.equal(events.some(event=>event.kind==='ntf.done'),false);assert.match(s.notice.textContent,/실행 실패/);
+  run=async()=>{throw new Error('x');};await s.run();assert.equal(events.some(event=>event.kind==='ntf.done'),false);assert.match(s.notice.textContent,/시뮬레이션 실패/);
   s.destroy();
 });
 
@@ -265,7 +265,7 @@ test('what the hand draws stays where it is: no fitting by itself after the firs
 });
 test('a run that cannot be made says so shortly, and the word goes with the next change',()=>{
   const {s}=vertiport();s.checks=[{level:'error',message:'주기장이 없습니다',ids:[]}];let opened=0;s.openChecks=()=>{opened++;};
-  s.runFailed(new Error('x'));assert.equal(opened,1);assert.equal(s.notice.textContent,'실행 실패');
+  s.runFailed(new Error('x'));assert.equal(opened,1);assert.equal(s.notice.textContent,'시뮬레이션 실패');
   s.checks=[];s.runFailed(new Error('x'));assert.equal(s.notice.dataset.tone,'danger');s.touch();assert.equal(s.notice.hidden,true);
 });
 test('networks far apart are looked at one by one, the largest first',()=>{

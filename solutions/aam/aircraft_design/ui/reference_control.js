@@ -163,7 +163,7 @@ export class ReferenceControl extends StepPage{
   plain(){
     this.clear();const {t}=this;
     this.pane.dataset.count='1';
-    this.pane.replaceChildren(empty(this.desk.document,t('시험 비행 기록 없음','No test flight yet'),{label:t('검증 비행 열기','Open verification'),icon:'forward',press:()=>void this.twin.room.go('check')}));
+    this.pane.replaceChildren(empty(this.desk.document,t('시험 비행 기록 없음','No test flight yet'),{label:t('검증 비행','Verification'),icon:'forward',press:()=>void this.twin.room.go('check')}));
   }
   plot(){
     this.clear();

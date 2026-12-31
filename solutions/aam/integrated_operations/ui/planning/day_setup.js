@@ -3,12 +3,12 @@
 import {buildElement, buildSvg, updateReadout} from '../../../../../platform/web/dom_builder.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
 import {ask, button, empty, enable, line, number, picker, segmented, slider} from '../../../../../platform/web/design_system/parts.js';
-import {FILL_MODES, SEAT_CLASSES, fitMix, moveShare, operatingMinutes, outsideRange, sharesOf} from '../../../../../platform/web/demand_setup.js';
+import {FILL_MODES, SEAT_CLASSES, fitMix, fleetRows, operatingMinutes, outsideRange, sharesOf} from '../../../../../platform/web/demand_setup.js';
 
 const PICTURE = '/visual-assets/aircraft/civilian/';
 // What flies with each cabin (models/aam_fleet.py decides between those of the same number of seats).
 export const CABINS = {seat2: {name: '에어택시', picture: PICTURE + 'projectairsim_airtaxi/practice.webp'},
-  seat4: {name: 'KP-2A, Joby S4 등', picture: PICTURE + 'kp2a/practice.webp'}, seat6: {name: 'AMVLab 등', picture: PICTURE + 'amvlab_evtol/practice.webp'}};
+  seat4: {name: 'KP-2A, Joby S4, X-57', picture: PICTURE + 'kp2a/practice.webp'}, seat6: {name: 'AMVLab, 개념 기체', picture: PICTURE + 'amvlab_evtol/practice.webp'}};
 const OWN = '*';
 const HALF = 30, DAY = 24 * 60;
 const minutesOf = text => {const [h, m] = String(text ?? '').split(':').map(Number); return h * 60 + (m || 0);};
@@ -18,26 +18,34 @@ const PLANNING = [['fato_headway_s', '같은 FATO 사용 간격'], ['arrival_ent
   ['native_air_allowance_s', '비행 시간 여유'], ['turnaround_recovery_s', '다음 비행 전 여유']];
 const PHASES = [['gate_out', '출발 지상 이동'], ['takeoff', '이륙'], ['climb', '상승'], ['descent', '강하'], ['landing', '착륙'], ['gate_in', '도착 지상 이동']];
 
-// The demand over the day as a quiet area, the hours of service lit, with a handle at each end.
+// The demand over the day as a quiet area, the hours of service lit as high as the demand that is asked for, with a handle
+// at each end.
 export class HoursCurve {
   constructor(document, {onChange}) {
     Object.assign(this, {document, onChange});
-    const e = buildElement.bind(null, document), W = 288, H = 44;
+    const e = buildElement.bind(null, document), W = 288, H = 88;
     this.size = {W, H};
     this.back = buildSvg(document, 'path', {class: 'day-curve__back'}); this.lit = buildSvg(document, 'path', {class: 'day-curve__lit'});
     this.clip = buildSvg(document, 'rect', {y: 0, height: H});
     const id = 'day-hours-' + Math.random().toString(36).slice(2, 7);
-    this.lit.setAttribute('clip-path', `url(#${id})`);
     const picture = buildSvg(document, 'svg', {viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', 'aria-hidden': 'true'},
-      buildSvg(document, 'clipPath', {id}, this.clip), this.back, this.lit);
+      buildSvg(document, 'clipPath', {id}, this.clip), this.back, buildSvg(document, 'g', {'clip-path': `url(#${id})`}, this.lit));
+    this.tip = e('span', {class: 'day-curve__tip', role: 'status'}); this.tip.hidden = true;
     const end = (label, name) => {
       const input = e('input', {type: 'range', class: 'adt-range--own', min: '0', max: String(DAY - HALF), step: String(HALF), 'aria-label': label, 'data-end': name});
       input.oninput = () => this.moved(name); input.onchange = () => this.onChange({start: clock(Number(this.start.value)), end: clock(Number(this.end.value))});
       return input;
     };
     this.start = end('운항 시작 시각', 'start'); this.end = end('운항 종료 시각', 'end');
-    this.root = e('div', {class: 'day-curve'}, picture, this.start, this.end,
+    this.root = e('div', {class: 'day-curve'}, picture, this.start, this.end, this.tip,
       e('div', {class: 'day-curve__hours', 'aria-hidden': 'true'}, ...[0, 6, 12, 18, 24].map(hour => e('span', {text: String(hour).padStart(2, '0')}))));
+    this.root.onpointermove = event => this.point(event); this.root.onpointerleave = () => this.point(null);
+  }
+  // What part of the day's demand the hour under the hand has.
+  point(event) {
+    const box = event && this.root.getBoundingClientRect(), share = box ? (event.clientX - box.left) / box.width : -1; this.tip.hidden = !(share >= 0 && share < 1) || !this.values; if (this.tip.hidden) return;
+    const hour = Math.floor(share * 24), sum = this.values.reduce((all, value) => all + value, 0) || 1; updateReadout(this.tip, `${String(hour).padStart(2, '0')}시, 하루 수요의 ${(this.values[hour] / sum * 100).toFixed(1)} %`);
+    this.tip.style.left = `calc(${(share * 100).toFixed(1)}% - ${Math.round(share * (this.tip.offsetWidth || 120))}px)`;
   }
   // The two ends never pass each other.
   moved(name) {
@@ -49,12 +57,12 @@ export class HoursCurve {
     const {W} = this.size, from = Number(this.start.value) / DAY * W, to = Number(this.end.value) / DAY * W;
     this.clip.setAttribute('x', from.toFixed(1)); this.clip.setAttribute('width', Math.max(0, to - from).toFixed(1));
   }
-  set({start, end}, shares) {
-    const {W, H} = this.size, values = shares?.length === 24 ? shares : Array(24).fill(1), top = Math.max(...values, 1e-6);
+  set({start, end}, shares, demand = 100) {
+    const {W, H} = this.size, values = shares?.length === 24 ? shares : Array(24).fill(1), top = Math.max(...values, 1e-6); this.values = values;
     const key = values.join();
     if (this.key !== key) {
       this.key = key;
-      const at = hour => [(hour + .5) / 24 * W, H - 3 - values[hour] / top * (H - 8)];
+      const at = hour => [(hour + .5) / 24 * W, H - values[hour] / top * (H - 6)];
       let path = `M0 ${H} L0 ${at(0)[1].toFixed(1)}`;
       for (let hour = 0; hour < 24; hour++) {
         const [x, y] = at(hour), [px, py] = hour ? at(hour - 1) : [0, y], mid = ((px + x) / 2).toFixed(1);
@@ -65,15 +73,49 @@ export class HoursCurve {
     }
     const view = this.document.activeElement;
     if (view !== this.start) this.start.value = String(minutesOf(start)); if (view !== this.end) this.end.value = String(Math.min(DAY - HALF, minutesOf(end)));
+    if (this.lit.style) this.lit.style.transform = `scaleY(${Math.max(.02, demand / 100)})`;
     this.light();
   }
+}
+// What flies: the three cabins with how many there are, and one bar of their shares with a handle between two of them.
+export class FleetMix {
+  constructor(document, {onInput = () => {}, onChange = () => {}} = {}) {
+    Object.assign(this, {document, onInput, onChange}); const e = buildElement.bind(null, document);
+    this.tiles = new Map(SEAT_CLASSES.map(({id, seats}) => {
+      const number = e('b', {}); return [id, {number, root: e('div', {class: 'day-mix__tile', 'data-seat': id, title: CABINS[id].name}, e('img', {src: CABINS[id].picture, alt: '', decoding: 'async', draggable: 'false'}), e('span', {class: 'day-mix__name'}, e('i', {}), e('span', {text: `${seats}인승`})), e('span', {}, number, e('small', {text: '대'})))}];
+    }));
+    this.parts = SEAT_CLASSES.map(({id}) => e('i', {'data-seat': id}));
+    const handle = (label, name) => {
+      const input = e('input', {type: 'range', class: 'adt-range--own', min: '0', max: '100', step: '1', 'aria-label': label, 'data-handle': name});
+      input.oninput = () => {
+        // The two never pass each other.
+        if (Number(this.low.value) > Number(this.high.value)) {if (name === 'low') this.high.value = this.low.value; else this.low.value = this.high.value;}
+        this.paint(); this.onInput(this.value);
+      };
+      input.onchange = () => this.onChange(this.value); return input;
+    };
+    this.low = handle('2인승과 4인승의 경계', 'low'); this.high = handle('4인승과 6인승의 경계', 'high');
+    this.root = e('div', {class: 'day-mix'}, e('div', {class: 'day-mix__tiles'}, ...[...this.tiles.values()].map(({root}) => root)), e('div', {class: 'day-mix__bar'}, e('div', {class: 'day-mix__parts', 'aria-hidden': 'true'}, ...this.parts), this.low, this.high));
+  }
+  get value() {const low = Number(this.low.value), high = Number(this.high.value); return {seat2: low, seat4: high - low, seat6: 100 - high};}
+  paint() {
+    const {value} = this; SEAT_CLASSES.forEach(({id}, i) => {if (this.parts[i].style) this.parts[i].style.flexGrow = String(value[id]); updateReadout(this.parts[i], value[id] >= 14 ? `${value[id]} %` : ''); this.tiles.get(id).root.toggleAttribute('data-none', !value[id]);});
+    // Where both stand at one place, the one that can still move lies on top.
+    if (this.low.style) this.low.style.zIndex = Number(this.low.value) >= 50 ? '2' : '1';
+    this.low.setAttribute('aria-valuetext', `2인승 ${value.seat2} %`); this.high.setAttribute('aria-valuetext', `6인승 ${value.seat6} %`);
+  }
+  set(shares, counts) {
+    const {activeElement: held} = this.document; if (held !== this.low) this.low.value = String(shares.seat2); if (held !== this.high) this.high.value = String(shares.seat2 + shares.seat4);
+    this.count(counts); this.paint();
+  }
+  count(counts) {for (const [id, {number}] of this.tiles) updateReadout(number, count(counts[id]));}
 }
 
 export class DaySetup {
   // weather: {text(), open(button)}; rules: {text(), open()}; speeds: the profile of the pilots {read, write, reset};
   // onRegion(): another region was chosen, the map goes there. onLook(): another vertiport's connections are looked at (`looked`).
   constructor({document = globalThis.document, plan, body, weather, rules, network = null, onArea = null, areaOn = null, speeds = null, onRegion = () => {}, onLook = () => {}, notify = () => {}}) {
-    Object.assign(this, {document, plan, body, weather, rules, network, onArea, areaOn, speeds, onRegion, onLook, notify}); this.moved = {};
+    Object.assign(this, {document, plan, body, weather, rules, network, onArea, areaOn, speeds, onRegion, onLook, notify});
     this.own = false; this.build(); if (speeds) void this.readSpeeds();
   }
   el(tag, props = {}, ...children) {return buildElement(this.document, tag, props, ...children);}
@@ -92,18 +134,14 @@ export class DaySetup {
     // 운항 시간과 수요
     this.hoursHead = this.heading('운항 시간');
     this.hours = new HoursCurve(document, {onChange: next => plan.setHours(next)});
-    this.hours.onMove = next => this.hoursHead.set(`${next.start} ~ ${next.end}`);
-    this.demand = slider(document, {label: '수요', min: 1, max: 100, value: 80, unit: '%', onChange: value => plan.setDemand(value)});
+    this.hours.onMove = next => {this.hoursHead.set(`${next.start} ~ ${next.end}`); this.paintFigures(next);};
+    this.demand = slider(document, {label: '수요', min: 1, max: 100, value: 80, unit: '%', onInput: value => this.hours.set(plan.state.operating, plan.state.hourly_departure_pct, value), onChange: value => plan.setDemand(value)});
+    this.demand.root.classList.add('day-wide');
     // 기체 구성
-    this.fleetHead = this.heading('기체 구성'); this.shares = new Map();
-    const fleet = SEAT_CLASSES.map(({id, seats}) => {
-      const part = slider(document, {label: CABINS[id].name, min: 0, max: 100, value: 0, unit: '%', edit: true, onInput: value => this.showShares(moveShare(this.shownShares(), id, value, this.oldest(id)), id),
-        onChange: value => void this.mix(id, value)});
-      this.shares.set(id, part); part.root.classList.add('day-cabin');
-      part.root.firstElementChild.replaceWith(e('img', {src: CABINS[id].picture, alt: '', decoding: 'async', draggable: 'false'}),
-        e('span', {class: 'day-cabin__name'}, e('b', {text: CABINS[id].name}), e('small', {text: `${seats}인승`})));
-      return part.root;
-    });
+    this.fleetHead = this.heading('기체 구성');
+    this.mix = new FleetMix(document, {onInput: shares => {const rows = fleetRows(plan.scopeRecords(), {...plan.state.fleet, overrides: {}, seat_class: 'aam_mix', shares}); this.mix.count(this.byCabin(rows)); this.paintFigures(null, rows);}, onChange: shares => void this.mixTo(shares)});
+    // How large the day is, at a glance.
+    this.figures = new Map([['aircraft', '기체', '대'], ['seats', '좌석', '석'], ['hours', '운항', '시간']].map(([id, label, unit]) => {const value = e('span', {}); return [id, {value, root: e('div', {class: 'day-figure'}, e('span', {text: label}), e('b', {}, value, e('small', {text: unit})))}];}));
     // 날씨와 바람, 관제 규칙, 항로망
     this.networkButton = this.network && button(document, {label: '편집', size: 's', press: () => this.network.open()});
     if (this.network) {this.networkLine = line(document, '항로망', this.networkButton); this.networkName = e('span', {class: 'day-value'}); this.networkButton.before(this.networkName);}
@@ -114,9 +152,9 @@ export class DaySetup {
     // What is rarely changed stands under 고급, above the figures of buildMore().
     this.moreRows = e('div', {class: 'day-more__body'}, e('section', {class: 'day-rows'}, line(document, '관제 규칙', this.rulesButton), ...(this.network ? [this.networkLine] : [])));
     this.more.append(this.moreRows);
-    this.list = [e('section', {}, this.portHead.root, this.region.root, this.loose, this.chips, this.areaButton),
+    this.list = [e('section', {class: 'day-figures'}, ...[...this.figures.values()].map(({root}) => root)), e('section', {}, this.portHead.root, this.region.root, this.loose, this.chips, this.areaButton),
       e('section', {}, this.hoursHead.root, this.hours.root, this.demand.root),
-      e('section', {}, this.fleetHead.root, ...fleet),
+      e('section', {}, this.fleetHead.root, this.mix.root),
       e('section', {class: 'day-rows'}, line(document, '날씨', this.weatherButton)), this.more];
     this.paint();
   }
@@ -224,7 +262,11 @@ export class DaySetup {
     node.onclick = () => {if (node.getAttribute('aria-disabled') !== 'true') press();};
     return node;
   }
-  showShares(shares, except = null) {for (const [id, part] of this.shares) if (id !== except) part.set(shares[id]);}
+  byCabin(rows) {return Object.fromEntries(SEAT_CLASSES.map(({id}) => [id, rows.reduce((sum, row) => sum + row.mix[id], 0)]));}
+  paintFigures(hours = null, rows = null) {
+    const {plan} = this, all = rows ?? plan.fleet(), set = (id, text) => updateReadout(this.figures.get(id).value, text), minutes = operatingMinutes(hours ?? plan.state.operating);
+    set('aircraft', count(all.reduce((sum, row) => sum + row.aircraft, 0))); set('seats', count(all.reduce((sum, row) => sum + row.seats, 0))); set('hours', minutes ? String(Math.round(minutes / 6) / 10) : '0');
+  }
   paint() {
     const {plan} = this, {state} = plan;
     if (plan.listState === 'loading' && !plan.records.length) {this.show([this.el('div', {class: 'day-wait', 'aria-busy': 'true'})], 'wait'); return;}
@@ -242,21 +284,18 @@ export class DaySetup {
     this.loose.hidden = !loose.length; updateReadout(this.loose.firstElementChild, loose.length ? `연결된 항로 없음: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}곳` : ''}` : '');
     this.areaButton.hidden = chosen !== OWN || !this.onArea; if (chosen !== OWN) this.onArea?.(false); this.areaButton.setAttribute('aria-pressed', String(Boolean(this.areaOn?.())));
     const {start, end} = state.operating;
-    this.hours.set({start, end}, state.hourly_departure_pct);
+    this.hours.set({start, end}, state.hourly_departure_pct, state.demand.capacity_pct);
     this.hoursHead.set(operatingMinutes(state.operating) ? `${start} ~ ${end}` : '시각 확인');
     this.demand.set(state.demand.capacity_pct);
-    const totals = plan.fleetTotals(); this.fleetHead.set(`${count(totals.aircraft)}대`);
-    this.showShares(this.shownShares());
+    this.mix.set(this.shownShares(), this.byCabin(plan.fleet())); this.paintFigures();
     this.weatherButton.querySelector('.adt-btn__label').textContent = this.weather.text() || '날씨';
     this.rulesButton.querySelector('.adt-btn__label').textContent = this.rules.text(); if (this.network) updateReadout(this.networkName, this.network.text());
     this.paintMore();
   }
-  // The share that was set longest ago takes the rest.
-  oldest(id) {return SEAT_CLASSES.map(item => item.id).filter(key => key !== id).sort((a, b) => (this.moved[a] ?? 0) - (this.moved[b] ?? 0))[0];}
-  async mix(id, value) {
-    const {plan} = this, own = Object.keys(plan.state.fleet.overrides ?? {}).length, shares = moveShare(this.shownShares(), id, value, this.oldest(id));
-    if (own && !await ask(this.document, {title: '버티포트별 기체 수 변경', detail: `직접 정한 ${own}곳도 새 비율로 변경`, action: '모두 변경'})) {this.paint(); return;}
-    this.moved[id] = Date.now(); plan.setFleet({seat_class: 'aam_mix', shares});
+  async mixTo(shares) {
+    const {plan} = this, own = Object.keys(plan.state.fleet.overrides ?? {}).length;
+    if (own && !await ask(this.document, {title: '버티포트별 기체 수 변경', detail: `직접 정한 ${own}곳도 새 비율로 변경`, action: '모두 변경'})) {this.document.activeElement?.blur?.(); this.paint(); return;}
+    plan.setFleet({seat_class: 'aam_mix', shares});
   }
   // Own numbers on single decks: the shares say what stands there, not what was asked for.
   shownShares() {

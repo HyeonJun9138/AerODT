@@ -172,7 +172,7 @@ export class RouteStudio extends DesignPage{
   helpRows(){
     return [['V, P, N, T','선택, 버티포트, 경유점, 항로'],['누르기','고른 것 놓기'],['차례로 누르기','항로 잇기, 빈 곳은 경유점'],['끌기','버티포트와 경유점 옮기기'],
       ['손잡이 끌기','출항과 입항 방위, Shift는 5° 맞춤 없이'],['Delete','지우기, 항로는 양방향 함께'],['Ctrl Z, Ctrl Y','되돌리기, 다시 하기'],['Ctrl S','저장'],
-      ['휠, +, −','확대, 축소'],['0','전체 보기'],['빈 곳 끌기','지도 이동'],['Space','재생, 일시정지'],['Esc','도구 끝내기']];
+      ['휠, +, −','확대, 축소'],['0','전체 보기'],['빈 곳 끌기','지도 이동'],['Space','재생, 일시정지'],['Esc','도구 해제']];
   }
   // A place picked from a list stands in the middle of what the panel leaves in sight.
   centre(id){this.map.centreOn(id,this.covers());}
@@ -315,7 +315,7 @@ export class RouteStudio extends DesignPage{
       const before=this.result?.totals??null,{network,traffic}=this;
       const result=await this.api.analyze({network,traffic});
       if(this.disposed)return;
-      if(network!==this.network||traffic!==this.traffic){this.say('실행 중 변경, 다시 실행 필요','caution');return;}
+      if(network!==this.network||traffic!==this.traffic){this.say('계산 중 변경, 다시 시작 필요','caution');return;}
       Object.assign(this,{result,previous:before,stale:false,checks:result.checks});this.play.t=result.replay.start_s;
       soundCue('ntf.done',{elapsedMs:Date.now()-started},this.document);
       this.say('');this.step='';this.setStep('result');this.panel.open();this.playButton.focus?.({preventScroll:true});this.next(()=>this.map.fit());
@@ -340,7 +340,7 @@ export class RouteStudio extends DesignPage{
       this.figures([{label:'비행편',value:number(t.completed),unit:'편'},{label:'정시 도착',value:number(t.on_time_pct,1),unit:'%'},{label:'여객',value:number(t.transported_passengers),unit:'명'}]),
       t.unresolved?h('p',{class:'dp-warn',text:`요청 ${number(t.planned)}편 중 미운항 ${number(t.unresolved)}편`}):null,
       ...this.pickedParts(),
-      was?this.part('지난 실행과 비교',null,this.row('운항',big(`${number(was.completed)} → ${number(t.completed)}편`)),this.row('정시 도착',big(`${number(was.on_time_pct,1)} → ${number(t.on_time_pct,1)}%`)),
+      was?this.part('지난 결과와 비교',null,this.row('운항',big(`${number(was.completed)} → ${number(t.completed)}편`)),this.row('정시 도착',big(`${number(was.on_time_pct,1)} → ${number(t.on_time_pct,1)}%`)),
         this.row('출발 지연',big(`${duration(was.departure_delay.mean_s)} → ${duration(t.departure_delay.mean_s)}`))):null,
       this.part('지연과 대기',null,this.row('출발 지연',big(`평균 ${duration(t.departure_delay.mean_s)}`)),
         this.row('공중 대기',big(t.held_flights?`${number(t.held_flights)}편, 평균 ${duration(t.hold.mean_s)}`:'없음')),
