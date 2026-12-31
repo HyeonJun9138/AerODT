@@ -98,7 +98,12 @@ def beside(row, turn):
     return abs(e) if n <= -reach else abs(e * math.cos(turn) - n * math.sin(turn))
 
 
-def test_kp2a_flies_the_way_that_the_maps_draw_and_keeps_its_height():
+WINDY = dict(version=1, temperature_c=15.0, pressure_hpa=1013.25, wind_north_mps=-8.0, wind_east_mps=6.0,
+             rain_mm_h=0.0, snow_water_mm_h=0.0)
+
+
+@pytest.mark.parametrize("wind", [None, WINDY])
+def test_kp2a_flies_the_way_that_the_maps_draw_and_keeps_its_height(wind):
     from engine.simulation import native_flight_engine as engine
     turn, up = math.radians(60), 300.0
     at = lambda along: (3000 + along * math.cos(turn), along * math.sin(turn))  # noqa: E731
@@ -106,14 +111,21 @@ def test_kp2a_flies_the_way_that_the_maps_draw_and_keeps_its_height():
     points = [dict(north_m=n, east_m=e, down_m=-height, speed_mps=60 if 0 < i < 4 else 1.5, fixed_wing=0 < i < 4,
                    capture_m=150 if 0 < i < 4 else 3) for i, (n, e, height) in enumerate(way)]
     done = subprocess.run([PYTHON, "-m", engine.VDT_RUNNER_MODULE], capture_output=True, text=True, cwd=str(ROOT), timeout=300,
-                          input=engine.render_input(points, emit_s=1.0, timeout_s=900, initial_yaw_deg=0, landing_yaw_deg=90))
+                          input=engine.render_input(points, emit_s=1.0, timeout_s=900, initial_yaw_deg=0, landing_yaw_deg=90,
+                                                    flight_weather=wind))
     rows, ending, problem = engine.parse_output(done.stdout)
     assert problem is None and ending["reached"] == ending["total"] == len(points), done.stdout[-500:]
     away = [row for row in rows if row["north_m"] > 100]
-    assert max(beside(row, turn) for row in away) < 25
+    assert max(beside(row, turn) for row in away) < (80 if wind else 25)
     left = [(math.hypot(row["north_m"] - way[-1][0], row["east_m"] - way[-1][1]), -row["down_m"]) for row in rows]
     cruise = [height for row, (metres, height) in zip(rows, left) if row["north_m"] > 1800 and metres > 800]
-    assert len(cruise) > 40 and up - 5 < min(cruise) and max(cruise) < up + 25
+    assert len(cruise) > 40 and up - 5 < min(cruise) and max(cruise) < up + 2
+    # Slowing down with the rotors coming up it neither throws its nose about nor arrives too fast to go down.
+    slowing = [row for row, (metres, _) in zip(rows, left) if row["north_m"] > 3000 and metres > 800]
+    noses = [row["pitch_deg"] for row in slowing]
+    assert sum(abs(b - a) for a, b in zip(noses, noses[1:])) < 40
+    a, b = slowing[-2:]
+    assert math.dist((a["north_m"], a["east_m"]), (b["north_m"], b["east_m"])) / (b["t"] - a["t"]) < 14
     descent = [height - (30 + 270 * metres / 800) for metres, height in left if 30 < metres < 780]
     assert len(descent) > 40 and -10 < min(descent) and max(descent) < 15
 

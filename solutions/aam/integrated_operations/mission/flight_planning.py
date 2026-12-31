@@ -1,9 +1,10 @@
 """Prepare flight intent without starting a simulator or granting clearance."""
+from engine.simulation.route_clearance import deck_height, hover_over_roofs, resolve_height, sample_height
 from models import flight_plan
 
 
 class FlightPlanning:
-    def __init__(self, *, vertiports, network, plans, profile=None, hangar=None):
+    def __init__(self, *, vertiports, network, plans, profile=None, hangar=None, elevation=None, obstacles_for=None):
         self._vertiports = vertiports
         self._network = network
         self._plans = plans
@@ -11,6 +12,10 @@ class FlightPlanning:
         # operating figures' own values.
         self._profile = profile
         self._hangar = hangar
+        # The ground of the city, and its buildings around a set of vertiports. Without them a flight leaves and reaches every
+        # deck at the hover height of the deck itself.
+        self._elevation = elevation
+        self._obstacles_for = obstacles_for
 
     def options(self):
         options = flight_plan.plan_options(self._vertiports(), self._network())
@@ -49,15 +54,43 @@ class FlightPlanning:
             if "aerodynamics" in spec:
                 visual = dict(visual, aerodynamics=spec["aerodynamics"])  # the plan flies with it whatever is found later
         request = flight_plan.validate_request(body, flight_plan.plan_options(records, net), electric=visual)
-        plan = flight_plan.build_plan(request, records, net,
-                                      electric=visual, design=spec,
-                                      profile=self._profile() if self._profile else None)
+        profile = self._profile() if self._profile else None
+        plan = flight_plan.build_plan(request, records, net, electric=visual, design=spec, profile=profile)
+        raised = self._over_the_roofs(plan, records)
+        if raised:
+            plan = flight_plan.build_plan(request, raised, net, electric=visual, design=spec, profile=profile)
         if visual:
             self._hangar.estimate_plan(plan, spec)
         mode=body.get('control_mode','autopilot')
         if mode not in ('autopilot','manual'):raise ValueError('control_mode: invalid mode')
         if mode=='manual':plan['control_mode']=mode
         return plan
+
+    def _over_the_roofs(self, plan, records):
+        """The vertiports with the hover heights at which this flight passes the roofs beside its way out and its way in, or
+        None when it passes them already."""
+        if self._elevation is None or self._obstacles_for is None:
+            return None
+
+        def ground(latitude, longitude, fallback):
+            return sample_height(self._elevation, latitude, longitude, fallback)
+
+        def deck_at(vertiport):
+            return deck_height(ports[vertiport]["layout"], ground)
+
+        ports, obstacles, heights = {record["id"]: record for record in records}, self._obstacles_for(records), {}
+        paths = {leg["stage"]: leg["path"] for leg in plan["legs"]}
+        for stage, near, far, key in (("climb", 0, -1, "takeoff_height_m"), ("descent", -1, 0, "landing_height_m")):
+            if stage not in paths:
+                continue
+            place = {end: (point[1], point[0], resolve_height(point[2], point[3], point[1], point[0], 0.0, deck_at, ground))
+                     for end, point in ((near, paths[stage][near]), (far, paths[stage][far]))}
+            hover, vertiport = paths[stage][near][2], paths[stage][near][3].partition(":")[2]
+            deck = (*place[near][:2], place[near][2] - hover)
+            wanted = hover_over_roofs(obstacles, ground, deck, place[far], hover)
+            if wanted > hover:
+                heights.setdefault(vertiport, {})[key] = wanted
+        return [dict(record, **heights.get(record["id"], {})) for record in records] if heights else None
 
     def prepare(self, body):
         # A new revision is a new immutable document, never an in-place edit.

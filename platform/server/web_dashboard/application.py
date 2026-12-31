@@ -1564,9 +1564,18 @@ def create_app(config=None, *, sources=None, _shared=None):
                     psu_networks, policy=decision_store.read)
     app.include_router(create_psu_lab_router(psu_lab))
 
+    from models.operations_buildings import OperationsBuildings
+    from solutions.aam.integrated_operations.mission.operations_elevation import OperationsElevation
+
+    def operations_obstacles(ports):
+        return OperationsBuildings(ROOT / "data/simulation/operations_buildings.zip", ports)
+
+    operations_elevation = OperationsElevation(local_dem, bare_earth_dem)
+
     planning = FlightPlanning(vertiports=vertiports.list, network=Routes().network,
                               plans=FlightPlans(simulation_directory / 'plans'),
-                              profile=operating_profile.read, hangar=hangar)
+                              profile=operating_profile.read, hangar=hangar,
+                              elevation=operations_elevation, obstacles_for=operations_obstacles)
     execution = FlightExecution(planning=planning, runs=flight_runs, root=ROOT, electric=fly_electric,
                                 engine=str(settings.get('flight_engine') or 'auto').strip().lower())
     app.state.flight_runs = flight_runs
@@ -1611,16 +1620,7 @@ def create_app(config=None, *, sources=None, _shared=None):
         except (RuntimeError, OSError) as error:
             raise ValueError(str(error)) from error
 
-    from models.operations_buildings import OperationsBuildings
-
-    def operations_obstacles(ports):
-        return OperationsBuildings(ROOT / "data/simulation/operations_buildings.zip", ports)
-
-    from solutions.aam.integrated_operations.mission.operations_elevation import OperationsElevation
-
     from solutions.aam.integrated_operations.mission.turnaround_planning import PlanningSurvey
-
-    operations_elevation = OperationsElevation(local_dem, bare_earth_dem)
 
     def planning_survey(ports):
         return PlanningSurvey(ports, operations_elevation, operations_obstacles(ports),

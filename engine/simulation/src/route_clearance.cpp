@@ -166,6 +166,27 @@ double VerticalLandingSeconds(double height_m, double rate_mps) {
   return seconds;
 }
 
+double HoverOverRoofs(const contracts::ObstacleSource& obstacles, const GroundHeight& ground, const Geodetic& deck,
+                      const Geodetic& far, double hover_m) {
+  const double far_m = far.altitude_m - deck.altitude_m;
+  const std::int64_t samples = std::max<std::int64_t>(1, CeilToInteger(GreatCircleDistance(deck, far) / kHoverSampleM));
+  double wanted_m = hover_m;
+  for (std::int64_t k = 1; k < samples; ++k) {
+    const double share = static_cast<double>(k) / static_cast<double>(samples);
+    if (share > kHoverWayShare) break;
+    const Geodetic place = Between(deck, far, share);
+    const std::optional<double> roof_m = obstacles.TopAgl(place.latitude_deg, place.longitude_deg, kHoverSideM);
+    if (!roof_m || *roof_m <= 0.0) continue;
+    const std::optional<double> ground_m = ground(place.latitude_deg, place.longitude_deg);
+    if (!ground_m) continue;
+    // The straight line from the hover to the far end has to be this high over the deck here.
+    const double needed_m = *ground_m + *roof_m + kRoofMarginM - deck.altitude_m;
+    wanted_m = MaxOf(wanted_m, (needed_m - far_m * share) / (1.0 - share));
+  }
+  if (wanted_m <= hover_m) return hover_m;
+  return MaxOf(hover_m, MinOf(std::ceil(wanted_m / 5.0) * 5.0, far_m));
+}
+
 // --------------------------------------------------------------------------------------------------------- clearance
 
 TerrainWindow WindowOf(std::shared_ptr<const contracts::TerrainSource> terrain) {

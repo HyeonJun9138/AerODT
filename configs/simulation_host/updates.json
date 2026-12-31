@@ -1258,5 +1258,17 @@
       "The live operations map prepares route text in batches and primes vegetation on capable PCs to reduce stutter when you first select an aircraft.",
       "The scene keeps rendering while the river bus prepares its water effects for the first time."
     ]
+  },
+  {
+    "ko": [
+      "KP-2A 자동 비행이 로터를 세울 때 14 m 떠오르고 기수가 들리던 것을 고쳤습니다. 바람이 불 때는 바람에 맞춰 감속을 시작하고 강하선을 지킵니다.",
+      "단일 비행이 뜨고 내릴 때 길옆 건물의 지붕보다 30 m 높게 지납니다. 성수, 여의도, 목동의 36개 구간에서 수직으로 오르내리는 높이가 달라집니다.",
+      "임무 생성에 나오는 예상 시간을 새 비행으로 다시 쟀습니다."
+    ],
+    "en": [
+      "Automatic KP-2A flights no longer rise 14 m with the nose up while the rotors tilt up. In wind they brake in time and keep to the descent line.",
+      "Single flights now pass 30 m above the roofs beside their way out and in. On 36 routes at Seongsu, Yeouido and Mokdong the vertical part is higher.",
+      "The expected times in the mission planner were measured again with these flights."
+    ]
   }
 ]

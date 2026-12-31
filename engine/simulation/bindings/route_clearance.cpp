@@ -269,6 +269,20 @@ AERODT_PYTHON_BINDING(route_clearance, "mission_phases", "terrain_source", "obst
         return simulation::VerticalLandingSeconds(height, rate);
       },
       py::arg("height"), py::arg("rate"));
+  module.def(
+      "hover_over_roofs",
+      [](const py::object& obstacles, const py::object& ground_height, const std::tuple<double, double, double>& deck,
+         const std::tuple<double, double, double>& far, double hover) {
+        const auto place = [](const std::tuple<double, double, double>& given) {
+          return Geodetic{std::get<0>(given), std::get<1>(given), std::get<2>(given)};
+        };
+        const std::shared_ptr<const contracts::ObstacleSource> buildings = python::ObstaclesFrom(obstacles);
+        if (!buildings) return hover;
+        return simulation::HoverOverRoofs(
+            *buildings, [&](double latitude_deg, double longitude_deg) { return AskGround(ground_height, latitude_deg, longitude_deg); },
+            place(deck), place(far), hover);
+      },
+      py::arg("obstacles"), py::arg("ground_height"), py::arg("deck"), py::arg("far"), py::arg("hover"));
 
   py::class_<ClearanceForPython>(module, "RouteClearance", python::CollectsCycles<ClearanceForPython>())
       .def(py::init(&MakeClearance), py::arg("obstacles"), py::arg("ground_height"), py::arg("capture_m"), py::kw_only(),

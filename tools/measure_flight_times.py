@@ -40,16 +40,27 @@ def world(folder):
     return ports, route_network.network(routes.nodes(), routes.links(), ports), OperatingProfileSettings(folder / 'operating_profile.json').read()
 
 
+def planner(ports, network, profile):
+    """The plans of a single flight as the server makes them, over the roofs beside the decks."""
+    from data.terrain.local_dem import LocalDem
+    from models.operations_buildings import OperationsBuildings
+    from solutions.aam.integrated_operations.mission.flight_planning import FlightPlanning
+    from solutions.aam.integrated_operations.mission.operations_elevation import OperationsElevation
+    settings = json.loads((ROOT / 'configs/web_dashboard/platform.json').read_text(encoding='utf-8'))
+    ground = [LocalDem(ROOT / settings[name]) if settings.get(name) else None for name in ('local_dem_directory', 'bare_earth_dem_directory')]
+    obstacles = OperationsBuildings(ROOT / 'data/simulation/operations_buildings.zip', ports)
+    return FlightPlanning(vertiports=lambda: ports, network=lambda: network, plans=None, profile=lambda: profile,
+                          elevation=OperationsElevation(*ground), obstacles_for=lambda _: obstacles)
+
+
 def fly(task):
     folder, model, pairs = task
     ports, network, profile = world(folder)
     from engine.simulation import native_flight_engine
-    from models import flight_plan
+    planning = planner(ports, network, profile)
     rows = []
     for start, end in pairs:
-        body = {'visual_asset_id': model, 'from_vertiport': start, 'to_vertiport': end, 'passengers': 2}
-        request = flight_plan.validate_request(body, flight_plan.plan_options(ports, network), electric=None)
-        plan = flight_plan.build_plan(request, ports, network, electric=None, design=None, profile=profile)
+        plan = planning.build({'visual_asset_id': model, 'from_vertiport': start, 'to_vertiport': end, 'passengers': 2})
         flown = native_flight_engine.run(json.loads(json.dumps(plan)), 1, root=ROOT)
         legs = (flown.get('plan') or plan)['legs']
         seconds = [sum(leg['duration_s'] for leg in legs if leg['stage'] == stage) for stage in STAGES]

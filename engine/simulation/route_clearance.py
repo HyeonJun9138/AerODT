@@ -9,6 +9,6 @@ from foundation.native import load
 _native = load('route_clearance')
 ROOF_MARGIN_M, TRACKING_MARGIN_M = _native.ROOF_MARGIN_M, _native.TRACKING_MARGIN_M
 deck_height, sample_height, resolve_height = _native.deck_height, _native.sample_height, _native.resolve_height
-vertical_landing_s = _native.vertical_landing_s
+vertical_landing_s, hover_over_roofs = _native.vertical_landing_s, _native.hover_over_roofs
 projected_phases = _native.projected_phases
 RouteClearance = _native.RouteClearance

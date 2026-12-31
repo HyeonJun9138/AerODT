@@ -57,11 +57,20 @@ using DeckAltitude = std::function<double(const std::string& vertiport)>;
 // followed by its two seconds of observed contact, integrated. No recorded landing is used. The rate is above zero.
 [[nodiscard]] double VerticalLandingSeconds(double height_m, double rate_mps);
 
+// How high over its deck an aircraft hovers so that the straight way from there out to `far`, or in from `far`, passes the roofs
+// beside it with `kRoofMarginM` to spare: `hover_m` where that is enough, else a multiple of five metres that never lies above
+// `far`. The altitude of `deck` is that of the deck itself. A place whose roof or ground nobody knows asks for nothing.
+[[nodiscard]] double HoverOverRoofs(const contracts::ObstacleSource& obstacles, const GroundHeight& ground, const Geodetic& deck,
+                                    const Geodetic& far, double hover_m);
+
 // --------------------------------------------------------------------------------------------------------- clearance
 
 inline constexpr double kRoofMarginM = 30.0;      // between a roof and the path ...
 inline constexpr double kTrackingMarginM = 15.0;  // ... and how far a pilot may be off that
 inline constexpr double kSampleM = 50.0;
+inline constexpr double kHoverSampleM = 10.0;  // along the straight way in or out of a deck ...
+inline constexpr double kHoverSideM = 15.0;    // ... and how far beside it a roof counts: half a wing span and the pilot's error
+inline constexpr double kHoverWayShare = 0.8;  // the rest of that way is as high as the route itself
 // Sample finely even along a long straight; hand the pilot only needed changes of slope, well separated compared to its
 // normal 150 m waypoint capture.
 inline constexpr double kProfileSpanM = 500.0;

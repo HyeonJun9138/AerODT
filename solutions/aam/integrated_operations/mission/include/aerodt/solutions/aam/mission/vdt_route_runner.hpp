@@ -176,7 +176,8 @@ class VdtRoutePilot {
   [[nodiscard]] double DescentSpeedAt(double along_m) const;
   [[nodiscard]] double RoomToCurve(const CurvedRoute::Curve& curve, double along_m) const;
   [[nodiscard]] double RoomToBrake(double along_m) const;
-  [[nodiscard]] double BrakingDistance(double air_speed_mps) const;
+  [[nodiscard]] double HeadWind(double course) const;
+  [[nodiscard]] double BrakingDistance(double speed_mps) const;
   [[nodiscard]] double StoppingSpeed(double distance_m) const;
 
   RouteVehicle& vehicle_;
@@ -188,6 +189,7 @@ class VdtRoutePilot {
   std::size_t approach_{};  // the approach hover point: the last waypoint before the closing vertical leg
   CurvedRoute route_;       // to it
   double last_leg_m_{};     // where it begins, behind the curve before it
+  double head_wind_mps_{};  // against the way here and on the last leg, whichever helps the braking less
   double descent_mps_{};    // and the speed along it
   double wing_from_m_{};    // up to here only the rotors turn as tightly as the way
 

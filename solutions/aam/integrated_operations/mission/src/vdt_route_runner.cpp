@@ -19,6 +19,7 @@ using foundation::numeric::Hypot;
 using foundation::numeric::MaxOf;
 using foundation::numeric::MinOf;
 using foundation::numeric::Quotient;
+using foundation::numeric::Radians;
 
 constexpr double kSpinUpS = 2.0;
 // Between the decks the ground is put this far below the lowest point of the route.
@@ -37,6 +38,13 @@ constexpr double kOnCourseDeg = 10.0;
 // is told no more than that while it is still getting faster.
 constexpr double kTurningShare = 0.88;
 constexpr double kSpeedStepMps = 2.0;
+// Braking while the wing still carries the aircraft, from the air speed of fully forward nacelles and this much more: the speed
+// asked for stays so far below the one flown. The controller then brakes as hard as it may and keeps the pitch of the wing.
+// Asked for less, it mixes in the pitch of the rotors, the nose comes up at 65 m/s and the aircraft rises by 14 m
+// (docs/adr/20270101_single_flight_heights.md).
+constexpr double kBrakeOnWingMps = 3.0;
+constexpr double kWingFadesMps = 5.0;
+constexpr double kLeastAlongNose = 0.5;
 // On the rotors, and down the last leg.
 constexpr double kFastestMps = 25.0;
 constexpr double kSlowestMps = 5.0;
@@ -212,7 +220,7 @@ RouteCommand VdtRoutePilot::RunUp(const RouteSample& sample) {
 
 RouteCommand VdtRoutePilot::FlyOnWing(const RouteSample& sample) {
   const Steering steering = Steer(sample);
-  if (RoomToBrake(steering.along_m) <= BrakingDistance(sample.airspeed_mps)) {
+  if (RoomToBrake(steering.along_m) <= BrakingDistance(Speed(sample))) {
     vehicle_.SetCruise(false);
     rotor_mps_ = Speed(sample);
     Enter(RouteStage::kRecover);
@@ -241,7 +249,15 @@ RouteCommand VdtRoutePilot::Recover(const RouteSample& sample) {
     Enter(RouteStage::kApproach);
     return Approach(sample);
   }
-  return OnRotors(sample, steering, RotorSpeed(steering, RoomToBrake(steering.along_m), descent_mps_));
+  // Braked harder than the way needs, it stays that slow: getting faster again would lower the nose.
+  rotor_mps_ = MinOf(rotor_mps_, MaxOf(kFastestMps, Speed(sample)));
+  const double speed = RotorSpeed(steering, RoomToBrake(steering.along_m), descent_mps_);
+  // The controller brakes along the nose, and with wind from the side the nose is not on the way.
+  const double nose = Radians(sample.heading_deg);
+  const double braking = (sample.north_mps * std::cos(nose) + sample.east_mps * std::sin(nose) - kBrakeOnWingMps) /
+                         MaxOf(kLeastAlongNose, std::cos(steering.course - nose));
+  const double on_wing = ClampOf((sample.airspeed_mps - profile_.full_tilt_mps) / kWingFadesMps, 0.0, 1.0);
+  return OnRotors(sample, steering, speed - on_wing * MaxOf(0.0, speed - braking));
 }
 
 RouteCommand VdtRoutePilot::Approach(const RouteSample& sample) {
@@ -358,6 +374,7 @@ VdtRoutePilot::Steering VdtRoutePilot::Steer(const RouteSample& sample) {
   const double speed = Speed(sample), ahead = place.along_m + kAnswerS * speed;
   const double course = route_.HeadingAt(ahead) - std::atan(ClampOf(place.right_m / (kRejoinS * MaxOf(speed, 8.0)), -1.2, 1.2));
   const double across = -start_.wind_north_mps * std::sin(course) + start_.wind_east_mps * std::cos(course);
+  head_wind_mps_ = MinOf(HeadWind(route_.HeadingAt(ahead)), HeadWind(route_.HeadingAt(last_leg_m_)));
   return {.along_m = place.along_m,
           .off_m = place.off_m,
           .course = course,
@@ -431,12 +448,20 @@ double VdtRoutePilot::RoomToCurve(const CurvedRoute::Curve& curve, double along_
   return MaxOf(0.0, curve.from_m - along_m) + BrakingDistance(SpeedInCurve(curve));
 }
 
-double VdtRoutePilot::BrakingDistance(double air_speed_mps) const {
-  if (!stopping_) return Quotient(air_speed_mps * air_speed_mps, 2 * profile_.return_deceleration_mps2) + 2 * air_speed_mps;
+double VdtRoutePilot::HeadWind(double course) const {
+  return -(start_.wind_north_mps * std::cos(course) + start_.wind_east_mps * std::sin(course));
+}
+
+// Over the ground, from a speed over the ground to a standstill. The stops were measured in calm air: against the wind the
+// aircraft begins at a higher air speed, ends at the wind's and is carried back all the while.
+double VdtRoutePilot::BrakingDistance(double speed_mps) const {
+  if (!stopping_) return Quotient(speed_mps * speed_mps, 2 * profile_.return_deceleration_mps2) + 2 * speed_mps;
+  const double air = speed_mps + head_wind_mps_;
+  const aircraft_analysis::Stop from = stopping_->At(std::abs(air)), to = stopping_->At(std::abs(head_wind_mps_));
+  const double distance = from.distance_m - to.distance_m - head_wind_mps_ * std::copysign(from.time_s, air) +
+                          std::abs(head_wind_mps_) * to.time_s;
   // As VehicleTwin brakes (flight_profile.py): the measured stop, the seconds the nacelles take to stand up.
-  const double distance = stopping_->At(air_speed_mps).distance_m;
-  return (distance + aircraft_analysis::kEntryS * air_speed_mps) / aircraft_analysis::kStopShare +
-         aircraft_analysis::kStopShortM;
+  return (distance + aircraft_analysis::kEntryS * speed_mps) / aircraft_analysis::kStopShare + aircraft_analysis::kStopShortM;
 }
 
 // The highest air speed whose reconversion stops inside a distance (bisection on the braking rule).
