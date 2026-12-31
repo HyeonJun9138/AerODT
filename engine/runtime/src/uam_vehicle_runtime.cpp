@@ -114,7 +114,15 @@ UamTickResult UamVehicleRuntime::AdvanceGroundAssist(double forward,double right
 void UamVehicleRuntime::UpdateWeather(const contracts::VehicleState& state) {
   if (!config_.flight_weather) return;
   const double height = config_.initial_position_ned_m.z - state.position_ned_m.z;
-  ApplyEnvironment(config_.flight_weather->AtHeight(height));
+  auto atmosphere = config_.flight_weather->AtHeight(height);
+  if (config_.wind_profile != GustProfile::kSteady) {
+    const auto& base = atmosphere.wind_velocity_ned_mps;
+    const double time_s = std::chrono::duration<double>(state.time.elapsed).count();
+    const auto [north, east, down] =
+        GustAt({base.x, base.y, base.z}, config_.wind_profile, time_s, std::hypot(base.x, base.y));
+    atmosphere.wind_velocity_ned_mps = {north, east, down};
+  }
+  ApplyEnvironment(atmosphere);
 }
 
 void UamVehicleRuntime::SetWind(const foundation::math::Vector3& velocity_ned_mps) {

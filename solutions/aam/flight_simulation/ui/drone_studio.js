@@ -20,7 +20,7 @@ import {SOUND_ITEMS, droneLevels, soundSettingsOf} from '../../../../platform/we
 import {viewSettingsOf} from '../../../../platform/web/view_settings.js';
 import {offerViewSettings} from '../../../../platform/web/view_settings_window.js';
 import {displayRows} from '../../../../platform/web/map_marks.js';
-import {windOf, windRow} from '../../../../platform/web/wind_setting.js';
+import {FLIGHT_WIND_PROFILES, windOf, windRow} from '../../../../platform/web/wind_setting.js';
 import {runwayPoint} from '/visualization/drone_campus.js';
 import {helpWindow} from '../../../../platform/web/shell/flight_help.js';
 import {batteryLevel} from '../../../../platform/web/flight_readouts.js';
@@ -749,7 +749,7 @@ export class DroneStudio {
   buildWind() {
     const vdt = this.family === 'vdt', varies = vdt || this.config.models?.some(item => item.wind_profiles?.length);
     const row = windRow({document: this.document, language: this.language, id: name => this.controlId('wind-' + name),
-      kinds: varies ? ['steady', 'gust', 'veer', ...(vdt ? ['turbulence'] : [])] : [], intensity: vdt, change: change => this.chooseWind(change)});
+      kinds: varies ? [...FLIGHT_WIND_PROFILES, ...(vdt ? ['turbulence'] : [])] : [], intensity: vdt, change: change => this.chooseWind(change)});
     this.windEditor = {...row, turbulence: row.kind?.children[3]};
     if (vdt) this.windEditor.turbulence.hidden = !this.prepared;
     return row.row;

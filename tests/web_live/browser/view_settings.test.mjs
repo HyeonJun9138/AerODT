@@ -91,3 +91,18 @@ test('nobody but the record reads or writes the old names',()=>{
     'solutions/aam/integrated_operations/ui/integrated_operations/flight_weather.js'];
   for(const file of files)assert.doesNotMatch(read(file),/aerodt\.(?:scene-look|drone\.look|label-scale|airspace|uam-display)/,file);
 });
+
+test('a random departure keeps the resolved direction across reloads until a bearing or calm is chosen',()=>{
+  const box=storage(),view=new ViewSettings({storage:box});
+  view.set({wind:{speed:6,randomFrom:true}});
+  view.set({wind:{from:49,randomFrom:true}});
+  const reopened=new ViewSettings({storage:box});
+  assert.equal(reopened.value.wind.from,49);
+  reopened.set({wind:{speed:9}});
+  assert.equal(reopened.value.wind.randomFrom,true);
+  reopened.set({wind:{from:90}});
+  assert.equal(reopened.value.wind.randomFrom,false);
+  reopened.set({wind:{randomFrom:true}});
+  reopened.set({wind:{speed:0}});
+  assert.equal(new ViewSettings({storage:box}).value.wind.randomFrom,false);
+});

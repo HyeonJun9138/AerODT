@@ -126,6 +126,7 @@ def validate_request(raw, options, *, electric=None):
 
     return {"from_vertiport": start, "to_vertiport": end,
             **flight_weather.fields(raw.get("flight_weather")),
+            **flight_weather.profile_fields(raw),
             "visual_asset_id": visual["id"],
             "from_gate": str(raw.get("from_gate") or "").strip() or None,
             "to_gate": str(raw.get("to_gate") or "").strip() or None,

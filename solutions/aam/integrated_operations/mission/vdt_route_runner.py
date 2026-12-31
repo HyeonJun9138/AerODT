@@ -26,6 +26,7 @@ The text, the guidance and its state are C++ (include/aerodt/solutions/aam/missi
 and the plant stay here: JSBSim exists only as a Python package.
 """
 import json
+import os
 import sys
 
 from foundation.native import load
@@ -71,7 +72,7 @@ class VdtRoutePilot(_native.VdtRoutePilot):
                          wind_ned_mps=runtime.base_wind, initial_yaw=initial_yaw, landing_yaw=landing_yaw, stopping=stopping)
 
 
-def open_runtime(weather, initial_yaw):
+def open_runtime(weather, initial_yaw, wind_profile="steady"):
     """The VDT KP-2A the single-flight tier names, with the station's wind."""
     from communication.python.vdt_control import VdtSimpleFlight
     from engine.dynamics import resolve_flight
@@ -83,7 +84,7 @@ def open_runtime(weather, initial_yaw):
     wind = (0.0, 0.0, 0.0)
     if weather is not None:
         wind = (weather["wind_north_mps"], weather["wind_east_mps"], 0.0)
-    runtime = Kp2Runtime(VDT_MODEL, VdtSimpleFlight, heading_deg=initial_yaw, wind_ned_mps=wind)
+    runtime = Kp2Runtime(VDT_MODEL, VdtSimpleFlight, heading_deg=initial_yaw, wind_ned_mps=wind, wind_profile=wind_profile)
     if weather is not None:
         runtime.fdm["atmosphere/delta-T"] = (weather["temperature_c"] - 15.0) * 1.8
         runtime.fdm["atmosphere/P-sl-psf"] = weather["pressure_hpa"] * 100.0 / 47.880258889
@@ -94,10 +95,13 @@ def fly(options, out):
     from engine.dynamics.kp2_observation import actuator_observation
     from solutions.aam.aircraft_analysis.vehicle_twin.stopping import stopping_table
 
-    runtime, selected = open_runtime(options["weather"], options["initial_yaw"])
+    profile = options.get("wind_profile", "steady")
+    runtime, selected = open_runtime(options["weather"], options["initial_yaw"], profile)
     try:
         if options["weather"] is not None:
             out.write(f"weather_v1 {runtime.fdm['atmosphere/rho-slugs_ft3'] * 515.3788184:.14g}\n")
+            if profile != "steady":
+                out.write(f"wind_profile {profile}\n")
         runtime.start_sl_m = runtime.fdm["position/h-sl-ft"] * FT
         pilot = VdtRoutePilot(runtime, options["waypoints"], initial_yaw=options["initial_yaw"],
                               landing_yaw=options["landing_yaw"], stopping=stopping_table(VDT_MODEL, "auto"))
@@ -130,8 +134,15 @@ def fly(options, out):
 
 
 def main():
+    # This child owns stdout as a protocol stream. Suppress JSBSim's startup banner
+    # before loading the plant so weather_v1 is the first line when wind is requested.
+    os.environ["JSBSIM_DEBUG"] = "0"
     try:
         options = read_options(sys.stdin)
+        if len(sys.argv) > 1:
+            if len(sys.argv) != 3 or sys.argv[1] != "--wind-profile" or options["weather"] is None:
+                raise ValueError("--wind-profile needs departure weather and a profile name")
+            options["wind_profile"] = sys.argv[2]
         return fly(options, sys.stdout)
     except Exception as error:  # the engine reads a single error line, as from the C++ runner
         sys.stdout.write(f"error {type(error).__name__}: {error}\n")

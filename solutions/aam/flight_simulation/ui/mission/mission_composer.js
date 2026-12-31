@@ -62,8 +62,8 @@ export class MissionComposer {
     this.set('craft', craft?.name ?? '', people && '승객 ' + people);
     const icon = this.weather.icon?.() ?? 'sun'; if (this.sky.dataset.icon !== icon) {this.sky.dataset.icon = icon; this.sky.replaceChildren(iconNode(this.document, icon, {size: 24, className: 'adt-icon'}));}
     this.set('from', from?.name ?? '없음'); this.set('to', to?.name ?? '없음');
-    this.set('conditions', this.weather.words({calm: state.calm}).filter(Boolean).join(', '));
-    this.weather.parts?.({calm: state.calm}).forEach((text, i) => {const {node, value} = this.airs[i]; node.hidden = !text; updateReadout(value, text);});
+    this.set('conditions', this.weather.words().filter(Boolean).join(', '));
+    this.weather.parts?.().forEach((text, i) => {const {node, value} = this.airs[i]; node.hidden = !text; updateReadout(value, text);});
     this.control.set(control);
     for (const id of CONTROLS) this.control.enable(id, !limits[id], limits[id]);
     this.with.paint(control === 'together', world);
@@ -186,7 +186,7 @@ export class MissionComposer {
   }
   list_conditions() {
     const box = this.el('div', {class: 'ms-conditions'}, this.weather.node());
-    this.weather.refresh({calm: this.state.calm, max: this.state.windMax});
-    return {rows: [{node: box}], repaint: () => this.weather.refresh({calm: this.state.calm, max: this.state.windMax}), leave: () => this.weather.release?.()};
+    this.weather.refresh({max: this.state.windMax});
+    return {rows: [{node: box}], repaint: () => this.weather.refresh({max: this.state.windMax}), leave: () => this.weather.release?.()};
   }
 }

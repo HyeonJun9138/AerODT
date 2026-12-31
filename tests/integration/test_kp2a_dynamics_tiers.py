@@ -77,6 +77,7 @@ def test_the_vdt_runner_speaks_the_single_flight_protocol_and_lands_on_the_point
     stdin = engine.render_input(points, emit_s=1.0, timeout_s=400, initial_yaw_deg=departure, landing_yaw_deg=0)
     done = subprocess.run([PYTHON, "-m", engine.VDT_RUNNER_MODULE], input=stdin, capture_output=True, text=True,
                           cwd=str(ROOT), timeout=300)
+    assert done.stdout.startswith("state "), done.stdout[:250]
     rows, ending, problem = engine.parse_output(done.stdout)
     assert problem is None and ending["reached"] == ending["total"] == 3, done.stdout[-500:]
     # At the ground/VDT handoff the aircraft must retain the taxiway heading.
@@ -102,17 +103,25 @@ WINDY = dict(version=1, temperature_c=15.0, pressure_hpa=1013.25, wind_north_mps
              rain_mm_h=0.0, snow_water_mm_h=0.0)
 
 
-@pytest.mark.parametrize("wind", [None, WINDY])
-def test_kp2a_flies_the_way_that_the_maps_draw_and_keeps_its_height(wind):
+@pytest.mark.parametrize("wind, profile", [(None, None), (WINDY, None), (dict(WINDY, wind_north_mps=0), "veer")])
+def test_kp2a_flies_the_way_that_the_maps_draw_and_keeps_its_height(wind, profile):
     from engine.simulation import native_flight_engine as engine
     turn, up = math.radians(60), 300.0
     at = lambda along: (3000 + along * math.cos(turn), along * math.sin(turn))  # noqa: E731
     way = [(0, 0, 30), (800, 0, up), (3000, 0, up), (*at(3200), up), (*at(4000), 30), (*at(4000), 0)]
     points = [dict(north_m=n, east_m=e, down_m=-height, speed_mps=60 if 0 < i < 4 else 1.5, fixed_wing=0 < i < 4,
                    capture_m=150 if 0 < i < 4 else 3) for i, (n, e, height) in enumerate(way)]
-    done = subprocess.run([PYTHON, "-m", engine.VDT_RUNNER_MODULE], capture_output=True, text=True, cwd=str(ROOT), timeout=300,
+    args = ["--wind-profile", profile] if profile else []
+    done = subprocess.run([PYTHON, "-m", engine.VDT_RUNNER_MODULE, *args], capture_output=True, text=True, cwd=str(ROOT), timeout=300,
                           input=engine.render_input(points, emit_s=1.0, timeout_s=900, initial_yaw_deg=0, landing_yaw_deg=90,
                                                     flight_weather=wind))
+    # SingleFlight.read requires the weather acknowledgement at byte zero. parse_output alone
+    # still returns the states if a startup banner hides that acknowledgement.
+    if wind is not None:
+        assert done.stdout.startswith("weather_v1 "), done.stdout[:250]
+        assert float(done.stdout.splitlines()[0].split()[1]) > 0
+        if profile:
+            assert done.stdout.splitlines()[1] == "wind_profile " + profile
     rows, ending, problem = engine.parse_output(done.stdout)
     assert problem is None and ending["reached"] == ending["total"] == len(points), done.stdout[-500:]
     away = [row for row in rows if row["north_m"] > 100]

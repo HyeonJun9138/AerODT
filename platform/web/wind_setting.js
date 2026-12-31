@@ -8,7 +8,9 @@ export const WIND_STRENGTHS=Object.freeze([['calm',0,'무풍','Calm'],['light',3
 // Where the wind comes from.
 export const WIND_FROM=Object.freeze([[0,'북풍','North'],[45,'북동풍','Northeast'],[90,'동풍','East'],[135,'남동풍','Southeast'],
   [180,'남풍','South'],[225,'남서풍','Southwest'],[270,'서풍','West'],[315,'북서풍','Northwest']].map(Object.freeze));
-export const WIND_KINDS=Object.freeze([['steady','일정풍','Steady wind'],['gust','돌풍','Gusts'],['veer','풍향 변화와 상하 돌풍','Veering gusts with up and down drafts'],
+// The departure controls shared by hand-flown air taxis and planned flights.
+export const FLIGHT_WIND_PROFILES=Object.freeze(['steady','gust','veer']);
+export const WIND_KINDS=Object.freeze([['steady','일정풍','Steady wind'],['gust','돌풍','Gusts'],['veer','풍향 변화와 상하 돌풍','Veering & vertical gusts'],
   ['turbulence','난류','Turbulence']].map(Object.freeze));
 const INTENSITIES=[['light','약한 난류','Light turbulence'],['moderate','보통 난류','Moderate turbulence'],['severe','강한 난류','Severe turbulence']];
 // Until somebody chooses: an air taxi leaves in still air, a small drone in the light wind of its field.
@@ -16,13 +18,16 @@ export const START_WIND=Object.freeze({aam:0,drone:3,from:270});
 // How far a gust goes over the wind it is of.
 export const GUST_PEAK=1.5;
 
+// The flight checks the resultant against 12 m/s with a 1e-11 tolerance.
+const component=value=>Number(value.toFixed(12))+0;
 const round=value=>Number(value.toFixed(6))+0;
 const turn=value=>((Number(value)%360)+360)%360;
 export const windName=(from,language='ko')=>WIND_FROM[Math.round(turn(from)/45)%8][language==='en'?2:1];
 // 무풍, or 서풍 3 m/s.
-export function windWords({speed,from},language='ko'){
+export function windWords({speed,from,randomFrom},language='ko'){
   if(!(speed>0))return language==='en'?'Calm':'무풍';
-  return windName(from,language)+(language==='en'?' wind ':' ')+Number(speed.toFixed(1))+' m/s';
+  const label=randomFrom?(language==='en'?'Random':'랜덤'):windName(from,language)+(language==='en'?' wind':'');
+  return label+' '+Number(speed.toFixed(1))+' m/s';
 }
 // What is in force: the choice where there is one, else the start of what flies.
 export const windOf=(chosen,{aam=true,from=START_WIND.from,max=15}={})=>
@@ -30,7 +35,7 @@ export const windOf=(chosen,{aam=true,from=START_WIND.from,max=15}={})=>
 // The air's own velocity, east and north, and back.
 export const windVector=({speed,from})=>{
   const toward=turn(from)*Math.PI/180;
-  return {east:round(-Math.sin(toward)*speed),north:round(-Math.cos(toward)*speed)};
+  return {east:component(-Math.sin(toward)*speed),north:component(-Math.cos(toward)*speed)};
 };
 export function windOfVector({east,north},from=0){
   const speed=Math.hypot(east,north);
@@ -45,9 +50,9 @@ export function windRecord({speed,from}){
 }
 
 // The row: how strong, where from, both as exact numbers, and how it changes where the flight model knows that (`kinds`,
-// ids of WIND_KINDS). `change` is told what a person sets, as {speed}, {from}, {kind} or {intensity}; `paint` shows a wind.
+// ids of WIND_KINDS). `change` is told what a person sets, as {speed}, {from}, {randomFrom}, {kind} or {intensity}; `paint` shows a wind.
 // It says its own English (setLanguage), so that the strengths are the same words on every page.
-export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kinds=[],intensity=false,change=()=>{}}){
+export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kinds=[],intensity=false,randomAtStart=false,change=()=>{}}){
   const said=[],el=(tag,props,...children)=>buildElement(document,tag,props,...children);
   const say=(ko,english)=>language==='en'?english:ko;
   // The words of a node, or of one of its attributes, in both languages.
@@ -57,12 +62,14 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
     ko+', '+mps+' m/s',en+', '+mps+' m/s','title','aria-label'));
   const options=rows=>rows.map(([value,ko,english])=>word(el('option',{value:String(value)}),ko,english));
   const custom=el('option',{});custom.hidden=true;
-  const from=word(el('select',{id:id('from'),class:'adt-select adt-select--s',onchange:()=>change({from:Number(from.value)})},...options(WIND_FROM),custom),
-    '바람이 불어오는 방향','Wind from','aria-label');
+  const random=randomAtStart?word(el('option',{value:'random'}),'랜덤 (출발 시 결정)','Random at departure'):null;
+  const from=word(el('select',{id:id('from'),class:'adt-select adt-select--s',onchange:()=>{
+    change(from.value==='random'?{randomFrom:true}:{from:Number(from.value)});
+  }},...options(WIND_FROM),random,custom),'바람이 불어오는 방향','Wind from','aria-label');
   const number=(ko,english,unit,limit,key)=>{
     const input=word(el('input',{type:'number',min:0,max:limit,step:'any',inputmode:'decimal','data-wind-number':key,onchange:()=>{
-      const next=Number(input.value);
-      if(String(input.value).trim()!==''&&Number.isFinite(next)&&next>=0&&next<=limit)change({[key]:key==='from'?next%360:next});
+      const next=Number(input.value),upper=key==='speed'?state.limit:limit;
+      if(String(input.value).trim()!==''&&Number.isFinite(next)&&next>=0&&next<=upper)change({[key]:key==='from'?next%360:next});
       else paint();
     }}),ko,english,'aria-label');
     return [input,el('label',{class:'wind-setting__number wind-setting__number--'+key},input,el('span',{text:unit}))];
@@ -81,17 +88,20 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
     word(el('div',{class:'adt-seg',role:'group'},...strengths),'풍속','Wind speed','aria-label'),
     line,note,
     kind?el('div',{class:'wind-setting__line'},kind,force):null,exactRow);
-  function paint(next=shown,{held=false,why=''}=state){
-    shown=next;state={held,why};
+  function paint(next=shown,{held=false,why='',limit=max}=state){
+    shown=next;state={held,why,limit};speed.max=String(limit);
     const calm=!(next.speed>0);
     for(const [index,button] of strengths.entries()){
       button.setAttribute('aria-pressed',String(Math.abs(WIND_STRENGTHS[index].mps-next.speed)<1e-6));
       button.disabled=held;
     }
-    const exact=WIND_FROM.some(([value])=>value===next.from);
-    if(!exact){custom.value=String(next.from);custom.textContent=windName(next.from,language)+' '+Number(next.from.toFixed(1))+'°';}
-    from.value=String(next.from);
-    speed.value=String(Number(next.speed.toFixed(2)));bearing.value=String(Number(next.from.toFixed(1)));
+    const picking=Boolean(random&&next.randomFrom&&!calm);
+    if(!picking&&!WIND_FROM.some(([value])=>value===next.from)){
+      custom.value=String(next.from);custom.textContent=windName(next.from,language)+' '+Number(next.from.toFixed(1))+'°';
+    }
+    from.value=picking?'random':String(next.from);
+    speed.value=String(Number(next.speed.toFixed(2)));bearing.value=picking?'':String(Number(next.from.toFixed(1)));
+    bearing.placeholder=picking?say('랜덤','Random'):'';
     // Still air comes from nowhere.
     from.disabled=bearing.disabled=held||calm;speed.disabled=held;
     from.title=bearing.title=held?why:calm?say('무풍','Calm'):'';

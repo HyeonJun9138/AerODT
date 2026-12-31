@@ -11,6 +11,7 @@
 
 #include "aerodt/engine/contracts/velocity_runtime.hpp"
 #include "aerodt/engine/contracts/wind_field.hpp"
+#include "aerodt/engine/runtime/gust_profile.hpp"
 
 namespace aerodt::engine::runtime {
 
@@ -27,14 +28,6 @@ struct PhysicsSteps {
   double remainder_s{};  // carried into the next call: the playback rate never changes the integrator
 };
 [[nodiscard]] PhysicsSteps StepsWithin(double dt_s, double remainder_s, double elapsed_s);
-
-// How a wind without a field of its own changes.
-enum class GustProfile {
-  kSteady,
-  kGust,  // half as strong again for four seconds out of every 24
-  kVeer,  // the same, turning 45 degrees to one side and then to the other
-};
-[[nodiscard]] std::optional<GustProfile> GustProfileNamed(std::string_view name);
 
 // Repeatable gusts at the aircraft, on the clock of the simulation.
 [[nodiscard]] WindVelocity WindAt(const WindVelocity& base_mps, GustProfile profile, double time_s);

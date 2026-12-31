@@ -24,8 +24,9 @@ test('mission wind buttons, direction, exact speed and the departure summary sha
   const from = root.querySelector('select'), speed = root.querySelectorAll('input').find(i => i.getAttribute('data-wind-number') === 'speed');
   from.value = '90'; from.onchange();
   speed.value = '4.5'; speed.onchange();
-  assert.equal(weather.words({calm: false})[1], '동풍 4.5 m/s');
-  assert.equal(weather.words({calm: true})[1], '무풍');
+  assert.equal(weather.words()[1], '동풍 4.5 m/s');
+  root.querySelectorAll('button').find(b => b.getAttribute('data-wind-speed') === 'calm').click();
+  assert.equal(weather.words()[1], '무풍');
 });
 
 const item = (modelId, name, extra = {}) => ({modelId, name, preview: `/p/${modelId}.webp`, task: {}, ...extra});
@@ -48,8 +49,8 @@ test('a first visit has KP-2A at Jamsil, no destination and direct control: a fr
 });
 test('a destination makes the flight fly itself, without one it is flown by hand; who flies can be chosen after that', () => {
   const planned = rules.change(first, {to: YEOUIDO}), manual = rules.change(planned, {control: 'manual'});
-  assert.deepEqual((({way, control, calm}) => [way, control, calm])(rules.read(planned)), ['plan', 'auto', true]);
-  assert.deepEqual((({way, control, calm, windMax}) => [way, control, calm, windMax])(rules.read(manual)), ['plan', 'manual', false, 12]);
+  assert.deepEqual((({way, control, windMax}) => [way, control, windMax])(rules.read(planned)), ['plan', 'auto', 12]);
+  assert.deepEqual((({way, control, windMax}) => [way, control, windMax])(rules.read(manual)), ['plan', 'manual', 12]);
   assert.equal(rules.read(rules.change({...first, control: 'manual'}, {to: YEOUIDO})).control, 'auto');
   assert.deepEqual((({way, control}) => [way, control])(rules.read(rules.change(planned, {to: null}))), ['free', 'manual']);
   assert.equal(rules.read(rules.change(first, {control: 'auto'})).missing.field, 'to');
@@ -175,4 +176,77 @@ test('names do not lie on each other; one without a free side is left out, the m
 });
 test('a refusal is said at the field it is about', () => {
   assert.deepEqual(['탑승객 0명부터 4명', '항로 없음', '선택한 기체 없음', '빈 주기장 없음', '서버 오류'].map(fieldOf), ['conditions', 'to', 'craft', 'control', null]);
+});
+
+function missionInWind(craft, control = 'auto') {
+  const view = new ViewSettings(), scene = {choices: {time: SCENE_TIMES, weather: SCENE_WEATHER}, normalize: sceneLook, defaults: DEFAULT_SCENE_LOOK};
+  const state = rules.read(rules.settle({...first, craft: craft.key, to: YEOUIDO, control}));
+  const page = Object.assign(Object.create(MissionPage.prototype), {document: fakeDocument, view, state, service: {scene},
+    el: (...args) => buildElement(fakeDocument, ...args)});
+  const weather = page.makeWeather(), root = weather.node();
+  view.watch(() => weather.refresh({max: state.windMax}));
+  weather.refresh({max: state.windMax});
+  return {page, weather, root, view};
+}
+test('wind controls, map and departure agree for both KP-2As and every plannable aircraft', () => {
+  const planned = crafts.filter(craft => craft.plan);
+  for (const id of ['kp2a', 'kp2a_skid', 'joby_s4', 'lab-1', 'nasa_qsmr']) assert.ok(planned.some(c => c.plan === id));
+  for (const craft of planned) {
+    const {page, weather, root, view} = missionInWind(craft);
+    assert.equal(page.state.control, 'auto');
+    assert.equal(page.planned().visual_asset_id, craft.plan);
+    const button = name => root.querySelectorAll('button').find(b => b.getAttribute('data-wind-speed') === name);
+    assert.equal(button('strong').disabled, false, craft.plan);
+    button('strong').click();
+    const direction = root.querySelector('select');
+    assert.equal(direction.disabled, false);
+    direction.value = '90'; direction.onchange();
+    assert.equal(weather.parts()[2], '동풍 9 m/s');
+    assert.equal(page.sky().wind.from, 90);
+    assert.equal(page.planned().flight_weather.wind_east_mps, -9);
+    const profile = root.querySelectorAll('select')[1];
+    assert.equal(profile.hidden, false);
+    assert.equal(profile.value, 'steady');
+    for (const kind of ['gust', 'veer']) {
+      profile.value = kind; profile.onchange();
+      assert.equal(page.sky().wind.kind, kind);
+      assert.equal(page.planned().wind_profile, kind);
+      assert.equal(profile.value, kind);
+    }
+    view.set({wind: {speed: 14}});
+    assert.equal(page.sky().wind.speed, 12);
+    assert.equal(page.planned().flight_weather.wind_east_mps, -12);
+    assert.equal(view.value.wind.speed, 14);
+    const speed = root.querySelectorAll('input').find(n => n.getAttribute('data-wind-number') === 'speed');
+    assert.equal(speed.max, '12');
+    speed.value = '13'; speed.onchange();
+    assert.equal(speed.value, '12');
+    assert.equal(view.value.wind.speed, 14);
+    button('calm').click();
+    assert.equal(page.planned().flight_weather, undefined);
+    assert.equal(page.planned().wind_profile, undefined);
+    assert.equal(direction.disabled, true);
+  }
+});
+test('random direction is chosen once per start, never by redraws, and released by an exact bearing', async () => {
+  const {page, weather, root, view} = missionInWind(crafts.find(c => c.plan === 'kp2a'));
+  const direction = root.querySelector('select');
+  assert.ok(direction.disabled);
+  view.set({wind: {speed: 6, from: 270}});
+  direction.value = 'random'; direction.onchange();
+  assert.equal(direction.value, 'random');
+  assert.equal(weather.words()[1], '랜덤 6 m/s');
+  const departures = [], draws = [.25, .5];
+  Object.assign(page, {ready: true, composer: {close(){}, say(){}}, busy: () => false, paintStart(){},
+    random: () => draws.shift(), startPlan: request => departures.push(request)});
+  page.sky(); weather.parts(); weather.refresh({max: 12});
+  assert.equal(draws.length, 2);
+  await page.begin(); await page.begin();
+  assert.equal(departures[0].flight_weather.wind_east_mps, -6);
+  assert.equal(departures[1].flight_weather.wind_north_mps, 6);
+  const bearing = root.querySelectorAll('input').find(n => n.getAttribute('data-wind-number') === 'from');
+  bearing.value = '270'; bearing.onchange();
+  assert.equal(weather.words()[1], '서풍 6 m/s');
+  await page.begin();
+  assert.equal(departures[2].flight_weather.wind_east_mps, 6);
 });

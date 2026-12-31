@@ -863,3 +863,17 @@ def test_boom_skin_overlaps_wing_box_without_a_pylon(asset):
                 assert len(skin)>=2 and len(rail)>=2, (asset,z,fraction)
                 overlap = min(skin.max(),rail.max())-max(skin.min(),rail.min())
                 assert overlap > .2*min(np.ptp(rail),np.ptp(skin)), (asset,z,fraction,overlap)
+
+
+def test_planned_electric_aircraft_can_fly_the_departure_gusts(dashboard):
+    from solutions.aam.aircraft_analysis.route import fly
+    browser = client(dashboard)
+    model = browser.post(LAB+"save", json={"design": ALTO}).json()
+    station = dict(version=1, temperature_c=15, pressure_hpa=1013.25, wind_north_mps=0,
+                   wind_east_mps=-3, rain_mm_h=0, snow_water_mm_h=0)
+    request = dict(visual_asset_id=model["id"], from_vertiport="VP001", to_vertiport="VP002", passengers=2,
+                   flight_weather=station, wind_profile="veer")
+    plan = browser.post("/api/simulation/plans/preview", json=request).json()["plan"]
+    summary = fly(plan, ALTO, rate_hz=1)["summary"]
+    assert summary["engine"] == "electric_6dof"
+    assert summary["wind_profile"] == "veer" and summary["flight_weather"] == station

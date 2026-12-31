@@ -29,6 +29,7 @@ namespace {
 struct Names {
   // A plan.
   Key request{"request"}, flight_weather{"flight_weather"}, charge_target_pct{"charge_target_pct"}, totals{"totals"};
+  Key wind_profile{"wind_profile"};
   Key temperature_c{"temperature_c"}, pressure_hpa{"pressure_hpa"}, wind_north_mps{"wind_north_mps"},
       wind_east_mps{"wind_east_mps"};
   Key aircraft{"aircraft"}, battery_capacity_kwh{"battery_capacity_kwh"}, charge_power_kw{"charge_power_kw"},
@@ -97,6 +98,11 @@ struct Names {
     route.weather.pressure_hpa = RealElse(weather, name.pressure_hpa, kStandardDay.pressure_hpa);
     route.weather.wind_north_mps = RealElse(weather, name.wind_north_mps, 0.);
     route.weather.wind_east_mps = RealElse(weather, name.wind_east_mps, 0.);
+    if (const py::object profile = python::FilledIf(request, name.wind_profile)) {
+      const auto kind = aerodt::engine::runtime::GustProfileNamed(py::cast<std::string>(profile));
+      if (!kind) throw std::invalid_argument("wind_profile: unknown wind profile");
+      route.wind_profile = *kind;
+    }
   }
   const py::object powers = Field(aircraft, name.power_kw);
   route.legs.reserve(legs.Size());
@@ -251,6 +257,12 @@ struct Rows {
   summary["touchdown_error_m"] = flight.pad_error_m;
   summary["stage_states"] = python::StageCounts(legs, states.legs);
   summary["departure_density_kgpm3"] = flight.rho_kgpm3;
+  if (route.wind_profile != aerodt::engine::runtime::GustProfile::kSteady) {
+    const Names& name = Name();
+    const py::object request = Field(plan, name.request);
+    summary["wind_profile"] = Field(request, name.wind_profile);
+    summary["flight_weather"] = Field(request, name.flight_weather);
+  }
   py::dict record;
   record["schema_version"] = 1;
   record["states"] = states.rows;

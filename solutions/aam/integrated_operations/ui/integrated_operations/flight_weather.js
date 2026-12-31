@@ -29,7 +29,7 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  const inputs={};
  let redraw=()=>{},preferences=null;
  let draft={...STANDARD},bearing=START_WIND.from,optIn=false,explicit=null,edited=false;
- let confirmed=null,watching=false,single=null,flying=false,playing=true;
+ let confirmed=null,watching=false,single=null,profile=null,flying=false,playing=true;
  let lastSignature='';
  const current=()=>confirmed??single;
  // The wind the flight on the map flies in: that of its own weather, else the calm air the dynamics have without one.
@@ -39,7 +39,8 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
    const s=current()??(watching||flying?STANDARD:null);
    if(!s)return null;
    const {speed,from}=windIn(s);
-   return {speed_mps:speed,from_deg:from,vector:[s.wind_east_mps,s.wind_north_mps]};
+   return {speed_mps:speed,from_deg:from,vector:[s.wind_east_mps,s.wind_north_mps],
+     ...(profile?{profile,baseWind:true}:{})};
  };
  // The air a weather is drawn with, with the amount chosen for it.
  const sampleFor=(key,amount)=>{
@@ -147,7 +148,7 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
    return wind?{...drawn,observedWind:wind.vector}:drawn;
  }
  function update(){
-   const next=JSON.stringify([watching,current(),flying]);
+   const next=JSON.stringify([watching,current(),flying,profile]);
    if(next===lastSignature)return;
    lastSignature=next;
    redraw();
@@ -162,14 +163,14 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
    },
    get locked(){return !!current();},
    get note(){return current()?'비행에 반영됨':!watching&&armed()?'출발 시 적용':'표시만 변경';},
-   attach(look,refresh){preferences=look;redraw=refresh;preset(look.weather,look.amount);lastSignature=JSON.stringify([false,null,false]);},
+   attach(look,refresh){preferences=look;redraw=refresh;preset(look.weather,look.amount);lastSignature=JSON.stringify([false,null,false,null]);},
    paint(look){
      preferences=look;render();
    },
    setScenario(status){
      watching=!!status&&['playing','paused','finished'].includes(status.state);
      confirmed=watching?validate(status.flight_weather):null;
-     if(status){single=null;flying=false;}
+     if(status){single=null;profile=null;flying=false;}
      const advance=status?.state!=='paused'&&status?.state!=='finished';
      if(advance!==playing){playing=advance;onMotion(advance);}
      update();
@@ -177,6 +178,8 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
    setSingle(plan){
      if(watching)return;
      single=validate(plan?.request?.flight_weather??plan?.flight_weather);flying=Boolean(plan);
+     const variation=plan?.request?.wind_profile??plan?.wind_profile;
+     profile=single&&['gust','veer'].includes(variation)?variation:null;
      update();
    },
  };

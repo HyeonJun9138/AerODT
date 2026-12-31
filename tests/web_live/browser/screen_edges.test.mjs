@@ -99,6 +99,8 @@ test('the body keeps clear of the strip and the clock stands on the frame; only 
 test('the bar of 임무 생성 has two rows where one row would break its words, and rows of their own on a phone',()=>{
   const css=read('solutions/aam/flight_simulation/ui/mission/mission.css');
   assert.match(css,/\.ms-stage\{[^}]*container:mission\/inline-size/);
-  assert.match(css,/@container mission \(min-width:1000px\)/);assert.match(css,/@container mission \(max-width:999px\)/);
+  assert.match(css,/@container mission \(min-width:1140px\)/);assert.match(css,/@container mission \(max-width:1139px\)/);
+  assert.match(css,/\.ms-field\[data-field="conditions"\]\{flex:0 0 auto\}/,'the speed and bearing do not run under the start button');
+  assert.match(read('solutions/aam/flight_simulation/ui/mission/mission_page.js'), /this\.stage\.clientWidth < 1140/);
   assert.match(css,/@media\(max-width:640px\),\(max-width:860px\) and \(max-height:500px\)\{\s+\.ms\{padding:0/);
 });

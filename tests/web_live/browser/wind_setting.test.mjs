@@ -61,3 +61,10 @@ test('the row shows a wind and is told one: how strong, where from, as numbers, 
   assert.equal(setting.strengths[2].getAttribute('title'),'Moderate, 6 m/s');assert.equal(setting.kind.children[1].textContent,'Gusts, up to 9 m/s');
   assert.equal(setting.row.getAttribute('data-language'),'keep');assert.equal(setting.strengths[2].getAttribute('aria-pressed'),'true');
 });
+
+test('a 12 m/s departure stays inside the native limit even on oblique headings',()=>{
+  for(let from=0;from<360;from++){
+    const w=windRecord({speed:12,from});
+    assert.ok(Math.abs(Math.hypot(w.wind_east_mps,w.wind_north_mps)-12)<1e-11, String(from));
+  }
+});

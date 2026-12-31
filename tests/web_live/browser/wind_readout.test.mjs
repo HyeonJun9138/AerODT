@@ -63,3 +63,11 @@ test('the picture of the card is that of the sky: sun, moon, cloud, rain, snow',
   const icon = (weather, time = 'noon') => skyReadout({weather, time, amount: 5}, '', 'ko').icon;
   assert.deepEqual([icon('clear'), icon('clear', 'night'), icon('cloudy'), icon('rain'), icon('snow', 'night')], ['sun', 'moon', 'cloud', 'rain', 'snow']);
 });
+
+test('the departure wind of a plan is identified separately from a live gust reading', () => {
+  const readout = weatherReadout(fakeDocument, () => {});
+  readout.update({speed_mps: 6, from_deg: 90, profile: 'veer', baseWind: true}, SKY, '비행에 적용', 'ko');
+  assert.match(readout.button.getAttribute('aria-label'), /풍향 변화와 상하 돌풍 \(기준풍\)/);
+  readout.update(wind(9, 135, 1.2, 'veer'), SKY, '비행에 적용', 'ko');
+  assert.doesNotMatch(readout.button.getAttribute('aria-label'), /기준풍/);
+});

@@ -1322,5 +1322,15 @@
       "Pressing an aircraft or vertiport far away on the map now switches straight to its view, once the ground, buildings and aircraft there have loaded.",
       "For anything within 2.5 km the destination loads first and then the view moves. Until then the current view goes on."
     ]
+  },
+  {
+    "ko": [
+      "KP-2A 바퀴형과 스키드형도 자동 비행에서 무풍을 선택하거나 기준 풍속을 최대 12 m/s까지 설정할 수 있습니다.",
+      "임무 생성에서 수동 비행처럼 일정풍, 돌풍, 풍향 변화와 상하 돌풍을 선택할 수 있습니다. 풍향 목록에서 출발할 때마다 기준 풍향을 무작위로 정할 수도 있습니다."
+    ],
+    "en": [
+      "KP-2A automatic flights with wheels or skids now support calm conditions or a base wind speed up to 12 m/s.",
+      "Choose steady wind, gusts or veering gusts with vertical drafts as in manual flight. The direction menu can also randomize the base direction at each departure."
+    ]
   }
 ]

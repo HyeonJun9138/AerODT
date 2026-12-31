@@ -319,3 +319,20 @@ def test_flight_weather_is_versioned_bounded_and_explicit_on_the_wire():
 def test_a_route_without_goals_is_refused_and_does_not_end_the_program():
     with pytest.raises(IndexError):
         native._segment([], 0, {'north_m': 0., 'east_m': 0., 'down_m': 0.})
+
+
+@needs_runner
+def test_planned_gusts_change_the_flown_path_at_the_same_base_wind():
+    station = dict(version=1, temperature_c=15, pressure_hpa=1013.25, wind_north_mps=0,
+                   wind_east_mps=-3, rain_mm_h=0, snow_water_mm_h=0)
+    airborne = []
+    for kind in ("steady", "gust", "veer"):
+        made = plan()
+        made["request"]["flight_weather"] = station
+        if kind != "steady":
+            made["request"]["wind_profile"] = kind
+        flown = native.run(made, rate_hz=1, root=ROOT)
+        assert flown["summary"].get("wind_profile", "steady") == kind
+        assert flown["summary"]["flight_weather"] == station
+        airborne.append([s["tilt_deg"] for s in flown["states"] if s["mode"] == "transition"])
+    assert airborne[0] != airborne[1] != airborne[2] != airborne[0]

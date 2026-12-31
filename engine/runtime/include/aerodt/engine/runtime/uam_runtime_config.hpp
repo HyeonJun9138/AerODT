@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "aerodt/engine/runtime/gust_profile.hpp"
 #include "aerodt/engine/simulation/actuation/control_surface_actuator.hpp"
 #include "aerodt/engine/simulation/actuation/rotor_actuator.hpp"
 #include "aerodt/engine/simulation/actuation/tilt_actuator.hpp"
@@ -79,6 +80,7 @@ struct UamRuntimeConfig {
   std::vector<NamedLiftingSurface> lifting_surfaces;
   std::vector<std::string> actuator_order;
   std::optional<simulation::aerodynamics::FlightWeather> flight_weather;
+  GustProfile wind_profile{GustProfile::kSteady};  // varies only the wind of the departure station
   // False where nobody reads the force and torque vectors of single rotors: they are then only good for their sum.
   bool report_rotor_vectors{true};
 };

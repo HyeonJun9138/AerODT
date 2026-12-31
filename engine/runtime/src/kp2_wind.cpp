@@ -9,13 +9,9 @@
 
 namespace aerodt::engine::runtime {
 
-using foundation::numeric::DivMod;
 using foundation::numeric::Hypot;
-using foundation::numeric::kPi;
 using foundation::numeric::MaxOf;
-using foundation::numeric::MinOf;
 using foundation::numeric::Quotient;
-using foundation::numeric::Radians;
 
 int TicksPerControl(double dt_s) {
   const double ratio = std::isfinite(dt_s) && dt_s > 0.0 ? kKp2ControlStepS / dt_s : 0.0;
@@ -34,26 +30,9 @@ PhysicsSteps StepsWithin(double dt_s, double remainder_s, double elapsed_s) {
   return {static_cast<std::int64_t>(steps), MaxOf(0.0, total - steps * dt_s)};
 }
 
-std::optional<GustProfile> GustProfileNamed(std::string_view name) {
-  if (name == "steady") return GustProfile::kSteady;
-  if (name == "gust") return GustProfile::kGust;
-  if (name == "veer") return GustProfile::kVeer;
-  return std::nullopt;
-}
-
 WindVelocity WindAt(const WindVelocity& base_mps, GustProfile profile, double time_s) {
-  if (profile == GustProfile::kSteady || time_s <= 4.0) return base_mps;
-  const auto [event, phase] = DivMod(time_s - 4.0, 24.0);
-  // Four seconds to peak, four at peak, four to recover, twelve at baseline.
-  const double ramp = MaxOf(0.0, MinOf(MinOf(1.0, phase / 4.0), (12.0 - phase) / 4.0));
-  const double envelope = 0.5 * (1.0 - std::cos(kPi * ramp));
-  const auto& [north, east, down] = base_mps;
-  const double speed = 1.0 + 0.5 * envelope;
-  if (profile == GustProfile::kGust) return {north * speed, east * speed, down};
-  const double side = std::fmod(event, 2.0) == 0.0 ? envelope : -envelope;
-  const double angle = Radians(45.0) * side;
-  return {speed * (north * std::cos(angle) - east * std::sin(angle)), speed * (north * std::sin(angle) + east * std::cos(angle)),
-          down - 0.2 * Hypot(north, east) * side};
+  const double speed = profile == GustProfile::kVeer && time_s > 4.0 ? Hypot(base_mps[0], base_mps[1]) : 0.0;
+  return GustAt(base_mps, profile, time_s, speed);
 }
 
 double GustOf(const WindVelocity& base_mps, GustProfile profile) {

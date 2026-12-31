@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "aerodt/engine/contracts/flight_weather.hpp"
+#include "aerodt/engine/runtime/kp2_wind.hpp"
 #include "aerodt/engine/simulation/flight_simulation.hpp"
 #include "aerodt/engine/simulation/native_flight_engine.hpp"
 #include "aerodt/foundation/geodesy/geodesy.hpp"
@@ -54,6 +55,7 @@ struct RoutePlan {
   double charge_power_kw{};
   double charge_target_pct{};
   engine::contracts::FlightWeather weather{kStandardDay};  // its rain and snow are not flown
+  engine::runtime::GustProfile wind_profile{engine::runtime::GustProfile::kSteady};
 };
 
 // ------------------------------------------------------------------------------------------------ the flight

@@ -6,7 +6,7 @@ import {button, closeMenu, segmented} from '../../../../../platform/web/design_s
 import {edgeRight} from '../../../../../platform/web/design_system/screen_edges.js';
 import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
 import {lookWords, sceneLookSetting} from '../../../../../platform/web/scene_look_settings.js';
-import {windOf, windRecord, windRow, windWords} from '../../../../../platform/web/wind_setting.js';
+import {FLIGHT_WIND_PROFILES, windOf, windRecord, windRow, windWords} from '../../../../../platform/web/wind_setting.js';
 import {roundCorners} from '../../../../../platform/web/flight_plan.js';
 import {stageTools} from '../../../../../platform/web/shell/stage_tools.js';
 import {placePreview} from '../flight_choices.js';
@@ -29,13 +29,24 @@ const readScene = async () => {
   return {MissionScene, light: handheld()};
 };
 
+// Free flight uses the air taxi controls. The legacy manual route accepts only the station wind.
+const variableWind = state => state?.way === 'plan' ? state.control === 'auto' : ['aam', 'lab'].includes(state?.craft?.group);
+
+// The map, the weather card and the plan share the same limits and aircraft defaults.
+function missionWind(view, state) {
+  const setting = view.value.wind;
+  const wind = windOf(setting, {max: state?.windMax, aam: !['vertical', 'runway'].includes(state?.craft?.group)});
+  const kind = variableWind(state) && FLIGHT_WIND_PROFILES.includes(wind.kind) ? wind.kind : 'steady';
+  return {...wind, kind, randomFrom: Boolean(setting.randomFrom && wind.speed > 0)};
+}
+
 export class MissionPage {
   // service: {choices(signal): flight_choices.js, options(), aircraft(signal, options), preview(request), network(),
   //   scene: {choices, normalize, defaults}}.
   // startFree(task, choice) opens a flight room, startPlan(request, aircraft) the map with the flight; both reject with the
   // words of what was refused. busy(): whether a day of many aircraft runs.
-  constructor({document, window, host, service, choice = null, language = 'ko', busy = () => false, startFree, startPlan, onReturn = () => {}, scene = readScene}) {
-    Object.assign(this, {document, window, host, service, language, busy, startFree, startPlan, onReturn, readScene: scene});
+  constructor({document, window, host, service, choice = null, language = 'ko', busy = () => false, startFree, startPlan, onReturn = () => {}, scene = readScene, random = Math.random}) {
+    Object.assign(this, {document, window, host, service, language, busy, startFree, startPlan, onReturn, readScene: scene, random});
     this.storage = window.localStorage; this.wanted = choice;
     const el = this.el = (tag, props, ...children) => buildElement(document, tag, props, ...children);
     this.view = viewSettingsOf(document, this.storage);
@@ -249,7 +260,7 @@ export class MissionPage {
   sky() {
     const {scene: {normalize, defaults, choices}} = this.service, look = normalize({...defaults, ...this.view.value.look}), {falls, station, coverage = 0} = choices?.weather?.[look.weather] ?? {};
     const usual = falls && station?.[falls.field], much = usual ? Math.min(1.4, Math.max(.5, .55 + .45 * (look.amount ?? usual) / usual)) : 1;
-    return {hour: look.time, weather: look.weather, cover: ['fair', 'broken'].includes(look.weather) ? (look.coverage ?? coverage * 100) / 100 : null, much, wind: this.state?.calm ? {speed: 0, from: 270} : windOf(this.view.value.wind, {max: this.state?.windMax ?? 15})};
+    return {hour: look.time, weather: look.weather, cover: ['fair', 'broken'].includes(look.weather) ? (look.coverage ?? coverage * 100) / 100 : null, much, wind: missionWind(this.view, this.state)};
   }
   paintStart() {
     this.blocked = Boolean(this.busy());
@@ -286,34 +297,40 @@ export class MissionPage {
   // --- 날씨 --------------------------------------------------------------------------------------------------------
   // The rows of the one weather setting and the one wind setting, lent to the list of this page.
   makeWeather() {
-    const {document, view, language} = this, {choices, normalize, defaults} = this.service.scene, chosen = (max = 15) => windOf(view.value.wind, {max, aam: !['vertical', 'runway'].includes(this.state?.craft?.group)});
-    const wind = windRow({document, language, id: id => 'mission-wind-' + id, max: 15, change: wind => view.set({wind})});
+    const {document, view, language} = this, {choices, normalize, defaults} = this.service.scene, chosen = () => missionWind(view, this.state);
+    const wind = windRow({document, language, id: id => 'mission-wind-' + id,
+      kinds: FLIGHT_WIND_PROFILES, randomAtStart: true, change: wind => view.set({wind})});
     let box = null;
     // The picture of the weather, or of the hour under a clear sky.
     const icon = () => {const {hour, weather} = this.sky(); return {rain: 'rain', snow: 'snow', clear: hour === 'night' ? 'moon' : 'sun'}[weather] ?? 'cloud';};
     const weather = {icon,
       // 시간, 하늘 and 바람 each on its own.
-      parts: ({calm}) => {const [look, blows] = weather.words({calm}), [time = '', ...sky] = look.split(', '); return [time, sky.join(', '), blows];},
-      words: ({calm}) => {
+      parts: () => {const [look, blows] = weather.words(), [time = '', ...sky] = look.split(', '); return [time, sky.join(', '), blows];},
+      words: () => {
         const look = normalize({...defaults, ...view.value.look});
-        return [look.style === 'classic' ? '' : lookWords(look, choices, language), calm ? windWords({speed: 0}, language) : windWords(chosen(this.state?.windMax), language)];
+        return [look.style === 'classic' ? '' : lookWords(look, choices, language), windWords(chosen(), language)];
       },
       node: () => {
         this.look ??= sceneLookSetting({document, settings: view, choices, normalize, defaults, language});
         return box ??= this.el('div', {class: 'ms-weather mx-tools__scene'}, this.look.parts.environment, wind.row);
       },
-      refresh: ({calm, max}) => wind.paint(calm ? {speed: 0, from: 270} : chosen(max), {held: calm, why: calm ? this.state.craft.name + ' 자동 비행은 무풍' : ''}),
+      refresh: ({max}) => {
+        wind.kind.hidden = !variableWind(this.state);
+        wind.paint(chosen(), {limit: max});
+      },
     };
     return weather;
   }
 
   // --- the route and what it comes to -------------------------------------------------------------------------------
-  planned() {
-    const weather = this.state.calm ? undefined : windRecord(windOf(this.view.value.wind, {max: this.state.windMax}));
-    return planRequest(this.state, weather);
+  planned(state = this.state) {
+    const wind = missionWind(this.view, state);
+    return planRequest(state, windRecord(wind), wind.kind);
   }
   forecast() {
-    const {state, window} = this, body = state.way === 'plan' && state.from && state.to ? planRequest({...state, control: 'auto'}, undefined) : null, key = body && JSON.stringify(body);
+    const {state, window} = this;
+    const body = state.way === 'plan' && state.from && state.to ? {...this.planned(state), control_mode: undefined} : null;
+    const key = body && JSON.stringify(body);
     if (key === this.shownKey) return;
     this.shownKey = key; const turn = ++this.sequence;
     window.clearTimeout(this.previewTimer);
@@ -351,7 +368,7 @@ export class MissionPage {
     const wide = this.overview.wide; this.overview.seat(this.stage.clientWidth); if (wide !== this.overview.wide) this.paintBar();
     this.overview.seatGuests(this.composer.with.root, this.composer.root);
     const composer = this.composer.root, floats = this.window.getComputedStyle(composer).position === 'absolute', {root, open, panel} = this.overview, on = !this.overview.wide && root.dataset.on === 'true';
-    const above = this.stage.clientWidth < 1000, phone = this.stage.clientWidth < 641;
+    const above = this.stage.clientWidth < 1140, phone = this.stage.clientWidth < 641;
     this.map?.setInsets({left: on && !above && floats ? root.offsetWidth + 60 : 48, right: (open ? panel.root.offsetWidth + 24 : 0) + 48 + edgeRight(this.window), top: phone ? (on ? 132 : 66) : 70, bottom: floats ? composer.offsetHeight + 46 : 34});
   }
 
@@ -363,7 +380,12 @@ export class MissionPage {
     if (way === 'plan' && this.busy()) return this.paintStart();
     this.composer.close(); this.composer.say(''); this.working = true; this.paintStart();
     try {
-      if (way === 'plan') await this.startPlan(this.planned(), {key: craft.plan, plan: craft.plan, name: craft.name, preview: craft.preview});
+      // Resolve once. Both flight rooms receive a numeric direction, and a replay keeps that same wind.
+      if (missionWind(this.view, state).randomFrom) {
+        const from = Math.floor(this.random() * 360);
+        this.view.set({wind: {from, randomFrom: true}});
+      }
+      if (way === 'plan') await this.startPlan(this.planned(state), {key: craft.plan, plan: craft.plan, name: craft.name, preview: craft.preview});
       else {
         const {item} = craft, site = state.from.id;
         choices.remember(way, item); choices.places?.remember(site);

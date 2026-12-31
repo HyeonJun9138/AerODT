@@ -49,6 +49,7 @@ add_library(aerodt_runtime STATIC
   src/simulation_clock.cpp
   src/simulation_world.cpp
   src/trajectory_actor_runtime.cpp
+  src/gust_profile.cpp
   src/uam_vehicle_runtime.cpp
   src/uam_actuator_geometry.cpp
 )

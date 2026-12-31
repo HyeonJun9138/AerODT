@@ -207,6 +207,31 @@ void TestWindChangesBetweenTicksAndResetsWithTheAircraft() {
   } catch (const std::invalid_argument&) {}
 }
 
+void TestPlannedWindUsesTheSameClockAsHandFlight() {
+  using aerodt::engine::runtime::GustProfile;
+  auto config = LoadAeroDTAirTaxiRuntimeConfig();
+  config.flight_weather.emplace();
+  config.flight_weather->wind_north_mps = 6.;
+  config.wind_profile = GustProfile::kVeer;
+  UamVehicleRuntime aircraft(config);
+  auto state = aircraft.State();
+  state.time.elapsed = std::chrono::seconds(10);
+  aircraft.Reset(state);
+  const auto first = aircraft.Advance(ControlAxes{}).state.vehicle;
+  const auto wind = aircraft.Environment().wind_velocity_ned_mps;
+  Near(wind.x, 9. / std::sqrt(2.), 1e-10, "gust strength");
+  Near(wind.y, wind.x, 1e-10, "first gust turns right");
+  Near(wind.z, -1.2, 1e-10, "updraft");
+  Near(aircraft.Environment().air_density_kgpm3,
+       config.flight_weather->AtHeight(config.initial_position_ned_m.z - first.position_ned_m.z).air_density_kgpm3,
+       1e-12, "gust retains the station atmosphere");
+  state.time.elapsed = std::chrono::seconds(34);
+  aircraft.Reset(state);
+  Near(aircraft.Environment().wind_velocity_ned_mps.y, -wind.y, 1e-10, "next gust turns left");
+  aircraft.Reset();
+  Near(aircraft.Environment().wind_velocity_ned_mps.x, 6., 0., "station wind restored on reset");
+}
+
 void TestWeatherFollowsAltitudeWithoutResettingTheController() {
   auto config = LoadAeroDTAirTaxiRuntimeConfig();
   const ControlAxes full{.throttle = 1.0};
@@ -238,6 +263,7 @@ void TestWeatherFollowsAltitudeWithoutResettingTheController() {
 
 int main() {
   try {
+    TestPlannedWindUsesTheSameClockAsHandFlight();
     TestWeatherFollowsAltitudeWithoutResettingTheController();
     TestWindChangesBetweenTicksAndResetsWithTheAircraft();
     TestRuntimePreservesPreviousWrenchOrder();

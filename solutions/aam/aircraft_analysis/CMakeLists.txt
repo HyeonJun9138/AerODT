@@ -7,5 +7,6 @@ aerodt_calculations(aircraft_analysis LIBRARIES
   AeroDT::FlightMissions
   AeroDT::Foundation
   AeroDT::Models
+  AeroDT::VehicleRuntime
   AeroDT::Simulation
 )

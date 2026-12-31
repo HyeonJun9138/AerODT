@@ -329,3 +329,17 @@ def test_flight_plan_keeps_only_normalized_departure_weather():
     with pytest.raises(ValueError, match="flight_weather"):
         plan(flight_weather=station)
     assert "flight_weather" not in plan()["request"]
+
+
+def test_wind_profile_is_an_option_of_the_plan_and_keeps_the_v1_weather_intact():
+    station = dict(version=1, temperature_c=15, pressure_hpa=1013.25, wind_north_mps=0,
+                   wind_east_mps=-6, rain_mm_h=0, snow_water_mm_h=0)
+    assert "wind_profile" not in plan(flight_weather=station, wind_profile="steady")["request"]
+    for kind in ("gust", "veer"):
+        request = plan(flight_weather=station, wind_profile=kind)["request"]
+        assert request["flight_weather"] == station and request["wind_profile"] == kind
+    for bad in ("turbulence", None, 1, {}, "gust\nrun"):
+        with pytest.raises(ValueError, match="wind_profile"):
+            plan(flight_weather=station, wind_profile=bad)
+    with pytest.raises(ValueError, match="wind_profile"):
+        plan(wind_profile="veer")

@@ -163,6 +163,11 @@ RouteFlight FlyRoute(const RoutePlan& plan, const ElectricDesign& design, double
   VelocityDemand demand;
   for (int step = 0; aircraft.Time() < cutoff_s; ++step) {
     if (step % kStepsADemand == 0) demand = corridor.Guide(MotionOf(state));
+    if (plan.wind_profile != engine::runtime::GustProfile::kSteady) {
+      const auto [north, east, down] = engine::runtime::WindAt(
+          {plan.weather.wind_north_mps, plan.weather.wind_east_mps, 0.}, plan.wind_profile, aircraft.Time());
+      aircraft.SetWind({north, east, down});
+    }
     state = aircraft.Step(demand, ElectricFlight::kStepS);
     if (state.aborted || (!corridor.IsLiftOff() && state.grounded && !corridor.IsLanding())) {
       const bool empty = state.aborted == ElectricFlightFailure::kBattery;

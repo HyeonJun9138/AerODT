@@ -104,11 +104,10 @@ export class MissionRules {
     const craft = this.craft(draft), concept = craft && !craft.item;
     const control = draft.control ?? (draft.to || concept ? 'auto' : 'manual');
     const way = control === 'together' ? 'together' : draft.to || control === 'auto' || concept ? 'plan' : 'free';
-    const calm = way === 'plan' && control === 'auto' && ['kp2a', 'kp2a_skid'].includes(craft?.plan);
     // Passengers sit down at a stand, and only vertiports have one.
     const seats = craft && ['aam', 'lab', 'concept'].includes(craft.group) && this.reach[draft.from] ? this.seats(craft) : null;
     const passengers = seats === null ? null : Math.min(draft.passengers ?? 0, seats);
-    return {craft, from: this.byId.get(draft.from) ?? null, to: this.byId.get(draft.to) ?? null, control, way, calm, seats, passengers,
+    return {craft, from: this.byId.get(draft.from) ?? null, to: this.byId.get(draft.to) ?? null, control, way, seats, passengers,
       begins: seats === null ? '' : way === 'together' ? '주기장에서 출발' : passengers ? '주기장에서 탑승' : 'FATO에서 바로 이륙', windMax: way === 'plan' ? PLAN_WIND_MAX : FREE_WIND_MAX,
       missing: way === 'plan' && !draft.to ? {field: 'to', text: '도착 선택'} : null, limits: this.limits(craft, draft)};
   }
@@ -127,8 +126,9 @@ export class MissionRules {
 }
 
 // The request a planned flight is asked with. It always says its own weather, also when that is none.
-export function planRequest({craft, from, to, control, passengers}, weather) {
+export function planRequest({craft, from, to, control, passengers}, weather, kind = 'steady') {
   return {visual_asset_id: craft.plan, from_vertiport: portId(from.id), to_vertiport: portId(to.id), passengers, flight_weather: weather,
+    ...(weather && kind !== 'steady' && control === 'auto' ? {wind_profile: kind} : {}),
     ...(control === 'manual' ? {control_mode: 'manual'} : {})};
 }
 export const portId = place => String(place).replace(/^vertiport_/, '').toUpperCase();

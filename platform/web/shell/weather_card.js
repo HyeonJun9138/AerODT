@@ -43,6 +43,10 @@ export function weatherReadout(document, open) {
     // A wind that changes by itself keeps the room of its longest reading, so that the card stays one size.
     updateAttribute(button, 'data-shifting', kind !== 'steady');
     turn(value);
+    if (value?.baseWind) {
+      const windKind = kind === 'veer' ? (en ? 'Veering & vertical gusts' : '풍향 변화와 상하 돌풍') : (en ? 'Gusts' : '돌풍');
+      source = windKind + (en ? ' (base wind)' : ' (기준풍)');
+    }
     if (source) updateReadout(does, source);
     updateReadout(sky, look.name); updateReadout(sight, look.visibility);
     updateReadout(wind, [name, speed, draft].filter(Boolean).join(' '));

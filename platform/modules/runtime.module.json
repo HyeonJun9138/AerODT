@@ -18,6 +18,7 @@
   ],
   "owns": [
     "docs/adr/20261231_manual_wing_control.md",
+    "docs/adr/20270101_single_flight_wind.md",
     "engine/runtime/include",
     "engine/runtime/src",
     "engine/runtime/vdt_kp2.py",

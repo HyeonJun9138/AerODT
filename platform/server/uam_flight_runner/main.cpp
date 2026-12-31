@@ -42,6 +42,7 @@
 #include <numeric>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <type_traits>
 #include "aerodt/solutions/aam/mission/route_pilot.hpp"
@@ -227,7 +228,7 @@ void WriteState(const VehicleState& state, const Vector3& origin_ned_m, double t
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   try {
     std::ios::sync_with_stdio(false);
     Options options = ReadOptions(std::cin);
@@ -246,6 +247,13 @@ int main() {
     config.front_tilt_control.report_wing_lift = options.trace_control;
     config.report_rotor_vectors = false;
     config.flight_weather = options.flight_weather;
+    if (argc > 1) {
+      if (argc != 3 || std::string_view(argv[1]) != "--wind-profile" || !options.flight_weather)
+        throw std::invalid_argument("--wind-profile needs departure weather and a profile name");
+      const auto profile = aerodt::engine::runtime::GustProfileNamed(argv[2]);
+      if (!profile) throw std::invalid_argument("unknown wind profile");
+      config.wind_profile = *profile;
+    }
     if (options.smooth_flight) config.initial_position_ned_m.z = -config.body_ground_clearance_m;
     if (options.step_seconds > 0.0) config.step = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(options.step_seconds));
@@ -254,6 +262,7 @@ int main() {
     if (options.flight_weather) {
       std::cout << "weather_v1 " << std::setprecision(14)
                 << runtime.Environment().air_density_kgpm3 << '\n';
+      if (argc > 1) std::cout << "wind_profile " << argv[2] << '\n';
     }
     FlatGroundContactModel flat_ground({
         .ground_plane_down_m = 0.0,

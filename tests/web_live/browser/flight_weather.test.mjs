@@ -200,3 +200,14 @@ test('a planned flight in still air shows still air, and a weather that was give
  field.setSingle(null);
  assert.equal(look.value.observedWind,undefined);assert.equal(look.value.weather,'rain');assert.equal(field.row.hidden,false);
 });
+
+test('the weather card identifies the saved base wind of gusts and forgets it on the next flight',()=>{
+ const {field}=harness();
+ const flight_weather={...SCENE_WEATHER.snow.station};
+ field.setSingle({request:{flight_weather,wind_profile:'veer'}});
+ assert.equal(field.air().profile,'veer');
+ assert.equal(field.air().baseWind,true);
+ field.setSingle({request:{flight_weather}});
+ assert.equal(field.air().profile,undefined);
+ assert.equal(field.air().baseWind,undefined);
+});

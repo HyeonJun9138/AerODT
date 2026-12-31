@@ -95,7 +95,9 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     if runner is None and not flight_model:
         raise ValueError('flight_model: 이전 계획에는 동역학과 제어기 정보가 없습니다. 계획을 다시 생성하세요.')
     selected_model = aam_for_plan(plan) if flight_model else None
-    weather = station.normalize((plan.get("request") or {}).get("flight_weather"))
+    request = plan.get("request") or {}
+    weather = station.normalize(request.get("flight_weather"))
+    variation = station.profile_fields(request)
     # One aircraft flown alone uses the catalogue's single-flight dynamics: the VDT plant for KP-2A
     # (ADR 20261214_kp2a_dynamics_tiers), the aircraft's own package for the rest.
     single = _single_flight(plan) if selected_model and runner is None else None
@@ -108,6 +110,8 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
             raise ValueError("engine: the native flight runner is not built")
         command = [str(binary)]
 
+    if variation:
+        command.extend(["--wind-profile", variation["wind_profile"]])
     stdin, timeout_s = flight.request(step_s, weather)
     try:
         finished = subprocess.run(command, input=stdin, capture_output=True, text=True,
@@ -117,6 +121,10 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     except OSError as error:
         raise ValueError(f"engine: the native flight runner could not be started ({error.strerror})") from None
     first_observation = flight.read(finished.stdout, weather is not None)
+    # Older executables can ignore arguments. Never report a gust they did not acknowledge.
+    if variation and not finished.stdout.startswith("wind_profile " + variation["wind_profile"] + "\n",
+                                                  finished.stdout.find("\n") + 1):
+        raise ValueError("wind_profile: 돌풍을 지원하는 비행 엔진을 다시 빌드하세요.")
     if single is not None:
         # The VDT runner reports the VDT airframe it flew, never the fleet package's identity.
         if (not isinstance(first_observation, dict) or first_observation.get("package_id") != VDT_PACKAGE_ID
@@ -130,5 +138,5 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     if single is not None:
         record["summary"]["dynamics"] = single.reference()
     if weather is not None:
-        record["summary"].update(flight_weather=weather, departure_density_kgpm3=flight.departure_density_kgpm3)
+        record["summary"].update(flight_weather=weather, departure_density_kgpm3=flight.departure_density_kgpm3, **variation)
     return record
