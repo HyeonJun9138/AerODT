@@ -5,9 +5,10 @@
 // The single-flight engine writes the request into a pipe and reads the lines. They are those of the C++ runner that flies the
 // other aircraft (platform/server/uam_flight_runner), word for word.
 //
-// The guidance is the DroneSim KP-2 Seoul route procedure's, reduced to a plan's waypoints: vertical climb, heading alignment,
-// a run-up on the rotors, wing-borne legs with coordinated turns, reconversion where the measured stopping distance says that
-// the aircraft stops at the approach hover point, a hover approach, a vertical landing on the destination deck.
+// The guidance: vertical climb, heading alignment, a run-up on the rotors, then the way of the plan as the maps draw it
+// (curved_route.hpp), on the wing with coordinated turns and from where the measured stopping distance asks for it on the
+// rotors, slower and slower, down the last leg to the approach hover point, and a vertical landing on the destination deck.
+// The aircraft never leaves the way to slow down (docs/adr/20261231_kp2a_flies_its_way.md).
 //
 // Places are metres north, east and up (waypoints: down) from where the aircraft stood at the start, headings degrees from
 // north.
@@ -21,6 +22,7 @@
 
 #include "aerodt/engine/simulation/aerodynamics/aerodynamic_model.hpp"
 #include "aerodt/solutions/aam/aircraft_analysis/stopping.hpp"
+#include "aerodt/solutions/aam/mission/curved_route.hpp"
 #include "aerodt/solutions/aam/mission/route_pilot.hpp"
 
 namespace aerodt::solutions::aam::mission {
@@ -135,14 +137,19 @@ class VdtRoutePilot {
     double north{};
     double east{};
   };
-  struct Course {
-    double heading_deg{};
-    double distance_m{};  // to the end of the leg
-    bool passed{};        // the end of the leg
+  // What keeps the aircraft on the way, or brings it back to it.
+  struct Steering {
+    double along_m{};   // of the way
+    double off_m{};     // from it
+    double course{};    // over the ground, radians
+    double nose_deg{};  // turned into the wind
+    double bend_dps{};  // what the way itself turns
   };
 
   [[nodiscard]] static NorthEast Between(const RouteSample& sample, const RouteWaypoint& waypoint);
   [[nodiscard]] static NorthEast HoverVelocity(const NorthEast& way, double limit_mps);
+  [[nodiscard]] NorthEast HoldOver(const NorthEast& way, double limit_mps);
+  [[nodiscard]] bool Turned(const RouteSample& sample, double heading_deg, double near_deg);
 
   [[nodiscard]] RouteCommand Climb(const RouteSample& sample);
   [[nodiscard]] RouteCommand Align(const RouteSample& sample);
@@ -150,6 +157,7 @@ class VdtRoutePilot {
   [[nodiscard]] RouteCommand FlyOnWing(const RouteSample& sample);
   [[nodiscard]] RouteCommand Recover(const RouteSample& sample);
   [[nodiscard]] RouteCommand Approach(const RouteSample& sample);
+  [[nodiscard]] RouteCommand OnRotors(const RouteSample& sample, const Steering& steering, double speed_mps) const;
   [[nodiscard]] RouteCommand Land(const RouteSample& sample);
 
   void Enter(RouteStage stage);
@@ -158,11 +166,16 @@ class VdtRoutePilot {
   void SetCruiseSpeed(double speed_mps);
 
   [[nodiscard]] const RouteWaypoint& Target() const;
-  [[nodiscard]] Course CourseTo(const RouteWaypoint& target, const RouteSample& sample) const;
-  [[nodiscard]] double RouteTurn(const RouteSample& sample, double heading_deg);
+  [[nodiscard]] Steering Steer(const RouteSample& sample);
+  [[nodiscard]] double TurnToward(const RouteSample& sample, const Steering& steering, double limit_dps) const;
   [[nodiscard]] double LandingTurn(const RouteSample& sample) const;
-  [[nodiscard]] double PathLeft(const RouteSample& sample) const;
-  [[nodiscard]] bool SharpCornerAhead(const RouteSample& sample) const;
+  [[nodiscard]] double LowestWingSpeed() const { return 1.05 * profile_.full_tilt_mps; }
+  [[nodiscard]] double SpeedInCurve(const CurvedRoute::Curve& curve) const;
+  [[nodiscard]] double FastestAt(const Steering& steering) const;
+  [[nodiscard]] double RotorSpeed(const Steering& steering, double room_m, double slowest_mps);
+  [[nodiscard]] double DescentSpeedAt(double along_m) const;
+  [[nodiscard]] double RoomToCurve(const CurvedRoute::Curve& curve, double along_m) const;
+  [[nodiscard]] double RoomToBrake(double along_m) const;
   [[nodiscard]] double BrakingDistance(double air_speed_mps) const;
   [[nodiscard]] double StoppingSpeed(double distance_m) const;
 
@@ -173,16 +186,26 @@ class VdtRoutePilot {
   std::optional<double> landing_yaw_deg_;
   std::optional<aircraft_analysis::StoppingTable> stopping_;
   std::size_t approach_{};  // the approach hover point: the last waypoint before the closing vertical leg
-  double final_leg_m_{};    // into it
+  CurvedRoute route_;       // to it
+  double last_leg_m_{};     // where it begins, behind the curve before it
+  double descent_mps_{};    // and the speed along it
+  double wing_from_m_{};    // up to here only the rotors turn as tightly as the way
 
   RouteStage stage_{RouteStage::kSpinUp};
   std::size_t index_{};
-  NorthEast leg_start_;
   std::optional<double> steady_since_s_;
-  NorthEast velocity_mps_;  // the last one that was slewed
+  struct Nose {
+    double error_deg{360.0};  // the smallest so far
+    double since_s{};
+  };
+  Nose nose_;
+  bool with_the_wind_{};        // too strong a wind to land in the heading that was asked for
+  NorthEast velocity_mps_;      // the last one that was slewed
+  NorthEast against_wind_mps_;  // what keeps the aircraft over its place
   double turn_dps_{};
   std::optional<double> cruise_mps_;
-  double hold_up_m_{};
+  double rotor_mps_{};  // the speed asked of the rotors on the way
+  bool over_pad_{};
   bool on_deck_{};  // the ground is the destination's deck
 };
 

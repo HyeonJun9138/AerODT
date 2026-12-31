@@ -139,9 +139,9 @@ const plan = {departure: {vertiport: 'VP001', datum: 'deck:VP001', deck_height_m
   air('landing', [[127.06, 37.518, 30, 'deck:VP002'], [127.06, 37.518, 0, 'deck:VP002']], 0, 19.7), {stage: 'gate_in', kind: 'ground', path: [[127.06, 37.518, 0, 'deck:VP002'], [127.061, 37.518, 0, 'deck:VP002']], distance_m: 103, duration_s: 110},
   {stage: 'charge', kind: 'ground', path: [], distance_m: 0, duration_s: 75}]};
 const power = {gate_out: 12, gate_in: 12, takeoff: 320, climb: 240, cruise: 130, descent: 110, landing: 300};
-test('a route that was flown is timed by that flight, as the server flew it: 여의도 to 잠실 with KP-2A in fourteen minutes', () => {
+test('a route that was flown is timed by that flight, as the server flew it: 여의도 to 잠실 with KP-2A in twelve and a half minutes', () => {
   const flight = forecastOf(plan, {dynamics: 'kp2a', table, power, capacity_kwh: 110});
-  assert.ok(Math.abs(flight.duration_s - 841.4) < 12, String(flight.duration_s)); assert.ok(Math.abs(flight.energy_kwh - 24.49) < .8, String(flight.energy_kwh)); assert.ok(Math.abs(flight.battery_pct - 77.74) < .8);
+  assert.ok(Math.abs(flight.duration_s - 752.8) < 12, String(flight.duration_s)); assert.ok(Math.abs(flight.energy_kwh - 21.1) < .8, String(flight.energy_kwh)); assert.ok(Math.abs(flight.battery_pct - 80.82) < .8);
   const pad = forecastOf(plan, {dynamics: 'kp2a', table, power, capacity_kwh: 110, fromPad: true});
   assert.ok(Math.abs(flight.duration_s - pad.duration_s - 186 - 110) < 1e-6, 'from the take-off to the touchdown'); assert.equal(pad.battery_pct, flight.battery_pct); assert.deepEqual([pad.stages[0].stage, pad.stages.at(-1).stage], ['takeoff', 'landing']);
   assert.equal(flight.distance_m, 800 + 13507.9 + 800, 'the way through the air'); assert.equal(pad.distance_m, flight.distance_m);

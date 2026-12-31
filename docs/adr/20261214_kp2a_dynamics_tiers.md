@@ -60,7 +60,7 @@
    - 운항 단일 비행: C++ `flight_runner`와 같은 표준 입출력을 쓰는 `python -m user_application.uam_mission.vdt_route_runner`.
      수직 상승, 기수 정렬, 회전익 가속, 날개 구간과 협조 선회, 측정 감속표(`data/simulation/vehicle_twin/stopping_distances.json`)로
      접근점에서 서는 재천이, 호버 접근, 목적지 데크 착륙. 출발 데크를 떠난 뒤에는 지면을 경로 최저점 아래로 옮기고 착륙 때 목적지
-     데크로 옮긴다. 60°보다 급한 꺾임이 남아 있으면 그 꺾임을 날개로 지난 뒤 감속한다. 엔진 이름은 `vdt-jsbsim-aerodt`, 구동기
+     데크로 옮긴다. 지도에 그려진 항로와 강하선을 그대로 따라간다(2026-12-31부터, `20261231_kp2a_flies_its_way.md`). 엔진 이름은 `vdt-jsbsim-aerodt`, 구동기
      관측은 `vdt_kp2` 1.0.0 신원으로 보낸다(`digital_twin/dynamics/kp2_observation.py`). 배터리는 VDT 전지 모델의 값이다.
 3. **KP-2A 다수 운항과 수동 비행은 VDT에서 뽑은 간소화 모델** `kp2a_tiltrotor_uam/0.1.0`(모델 `kp2a_tilt`, 변형 `kp2a_tiltrotor`, KP-2A-SKID도 같은 모델).
    AeroDT 전방 틸트 제어기(`front-tiltrotor-wrench-v3`)와 FastPhysics, 4 ms. 값은 `build_kp2a_fleet_package.py`가 VDT DB에서

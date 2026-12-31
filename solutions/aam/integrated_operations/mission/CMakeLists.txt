@@ -27,4 +27,4 @@ aerodt_calculations(integrated_operations LIBRARIES
   AeroDT::UamPrediction
   AeroDT::VehicleTwin
   AeroDT::WebRecords
-)
+  TESTS curved_route)

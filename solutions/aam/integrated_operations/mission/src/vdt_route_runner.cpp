@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
 #include "aerodt/foundation/numeric/exact_math.hpp"
+#include "aerodt/models/route_criteria.hpp"
 
 namespace aerodt::solutions::aam::mission {
 namespace {
@@ -13,26 +16,53 @@ namespace {
 using foundation::numeric::ClampOf;
 using foundation::numeric::Degrees;
 using foundation::numeric::Hypot;
-using foundation::numeric::kPi;
 using foundation::numeric::MaxOf;
 using foundation::numeric::MinOf;
 using foundation::numeric::Quotient;
-using foundation::numeric::Radians;
 
 constexpr double kSpinUpS = 2.0;
 // Between the decks the ground is put this far below the lowest point of the route.
 constexpr double kClearBelowRouteM = 50.0;
-// A turn left before the approach point sharper than this is passed on the wing before braking.
-constexpr double kSharpTurnDeg = 60.0;
-// Hover approach speed: the rotor-supported turn speed of the AeroDT front-tilt aircraft (DroneSim pad approach: 7).
-constexpr double kApproachMps = 15.0;
-// The wing-borne descent path toward the approach height (VDT KP-2A normal handling: 6 deg).
-const double kDescentSlope = std::tan(Radians(6.0));
-constexpr double kSteadyHoverS = 1.5;
+// Along the way: the aircraft answers a turn after kAnswerS and comes back to the way in about kRejoinS.
+constexpr double kAnswerS = 1.0;
+constexpr double kRejoinS = 5.0;
+constexpr double kNoseGain = 0.45;  // degrees a second for every degree
+// Of the sideways acceleration the aircraft may use, what a curve is flown with; the rest is for the wind.
+constexpr double kCurveShare = 0.8;
+constexpr double kSlowForCurveMps2 = 0.45;
+constexpr double kRoundCornerMps = 3.0;
+constexpr double kFasterMps2 = 1.0;
+constexpr double kOnCourseDeg = 10.0;
+// The controller turns the aircraft fully from this share of the speed it was told to fly (vdt_controller.cpp, GuideTurn), so it
+// is told no more than that while it is still getting faster.
+constexpr double kTurningShare = 0.88;
+constexpr double kSpeedStepMps = 2.0;
+// On the rotors, and down the last leg.
+constexpr double kFastestMps = 25.0;
+constexpr double kSlowestMps = 5.0;
+constexpr double kSinkMps = 3.0;
+constexpr double kSinkMarginMps = 0.5;
+constexpr double kRotorsAnswerS = 1.5;  // so long after a climb or a descent is asked for
+constexpr double kClimbShare = 0.95;
+constexpr double kOverPadM = 25.0;
+constexpr double kOverPadMps2 = 0.45;
 constexpr double kOnPadS = 3.0;
+// A wind pushes a hovering aircraft off its place, and a strong one keeps its nose off the heading that is asked for. The place
+// is taken back slowly; the nose is waited for as long as it still comes nearer.
+constexpr double kHoldWithinM = 4.0;
+constexpr double kHoldGain = 0.06;
+constexpr double kHoldMps = 1.5;
+constexpr double kHeightInWindM = 3.0;
+constexpr double kHeightSettlesS = 4.0;
+constexpr double kLinedUpDeg = 5.0;
+constexpr double kNoseWaitS = 10.0;
+constexpr double kNoseNearerDeg = 2.0;
 constexpr double kParkedS = 2.0;
 
 [[nodiscard]] double Speed(const RouteSample& sample) { return Hypot(sample.north_mps, sample.east_mps); }
+
+// The speed from which a steady deceleration ends at rest after a distance.
+[[nodiscard]] double SpeedToRest(double distance_m) { return std::sqrt(2 * kOverPadMps2 * MaxOf(0.0, distance_m)); }
 
 [[nodiscard]] double LegLength(const RouteWaypoint& from, const RouteWaypoint& to) {
   return Hypot(to.position_ned_m.x - from.position_ned_m.x, to.position_ned_m.y - from.position_ned_m.y);
@@ -48,6 +78,13 @@ constexpr double kParkedS = 2.0;
   return ClampOf(0.55 * std::remainder(heading_deg - sample.heading_reference_deg, 360.0), -limit_dps, limit_dps);
 }
 
+// The approach hover point: the last waypoint, or the one before it when the way closes with a vertical leg.
+[[nodiscard]] std::size_t ApproachOf(const std::vector<RouteWaypoint>& waypoints) {
+  if (waypoints.empty()) throw std::invalid_argument("no waypoints");
+  const std::size_t last = waypoints.size() - 1;
+  return last >= 1 && LegLength(waypoints[last - 1], waypoints[last]) < MaxOf(2.0, waypoints[last].capture_m) ? last - 1 : last;
+}
+
 }  // namespace
 
 VdtRoutePilot::VdtRoutePilot(RouteVehicle& vehicle, std::vector<RouteWaypoint> waypoints, const RouteProfile& profile,
@@ -58,15 +95,15 @@ VdtRoutePilot::VdtRoutePilot(RouteVehicle& vehicle, std::vector<RouteWaypoint> w
       profile_(profile),
       start_(start),
       landing_yaw_deg_(landing_yaw_deg),
-      stopping_(std::move(stopping)) {
-  if (waypoints_.empty()) throw std::invalid_argument("no waypoints");
-  approach_ = waypoints_.size() - 1;
-  if (approach_ >= 1) {
-    const RouteWaypoint& pad = waypoints_.back();
-    const bool closes_vertically = LegLength(waypoints_[approach_ - 1], pad) < MaxOf(2.0, pad.capture_m);
-    if (closes_vertically) --approach_;
+      stopping_(std::move(stopping)),
+      approach_(ApproachOf(waypoints_)),
+      route_(std::span(waypoints_).first(approach_ + 1)) {
+  last_leg_m_ = route_.DescentFromM();
+  for (const CurvedRoute::Curve& curve : route_.Curves()) {
+    if (curve.from_m == route_.DescentFromM()) last_leg_m_ = curve.to_m;
+    if (curve.from_m < models::kBesidePadM && SpeedInCurve(curve) < kFastestMps) wing_from_m_ = curve.to_m;
   }
-  if (approach_ >= 1) final_leg_m_ = LegLength(waypoints_[approach_ - 1], waypoints_[approach_]);
+  descent_mps_ = route_.DescentFromM() < route_.LengthM() ? DescentSpeedAt(route_.LengthM()) : kSlowestMps;
 }
 
 RouteCommand VdtRoutePilot::Command(const RouteSample& sample) {
@@ -107,25 +144,32 @@ RouteCommand VdtRoutePilot::Climb(const RouteSample& sample) {
   const RouteWaypoint& target = Target();
   const NorthEast velocity = HoverVelocity(Between(sample, target), 2.0);
   const double climb = ToHeight(UpOf(target), sample.up_m, profile_.climb_mps, profile_.descent_mps);
-  if (std::abs(UpOf(target) - sample.up_m) < MaxOf(0.55, MinOf(target.capture_m, 1.0)) && std::abs(sample.climb_mps) < 0.5) {
-    leg_start_ = {target.position_ned_m.x, target.position_ned_m.y};
-    ++index_;
+  const double below = std::abs(UpOf(target) - sample.up_m);
+  const bool level = std::abs(sample.climb_mps) < 0.5;
+  // In a strong wind the rotors turn the aircraft with some of what would lift it, and it stays a little lower.
+  const bool as_high_as_it_goes = Steady(level && below < kHeightInWindM, sample.time_s, kHeightSettlesS);
+  if ((level && below < MaxOf(0.55, MinOf(target.capture_m, 1.0))) || as_high_as_it_goes) {
     // Off the departure deck the flat ground has no meaning: the route may go below it (a destination deck lower than the
     // origin). As the C++ runner, touch nothing until arrival.
     double lowest_down_m = waypoints_.front().position_ned_m.z;
     for (const RouteWaypoint& waypoint : waypoints_) lowest_down_m = MaxOf(lowest_down_m, waypoint.position_ned_m.z);
     vehicle_.SetGroundHeight(start_.body_above_sea_m - start_.body_above_deck_m - lowest_down_m - kClearBelowRouteM);
-    Enter(RouteStage::kAlign);
+    if (approach_ >= 1) {
+      ++index_;
+      Enter(RouteStage::kAlign);
+    } else {
+      Enter(RouteStage::kApproach);
+    }
   }
   return {velocity.north, velocity.east, climb, HeadingRate(sample, start_.yaw_deg, 5.0)};
 }
 
 RouteCommand VdtRoutePilot::Align(const RouteSample& sample) {
-  const double heading = CourseTo(Target(), sample).heading_deg;
-  const RouteWaypoint& hold = waypoints_[index_ - 1];
+  const double heading = Steer(sample).nose_deg;
+  const RouteWaypoint& hold = waypoints_.front();
   const NorthEast velocity = HoverVelocity(Between(sample, hold), 2.0);
-  const bool aligned = std::abs(std::remainder(heading - sample.heading_deg, 360.0)) < 3.0 && Speed(sample) < 0.6;
-  if (Steady(aligned, sample.time_s, 2.0)) {
+  const bool turned = Turned(sample, heading, 3.0);
+  if (Steady(turned && Speed(sample) < 0.6, sample.time_s, 2.0)) {
     velocity_mps_ = {sample.north_mps, sample.east_mps};
     Enter(RouteStage::kRunup);
   }
@@ -133,80 +177,109 @@ RouteCommand VdtRoutePilot::Align(const RouteSample& sample) {
           HeadingRate(sample, heading, 5.0)};
 }
 
-// Speed on the vertical rotors first; a step from a stationary hover pitches sharply.
+// Speed on the vertical rotors first; a step from a stationary hover pitches sharply. A curve near the deck that is too tight for
+// the wing is flown on them too, and the way up to it as steep as it is.
 RouteCommand VdtRoutePilot::RunUp(const RouteSample& sample) {
-  const RouteWaypoint& target = Target();
-  const double heading = CourseTo(target, sample).heading_deg;
-  const double speed = MinOf(10.0, 0.38 * MaxOf(profile_.cruise_mps, target.speed_mps));
-  const NorthEast velocity = Slew({speed * std::cos(Radians(heading)), speed * std::sin(Radians(heading))}, 0.7);
+  const Steering steering = Steer(sample);
+  if (RoomToBrake(steering.along_m) <= BrakingDistance(Speed(sample))) {  // a way too short for the wing
+    rotor_mps_ = Speed(sample);
+    Enter(RouteStage::kRecover);
+    return Recover(sample);
+  }
+  const double off_course = std::abs(std::remainder(steering.nose_deg - sample.heading_deg, 360.0));
+  if (wing_from_m_ > 0.0 && (steering.along_m < wing_from_m_ + kOverPadM || off_course > kOnCourseDeg)) {
+    double room = std::numeric_limits<double>::infinity();
+    for (const CurvedRoute::Curve& curve : route_.Curves()) {
+      if (steering.along_m < curve.to_m && curve.to_m <= wing_from_m_) room = MinOf(room, RoomToCurve(curve, steering.along_m));
+    }
+    if (const double slope = route_.SlopeAt(steering.along_m); slope > 0.0) {
+      rotor_mps_ = MinOf(rotor_mps_, MaxOf(kSlowestMps, kClimbShare * profile_.climb_mps / slope));
+    }
+    velocity_mps_ = {sample.north_mps, sample.east_mps};
+    return OnRotors(sample, steering, RotorSpeed(steering, room, MinOf(kSlowestMps, rotor_mps_ + kFasterMps2 * kRouteControlS)));
+  }
+  const double speed = MinOf(10.0, 0.38 * MaxOf(profile_.cruise_mps, Target().speed_mps));
+  const NorthEast velocity = Slew({speed * std::cos(steering.course), speed * std::sin(steering.course)}, 0.7);
   if (Speed(sample) >= 0.9 * speed) {
-    SetCruiseSpeed(target.speed_mps);
+    SetCruiseSpeed(LowestWingSpeed());
     vehicle_.SetCruise(true);
     turn_dps_ = 0.0;
     Enter(RouteStage::kWing);
   }
-  return {velocity.north, velocity.east, ToHeight(UpOf(waypoints_[index_ - 1]), sample.up_m, 1.2, 1.2),
-          HeadingRate(sample, heading, 2.0)};
+  return {velocity.north, velocity.east, ToHeight(route_.UpAt(wing_from_m_), sample.up_m, 1.2, 1.2),
+          HeadingRate(sample, steering.nose_deg, 2.0)};
 }
 
 RouteCommand VdtRoutePilot::FlyOnWing(const RouteSample& sample) {
-  Course course = CourseTo(Target(), sample);
-  if (index_ < approach_ && (course.distance_m <= Target().capture_m || course.passed)) {
-    leg_start_ = {Target().position_ned_m.x, Target().position_ned_m.y};
-    ++index_;
-    course = CourseTo(Target(), sample);
-  }
-  const RouteWaypoint& target = Target();
-  const double left = PathLeft(sample);
-  const double braking = BrakingDistance(sample.airspeed_mps);
-  // Brake only on the leg into the approach point, never before its corner: braking on the leg before a reversal carried the
-  // aircraft kilometres the wrong way. Arrive at that corner no faster than the final leg can stop.
-  double wanted = target.fixed_wing ? target.speed_mps : cruise_mps_.value_or(target.speed_mps);
-  const bool sharp = SharpCornerAhead(sample);
-  if (sharp) {
-    const double cap = StoppingSpeed(final_leg_m_);
-    if (left - final_leg_m_ <= braking - BrakingDistance(cap)) wanted = MinOf(wanted, cap);
-  }
-  SetCruiseSpeed(wanted);
-  if (!sharp && left <= braking) {
-    // Reconvert level: a descent while braking turns height into speed and runs past the pad.
+  const Steering steering = Steer(sample);
+  if (RoomToBrake(steering.along_m) <= BrakingDistance(sample.airspeed_mps)) {
     vehicle_.SetCruise(false);
-    hold_up_m_ = sample.up_m;
+    rotor_mps_ = Speed(sample);
     Enter(RouteStage::kRecover);
-    return {};
+    return Recover(sample);
   }
-  double target_up = UpOf(target);
-  const double approach_up = UpOf(waypoints_[approach_]);
-  // Top of descent: down to the approach height on the wing before the braking point.
-  if (left <= braking + MaxOf(0.0, sample.up_m - approach_up) / kDescentSlope) target_up = MinOf(target_up, approach_up);
-  // The wing climbs and descends within the controller's own path angles.
-  return {0.0, 0.0, ToHeight(target_up, sample.up_m, 8.0, 6.0), RouteTurn(sample, course.heading_deg)};
+  double wanted = route_.SpeedAt(steering.along_m);
+  for (const CurvedRoute::Curve& curve : route_.Curves()) {
+    if (curve.to_m <= steering.along_m) continue;
+    const double before = MaxOf(0.0, curve.from_m - steering.along_m);
+    wanted = MinOf(wanted, Hypot(MaxOf(LowestWingSpeed(), SpeedInCurve(curve)), std::sqrt(2 * kSlowForCurveMps2 * before)));
+  }
+  SetCruiseSpeed(MinOf(wanted, kSpeedStepMps * std::ceil(sample.airspeed_mps / (kTurningShare * kSpeedStepMps))));
+
+  const double turn = TurnToward(sample, steering, Degrees(profile_.turn_acceleration_mps2 / MaxOf(10.0, sample.airspeed_mps)));
+  turn_dps_ += -std::expm1(-kRouteControlS / 0.9) * (turn - turn_dps_);
+  // The wing climbs and descends within the controller's own path angles. The last leg goes down on the rotors: a descent while
+  // braking turns height into speed.
+  const double up = route_.UpAt(MinOf(steering.along_m + 3.0 * Speed(sample), route_.DescentFromM()));
+  return {0.0, 0.0, ToHeight(up, sample.up_m, 8.0, 6.0), turn_dps_};
 }
 
+// Slower and slower along the way until it goes down to the pad.
 RouteCommand VdtRoutePilot::Recover(const RouteSample& sample) {
-  index_ = approach_;
-  const bool level = sample.front_tilt_deg > 89.0 && Speed(sample) < 0.5 && std::abs(sample.climb_mps) < 0.5;
-  if (Steady(level, sample.time_s, kSteadyHoverS)) {
-    velocity_mps_ = {};
+  const Steering steering = Steer(sample);
+  if (steering.along_m >= route_.DescentFromM() || route_.LengthM() - steering.along_m < kOverPadM) {
     Enter(RouteStage::kApproach);
+    return Approach(sample);
   }
-  return {0.0, 0.0, ToHeight(hold_up_m_, sample.up_m, 1.0, 1.0), LandingTurn(sample)};
+  return OnRotors(sample, steering, RotorSpeed(steering, RoomToBrake(steering.along_m), descent_mps_));
 }
 
 RouteCommand VdtRoutePilot::Approach(const RouteSample& sample) {
   const RouteWaypoint& station = waypoints_[approach_];
+  if (!over_pad_) {
+    const Steering steering = Steer(sample);
+    const double left = route_.LengthM() - steering.along_m;
+    if (left >= kOverPadM) {
+      rotor_mps_ = MinOf(rotor_mps_, MinOf(DescentSpeedAt(steering.along_m), SpeedToRest(left)));
+      return OnRotors(sample, steering, RotorSpeed(steering, RoomToBrake(steering.along_m), MinOf(descent_mps_, rotor_mps_)));
+    }
+    index_ = approach_;
+    velocity_mps_ = {sample.north_mps, sample.east_mps};
+    over_pad_ = true;
+  }
   const NorthEast way = Between(sample, station);
   const double distance = Hypot(way.north, way.east);
-  const NorthEast velocity = Slew(HoverVelocity(way, MinOf(kApproachMps, std::sqrt(0.9 * distance))), 0.65);
-  const bool on_station = distance < 0.85 && Speed(sample) < 0.35 && std::abs(sample.up_m - UpOf(station)) < 0.6 &&
-                          std::abs(sample.climb_mps) < 0.3;
-  const bool lined_up = !landing_yaw_deg_ || std::abs(std::remainder(*landing_yaw_deg_ - sample.heading_deg, 360.0)) < 5.0;
-  if (Steady(on_station && lined_up, sample.time_s, kOnPadS)) {
+  const NorthEast velocity = Slew(HoldOver(way, MinOf(descent_mps_, SpeedToRest(distance))), 1.2);
+  const bool on_station = distance < 0.85 && Speed(sample) < 0.35 && sample.up_m - UpOf(station) < 1.0 && std::abs(sample.climb_mps) < 0.3;
+  bool turned = true;
+  if (landing_yaw_deg_ && on_station && !with_the_wind_) {
+    turned = Turned(sample, *landing_yaw_deg_, kLinedUpDeg);
+    with_the_wind_ = turned && std::abs(std::remainder(*landing_yaw_deg_ - sample.heading_deg, 360.0)) >= kLinedUpDeg;
+  }
+  if (Steady(on_station && turned, sample.time_s, kOnPadS)) {
     index_ = waypoints_.size() - 1;
     Enter(RouteStage::kLand);
   }
-  const double target_up = MaxOf(UpOf(station), MinOf(sample.up_m, UpOf(station) + 0.12 * distance));
+  const double target_up = MaxOf(UpOf(station), MinOf(sample.up_m, UpOf(station) - route_.SlopeAt(route_.LengthM()) * distance));
   return {velocity.north, velocity.east, ToHeight(target_up, sample.up_m, 1.0, profile_.descent_mps), LandingTurn(sample)};
+}
+
+// Along the way at a speed, and as high as it is there.
+RouteCommand VdtRoutePilot::OnRotors(const RouteSample& sample, const Steering& steering, double speed_mps) const {
+  const double speed = Speed(sample), slope = route_.SlopeAt(steering.along_m + kRotorsAnswerS * speed);
+  const double climb = ClampOf(0.45 * (route_.UpAt(steering.along_m) - sample.up_m) + slope * speed, -(kSinkMps + kSinkMarginMps), profile_.climb_mps);
+  const double limit = speed < 20.0 ? 12.0 : Degrees(profile_.turn_acceleration_mps2 / speed);
+  return {speed_mps * std::cos(steering.course), speed_mps * std::sin(steering.course), climb, TurnToward(sample, steering, limit)};
 }
 
 RouteCommand VdtRoutePilot::Land(const RouteSample& sample) {
@@ -221,7 +294,7 @@ RouteCommand VdtRoutePilot::Land(const RouteSample& sample) {
     return {};
   }
   const NorthEast way = Between(sample, pad);
-  const NorthEast velocity = HoverVelocity(way, 2.0);
+  const NorthEast velocity = HoldOver(way, 2.0);
   const double sink = ClampOf(0.55 * sample.height_m, 0.20, 1.25);
   return {velocity.north, velocity.east, Hypot(way.north, way.east) < 1.0 ? -sink : 0.0, LandingTurn(sample)};
 }
@@ -233,6 +306,7 @@ const RouteWaypoint& VdtRoutePilot::Target() const { return waypoints_[std::min(
 void VdtRoutePilot::Enter(RouteStage stage) {
   stage_ = stage;
   steady_since_s_.reset();
+  nose_ = {};
 }
 
 bool VdtRoutePilot::Steady(bool condition, double time_s, double seconds) {
@@ -253,6 +327,24 @@ VdtRoutePilot::NorthEast VdtRoutePilot::HoverVelocity(const NorthEast& way, doub
   return {way.north * gain, way.east * gain};
 }
 
+VdtRoutePilot::NorthEast VdtRoutePilot::HoldOver(const NorthEast& way, double limit_mps) {
+  if (Hypot(way.north, way.east) < kHoldWithinM) {
+    NorthEast& against = against_wind_mps_;
+    against = {against.north + way.north * kHoldGain * kRouteControlS, against.east + way.east * kHoldGain * kRouteControlS};
+    const double share = MinOf(1.0, kHoldMps / MaxOf(1e-6, Hypot(against.north, against.east)));
+    against = {against.north * share, against.east * share};
+  }
+  const NorthEast velocity = HoverVelocity(way, limit_mps);
+  return {velocity.north + against_wind_mps_.north, velocity.east + against_wind_mps_.east};
+}
+
+// Whether the nose points there, or as near as the wind lets it.
+bool VdtRoutePilot::Turned(const RouteSample& sample, double heading_deg, double near_deg) {
+  const double error = std::abs(std::remainder(heading_deg - sample.heading_deg, 360.0));
+  if (error < nose_.error_deg - kNoseNearerDeg) nose_ = {.error_deg = error, .since_s = sample.time_s};
+  return error < near_deg || sample.time_s - nose_.since_s >= kNoseWaitS;
+}
+
 VdtRoutePilot::NorthEast VdtRoutePilot::Slew(const NorthEast& wanted_mps, double acceleration_mps2) {
   const double north = wanted_mps.north - velocity_mps_.north, east = wanted_mps.east - velocity_mps_.east;
   const double share = MinOf(1.0, acceleration_mps2 * kRouteControlS / MaxOf(1e-6, Hypot(north, east)));
@@ -260,73 +352,83 @@ VdtRoutePilot::NorthEast VdtRoutePilot::Slew(const NorthEast& wanted_mps, double
   return velocity_mps_;
 }
 
-// Heading to a point six seconds ahead on the current leg (DroneSim `_course`), with the nose turned into the wind.
-VdtRoutePilot::Course VdtRoutePilot::CourseTo(const RouteWaypoint& target, const RouteSample& sample) const {
-  const double leg_north = target.position_ned_m.x - leg_start_.north, leg_east = target.position_ned_m.y - leg_start_.east;
-  const double length = MaxOf(1e-6, Hypot(leg_north, leg_east));
-  const double speed = MaxOf(10.0, Speed(sample));
-  const double along =
-      ((sample.north_m - leg_start_.north) * leg_north + (sample.east_m - leg_start_.east) * leg_east) / length;
-  const double ahead = ClampOf(along + 6.0 * speed, 0.0, length) / length;
-  const double bearing =
-      std::atan2(leg_start_.east + leg_east * ahead - sample.east_m, leg_start_.north + leg_north * ahead - sample.north_m);
-  const double across = -start_.wind_north_mps * std::sin(bearing) + start_.wind_east_mps * std::cos(bearing);
-  const NorthEast way = Between(sample, target);
-  return {.heading_deg = Degrees(bearing - std::asin(ClampOf(across / speed, -0.85, 0.85))),
-          .distance_m = Hypot(way.north, way.east),
-          .passed = along >= length};
+VdtRoutePilot::Steering VdtRoutePilot::Steer(const RouteSample& sample) {
+  const CurvedRoute::Place place = route_.Follow(sample.north_m, sample.east_m);
+  while (index_ < approach_ && place.along_m >= route_.WaypointAtM(index_)) ++index_;
+  const double speed = Speed(sample), ahead = place.along_m + kAnswerS * speed;
+  const double course = route_.HeadingAt(ahead) - std::atan(ClampOf(place.right_m / (kRejoinS * MaxOf(speed, 8.0)), -1.2, 1.2));
+  const double across = -start_.wind_north_mps * std::sin(course) + start_.wind_east_mps * std::cos(course);
+  return {.along_m = place.along_m,
+          .off_m = place.off_m,
+          .course = course,
+          .nose_deg = Degrees(course - std::asin(ClampOf(across / MaxOf(10.0, speed), -0.85, 0.85))),
+          .bend_dps = Degrees(route_.BendAt(ahead) * speed)};
 }
 
-double VdtRoutePilot::RouteTurn(const RouteSample& sample, double heading_deg) {
-  const double limit = Degrees(profile_.turn_acceleration_mps2 / MaxOf(10.0, sample.airspeed_mps));
-  const double error = std::remainder(heading_deg - sample.heading_reference_deg, 360.0);
-  const double target = ClampOf(0.22 * error, -limit, limit);
-  turn_dps_ += -std::expm1(-kRouteControlS / 0.9) * (target - turn_dps_);
-  return turn_dps_;
+double VdtRoutePilot::TurnToward(const RouteSample& sample, const Steering& steering, double limit_dps) const {
+  const double error = std::remainder(steering.nose_deg - sample.heading_reference_deg, 360.0);
+  return ClampOf(steering.bend_dps + kNoseGain * error, -limit_dps, limit_dps);
 }
 
 // Toward the heading of the landing once the aircraft is slow.
 double VdtRoutePilot::LandingTurn(const RouteSample& sample) const {
   const double speed = Speed(sample);
+  if (with_the_wind_) return HeadingRate(sample, sample.heading_deg, 6.0);
   if (!landing_yaw_deg_ || !(speed < 9.0)) return 0.0;
   return HeadingRate(sample, *landing_yaw_deg_, 6.0) * ClampOf((9.0 - speed) / 4.0, 0.0, 1.0);
 }
 
 // Fly the leg's planned speed, but never below where the wing holds the weight.
 void VdtRoutePilot::SetCruiseSpeed(double speed_mps) {
-  const double lowest = 1.05 * profile_.full_tilt_mps;
-  const double wanted = foundation::numeric::RoundToDigits(MaxOf(lowest, speed_mps), 1);
+  const double wanted = foundation::numeric::RoundToDigits(MaxOf(LowestWingSpeed(), speed_mps), 1);
   if (!cruise_mps_ || std::abs(wanted - *cruise_mps_) > 0.5) {
     vehicle_.SetCruiseSpeed(wanted);
     cruise_mps_ = wanted;
   }
 }
 
-// Horizontal distance along the remaining waypoints to the approach hover point.
-double VdtRoutePilot::PathLeft(const RouteSample& sample) const {
-  double total = 0.0, north = sample.north_m, east = sample.east_m;
-  for (std::size_t i = index_; i <= approach_; ++i) {
-    const auto& place = waypoints_[i].position_ned_m;
-    total += Hypot(place.x - north, place.y - east);
-    north = place.x;
-    east = place.y;
-  }
-  return total;
+double VdtRoutePilot::SpeedInCurve(const CurvedRoute::Curve& curve) const {
+  return std::sqrt(kCurveShare * profile_.turn_acceleration_mps2 * curve.radius_m);
 }
 
-// Whether the path left to the approach point still turns by more than kSharpTurnDeg somewhere.
-bool VdtRoutePilot::SharpCornerAhead(const RouteSample& sample) const {
-  NorthEast before{sample.north_m, sample.east_m};
-  for (std::size_t i = index_; i < approach_; ++i) {
-    const NorthEast corner{waypoints_[i].position_ned_m.x, waypoints_[i].position_ned_m.y};
-    const NorthEast after{waypoints_[i + 1].position_ned_m.x, waypoints_[i + 1].position_ned_m.y};
-    const NorthEast in{corner.north - before.north, corner.east - before.east};
-    const NorthEast out{after.north - corner.north, after.east - corner.east};
-    const double turn = std::remainder(std::atan2(out.east, out.north) - std::atan2(in.east, in.north), 2 * kPi);
-    if (Hypot(in.north, in.east) > 1 && Hypot(out.north, out.east) > 1 && std::abs(Degrees(turn)) > kSharpTurnDeg) return true;
-    before = corner;
+// On the rotors in a curve; slowly round a way that turns on the spot, but not all the way back to it.
+double VdtRoutePilot::FastestAt(const Steering& steering) const {
+  double fastest = std::numeric_limits<double>::infinity();
+  for (const CurvedRoute::Curve& curve : route_.Curves()) {
+    if (steering.along_m < curve.from_m || steering.along_m > curve.to_m) continue;
+    fastest = MinOf(fastest, MaxOf(SpeedInCurve(curve), steering.off_m > kOverPadM ? descent_mps_ : kRoundCornerMps));
   }
-  return false;
+  return fastest;
+}
+
+// Faster only little by little, and slow in time for what is ahead.
+double VdtRoutePilot::RotorSpeed(const Steering& steering, double room_m, double slowest_mps) {
+  const double fastest = MaxOf(rotor_mps_, MinOf(kFastestMps, rotor_mps_ + kFasterMps2 * kRouteControlS));
+  rotor_mps_ = MinOf(MaxOf(slowest_mps, MinOf(fastest, StoppingSpeed(room_m))), FastestAt(steering));
+  return rotor_mps_;
+}
+
+// So slowly that it goes down no faster than kSinkMps.
+double VdtRoutePilot::DescentSpeedAt(double along_m) const {
+  const double slope = -route_.SlopeAt(along_m);
+  return slope > 0.0 ? ClampOf(kSinkMps / slope, kSlowestMps, kFastestMps) : kFastestMps;
+}
+
+// How far it is, counted as if the aircraft stopped there, to where it has to be slow: where the way goes down to the pad and
+// where it goes down more steeply, and a curve too tight for the wing from which nobody gets onto it and off again in time.
+double VdtRoutePilot::RoomToBrake(double along_m) const {
+  double room = last_leg_m_ - along_m + BrakingDistance(descent_mps_);
+  const double descent_m = route_.DescentFromM() - along_m;
+  if (descent_m > 0.0) room = MinOf(room, descent_m + BrakingDistance(DescentSpeedAt(route_.DescentFromM())));
+  for (const CurvedRoute::Curve& curve : route_.Curves()) {
+    if (curve.to_m <= along_m || SpeedInCurve(curve) >= LowestWingSpeed() || route_.LengthM() - curve.to_m >= models::kBesidePadM) continue;
+    room = MinOf(room, RoomToCurve(curve, along_m));
+  }
+  return room;
+}
+
+double VdtRoutePilot::RoomToCurve(const CurvedRoute::Curve& curve, double along_m) const {
+  return MaxOf(0.0, curve.from_m - along_m) + BrakingDistance(SpeedInCurve(curve));
 }
 
 double VdtRoutePilot::BrakingDistance(double air_speed_mps) const {

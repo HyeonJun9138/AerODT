@@ -1228,5 +1228,19 @@
       "The height over the ground is shown as a number and as ground on the altitude scale, and turns amber below 200 ft on the way down. The vertical speed now also moves in automatic flights.",
       "The cockpit of a distant aircraft now opens from live monitoring and fleet operations. Before, it kept waiting."
     ]
+  },
+  {
+    "ko": [
+      "KP-2A 자동 비행이 지도에 그려진 항로를 따라 납니다. 전에는 순항에서 옆으로 1 km 가까이 벗어났는데, 이제 12 m쯤입니다.",
+      "순항 고도를 지키며 속도를 줄이고, 버티포트 앞에서 그려진 강하선을 따라 내려갑니다. 전에는 순항 끝에서 계획보다 200 m쯤 낮게 날았습니다.",
+      "같은 구간의 비행이 50초쯤 짧아지고 도착할 때 배터리가 더 남습니다. 임무 생성에 나오는 예상 시간도 새로 쟀습니다.",
+      "초속 12 m 바람에서 출발하지 못하고 떠 있던 문제를 고쳤습니다."
+    ],
+    "en": [
+      "Automatic KP-2A flights now follow the route drawn on the map. Before, they strayed up to about 1 km sideways in cruise; now it is about 12 m.",
+      "The aircraft holds its cruise height while it slows down, then descends along the drawn line to the vertiport. Before, it was about 200 m below the plan at the end of cruise.",
+      "The same routes take about 50 seconds less and leave more battery on arrival. The expected times in the mission planner were measured again.",
+      "In a wind of 12 m/s some flights kept hovering and never departed. This is fixed."
+    ]
   }
 ]

@@ -320,7 +320,7 @@ def sample_for(rng, stage, index, points, given, now, reference):
 LIMITS = {'spin_up': (('time_s', 2.),), 'climb': (('up', 3.), ('climb_mps', 2.)),
           'align': (('heading_deg', 9.), ('north_mps', 2.), ('time_s', 3.)), 'runup': (('north_mps', 9.), ('east_mps', 9.)),
           'wing': (('north_m', 4000.), ('east_m', 4000.), ('north_m', 200.), ('airspeed_mps', 60.), ('up', 150.)),
-          'recover': (('front_tilt_deg', 3.), ('climb_mps', 2.), ('north_mps', 2.), ('time_s', 3.)),
+          'recover': (('north_m', 400.), ('east_m', 400.), ('north_m', 4000.), ('east_m', 4000.)),
           'approach': (('north_m', 3.), ('up', 3.), ('climb_mps', 2.), ('north_mps', 2.), ('heading_deg', 12.), ('time_s', 4.)),
           'land': (('north_m', 4.), ('east_m', 4.)), 'parked': (('north_mps', 2.), ('time_s', 3.))}
 

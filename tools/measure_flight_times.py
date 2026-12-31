@@ -1,12 +1,13 @@
 """The flight times that 임무 생성 shows: every pair of vertiports flown once with each flight model, without a server.
 
-    python tools/measure_flight_times.py FOLDER [--processes 8]
+    python tools/measure_flight_times.py FOLDER [--processes 8] [--models kp2a]
 
 FOLDER holds copies of the workspace's vertiports.json, routes.json and operating_profile.json. The plan is made and
 flown by the program's own functions, as POST /api/simulation/plans does. Written is
 solutions/aam/flight_simulation/ui/mission/flown_times.json: for each flight model the seconds of the five stages in the
 air for every pair, and a rule fitted to all of them for a route that is changed later. Run it again after the network,
-the profile of the flights or a flight model has changed (about 15 minutes for 396 pairs and five models)."""
+the profile of the flights or a flight model has changed (about 15 minutes for 396 pairs and five models). With --models
+the others keep what the file has."""
 import argparse
 import json
 import math
@@ -116,15 +117,18 @@ def main():
     asked = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     asked.add_argument('folder', type=Path)
     asked.add_argument('--processes', type=int, default=8)
+    asked.add_argument('--models', nargs='+', choices=MODELS, default=MODELS)
     given = asked.parse_args()
     ports, network, _ = world(given.folder)
     from models import flight_plan
     options = flight_plan.plan_options(ports, network)
     pairs = [(start, end) for start, ends in options['reachable'].items() for end in ends]
-    tasks = [(given.folder, model, pairs[at:at + 6]) for model in MODELS for at in range(0, len(pairs), 6)]
+    tasks = [(given.folder, model, pairs[at:at + 6]) for model in given.models for at in range(0, len(pairs), 6)]
     with Pool(given.processes) as pool:
         rows = [row for part in pool.imap_unordered(fly, tasks) for row in part]
-    write(table(rows))
+    kept = {} if set(given.models) == set(MODELS) else json.loads(OUT.read_text(encoding='utf-8'))['models']
+    found = {**kept, **table(rows)['models']}
+    write({'models': {model: found[model] for model in MODELS if model in found}})
     print(len(rows), 'flights', OUT)
 
 
