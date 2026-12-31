@@ -10,6 +10,80 @@ import {STANDS, pineShare, standsAt} from '../../../visualization/web/wood_stand
 import {SEASONS} from '../../../visualization/web/season_palette.js';
 import {packedLevels, preparePacking, squeeze} from '../../../visualization/web/texture_squeeze.js';
 
+test('covered overview primes just the empty tree passes, then gives the buffers to the visible city', () => {
+  class DrawCommand {
+    static shallowClone(from,to){return Object.assign(to,from,{derivedCommands:{}});}
+  }
+  const blank={},field={uniforms:{}};
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    C:{DrawCommand,SceneMode:{SCENE3D:3}},scene:{aerodtCovered:true,context:{defaultTexture:blank},requestRender(){}},
+    tints:[],build(city){
+      assert.equal(city,field);
+      this.array={};
+      this.pictures={count:192,boundingVolume:{},shaderProgram:{}};
+      this.fringe={...this.pictures,shaderProgram:{}};
+      this.overs={...this.pictures,shaderProgram:{}};
+    },
+  });
+  const frame={passes:{render:true},useLogDepth:true,mode:3,commandList:[]};
+  grove.prepareOverview(field);
+  grove.update(frame);
+  assert.equal(frame.commandList.length,3);
+  for(const command of frame.commandList){
+    assert.equal(command.count,6);
+    assert.equal(command.instanceCount,1);
+    assert.equal(command.uniformMap.u_plants(),blank);
+    assert.equal(command.uniformMap.u_kind(),grove.tints);
+    assert.equal(command.boundingVolume,undefined);
+    command.derivedCommands.logDepth={command:{shaderProgram:{_program:{}}}};
+  }
+  assert.equal(grove.pictures.count,192);
+  assert.ok(grove.pictures.boundingVolume);
+  assert.equal(grove.kitAsked,undefined);
+  frame.commandList=[];
+  grove.update(frame);
+  assert.equal(frame.commandList.length,0);
+  assert.ok(!grove.trial);
+  assert.ok(grove.array);
+  grove.prepareOverview(field);
+  assert.ok(!grove.trial);
+  for(const skip of [{closed:true},{handheld:true},{off:true},{plants:{}}]){
+    Object.assign(grove,{closed:false,handheld:false,off:false,array:null,plants:null},skip);
+    grove.prepareOverview(field);
+    assert.ok(!grove.trial);
+  }
+  grove.plants=null;
+  grove.prepareOverview(field);
+  assert.ok(grove.trial);
+  grove.scene.aerodtCovered=false;
+  grove.update(frame);
+  assert.ok(!grove.trial);
+  assert.equal(frame.commandList.length,0);
+});
+
+test('the watch atlas needs room for compression and an unmetered fast connection', () => {
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    ground:()=>({}),grade:'medium',scene:{context:{webgl2:true,s3tc:true},aerodtCovered:true},
+    loadKit(options){assert.equal(options.preload,true);this.asked=(this.asked??0)+1;},
+  });
+  for(const network of [{saveData:true},{effectiveType:'2g'},{effectiveType:'3g'}])
+    grove.preloadAtlas(network);
+  grove.handheld=true;grove.preloadAtlas({});
+  grove.handheld=false;grove.scene.context.s3tc=false;grove.preloadAtlas({});
+  grove.scene.context.s3tc=true;grove.scene.aerodtCovered=false;grove.preloadAtlas({});
+  assert.equal(grove.asked,undefined);
+  grove.scene.aerodtCovered=true;grove.preloadAtlas({effectiveType:'4g'});
+  assert.equal(grove.asked,1);
+});
+
+test('a failed atlas preview can retry on the first real descent',async t=>{
+  const grove=Object.create(Groves.prototype);
+  t.mock.method(globalThis,'fetch',async()=>({ok:false}));
+  await grove.loadKit({preload:true});
+  assert.equal(grove.kitAsked,false);
+  assert.ok(!grove.off);
+});
+
 const kinds = [
   {index: 0, kind: 'tree', where: ['street', 'park', 'estate'], weight: 1, crown_m: 8, height_m: 12, evergreen: false},
   {index: 1, kind: 'tree', where: ['hill', 'park'], weight: 1, crown_m: 6, height_m: 11, evergreen: true},

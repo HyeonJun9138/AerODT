@@ -56,17 +56,66 @@ export function keepUsage(C, batch, often = []) {
 // change is left out of the visualizers' loop (settled_annotations.js).
 export function mapLabelBuffers(C, viewer) {
   if (C?.VERSION !== ENGINE) return null;
-  let labels, points, visualizers, undo = [];
+  let labels, points, visualizers, undo = [], warm;
+  const stop = () => {
+    // EntityCluster keeps indices for all later labels. Return this slot
+    // through the same cluster rather than splicing its collection.
+    if (warm?.label && warm.cluster._labelCollection === labels && !labels.isDestroyed?.())
+      warm.cluster.removeLabel(warm.owner);
+    warm = undefined;
+  };
+  function prepareNext() {
+    if (!warm) return;
+    const number = viewer.scene?.frameState?.frameNumber;
+    if (number != null && number === warm.frame) return;
+    warm.frame = number;
+    if (!warm.route.visible || !warm.route.labelsVisible || warm.at >= warm.chars.length || labels.isDestroyed?.()) return stop();
+    const text = warm.chars.slice(warm.at, warm.at + warm.batch).join('');
+    warm.at += warm.batch;
+    if (!warm.label) {
+      warm.label = warm.cluster.getLabel(warm.owner);
+      warm.label.show = false;
+      warm.label.font = warm.route.labelFont(12);
+      warm.label.verticalOrigin = C.VerticalOrigin.BOTTOM;
+    }
+    warm.label.text = text;
+    viewer.scene?.requestRender?.();
+  }
   const release = () => {
+    stop();
     for (const step of undo) step?.();
     undo = [];
     labels = points = visualizers = undefined;
   };
   return {
+    // The overview clips the routes. On a jump to the aircraft hundreds of
+    // names enter range together. Cesium measures a new glyph by attaching
+    // a canvas to the page and forcing layout. Reuse its own atlas, without
+    // opening any distance gate or adding an entity to the viewer.
+    prepareRoute(route, handheld) {
+      stop();
+      if (!route?.visible || !route.labelsVisible || !route.waitingLabels?.size || !labels) return;
+      const cluster = viewer.dataSourceDisplay?.defaultDataSource?.clustering;
+      if (cluster?._labelCollection !== labels || !cluster.getLabel || !cluster.removeLabel || !C.createGuid) return;
+      const chars = new Set(), limit = handheld ? 80 : 192;
+      for (const entity of route.waitingLabels.keys()) {
+        const property = entity.label?.text;
+        if (!property || property.isConstant === false) continue;
+        const text = property.getValue?.() ?? property;
+        if (typeof text !== 'string') continue;
+        for (const char of text) {
+          if (!/\s/.test(char)) chars.add(char);
+          if (chars.size >= limit) break;
+        }
+        if (chars.size >= limit) break;
+      }
+      if (chars.size) warm = {route, cluster, owner:{id:C.createGuid()}, chars:[...chars], batch:handheld ? 4 : 7, at:0};
+    },
     sync() {
       // The cluster allocates these on the first label or point and may replace them.
       const source = viewer.dataSourceDisplay?.defaultDataSource, cluster = source?.clustering;
-      if (labels === cluster?._labelCollection && points === cluster?._pointCollection && visualizers === source?._visualizers) return;
+      if (labels === cluster?._labelCollection && points === cluster?._pointCollection && visualizers === source?._visualizers)
+        return prepareNext();
       release();
       labels = cluster?._labelCollection;
       points = cluster?._pointCollection;

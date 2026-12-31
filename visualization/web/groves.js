@@ -181,12 +181,20 @@ export class Groves{
   }
 
   // ---- the kit --------------------------------------------------------------------------------------------
-  async loadKit(){
+  // Prepare the two distant sheets only. Even packed, their mip chains
+  // take about 22 MiB. Meshes and planting still wait for a real descent.
+  preloadAtlas(network=globalThis.navigator?.connection){
+    const {context,aerodtCovered}=this.scene;
+    if(!aerodtCovered||this.kitAsked||this.closed||this.off||this.handheld||this.grade==='low'||
+       !context.webgl2||!context.s3tc||network?.saveData||/2g|3g/.test(network?.effectiveType)||!this.ground())return;
+    void this.loadKit({preload:true});
+  }
+  async loadKit({preload=false}={}){
     if(this.kitAsked)return;
     this.kitAsked=true;
     try{
       const {C}=this;
-      const answer=await fetch(this.kitRoot+'kit.json');
+      const answer=await fetch(this.kitRoot+'kit.json',preload?{priority:'low'}:undefined);
       if(!answer.ok)throw Error('No plant kit');
       const kit=await answer.json();
       if(this.closed)return;
@@ -198,7 +206,7 @@ export class Groves{
         this.kindShape[2*i]=new C.Cartesian4(k.span_m,k.centre_m,k.crown_m/2,k.height_m);
         this.kindShape[2*i+1]=new C.Cartesian4(k.looks.leaf.row,-1,0,0);
       });
-      const pictures=await this.sheets(kit,'color','normal','size');
+      const pictures=await this.sheets(kit,'color','normal','size',preload);
       if(!pictures)return;
       const [width,height]=kit.size,cell=kit.cell_px;
       this.sheet=new C.Cartesian4(cell/width,cell/height,Math.floor(height/cell),kit.elevations.length);
@@ -209,6 +217,7 @@ export class Groves{
       this.kit=kit;
       this.scene.requestRender();
     }catch(error){
+      if(preload){this.kitAsked=false;return;}
       this.off=true;                // as it was before there were trees
       console.warn('Trees unavailable',error);
     }
@@ -217,10 +226,10 @@ export class Groves{
   // A pair of the kit's pictures, colours and directions, on the card. A computer packs them there and has those of the
   // far plants in full: at half the size the light comes in clots larger than a bough. Leaves close by need no more. A phone, which may keep little, takes both smaller by half again
   // but for the colours of the far plants.
-  async sheets(kit,colours,directions,size){
+  async sheets(kit,colours,directions,size,preload=false){
     const {C}=this,context=this.scene.context,pack=!this.handheld&&Boolean(context.s3tc&&context.webgl2),half=kit.half??kit;
     const read=async(sheet,name,share)=>{
-      const answer=await fetch(this.kitRoot+sheet[name]);
+      const answer=await fetch(this.kitRoot+sheet[name],preload?{priority:'low'}:undefined);
       if(!answer.ok)throw Error('No '+sheet[name]);
       const blob=await answer.blob();
       if(size==='size'&&name===colours)this.measure(kit,blob).catch(()=>{});
@@ -629,7 +638,43 @@ export class Groves{
   }
 
   // ---- drawing --------------------------------------------------------------------------------------------
-  build(){
+  // Windows can finish linking a shader and still spend a frame or more
+  // on its first instanced draw. Exercise the same depth and blend variants
+  // behind the opening map. The new instance buffer is all zeroes: part.x
+  // is 0, so even the first quad exits PICTURE_VERTEX outside the clip volume.
+  // No plants, texture downloads or workers are needed for the trial.
+  prepareOverview(field){
+    if(this.handheld||this.closed||this.off||this.array||this.plants||!field||!this.scene.aerodtCovered)return;
+    this.build(field);
+    const {DrawCommand}=this.C,blank=()=>this.scene.context.defaultTexture;
+    const map={...this.uniforms,u_plants:blank,u_color:blank,u_normal:blank,u_kind:()=>this.tints};
+    const commands=[this.pictures,this.fringe,this.overs].map(source=>{
+      const copy=DrawCommand.shallowClone(source,new DrawCommand());
+      copy.uniformMap=map;
+      copy.boundingVolume=undefined;
+      copy.instanceCount=1;
+      copy.count=6;
+      return copy;
+    });
+    this.trial={commands,left:32};
+    this.scene.requestRender();
+  }
+  prime(frame){
+    const trial=this.trial;
+    if(!this.scene.aerodtCovered||this.closed||this.plants||!trial.left){
+      this.trial=null;
+      return;
+    }
+    if(!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
+    const before=frame.commandList.length;
+    for(const command of trial.commands){
+      const draw=frame.useLogDepth?command.derivedCommands?.logDepth?.command:command;
+      if(!draw?.shaderProgram?._program)frame.commandList.push(command);
+    }
+    if(before===frame.commandList.length)this.trial=null;
+    else{trial.left--;this.scene.requestRender();}
+  }
+  build(field=this.scene.aerodtShadeField??null){
     const {C}=this,context=this.scene.context;
     const corners=new Int8Array(PIECE*16),index=new Uint16Array(PIECE*6);
     for(let q=0;q<PIECE;q++){
@@ -653,7 +698,7 @@ export class Groves{
       u_sun:()=>context.uniformState.lightDirectionWC,u_sunlight:()=>this.sunlight,u_skylight:()=>this.skylight,u_floorlight:()=>this.floorlight,
       u_leaf:()=>this.leaf,u_late:()=>this.late,u_fine:()=>this.handheld?0:1,u_plain:()=>this.settings.plain,u_haze:()=>this.span.haze,u_over:()=>this.overGround()?OVER_M:0,u_patch:()=>this.patch,
     };
-    this.city=this.scene.aerodtShadeField??null;
+    this.city=field;
     this.program=this.programFor(PICTURE_VERTEX,PICTURE_FRAGMENT,{corner:0,place:1,part:2},this.city);
     Object.assign(this.uniforms,this.city?.uniforms);
     this.bounds=new C.BoundingSphere(new C.Cartesian3(),this.span.far);
@@ -898,6 +943,7 @@ export class Groves{
   }
   // The scene asks for this with every picture, also for one from other eyes.
   update(frame){
+    if(this.trial)this.prime(frame);
     if(this.closed||!this.kit||!this.plants||!this.shown||!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
     if(!this.array)this.build();
     this.followCity(frame);
@@ -939,6 +985,7 @@ export class Groves{
   }
   isDestroyed(){return Boolean(this.closed);}
   destroy(){
+    this.trial=null;
     this.closed=true;
     this.dismiss();
     this.clear();

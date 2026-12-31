@@ -15,6 +15,64 @@ function labels() {
   return {_glyphBillboardCollection: new Batch(6548), _backgroundBillboardCollection: new Batch(862)};
 }
 
+test('watch glyphs use only the local atlas, in small batches, without showing or consuming route names', () => {
+  const {clustering, viewer} = setup(), live = new Set(), draws = [];
+  clustering._labelCollection = {...labels(),
+    add: () => assert.fail('only the cluster can assign indices'), remove: () => assert.fail('splicing invalidates other labels')};
+  const slots = new Map();
+  clustering.getLabel = ({id}) => {
+    const label = {};
+    slots.set(id,label);live.add(label);
+    return label;
+  };
+  clustering.removeLabel = ({id}) => {
+    assert.ok(slots.has(id));
+    live.delete(slots.get(id));slots.delete(id);
+  };
+  const buffers = mapLabelBuffers({...engine, createGuid:()=> 'trial', VerticalOrigin:{BOTTOM:1}}, viewer);
+  const waitingLabels = new Map(Array.from('서울여의도\n서울김포잠실상암용산마곡성수마포', ch => [{label:{text:{getValue:()=>ch}}}, {}]));
+  const route = {visible:true, labelsVisible:true, waitingLabels, labelFont:size=>'600 '+size+'px sans-serif'};
+  const before = waitingLabels.size;
+  buffers.sync();
+  buffers.prepareRoute(route, false);
+  for (let i=0;i<10;i++) {
+    buffers.sync();
+    if (!live.size) break;
+    assert.equal(live.size,1);
+    const [label]=live;
+    assert.equal(label.show,false);
+    assert.equal(label.font,route.labelFont(12));
+    assert.equal(label.verticalOrigin,1);
+    assert.ok(label.text.length<=7);
+    draws.push(label.text);
+  }
+  assert.ok(draws.length>=2);
+  assert.equal(draws.join(''),'서울여의도김포잠실상암용산마곡성수');
+  assert.equal(waitingLabels.size,before);
+  assert.equal(live.size,0);
+  viewer.scene={frameState:{frameNumber:20}};
+  buffers.prepareRoute(route,true);
+  buffers.sync();
+  assert.equal([...live][0].text,'서울여의');
+  buffers.sync();
+  assert.equal([...live][0].text,'서울여의');
+  viewer.scene.frameState.frameNumber++;
+  buffers.sync();
+  assert.equal([...live][0].text,'도김포잠');
+  buffers.prepareRoute(null);
+  assert.equal(live.size,0);
+  buffers.prepareRoute(route,true);buffers.sync();
+  slots.set('live aircraft',{show:true});
+  viewer.dataSourceDisplay.defaultDataSource.clustering={_labelCollection:labels()};
+  buffers.sync();
+  assert.equal(live.size,0);
+  assert.ok(slots.get('live aircraft').show);
+  viewer.dataSourceDisplay.defaultDataSource.clustering=clustering;buffers.sync();
+  buffers.prepareRoute(route,true);buffers.sync();buffers.release();
+  assert.equal(live.size,0);
+  assert.equal(slots.size,1);
+});
+
 test('label fades retain both buffers without touching dirty glyphs or other scenes', () => {
   const {clustering, viewer} = setup(), handle = mapLabelBuffers(engine, viewer);
   handle.sync();

@@ -1228,5 +1228,15 @@
       "The height over the ground is shown as a number and as ground on the altitude scale, and turns amber below 200 ft on the way down. The vertical speed now also moves in automatic flights.",
       "The cockpit of a distant aircraft now opens from live monitoring and fleet operations. Before, it kept waiting."
     ]
+  },
+  {
+    "ko": [
+      "실시간 운항 지도에서 기체를 처음 선택할 때 끊김을 줄이도록 항로 글자를 나눠 준비하고, 여유가 있는 PC에서는 수목도 미리 준비합니다.",
+      "한강 수상버스를 처음 표시할 때 물 위의 효과를 준비하는 동안에도 화면을 계속 그립니다."
+    ],
+    "en": [
+      "The live operations map prepares route text in batches and primes vegetation on capable PCs to reduce stutter when you first select an aircraft.",
+      "The scene keeps rendering while the river bus prepares its water effects for the first time."
+    ]
   }
 ]

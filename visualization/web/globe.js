@@ -172,7 +172,7 @@ import {BuildingLayer, loadOsmBuildings} from './building_layer.js';
 import {VWorldBuildingLayer, footprintAppearance} from './vworld_building_layer.js';
 import {HybridBuildingCoordinator} from './hybrid_buildings.js';
 import {appearanceOf} from './building_appearance.js';
-import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,BUILDING_LOAD_HEIGHT,buildingRange,liftBuildings,vworldBuildingLift,vworldHeightOffset,VWORLD_HEIGHT_OFFSET} from './building_streaming.js';
+import {BuildingTileFocus,BuildingViewCache,loadVWorldBuildings,littleMemory,BUILDING_NEAR_HEIGHT,BUILDING_FAR_HEIGHT,BUILDING_LOAD_HEIGHT,buildingRange,liftBuildings,vworldBuildingLift,vworldHeightOffset,VWORLD_HEIGHT_OFFSET} from './building_streaming.js';
 import {CityArrival,PlaceDocuments} from './city_arrival.js';
 import {CameraEnvironment} from './camera_environment.js';
 import {WatchView,WATCH} from './watch_view.js';
@@ -1317,6 +1317,12 @@ export class LiveGlobe {
     this.pickWatchOverlay=active?pickOverlay:null;
     if(Boolean(this.watchActive)===active)return;
     this.watchActive=active;
+    this.labelBuffers?.prepareRoute?.(active ? this.routeLayer : null, this.handheld);
+    if(active&&this.covers>0&&this.sceneAtmosphere?.active){
+      const trees=this.world?.groves;
+      trees?.prepareOverview?.(this.sceneAtmosphere.sunShade?.shared);
+      if(!this.leanBudget&&!littleMemory())trees?.preloadAtlas?.();
+    }
     if(!active)this.endWatchView();
     const ctrl=this.viewer.scene.screenSpaceCameraController;
     this.cameraGlide?.reset();this.pendingWheelPixels=0;this.cameraDrag=null;

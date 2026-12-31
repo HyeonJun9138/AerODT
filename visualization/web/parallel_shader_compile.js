@@ -19,7 +19,7 @@
 // A program is never kept waiting more than six frames: what it draws is missing until it is linked.
 //
 // Only scene geometry passes are deferred (globe, 3D tiles, opaque and
-// translucent geometry). Compute work, overlays and post-processing keep
+// translucent geometry) and their opt-in decorative masks. Compute work, overlays and post-processing keep
 // Cesium's own path (ComputeEngine never goes through DrawCommand.execute).
 // Without the extension nothing is patched. Display only.
 // The Cesium 1.143 getter owns attribute and uniform discovery. Let it
@@ -331,7 +331,8 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
   const original = proto.execute;
   proto.execute = function (context, passState) {
     const shader = this._shaderProgram, gl = context?._gl;
-    if (shader && !shader._program && gl && deferredPasses.has(this.pass)) {
+    if (shader && !shader._program && gl && (deferredPasses.has(this.pass) ||
+        (this.pass !== undefined && this.pass === pass.TERRAIN_CLASSIFICATION && this.owner?.aerodtDeferredMask))) {
       const state = stateOf(gl);
       if (state) {
         const frame = context.uniformState?.frameState?.frameNumber;
