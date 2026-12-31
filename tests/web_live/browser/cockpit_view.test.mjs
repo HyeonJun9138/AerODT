@@ -72,12 +72,6 @@ test('coordinator uses selected displayed model scale and frame and exits on con
 test('GPU-unready visible placeholder cannot enter cockpit',()=>{
  const {v,item}=fixture();item.model.ready=false;assert.equal(v.enter(),false);assert.equal(v.panel.active,false);
 });
-test('one chosen from afar, drawn as its picture, still opens its cockpit; a model hidden otherwise does not',()=>{
- const {v,item}=fixture();item.model.show=false;
- assert.equal(v.requestEntry(10),true);v.update(20);assert.equal(v.active,false);assert.ok(v.pendingEntry,'waits');
- item.located=true;v.update(30);assert.equal(v.active,true);assert.ok(!v.pendingEntry);
-});
-
 test('cold cockpit intent prepares the selected detailed rig and waits for its textures without moving the exterior',()=>{
  const {v,g,item}=fixture();const prepared=[];g.prepareModel=id=>prepared.push(id);
  item.modelVariant='distant';assert.equal(v.requestEntry(10),true);v.update(20);

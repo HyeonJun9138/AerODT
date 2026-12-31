@@ -587,7 +587,10 @@ export class EntityScene {
       item.loadBegan=null;
     }
     const visible=this.layers[item.entity.kind].visible && item.lod!=='hidden';
-    const modelWanted=visible && this.layers[item.entity.kind].showModels!==false && item.lod==='model' && !!item.model && !item.failed;
+    // A model's moving parts are prepared only in a frame that asks for it, and nothing of it is drawn before the last one
+    // is through (stageAirframe). So one whose seat is asked for stands in the scene however far off or out of sight it is.
+    const seat=item.seatWantedUntil!==undefined && performance.now()<item.seatWantedUntil;
+    const modelWanted=visible && this.layers[item.entity.kind].showModels!==false && (item.lod==='model' || seat) && !!item.model && !item.failed;
     // Parsing a GLB is not GPU readiness. Keep the glyph until Cesium can draw
     // the model, while allowing the model to prepare its asynchronous resources.
     const modelStood=item.model?.show && item.modelAttached===true;
@@ -597,7 +600,7 @@ export class EntityScene {
     const locator=scheduled(item.entity) && !item.failed && (selected||this.pilotOwned(item)) &&
       item.pixels<(pictured?(item.located?item.handOver.enter:item.handOver.hold):5);
     item.located=locator;
-    if(item.model){item.model.show=modelWanted && !(locator && pictured);item.modelWasReady=item.model.ready!==false;
+    if(item.model){item.model.show=modelWanted && (seat || item.modelPartsPending===true || !(locator && pictured));item.modelWasReady=item.model.ready!==false;
       if(!deferModelTransfer){
         const attach=Boolean(modelWanted || (!item.failed && (item.model.ready===false || item.modelTexturesReady===false)));
         if(attach && item.modelAttached===false && item.model.ready!==false && item.modelTexturesReady!==false && !selected && !this.pilotOwned(item)){
@@ -988,7 +991,8 @@ export class EntityScene {
   // `seat`: asked for by a cockpit entry or a manual assignment, which need the full rig (see leanRigs).
   prepareFocus(item,now=performance.now(),seat=false) {
     if(!item || this.layers[item.entity.kind]?.showModels===false || !this.assets.has(item.assetId))return false;
-    if(seat)item.seatWantedUntil=now+MODEL_PREPARATION_HOLD_MS;
+    if(seat){item.seatWantedUntil=now+MODEL_PREPARATION_HOLD_MS;
+      if(item.model && (item.model.show===false || item.modelAttached===false))this.applyVisibility(item,item.selected);}
     // The hold goes on before the sweep, or this call retires its own request.
     item.lastModelUse=now;item.modelHeldUntil=now+MODEL_PREPARATION_HOLD_MS;this.retirePreparation(now);
     if(!item.model)void this.loadModel(item,true);

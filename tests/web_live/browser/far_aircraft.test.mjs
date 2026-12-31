@@ -290,6 +290,13 @@ test('the chosen one, whose model stays from afar, gives it up for its picture a
   assert.deepEqual(at(36),[true,false]);
   assert.deepEqual(at(31),[false,true]);
   assert.deepEqual(at(37),[false,true],'no to and fro around one size');
+  item.modelPartsPending=true;assert.deepEqual(at(12),[true,true],'its parts are prepared only while it is asked for: the picture stands for it');
+  item.modelPartsPending=false;assert.deepEqual(at(12),[false,true]);
+  // Its seat is asked for: from afar and out of sight the model stands in the scene, and goes again when nobody asks.
+  Object.assign(item,{seatWantedUntil:performance.now()+1e6,lod:'billboard',modelAttached:false});
+  assert.deepEqual(at(0),[true,true]);assert.equal(item.modelAttached,true);
+  item.seatWantedUntil=0;assert.deepEqual(at(0),[false,true]);assert.equal(item.modelAttached,false);
+  Object.assign(item,{lod:'model',modelAttached:true});
   assert.equal(at(41)[0],true,'the model is back, and the picture thins out over it');
   assert.ok(item.glyphFade!==undefined);
   scene.applyVisibility(Object.assign(item,{pixels:12,located:false}),false);
