@@ -37,7 +37,7 @@ export function cockpitInstrumentState({entity={},display={},stateTime,epoch,mis
   const ids=flight.route_path;
   if(Array.isArray(ids)&&ids.length>=2&&ids.length<=4096&&typeof resolveWaypoint==='function'){
     const points=ids.map(id=>typeof id==='string'?resolveWaypoint(id):null);
-    if(points.every(p=>finite(p?.latitude_deg)&&finite(p?.longitude_deg)))mission.route_points=points.map((p,i)=>({id:ids[i],name:/^rn-/.test(p.name??ids[i])?`WP ${i+1}`:(p.name??ids[i]).replace(/^fato:/,'FATO ').replaceAll(':',' / '),latitude_deg:p.latitude_deg,longitude_deg:p.longitude_deg}));
+    if(points.every(p=>finite(p?.latitude_deg)&&finite(p?.longitude_deg)))mission.route_points=points.map((p,i)=>({id:ids[i],name:/^rn-/.test(p.name??ids[i])?`WP ${i+1}`:(p.name??ids[i]).replace(/^fato:/,'FATO ').replaceAll(':',' / '),latitude_deg:p.latitude_deg,longitude_deg:p.longitude_deg,...finite(p.altitude_m)&&{altitude_m:p.altitude_m}}));
   }
   const observation=entity.observation_time;
   return {entity:output,telemetry,mission,stateTime,epoch,nearby,

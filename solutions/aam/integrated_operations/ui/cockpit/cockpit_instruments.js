@@ -2,6 +2,7 @@ import {buildElement as el,buildSvg as svg,updateAttribute as attr,updateReadout
 import {GROUND_RANGES_KM} from './cockpit_surface.js';
 import {paintCockpitMarks} from './cockpit_marks.js';
 import {DrumReadout,WHEELS,buildTape,paintTape,fix} from './cockpit_tape.js';
+import {buildHeightMarks,paintHeightMarks} from './cockpit_height_marks.js';
 import {unitSet,vsiFraction,courseDeviation,angleDelta,BANK_MARKS,compassLabel,OWN_AIRCRAFT,HORIZON_COLORS} from '../../../../../platform/web/flight_instruments.js';
 export const SCREEN_WIDTH=628,SCREEN_HEIGHT=520;
 const finite=Number.isFinite;
@@ -128,6 +129,7 @@ export function buildFlightDisplay(p){
   p.vsiTicks=s(p,'g',{class:'pfd-vsi-ticks'});
   p.vsiUnit=s(p,'text',{class:'pfd-tape-title',x:vx+vw/2,y:tt-6,'text-anchor':'middle',text:'FPM'});
   p.vsiPointer=s(p,'path',{class:'pfd-vsi-pointer',d:`M${vx+1} ${cy-8}l17 8l-17 8z`,visibility:'hidden'});
+  const heightMarks=buildHeightMarks(p,PFD);
   p.readouts.vertical=s(p,'text',{class:'pfd-vsi-number','data-readout':'vertical',x:vx+vw/2,y:tb+16,'text-anchor':'middle',text:'—'});
   // Heading display.
   const {x:hx,y:hy,r}=PFD.hsi;
@@ -163,15 +165,16 @@ export function buildFlightDisplay(p){
     s(p,'rect',{class:'pfd-backdrop',x:0,y:top,width,height:split-top}),
     s(p,'g',{'clip-path':'url(#cockpit-att-clip)'},p.attitude),s(p,'g',{'clip-path':'url(#cockpit-ladder-clip)'},p.ladder),
     s(p,'rect',{class:'pfd-lower',x:0,y:split,width,height:height-split}),
-    rollScale(p),p.bankPointer,aircraftSymbol(p),s(p,'g',{'clip-path':'url(#cockpit-att-clip)'},p.fpmLayer),p.horizonMissing,
+    rollScale(p),p.bankPointer,aircraftSymbol(p),s(p,'g',{'clip-path':'url(#cockpit-att-clip)'},p.fpmLayer),heightMarks[0],heightMarks[1],heightMarks[2],heightMarks[4],p.horizonMissing,
     p.speedTape.group,p.altTape.group,p.speedLabel,p.altLabel,p.speedUnit,p.altUnit,p.speedTarget,p.altTarget,
     speedBox,altBox,p.speedDrum.group,p.altDrum.group,p.readouts.speed,p.readouts.altitude,
-    s(p,'rect',{class:'pfd-tape-bg',x:vx,y:tt,width:vw,height:tb-tt}),p.vsiTicks,p.vsiUnit,p.vsiPointer,p.readouts.vertical,
+    s(p,'rect',{class:'pfd-tape-bg',x:vx,y:tt,width:vw,height:tb-tt}),p.vsiTicks,p.vsiUnit,heightMarks[3],p.vsiPointer,p.readouts.vertical,
     p.hsi);
   // Lower band: aircraft systems left, plan guidance and the command monitor right.
   p.systemBars={};p.systemRows={};
   const row=(key,label,unit)=>{const bar=d(p,'i',{class:'cockpit-sys-bar'},d(p,'b',{}));p.systemBars[key]=bar;return p.systemRows[key]=d(p,'div',{class:'cockpit-sys-row'},p.metric(key,label,unit),bar);};
   p.pfdGuidance=d(p,'div',{class:'cockpit-pfd-guidance',text:'NO FLIGHT PLAN'});
+  p.pfdHeight=d(p,'div',{class:'cockpit-pfd-guidance cockpit-pfd-height',hidden:''});
   p.inputSource=d(p,'b',{class:'cockpit-input-source',text:'NO INPUT'});
   p.inputBars={};
   const inputs=d(p,'div',{class:'cockpit-input-grid'});
@@ -184,7 +187,7 @@ export function buildFlightDisplay(p){
     d(p,'div',{class:'cockpit-pfd-systems'},d(p,'div',{class:'cockpit-system-grid','aria-label':'기체 계통'},row('battery','BATT','%'),row('rpm','ROTOR','RPM'),row('tilt','NACELLE','°'),
       p.systemRows.power=d(p,'div',{class:'cockpit-sys-row',hidden:''},p.metric('power','POWER','kW'))),
       d(p,'div',{class:'cockpit-attitude-numbers'},p.metric('pitch','PITCH','°'),p.metric('roll','BANK','°'))),
-    d(p,'div',{class:'cockpit-pfd-status'},p.pfdGuidance,
+    d(p,'div',{class:'cockpit-pfd-status'},p.pfdHeight,p.pfdGuidance,
       d(p,'div',{class:'cockpit-pfd-next'},p.metric('pfd_next','NEXT'),p.metric('pfd_distance','DIST','km')),
       d(p,'div',{class:'cockpit-inputs','aria-label':'조종입력 모니터',title:'Normalized command %, not attitude or actuator output. AP THR shows applied autopilot throttle; unavailable axes show dashes.'},
         d(p,'div',{class:'cockpit-input-title'},d(p,'span',{text:'COMMAND'}),p.inputSource),inputs))));
@@ -290,7 +293,7 @@ export function buildCameraDisplay(p){
 }
 
 export function paintInstruments(p,{speed,altitude,heading,pitch,roll,vertical,mission,entity,stateTime,velocity=null,cue=null,guided=false,
-    speedRate=null,selected=null,slip=null,corridor=null}){
+    speedRate=null,selected=null,slip=null,corridor=null,height=null}){
   const set=unitSet(p.units),cy=PFD.cy,units=p.units==='si'?'si':'aviation';
   const inUnits=(value,per)=>finite(value)?value*per:NaN;
   const knots=inUnits(speed,set.speed.per_mps),feet=inUnits(altitude,set.altitude.per_m);
@@ -302,6 +305,9 @@ export function paintInstruments(p,{speed,altitude,heading,pitch,roll,vertical,m
   attr(p.readouts.altitude,'data-rolled',p.altDrum.paint(feet,WHEELS.altitude[units]));
   updateReadout(p.speedTarget,finite(wantedSpeed)?Math.round(wantedSpeed):'');
   updateReadout(p.altTarget,finite(wantedAltitude)?Math.round(wantedAltitude):'');
+  // Held by the pilot, or the plan's own.
+  for(const node of [p.altTarget,p.altTape.bug])attr(node,'data-source',selected?.planned?'plan':'held');
+  paintHeightMarks(p,PFD,{...height,altitude});
   // Drawn whole where the tape shows airspeed, broken where it shows ground speed: the rotors are tilted by airspeed.
   const band=corridor&&finite(knots);
   attr(p.corridor,'visibility',band?'visible':'hidden');

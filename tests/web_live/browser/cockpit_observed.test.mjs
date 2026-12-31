@@ -39,6 +39,8 @@ test('the ground speed of a played flight comes off its track, not in a jump alo
  let track=trackSpeed(null,at(10,0));assert.equal(track.speed,undefined);
  track=trackSpeed(track,at(10.5,20));assert.ok(Math.abs(track.speed-40)<.01);
  assert.equal(trackSpeed(track,at(10.5,20)),track,'paused');
+ const up=(time_s,altitude_m)=>({time_s,position:{latitude:37.5,longitude:127,altitude_m}});
+ assert.equal(trackSpeed(trackSpeed(null,up(4,100)),up(4.5,102)).climb,4);assert.equal(trackSpeed(track,at(11,40)).climb,undefined,'no height, no climb');
  assert.equal(trackSpeed(track,at(300,9000)).speed,undefined);assert.equal(trackSpeed(track,at(2,0)).speed,undefined);
  assert.equal(trackSpeed(track,{}),null);
 });

@@ -187,6 +187,27 @@ test('plan course and deviation ride on the heading rose; nothing is drawn witho
  s.stale=false;s.mission={route_points:[]};p.update(s,400);assert.equal(p.cdi.getAttribute('visibility'),'hidden');assert.equal(p.pfdGuidance.textContent,'NO FLIGHT PLAN');p.destroy();
 });
 
+test('the height of the plan: a line of words, the marks beside the tape and the height over the ground',()=>{
+ const p=make(),s=state(),point=(m,altitude_m)=>({latitude_deg:0,longitude_deg:m/111320,altitude_m});p.open();
+ const shown=node=>node.getAttribute('visibility')==='visible',marks=p.heightMarks;
+ Object.assign(s.entity,{longitude_deg:2000/111320,heading_deg:90,altitude_m:260,height_m:180,airborne:true,velocity_ecef_mps:null,ground_speed_mps:50,vertical_speed_mps:0});
+ s.telemetry.tilt_deg=88;s.mission={route_points:[point(0,300),point(5000,300),point(7000,100),point(7000,30)]};
+ p.update(s,0);
+ assert.equal(p.pfdHeight.textContent,'131 ft 낮음, 상승');assert.equal(p.pfdHeight.hidden,false);
+ assert.ok(shown(marks.plan)&&shown(marks.bar)&&shown(marks.wanted)&&shown(marks.radio)&&shown(marks.ground));assert.ok(!shown(marks.lever));
+ assert.match(marks.planMark.getAttribute('transform'),/translate\(0 -4\d/,'the plan is above');assert.equal(marks.radioText.textContent,'RA 590');
+ assert.equal(p.altTarget.textContent,'984');assert.equal(p.altTarget.getAttribute('data-source'),'plan');
+ // On the rotors the lever answers; on the way down the decision height counts.
+ Object.assign(s.entity,{longitude_deg:7000/111320,altitude_m:80,height_m:50,ground_speed_mps:0,vertical_speed_mps:-3});s.telemetry.tilt_deg=0;p.update(s,200);
+ assert.equal(p.pfdHeight.textContent,'수직 하강, 착륙');assert.ok(shown(marks.lever)&&!shown(marks.bar)&&!shown(marks.plan));
+ assert.equal(marks.radio.getAttribute('data-below'),'true');
+ // A height the pilot holds stands before the plan's.
+ p.hardware={controls:{targets:{altitude:70}},paint(){},attitude(){}};p.update(s,400);assert.equal(p.altTarget.getAttribute('data-source'),'held');assert.equal(p.altTarget.textContent,'230');
+ // Without heights in the plan, or without ground, nothing of it is drawn.
+ p.hardware=null;s.mission={route_points:s.mission.route_points.map(({altitude_m,...at})=>at)};delete s.entity.height_m;p.update(s,600);
+ assert.equal(p.pfdHeight.hidden,true);assert.ok([marks.plan,marks.lever,marks.bar,marks.wanted,marks.radio,marks.ground].every(node=>!shown(node)));assert.equal(p.altTarget.textContent,'');p.destroy();
+});
+
 test('the flight path marker needs attitude and a velocity, and is left out when hovering',()=>{
  const p=make();p.open();const east=[0,40,0],s=state();s.entity.velocity_ecef_mps=east;s.entity.heading_deg=90;s.entity.pitch_deg=4;s.entity.roll_deg=0;
  p.update(s,0);assert.equal(p.fpm.getAttribute('visibility'),'visible');assert.equal(p.trackMark.getAttribute('visibility'),'visible');

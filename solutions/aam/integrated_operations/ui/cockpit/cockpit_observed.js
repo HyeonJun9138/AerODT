@@ -11,15 +11,16 @@ export function plannedGround(plan,sample={},cabin=null){
   door_state:cabin?.open>0?cabin.open<1?'MOVING':'OPEN':'CLOSED',charger_state:phase==='charging'?'CONNECTED':'STANDBY',
   passengers_remaining:cabin?.seats??plan?.vehicle?.passengers,reason:place||'계획 비행',airborne_reason:'비행 중, 착륙 뒤 지상 절차'};
 }
-// The ground speed of a flight that is played back, off its own track: its recorded speed is along the path, and says
-// nothing of the ground covered in a climb. `last` is what this returned before; a jump along the flight starts afresh.
+// The ground speed and the climb of a flight that is played back, off its own track: its recorded speed is along the path,
+// and says nothing of the ground covered in a climb. `last` is what this returned before; a jump along the flight starts afresh.
 export function trackSpeed(last,sample={}){
- const {latitude,longitude}=sample.position??{},time_s=sample.time_s;
+ const {latitude,longitude,altitude_m}=sample.position??{},time_s=sample.time_s;
  if(![latitude,longitude,time_s].every(finite))return null;
  const dt=last?time_s-last.time_s:0;
  if(last&&dt>=0&&dt<.2)return last;
- const speed=last&&dt>0&&dt<5?Math.hypot(latitude-last.latitude,(longitude-last.longitude)*Math.cos(latitude*Math.PI/180))*111320/dt:undefined;
- return {time_s,latitude,longitude,speed};
+ const on=last&&dt>0&&dt<5,climb=on&&finite(altitude_m)&&finite(last.altitude_m)?(altitude_m-last.altitude_m)/dt:undefined;
+ const speed=on?Math.hypot(latitude-last.latitude,(longitude-last.longitude)*Math.cos(latitude*Math.PI/180))*111320/dt:undefined;
+ return {time_s,latitude,longitude,altitude_m,speed,climb};
 }
 const id=x=>String(x??'').replace(/^(scenario|physical):/,'');
 export function observedCockpit(entity={},sample={},detail=null,fullRpm=null){

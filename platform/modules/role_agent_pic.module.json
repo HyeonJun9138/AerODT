@@ -93,6 +93,7 @@
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_entry_screen.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_flight_progress.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_instruments.js",
+    "solutions/aam/integrated_operations/ui/cockpit/cockpit_height_marks.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_marks.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_observed.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_panel.js",
@@ -100,6 +101,7 @@
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_route.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_state.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_surface.js",
+    "solutions/aam/integrated_operations/ui/cockpit/cockpit_vertical.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_view.js",
     "solutions/aam/integrated_operations/ui/cockpit/deck_walk.js",
     "solutions/aam/integrated_operations/ui/cockpit/manual_assignment_arrival.js",
@@ -114,6 +116,7 @@
     "tests/web_live/test_cockpit_nav_layout.py",
     "tests/web_live/browser/cockpit_airframes.test.mjs",
     "tests/web_live/browser/cockpit_tape.test.mjs",
+    "tests/web_live/browser/cockpit_vertical.test.mjs",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_airframe_outlines.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_airframes.js",
     "solutions/aam/integrated_operations/ui/cockpit/cockpit_tape.js"

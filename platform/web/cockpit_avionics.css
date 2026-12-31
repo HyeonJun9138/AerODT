@@ -147,10 +147,18 @@
 .pfd-tape-number{font-size:18px;font-weight:600;fill:#fff}
 .pfd-trend{fill:none;stroke:var(--ok);stroke-width:5}
 .pfd-bug{fill:var(--cyan);stroke:#000;stroke-width:1}
+.pfd-bug[data-source=plan]{fill:var(--plan)}
+.pfd-height-rule{fill:none;stroke:#fff;stroke-width:2.6}.pfd-height-mark{fill:var(--plan);stroke:#000;stroke-width:1.2}
+.pfd-height-bar{fill:none;stroke:var(--plan);stroke-width:4;stroke-linecap:round}.pfd-height-wanted{fill:none;stroke:var(--plan);stroke-width:2.6;stroke-linejoin:round}
+.pfd-height-ground{fill:#9a6a34;stroke:#e0b069;stroke-width:1.5}
+.cockpit-horizon .pfd-height-name{font-size:14px;font-weight:700;stroke:#000;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
+.pfd-height-over rect{fill:rgba(5,9,14,.78);stroke:#6b7a86;stroke-width:1}.cockpit-horizon .pfd-height-radio{font-size:22px;font-weight:700;fill:#fff}
+.pfd-height-over[data-below=true] rect{stroke:var(--caution);stroke-width:2.5}.cockpit-horizon .pfd-height-over[data-below=true] .pfd-height-radio{fill:var(--caution)}
 .pfd-corridor{fill:none;stroke:#fff;stroke-width:2.6;opacity:.85}.pfd-corridor[data-basis=ground]{stroke-dasharray:6 5}
 .cockpit-horizon .pfd-tape-title{font-size:14px;font-weight:700;letter-spacing:.2px;stroke:#000;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .cockpit-horizon .pfd-tape-unit{font-size:14px;font-weight:600;stroke:#000;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
 .cockpit-horizon .pfd-selected{font-size:18px;font-weight:700;fill:var(--cyan);stroke:#000;stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
+.cockpit-horizon .pfd-selected[data-source=plan]{fill:var(--plan)}
 .pfd-box{fill:#000;stroke:#fff;stroke-width:2}
 .cockpit-horizon .pfd-box-number{font-size:30px;font-weight:700;fill:#fff}
 .cockpit-horizon .pfd-box-number[data-rolled=true]{opacity:0}
@@ -197,6 +205,7 @@
 .cockpit-attitude-numbers .cockpit-metric{align-items:baseline}
 .cockpit-pfd .cockpit-attitude-numbers .cockpit-metric strong{font-size:20px;min-width:47px;text-align:right}
 .cockpit-pfd-guidance{height:25px;line-height:23px;box-sizing:border-box;border-bottom:1px solid #46545f;border-top:0;font-size:17px;font-weight:600;letter-spacing:0;color:var(--plan);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.cockpit-pfd-height{border-bottom:0;font-weight:700}.cockpit-pfd-height[hidden]{display:none}.cockpit-pfd-height[data-off=true]{color:var(--caution)}
 .cockpit-pfd-next{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline}
 .cockpit-pfd .cockpit-pfd-next .cockpit-metric{display:flex;align-items:baseline;min-width:0;padding:0;border:0;gap:8px;line-height:29px}
 .cockpit-pfd .cockpit-pfd-next strong{font-size:22px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -1,4 +1,5 @@
 import {manualArrivalHolding} from '../operations/psu_pilot_guidance.js';
+import {STANDING,heightOverGround} from '../../../../../platform/web/flight_readouts.js';
 import {manualFlightTiming} from './cockpit_flight_progress.js';
 import {observedCockpit,plannedGround,trackSpeed} from './cockpit_observed.js';
 import {CockpitConsole,consoleSurface,CONSOLE_WIDTH,CONSOLE_HEIGHT,CONSOLE_FOCUS_WIDTH,CONSOLE_FOCUS_HEIGHT} from './cockpit_console.js';
@@ -41,11 +42,17 @@ export function navTraffic(items, ownId){
  return [...(items?.values()??[])].map(item=>item.entity).filter(e=>e&&e.entity_id!==ownId&&
   ['uam','aircraft','helicopter','drone'].includes(e.kind)&&Number.isFinite(e.latitude_deg)&&Number.isFinite(e.longitude_deg));
 }
+// Over the ground, or over the deck where there is one (app.js groundAt).
+const heightOver=(groundAt,{longitude,latitude,altitude_m},{airborne,stage}={})=>heightOverGround({altitude_m,
+ ground_m:groundAt?.(longitude,latitude),standing:airborne===false||STANDING.has(stage)});
+// The plan as the displays follow it, with its heights and, on the spot, how fast it climbs or falls.
+const planPoints=plan=>(plan.legs??[]).flatMap(({path=[],start_s,end_s})=>path.map(([longitude_deg,latitude_deg,altitude_m],i)=>({longitude_deg,latitude_deg,altitude_m,
+ ...i&&path.length===2&&end_s>start_s&&{climb_mps:(altitude_m-path[0][2])/(end_s-start_s)}})));
 // Application composition only: all pose and projection inputs come from the
 // visualization layer. Optional external rendering is owned by visualization.
 export class CockpitView {
- constructor({globe,Camera,Throttle,Stick,screenCorners,screenTransform,document=globalThis.document,readMission=()=>null,readClock=()=>null,readControls=()=>null,readManual=()=>null,readPsu=()=>null,onControl=()=>{},onGround=()=>{},onPsu=()=>{},onViewChange=()=>{},setPanelState=null,Cadence=null,weather=null,embedded=false}){
-  Object.assign(this,{globe,screenCorners,screenTransform,document,readMission,readClock,onViewChange,weather});
+ constructor({globe,Camera,Throttle,Stick,screenCorners,screenTransform,document=globalThis.document,readMission=()=>null,readClock=()=>null,readControls=()=>null,readManual=()=>null,readPsu=()=>null,onControl=()=>{},onGround=()=>{},onPsu=()=>{},onViewChange=()=>{},setPanelState=null,Cadence=null,weather=null,groundAt=()=>null,readFlown=()=>null,embedded=false}){
+  Object.assign(this,{globe,screenCorners,screenTransform,document,readMission,readClock,onViewChange,weather,groundAt,readFlown});
   // Embedded: the same displays and switches in a pilot seat another scene moves (the drone
   // flight room). That scene owns the eye, the entry button and the pointer; this view only
   // draws and projects the panel (embedded_cockpit.js).
@@ -415,14 +422,14 @@ export class CockpitView {
   this.lastManualId=id;this.lastManualPlan=plan;this.lastManualPaint=now;this.lastManualTime=s.time_s;
   const g=this.globe,p=s.position,psu=s.manual&&this.manualControls()?this.readPsu?.():null;
   this.track=s.manual?null:trackSpeed(this.track,s);
-  this.panel.update({entity:{...s,entity_id:id,kind:'uam',ground_speed_mps:s.ground_speed_mps??this.track?.speed,
+  this.panel.update({entity:{...s,entity_id:id,kind:'uam',ground_speed_mps:s.ground_speed_mps??this.track?.speed,vertical_speed_mps:s.vertical_speed_mps??(Number.isFinite(s.velocity_ned_mps?.[2])?-s.velocity_ned_mps[2]:this.track?.climb),
     orientation_source:Number.isFinite(s.pitch_deg)&&Number.isFinite(s.roll_deg)?'attitude':'ground_track',
-    latitude_deg:p.latitude,longitude_deg:p.longitude,altitude_m:p.altitude_m,recorded_speed_mps:s.speed_mps,airborne:typeof s.airborne==='boolean'?s.airborne:s.kind==='air'?true:undefined},
+    latitude_deg:p.latitude,longitude_deg:p.longitude,altitude_m:p.altitude_m,height_m:heightOver(this.groundAt,p,s),recorded_speed_mps:s.speed_mps,airborne:typeof s.airborne==='boolean'?s.airborne:s.kind==='air'?true:undefined},
    telemetry:{rotor_radps:s.rotor_radps,tilt_deg:s.tilt_deg,battery_soc_pct:s.battery_pct,mode:s.mode,flight_phase:s.stage_label??s.stage},
    mission:{origin:plan.departure?.name||plan.departure?.vertiport,origin_id:plan.departure?.vertiport,origin_name:g.vertiportLayer?.records?.get(plan.departure?.vertiport)?.name||plan.departure?.name,
      timing:manualFlightTiming({entityId:id,detail:this.readMission?.(id),psu,plan,sample:s}),
      holding:Boolean(manualArrivalHolding(psu)||s.hold?.mode==='position'),
-     surface:(this.lastChart=surfaceChart(g.vertiportLayer?.records,{latitude_deg:p.latitude,longitude_deg:p.longitude,stage:s.stage,airborne:s.airborne,manual:s.manual},plan,null,psu)),destination:plan.arrival?.name||plan.arrival?.vertiport,destination_id:plan.arrival?.vertiport,destination_name:g.vertiportLayer?.records?.get(plan.arrival?.vertiport)?.name||plan.arrival?.name,phase:s.stage,route_points:(plan.legs??[]).flatMap(leg=>(leg.path??[]).map(p=>({longitude_deg:p[0],latitude_deg:p[1]})))},
+     surface:(this.lastChart=surfaceChart(g.vertiportLayer?.records,{latitude_deg:p.latitude,longitude_deg:p.longitude,stage:s.stage,airborne:s.airborne,manual:s.manual},plan,null,psu)),destination:plan.arrival?.name||plan.arrival?.vertiport,destination_id:plan.arrival?.vertiport,destination_name:g.vertiportLayer?.records?.get(plan.arrival?.vertiport)?.name||plan.arrival?.name,phase:s.stage,route_points:planPoints(plan),flown:s.manual?undefined:this.readFlown?.()??undefined},
    stateTime:s.time_s,epoch:plan,stale:false,nearby:navTraffic(g.items,id)},now);
  }
  enter(){
@@ -493,8 +500,10 @@ export class CockpitView {
   const instrumentState=cockpitInstrumentState({entity,display,stateTime:time,epoch:samples.epoch,
    missionDetail:this.readMission(this.entityId),clock:this.readClock?.(this.entityId),stale:entity.stale===true,
    nearby:navTraffic(g.items,this.entityId),
-   resolveWaypoint:id=>{const p=g.routeLayer?.placed?.get(id);return p?{latitude_deg:p.latitude,longitude_deg:p.longitude,name:p.name??id}:null;}});
+   resolveWaypoint:id=>{const p=g.routeLayer?.placed?.get(id);return p?{latitude_deg:p.latitude,longitude_deg:p.longitude,altitude_m:p.height,name:p.name??id}:null;}});
   this.lastStale=instrumentState.stale;
+  const seen=instrumentState.entity;
+  seen.height_m=heightOver(this.groundAt,{latitude:seen.latitude_deg,longitude:seen.longitude_deg,altitude_m:seen.altitude_m},{airborne:seen.airborne,stage:entity.flight_phase});
   instrumentState.mission.surface=this.lastChart=surfaceChart(g.vertiportLayer?.records,instrumentState.entity,null,this.readMission(this.entityId));
   instrumentState.mission.destination_name=g.vertiportLayer?.records?.get(instrumentState.mission.destination_id)?.name||instrumentState.mission.destination_name;
   instrumentState.mission.origin_name=g.vertiportLayer?.records?.get(instrumentState.mission.origin_id)?.name||instrumentState.mission.origin_name;

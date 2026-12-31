@@ -130,3 +130,13 @@ test('a view asked for while the first picture after a change is still being dra
   assert.deepEqual(made, ['seat', 'chase']);
   assert.equal(seat.view.seatCurtain.style.opacity, '0');
 });
+
+test('the height over the ground is what the flight reports, else what the scene draws; the plan goes from the ground up',() => {
+  const high = (state, more) => seatState({altitude_m: 40, ...state}, null, more).entity.height_m;
+  assert.equal(high({grounded: true}, {ground_rise_m: -3}), 0);
+  assert.equal(high({terrain_rise_m: 12}, {ground_rise_m: -3}), 28);
+  assert.equal(high({}, {ground_rise_m: -3}), 43);assert.equal(high({}, {ground_rise_m: 60}), 0);
+  assert.equal(high({}, {ground_rise_m: NaN}), undefined);assert.equal(high({}), undefined);
+  const {mission} = seatState({}, {waypoints: [{north_m: 100, east_m: 0, altitude_m: 60}]});
+  assert.deepEqual(mission.route_points.map(point => point.altitude_m), [0, 60]);
+});

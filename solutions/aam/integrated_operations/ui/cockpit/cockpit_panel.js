@@ -1,5 +1,7 @@
 import {flightProgress,groundSpeed,navClock,navDuration} from './cockpit_flight_progress.js';
 import {routeGuidance,angleDelta} from './cockpit_route.js';
+import {verticalProfile,verticalGuidance,recordedProfile,recordedGuidance,heightCue,heightAlert,belowDecision} from './cockpit_vertical.js';
+import {heightWords} from './cockpit_height_marks.js';
 import {fitGroundRangeKm,GROUND_RANGES_KM,surfaceOrigin,surfaceDistance} from './cockpit_surface.js';
 import {buildFlightDisplay,buildNavigationDisplay,buildCameraDisplay,paintAttitude,paintInstruments,paintScales,PFD} from './cockpit_instruments.js';
 import {formatSpeed,formatAltitude,formatVertical,localVelocity,unitSet,batteryLevel} from '../../../../../platform/web/flight_instruments.js';
@@ -381,9 +383,10 @@ export class CockpitPanel {
     const guided=Boolean(this.routeCue&&!stale&&!m.holding&&finite(heading));
     // What this repaint decided, for the frames until the next one (paintMotion).
     this.motionFrame={attitude,headingKnown:attitude||e.orientation_source==='ground_track',velocity:motion,cue:this.routeCue,steered:Boolean(this.routeCue&&!stale&&!m.holding)};
-    paintInstruments(this,{speed,altitude:e.altitude_m,heading,pitch,roll,vertical,mission:m,entity:e,stateTime:state.stateTime??e.state_time,velocity:motion,cue:this.routeCue,guided,
+    const height=this.heightGuide(e,m,t,{stale,vertical,identity,epoch:state.epoch,time_s:state.stateTime,wing:craft?Boolean(craft.schedule):true});
+    paintInstruments(this,{speed,altitude:e.altitude_m,height,heading,pitch,roll,vertical,mission:m,entity:e,stateTime:state.stateTime??e.state_time,velocity:motion,cue:this.routeCue,guided,
       speedRate:stale?null:this.speedTrend(identity,state.epoch,speed,state.stateTime??e.state_time??now/1000),
-      selected:stale?null:this.selectedValues(e),slip:finite(e.sideslip_deg)&&e.airspeed_mps>SLIP_MIN_MPS?e.sideslip_deg:null,
+      selected:stale?null:this.selectedValues(e,height.guide),slip:finite(e.sideslip_deg)&&e.airspeed_mps>SLIP_MIN_MPS?e.sideslip_deg:null,
       corridor:craft?.schedule&&finite(t.tilt_deg)?{...craft.schedule,airspeed}:null});
     this.paintSystemBars(t);
     write(this.fma.children[0],stale?'STALE':'OBSERVED');attr(this.fma,'data-stale',stale);
@@ -409,11 +412,27 @@ export class CockpitPanel {
     kept.speed=speed;kept.at=at;
     return kept.rate;
   }
-  // The speed and the altitude a hold or the autopilot is flying to. None is shown without one.
-  selectedValues(entity){
+  // What the plan and the ground say about the height here: the guide, the control that answers for it, the height over the
+  // ground and whether that is under the decision height. On the ground only what the lift-off goes to is said.
+  heightGuide(entity,mission,telemetry,{stale,vertical,identity,epoch,time_s,wing}){
+    if(mission.flown!==this.flown){this.flown=mission.flown;this.flownProfile=recordedProfile(mission.flown);}
+    const points=mission.route_points??[],first=points[0],last=points.at(-1);
+    const key=points.length?[identity,points.length,first.longitude_deg,first.latitude_deg,first.altitude_m,last.longitude_deg,last.latitude_deg,last.altitude_m].join('|'):'';
+    if(key!==this.profileKey||epoch!==this.profileEpoch){this.profileKey=key;this.profileEpoch=epoch;this.profile=verticalProfile(points);this.onPlan=null;this.underDecision=false;this.offHeight={};}
+    const height_m=finite(entity.height_m)?entity.height_m:null,airborne=entity.airborne!==false,speed_mps=groundSpeed(entity);
+    const guide=stale||mission.holding?null:this.flownProfile?recordedGuidance(this.flownProfile,time_s,{altitude_m:entity.altitude_m,vertical_mps:vertical}):verticalGuidance(this.profile,{...entity,ground_speed_mps:speed_mps,vertical_mps:vertical},{kept:this.onPlan,height_m});
+    this.onPlan=guide?.at_m??null;this.offHeight=heightAlert(guide,this.offHeight);
+    this.underDecision=belowDecision({height_m,airborne,vertical_mps:vertical,kind:guide?.kind,was:this.underDecision});
+    const cue=guide&&airborne?heightCue({rate_mps:guide.rate_mps,vertical_mps:vertical,speed_mps,tilt_deg:telemetry.tilt_deg,wing}):null;
+    const words=heightWords(guide,{airborne,units:this.units});
+    write(this.pfdHeight,words);updateField(this.pfdHeight,'hidden',!words);attr(this.pfdHeight,'data-off',String(this.offHeight.off));
+    return {guide:airborne?guide:null,cue,height_m:stale?null:height_m,below:this.underDecision&&!stale};
+  }
+  // The speed and the altitude a hold or the autopilot is flying to, else the height the plan goes to. None is shown without one.
+  selectedValues(entity,guide=null){
     const targets=this.hardware?.controls?.targets,packet=entity.actuator_observation;
     return {speed:finite(targets?.speed)?targets.speed:finite(packet?.commanded_speed_mps)?packet.commanded_speed_mps:null,
-      altitude:finite(targets?.altitude)?targets.altitude:null};
+      altitude:finite(targets?.altitude)?targets.altitude:guide?.goal_m??null,planned:!finite(targets?.altitude)&&Boolean(guide)};
   }
   // Heard once for an aircraft, at the charge the flight room says it (drone_studio.js flightCues). Charged again, it may be told again.
   hearBattery(identity,soc){

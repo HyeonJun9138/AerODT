@@ -41,17 +41,25 @@ export function seatActuators(state) {
   return {schema_version: 1, airframe: 'vtol-front-tiltrotor', rotors, tilts};
 }
 
+// Over the ground or the deck under the aircraft: how far that lies above the place it took off from, as the flight reports
+// it, else as the scene draws it.
+const seatHeight = ({grounded, altitude_m, terrain_rise_m}, drawn_m) => {
+  const rise = finite(terrain_rise_m) ? terrain_rise_m : drawn_m;
+  return grounded === true ? 0 : finite(altitude_m) && finite(rise) ? Math.max(0, altitude_m - rise) : undefined;
+};
+
 function seatRoute(state, scenario) {
   const points = (scenario?.waypoints ?? []).filter(point => finite(point?.north_m) && finite(point?.east_m));
   if (!points.length) return {route_points: []};
-  const route_points = [seatPoint(0, 0, 'HOME'), ...points.map((point, i) => seatPoint(point.north_m, point.east_m, `WP ${i + 1}`))];
+  const route_points = [{...seatPoint(0, 0, 'HOME'), altitude_m: 0},
+    ...points.map((point, i) => ({...seatPoint(point.north_m, point.east_m, `WP ${i + 1}`), altitude_m: point.altitude_m}))];
   const index = state.mission?.complete ? points.length - 1 : state.mission?.index;
   return {route_points, next_waypoint: route_points[index + 1]?.name, origin_name: 'HOME', destination_name: route_points.at(-1).name};
 }
 
 // The flight room's state, as the state the cockpit displays read. Only what was measured is
 // passed; the displays dash what is missing.
-export function seatState(state = {}, scenario = null, {traffic, surface = null, takeoff_s, landing_s} = {}) {
+export function seatState(state = {}, scenario = null, {traffic, surface = null, takeoff_s, landing_s, ground_rise_m} = {}) {
   const {north_mps: north, east_mps: east, climb_mps: climb} = state;
   const moving = finite(north) && finite(east), placed = finite(state.north_m) && finite(state.east_m);
   const airspeed = finite(state.airspeed_mps) ? state.airspeed_mps : state.vdt?.aero?.tas_mps;
@@ -61,7 +69,7 @@ export function seatState(state = {}, scenario = null, {traffic, surface = null,
     entity_id: 'seat', kind: 'uam', orientation_source: 'attitude',
     heading_deg: state.heading_deg, pitch_deg: state.pitch_deg, roll_deg: state.roll_deg,
     ...placed ? seatPoint(state.north_m, state.east_m) : {}, id: undefined, name: undefined,
-    altitude_m: state.altitude_m, altitude_reference: 'field',
+    altitude_m: state.altitude_m, altitude_reference: 'field', height_m: seatHeight(state, ground_rise_m),
     airspeed_mps: finite(airspeed) ? airspeed : undefined, sideslip_deg: state.vdt?.aero?.beta_deg,
     recorded_speed_mps: finite(airspeed) ? airspeed : undefined,
     ground_speed_mps: ground,
@@ -210,7 +218,8 @@ export class EmbeddedCockpit {
     const view = this.view, due = !(now - this.lastState < 100);
     if (due) {
       const records = this.decks?.records(room.vertiports?.layers?.[0]?.records, room.frame);
-      this.shown = seatState(state, scenario, {traffic: seatTraffic(room.peers?.peers), surface: seatChart(state, records), ...this.clock});
+      this.shown = seatState(state, scenario, {traffic: seatTraffic(room.peers?.peers), surface: seatChart(state, records), ...this.clock,
+        ground_rise_m: -room.groundDrop?.(room.map, state.north_m, state.east_m)});
       const {telemetry, entity} = this.shown;
       this.lower = {controls: null, dockControls: null, ground: seatGround(state, room.gateScene?.walks),
         telemetry: {...telemetry, battery_pct: telemetry.battery_soc_pct, airborne: entity.airborne},
