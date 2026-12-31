@@ -1270,5 +1270,15 @@
       "Pending and active modes look different. The PFD shows HOVER or ALT HOLD, and the pilot gets a reason when an input cancels a hold.",
       "Switching from altitude hold to route autopilot no longer briefly shows both modes as active."
     ]
+  },
+  {
+    "ko": [
+      "조이스틱이나 조종석 레버로 출력을 올린 상태에서도 지상에서 요 입력으로 좌우 조향할 수 있습니다.",
+      "이륙할 때는 바퀴가 지면을 떠난 뒤부터 비행 제어에 요 입력을 반영합니다."
+    ],
+    "en": [
+      "Yaw input now steers on the ground even when the joystick throttle or cockpit power lever is raised.",
+      "During liftoff, flight controls apply pedal input to the rotors once the wheels leave the ground."
+    ]
   }
 ]

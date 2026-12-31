@@ -130,11 +130,10 @@ export class ManualFlightInput {
     this.throttle=0;
     return {...command,throttle:0,roll:0,pitch:0,yaw:0};
   }
-  // A take-off with a pedal held: the deck does not let the aircraft turn, the controller gives the turn all the rotors can do,
-  // and an air taxi stayed on its pad for as long as the pedal was down, whatever the lever said (2026-12-26). The pedal waits
-  // until the aircraft has left the deck. Rolling on the deck, with the lever down, it steers as before.
+  // Only the assisted lever has a fixed lift threshold. For direct power the
+  // native controller separates ground steering from airborne yaw per airframe.
   liftStraight(command,sample){
-    return command&&sample?.airborne===false&&command.flight_mode!=='fixed_wing'&&command.throttle>LEVER.idle&&command.yaw?{...command,yaw:0}:command;
+    return command&&!command.direct_power&&sample?.airborne===false&&command.flight_mode!=='fixed_wing'&&command.throttle>LEVER.idle&&command.yaw?{...command,yaw:0}:command;
   }
   // Where the head switch is pointing -- not how far the view should jump. The
   // jump belongs to whatever is drawing frames; sending one from here, on a

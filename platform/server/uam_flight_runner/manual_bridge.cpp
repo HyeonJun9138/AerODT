@@ -206,7 +206,11 @@ struct Manual {
    // A key is all or nothing: the stick follows it softly, but not so slowly that the aircraft seems to drag. With .45 s it was
    // level two seconds after a key had been let go, for the brake below waits until the stick is back (2026-12-30).
    const double alpha=1-std::exp(-dt/.18);
-   stick_roll+=(input[1]-stick_roll)*alpha;stick_pitch+=(input[2]-stick_pitch)*alpha;stick_yaw+=(input[4]-stick_yaw)*alpha;
+   stick_roll+=(input[1]-stick_roll)*alpha;stick_pitch+=(input[2]-stick_pitch)*alpha;
+   // On the deck the pedal drives GroundAssist directly. Keep it out of the
+   // rotor mixer and its filter until liftoff so yaw cannot consume lift.
+   if(direct&&(vehicle->IsGrounded()||s.time.elapsed.count()==0))stick_yaw=0.;
+   else stick_yaw+=(input[4]-stick_yaw)*alpha;
    controls.throttle=collective;controls.roll=std::clamp((stick_roll*.12-roll)*.7-w.x*.2,-.25,.25);
    const double pitch_goal=cruise_pitch(input[2],s.position_ned_m.z,v.z,std::hypot(v.x,v.y),requested);
    controls.pitch=std::clamp((pitch_goal-pitch)*.7-w.y*.2,-.35,.35);
