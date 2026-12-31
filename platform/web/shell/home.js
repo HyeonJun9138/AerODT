@@ -170,7 +170,15 @@ export class Home {
   back() { this.transition(this.document, 'arriving', () => { this.close(); this.resume(); }); }
   fail(detail, key = 'openError') {
     this.stage?.remove(); this.stage = null; this.busy = false; delete this.root.dataset.leaving;
-    this.failure = detail ? {key, detail} : null; this.show();
+    const failure = this.failure = detail ? {key, detail} : null; this.show();
+    if (failure) void this.askServer(failure);
+  }
+  // A server that is being updated and a sign-in that is gone have a window of their own (shell/server_notice.js): the
+  // reason of the page that failed is not said beside it.
+  async askServer(failure) {
+    const said = await this.window?.aerodtServer?.check();
+    if (!said || this.failure !== failure || this.disposed) return;
+    this.failure = said === 'lost' ? {...failure, detail: this.words.serverError} : null; this.paint();
   }
 
   async choose(id) {

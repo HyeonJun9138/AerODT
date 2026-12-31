@@ -2,30 +2,51 @@
 .release-brand small { color:var(--adt-color-text-2); padding-left:var(--adt-space-1); }
 [data-server-version] { font:500 12px/1.15 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
 [data-server-version]:empty { display:none; }
-/* The server about to go, gone or back: one quiet line at the upper edge, in the place of the clock where there is a bar
-   (destination_loading.css): a softly breathing dot, a few words, the seconds that are left. */
+/* The server about to go, gone or back (server_notice.js): a window in the middle of the screen, above every other. While
+   there is still something to save the page beneath can be used; without a server it cannot. Closed, it is one quiet line
+   at the upper edge, in the place of the clock where there is a bar (destination_loading.css). */
 .server-notice {
-  box-sizing:border-box; position:fixed; inset:auto; top:calc(env(safe-area-inset-top,0px) + 8px);
-  left:calc(50% + var(--left-offset,0px) / 2); transform:translateX(-50%); z-index:2147483646; margin:0;
-  display:flex; gap:var(--adt-space-2); align-items:center;
-  width:max-content; max-width:calc(100% - var(--adt-space-6)); min-height:36px; padding:5px 14px;
-  background:var(--adt-color-surface-overlay-solid); color:var(--adt-color-text-1);
-  border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-pill);
-  box-shadow:var(--adt-shadow-overlay); font:500 13px/1.5 var(--adt-font,system-ui,sans-serif);
-  text-align:left; letter-spacing:normal; word-break:keep-all;
+  box-sizing:border-box; position:fixed; inset:0; z-index:2147483646; width:auto; height:auto; margin:0; border:0; overflow:hidden;
+  padding:max(16px,env(safe-area-inset-top,0px)) calc(16px + var(--adt-edge-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) 16px;
+  display:grid; place-items:center; background:none; pointer-events:none;
+  font:400 var(--adt-text-body,13.5px)/1.5 var(--adt-font,system-ui,sans-serif); letter-spacing:normal; word-break:keep-all;
 }
-.server-notice::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:var(--adt-color-accent); }
-.server-notice b { flex:none; order:1; min-width:2.6em; font:600 13px/1.5 var(--adt-font,system-ui,sans-serif); font-variant-numeric:tabular-nums; color:var(--adt-color-accent); }
-.server-notice>div { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--adt-space-2); }
-.server-notice strong { font-weight:600; }
-.server-notice small { color:var(--adt-color-text-2); font-size:12px; font-variant-numeric:tabular-nums; }
-.server-notice a { padding:2px 0; font-weight:600; color:var(--adt-color-accent); text-decoration:none; }
-.server-notice a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:3px; }
-.server-notice :is(small:empty,[hidden]) { display:none; }
-@media(max-width:480px) {
-  .server-notice { border-radius:var(--adt-radius-panel); }
+.server-notice:not([data-folded]):is([data-stage=away],[data-stage=back]) { background:var(--adt-color-scrim); pointer-events:auto; }
+.server-notice section {
+  box-sizing:border-box; width:min(380px,100%); padding:28px 24px 20px; display:grid; justify-items:center; text-align:center; pointer-events:auto;
+  background:var(--adt-color-surface-float); color:var(--adt-color-text-1);
+  border-radius:var(--adt-radius-panel); box-shadow:var(--adt-shadow-overlay);
 }
+.server-notice[data-stage=soon]:not([data-folded]) section { outline:1.5px solid var(--adt-color-accent); }
+.server-notice section::before { content:""; width:10px; height:10px; margin-bottom:14px; border-radius:50%; background:var(--adt-color-accent); }
+.server-notice strong { font-size:var(--adt-text-page,20px); line-height:1.35; font-weight:600; }
+.server-notice b { margin-top:10px; font-size:40px; line-height:1.15; font-weight:600; font-variant-numeric:tabular-nums; color:var(--adt-color-accent); }
+.server-notice small { margin-top:8px; font-size:var(--adt-text-strong,14.5px); color:var(--adt-color-text-2); font-variant-numeric:tabular-nums; }
+.server-notice div { display:flex; gap:8px; width:100%; margin-top:22px; }
+.server-notice :is(a,button) {
+  flex:1; box-sizing:border-box; min-height:44px; margin:0; padding:0 16px; display:grid; place-items:center; border:0; cursor:pointer;
+  border-radius:var(--adt-radius-control); background:var(--adt-color-surface-raised); color:var(--adt-color-text-1);
+  font:600 var(--adt-text-strong,14.5px)/1.2 var(--adt-font,system-ui,sans-serif); text-decoration:none;
+}
+.server-notice button:hover { background:var(--adt-color-surface-raised-hover); }
+.server-notice a { order:1; background:var(--adt-color-accent); color:var(--adt-color-on-accent); }
+.server-notice a:hover { background:var(--adt-color-accent-hover); }
+.server-notice :is(a,button):focus-visible { outline:2px solid var(--adt-color-accent); outline-offset:2px; }
+.server-notice :is(b:empty,small:empty,[hidden]) { display:none; }
+.server-notice[data-folded] { place-items:start center; padding-top:calc(env(safe-area-inset-top,0px) + 8px); padding-left:calc(16px + var(--left-offset,0px)); }
+.server-notice[data-folded] section {
+  width:auto; max-width:100%; min-height:36px; padding:5px 14px; display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--adt-space-2);
+  border-radius:18px; font-size:13px; text-align:left;
+}
+.server-notice[data-folded] section::before { flex:none; width:7px; height:7px; margin:0; }
+.server-notice[data-folded] :is(strong,b,small) { margin:0; font-size:13px; line-height:1.5; }
+.server-notice[data-folded] div { width:auto; margin:0; }
+.server-notice[data-folded] button { display:none; }
+.server-notice[data-folded] a:hover { background:none; text-decoration:underline; text-underline-offset:3px; }
+.server-notice[data-folded] a { min-height:0; padding:2px 0; background:none; color:var(--adt-color-accent); font-size:13px; line-height:1.5; }
 @media(prefers-reduced-motion:no-preference) {
-  .server-notice::before { animation:server-notice-wait 1.9s ease-in-out infinite alternate; }
+  .server-notice section { animation:server-notice-open .26s cubic-bezier(.2,.8,.2,1); }
+  .server-notice:not([data-stage=back]) section::before { animation:server-notice-wait 1.9s ease-in-out infinite alternate; }
 }
+@keyframes server-notice-open { from { opacity:0; transform:scale(.94); } }
 @keyframes server-notice-wait { from { opacity:1; } to { opacity:.3; } }

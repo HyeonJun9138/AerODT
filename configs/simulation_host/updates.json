@@ -1292,5 +1292,15 @@
       "Yaw input now steers on the ground even when the joystick throttle or cockpit power lever is raised.",
       "During liftoff, flight controls apply pedal input to the rotors once the wheels leave the ground."
     ]
+  },
+  {
+    "ko": [
+      "서버 업데이트 안내가 화면 가운데 창으로 나옵니다. 남은 시간, 지난 시간, 완료 뒤의 다시 로그인 단추가 한곳에 있습니다.",
+      "업데이트 중이거나 로그인이 풀렸을 때 홈에 버티포트와 항로 수신 실패로 적히던 것을 실제 까닭으로 바꿨습니다."
+    ],
+    "en": [
+      "A server update is announced in a window in the middle of the screen: the time left, the time it has taken, and the way back in when it is done",
+      "Home no longer blames the vertiports and routes when the server is being updated or the sign-in is gone; it says which of the two it is"
+    ]
   }
 ]

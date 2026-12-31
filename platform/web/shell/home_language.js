@@ -28,7 +28,7 @@ export const homeWords = {
     ready: '사용 가능', locked: '잠김', needs_link: '연결 필요', not_installed: '모듈 없음', planned: '준비 중',
     catalogError: '솔루션 목록 수신 실패',
     opening: label => `${label} 여는 중…`, operationsLoading: 'AAM 시뮬레이션 준비 중…',
-    environmentError: '버티포트와 항로 수신 실패', openError: detail => `열기 실패 (${detail})`,
+    environmentError: '버티포트와 항로 수신 실패', serverError: '서버 연결 실패', openError: detail => `열기 실패 (${detail})`,
   },
   en: {
     title: 'Choose a product', workspaces: 'Choose a task', language: 'Language', back: 'Home', backLabel: 'Back to home', close: 'Return to workspace',
@@ -36,7 +36,7 @@ export const homeWords = {
     ready: 'Available', locked: 'Locked', needs_link: 'Connection required', not_installed: 'Module missing', planned: 'Coming soon',
     catalogError: 'Solutions unavailable',
     opening: label => `Opening ${label}…`, operationsLoading: 'Preparing the AAM simulator…',
-    environmentError: 'Vertiports and routes unavailable', openError: detail => `Could not open (${detail})`,
+    environmentError: 'Vertiports and routes unavailable', serverError: 'No connection to the server', openError: detail => `Could not open (${detail})`,
   },
 };
 

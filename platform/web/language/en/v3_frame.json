@@ -21,9 +21,13 @@
   "출발지에 기체 배치 중": "Placing the aircraft at the start",
   "화면 여는 중": "Opening the page",
   "서버 업데이트 중": "Server is updating",
-  "서버 재시작 예정": "Server restart planned",
-  "서버 재시작 중": "Server is restarting",
+  "서버 업데이트 예정": "Server update coming",
+  "서버 업데이트 완료": "Server updated",
   "서버 종료": "Server stopped",
   "서버 종료 예정": "Server stop planned",
-  "서버 준비 완료": "Server is ready"
+  "서버 준비 완료": "Server is ready",
+  "작업 저장 필요": "Save your work",
+  "완료 후 다시 로그인": "Sign in again when it is done",
+  "로그인 만료": "Signed out",
+  "다시 로그인": "Sign in again"
 }

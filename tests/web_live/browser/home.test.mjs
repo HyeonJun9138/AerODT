@@ -89,6 +89,15 @@ test('a catalogue that does not come says so with one button, and the language t
   assert.equal(root.querySelector('.home-card__line').textContent,'Design, flight simulation, operations');
 });
 
+test('a page that failed because the server is away does not blame the vertiports',async()=>{
+  const {view,root}=home(),status=root.querySelector('[data-home-status]');await view.load();
+  const said=async state=>{view.window={...view.window,aerodtServer:{check:async()=>state}};view.fail('버티포트와 항로 수신 실패');await settle();return status.textContent;};
+  assert.equal(await said(null),'열기 실패 (버티포트와 항로 수신 실패)');
+  assert.equal(await said('update'),'','the window in the middle of the screen says it');
+  assert.equal(await said('login'),'');
+  assert.equal(await said('lost'),'열기 실패 (서버 연결 실패)');
+});
+
 test('an address leads to a page this installation has, or home',()=>{
   const at=(hash,can)=>{const place=placeOf(catalog,parseRoute(hash),can);return place&&[place.solution.id,place.item?.id??null,solutionAt(place)];};
   assert.deepEqual(at(FIRST_PAGE.aam),['flight_map','plan','aam']);
