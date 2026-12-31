@@ -318,3 +318,21 @@ test('selectors follow the two knobs, allow fine steps and release keyboard and 
  hardware.hide();fan.onwheel({deltaY:100});temperature.click();
  assert.equal(calls.length,3);
 });
+
+test('the three projected keys explain a blocked press and mirror confirmed NAV state',()=>{
+ const {hardware,ap,calls}=rig();
+ for(const [key,source] of [['ap','autopilotButton'],['alt','holdAltitudeButton'],['hover','holdPositionButton']]){
+  const node=hardware.controls[source]=doc.createElement('button');
+  node.disabled=true;node.title='이륙 후 사용';node.onclick=()=>calls.push(key);
+  hardware.refresh();const cap=hardware.keys[key];
+  assert.equal(cap.disabled,true);assert.equal(cap.title,node.title);
+  const before=calls.length;cap.click();assert.equal(calls.length,before);
+  node.disabled=false;node.title='준비';hardware.refresh();cap.click();
+  assert.equal(calls.at(-1),key);assert.equal(cap.getAttribute('aria-pressed'),'false');
+  node.setAttribute('aria-pressed','true');node.title='해제';hardware.refresh();
+  assert.equal(cap.getAttribute('aria-pressed'),'true');assert.equal(cap.title,node.title);
+  hardware.paint({stale:true});assert.equal(cap.disabled,true);
+  assert.equal(cap.getAttribute('aria-pressed'),'false');assert.match(cap.title,/지연/);
+  hardware.paint({});
+ }
+});

@@ -213,6 +213,7 @@
 .cockpit-pfd .cockpit-pfd-next .cockpit-metric-pfd_distance .cockpit-metric-label{display:none}
 .cockpit-inputs{height:auto;padding:6px 0 0;border-top:1px solid #46545f}
 .cockpit-input-title{display:flex;justify-content:space-between;font-size:14px;font-weight:600;letter-spacing:.5px;color:var(--dim);line-height:18px}
+.cockpit-input-mode[data-guided=true]{color:var(--ok);font-weight:700}
 .cockpit-input-source{color:var(--ok);font-weight:700}
 .cockpit-input-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:5px}
 .cockpit-input-cell .cockpit-metric{display:flex;flex-direction:column;align-items:flex-start;gap:2px;height:auto;padding:0;border:0}
@@ -263,6 +264,8 @@
 .cockpit-nav-autopilot:not(:has(button:not([hidden]))){display:none}
 .cockpit-nav-autopilot button{flex:1;min-height:0;height:31px;padding:0 4px;font:600 16px/1 Bahnschrift,'Segoe UI',Arial,sans-serif}
 .cockpit-nav-autopilot button:disabled{opacity:1;color:var(--dim);background:var(--adt-flight-ground);border-color:var(--rule)}
+.cockpit-nav-autopilot button[aria-pressed=true]{color:var(--adt-flight-ok);border-color:currentColor;box-shadow:inset 0 -3px currentColor}
+.cockpit-nav-autopilot button[aria-busy=true]{color:var(--adt-flight-caution);border-color:currentColor}
 .cockpit-nav .cockpit-route-guidance{height:23px;line-height:23px;font-size:18px;font-stretch:semi-condensed;letter-spacing:-.35px;word-spacing:-.35px;font-weight:600;color:var(--plan);border:0;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cockpit-nav .cockpit-nav-surface{border:0;padding:0;font-size:15px;line-height:18px;color:var(--adt-flight-ok);max-height:36px}
 .cockpit-nav .cockpit-nav-status{margin-top:auto;font-size:14px;line-height:17px;color:var(--dim);text-align:left}
@@ -319,6 +322,9 @@
 }
 .cockpit-instruments .kp2-face .kp2-hit:disabled{pointer-events:none}
 .cockpit-instruments .kp2-face .kp2-key:disabled{opacity:1}
+/* A disabled switch can still explain itself through the shell's pointer-up tip. */
+.cockpit-instruments .kp2-face .kp2-command:disabled{pointer-events:auto;cursor:help}
+.cockpit-instruments .kp2-face .kp2-command:disabled:active{background:transparent;box-shadow:none}
 .kp2-key:disabled .kp2-key-print{color:color-mix(in srgb,var(--kp2-ink) 76%,var(--kp2-key))}
 .cockpit-instruments .kp2-face .kp2-hit::before{
  content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -337,6 +343,12 @@
  content:'';position:absolute;top:4%;left:25%;width:50%;height:6px;background:#a3f7ca;
  border-radius:3px;box-shadow:0 0 11px 3px #5df0988c
 }
+.cockpit-instruments .kp2-face .kp2-command:is([aria-pressed=true],[aria-busy=true])::before{
+ inset:2% 1%;width:auto;height:auto;aspect-ratio:auto;transform:none;border-radius:12px;
+ border:4px solid var(--adt-flight-ok);opacity:1;box-shadow:none
+}
+.kp2-command[aria-pressed=true] .kp2-key-print{color:var(--adt-flight-ok)}
+.cockpit-instruments .kp2-face .kp2-command[aria-busy=true]::before{border-color:var(--adt-flight-caution);border-style:dashed}
 .cockpit-instruments .kp2-face .kp2-dial{border-radius:50%}
 /* The legends share the already projected face. The rings, pointer
    targets and lit strips belong to the original controls above them. */

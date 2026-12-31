@@ -162,10 +162,11 @@ export class CockpitFascia {
       return key(id,ko,a,b,width,height,action,kind);
     };
     for(const id of Object.keys(commandKeys)){
-      shared(id,()=>{
+      const key=shared(id,()=>{
         const source=this.controls[commandKeys[id]];
         if(this.enabled(source))source.click();
       });
+      key.classList.add('kp2-command');
     }
     for(const id of ['hdg','units','cam','epu','batt','tilt'])shared(id,()=>p.panelAction(id));
     for(const name of ['dim','panel']){
@@ -294,7 +295,14 @@ export class CockpitFascia {
     for(const [id,source] of Object.entries(commandKeys)){
       const target=this.controls[source],key=this.keys[id];
       update(key,'disabled',!this.enabled(target));
-      set(key,'aria-pressed',Boolean(target&&!target.hidden&&target.getAttribute?.('aria-pressed')==='true'));
+      set(key,'aria-pressed',Boolean(!this.stale&&target&&!target.hidden&&target.getAttribute?.('aria-pressed')==='true'));
+      set(key,'aria-busy',target?.getAttribute?.('aria-busy')==='true');
+      const help=this.stale?'비행 정보 수신 지연':
+        this.panel.focusScreen||this.controls.focused?'표시창 확대를 닫은 뒤 사용하세요':
+        !target||target.hidden?'직접 조종 비행에서 사용할 수 있습니다':target.getAttribute?.('aria-description')||target.title;
+      if(help&&key.getAttribute('aria-description')!==help){
+        set(key,'aria-description',help);update(key,'title',help);
+      }
     }
     set(this.keys.hdg,'aria-pressed',Boolean(this.panel.headingUp));
     set(this.keys.cam,'aria-pressed',Boolean(this.panel.cameraEnabled));

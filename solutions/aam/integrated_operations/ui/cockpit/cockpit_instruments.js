@@ -175,6 +175,7 @@ export function buildFlightDisplay(p){
   const row=(key,label,unit)=>{const bar=d(p,'i',{class:'cockpit-sys-bar'},d(p,'b',{}));p.systemBars[key]=bar;return p.systemRows[key]=d(p,'div',{class:'cockpit-sys-row'},p.metric(key,label,unit),bar);};
   p.pfdGuidance=d(p,'div',{class:'cockpit-pfd-guidance',text:'NO FLIGHT PLAN'});
   p.pfdHeight=d(p,'div',{class:'cockpit-pfd-guidance cockpit-pfd-height',hidden:''});
+  p.inputMode=d(p,'span',{text:'COMMAND',class:'cockpit-input-mode'});
   p.inputSource=d(p,'b',{class:'cockpit-input-source',text:'NO INPUT'});
   p.inputBars={};
   const inputs=d(p,'div',{class:'cockpit-input-grid'});
@@ -190,7 +191,7 @@ export function buildFlightDisplay(p){
     d(p,'div',{class:'cockpit-pfd-status'},p.pfdHeight,p.pfdGuidance,
       d(p,'div',{class:'cockpit-pfd-next'},p.metric('pfd_next','NEXT'),p.metric('pfd_distance','DIST','km')),
       d(p,'div',{class:'cockpit-inputs','aria-label':'조종입력 모니터',title:'Normalized command %, not attitude or actuator output. AP THR shows applied autopilot throttle; unavailable axes show dashes.'},
-        d(p,'div',{class:'cockpit-input-title'},d(p,'span',{text:'COMMAND'}),p.inputSource),inputs))));
+        d(p,'div',{class:'cockpit-input-title'},p.inputMode,p.inputSource),inputs))));
   p.tiltTarget=d(p,'u',{hidden:''});p.systemBars.tilt.append(p.tiltTarget);
   paintScales(p);
 }

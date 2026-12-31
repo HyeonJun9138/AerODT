@@ -37,6 +37,17 @@ test('stationary joystick idle settles to exact zero, survives jitter and releas
  }
  m.destroy();
 });
+test('taxi pedals reach the airframe across the direct thrust range of a joystick and cockpit lever',()=>{
+ const m=new ManualFlightInput({target:null});
+ try{
+  for(const input_source of ['joystick','screen'])for(const throttle of [.1,.103,.25,.55,.7])for(const yaw of [-.8,.8]){
+   const c={throttle,yaw,input_source,flight_mode:'multirotor',direct_power:true,roll:0,pitch:-.3};
+   const sent=m.liftStraight(c,{airborne:false});
+   assert.equal(sent.yaw,yaw,`${input_source} ${throttle}${yaw}`);
+   assert.equal(sent.pitch,c.pitch);
+  }
+ }finally{m.destroy();}
+});
 test('a pedal held at the take-off waits until the aircraft has left the deck',()=>{
  const m=new ManualFlightInput({target:null}),c={throttle:.136,roll:.1,pitch:0,yaw:-.6,input_source:'keyboard',flight_mode:'multirotor'};
  assert.deepEqual(m.liftStraight(c,{airborne:false}),{...c,yaw:0},'the lever is up and the wheels still stand on the deck');

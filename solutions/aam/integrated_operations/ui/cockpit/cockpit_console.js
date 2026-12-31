@@ -77,7 +77,7 @@ export class CockpitConsole{
   // stick. They are toggles: pressing the one that is lit takes it off, which
   // is the only thing a pilot can do with one button and the thing they expect.
   this.holdAltitudeButton=button('ALT',()=>{if(!this.holdAltitudeButton.disabled)onControl('hold','altitude');});
-  this.holdPositionButton=button('POS',()=>{if(!this.holdPositionButton.disabled)onControl('hold','position');});
+  this.holdPositionButton=button('HOVER',()=>{if(!this.holdPositionButton.disabled)onControl('hold','position');});
   const field=(label,value)=>e('div',{class:'cockpit-ground-metric'},e('span',{text:label}),value);
   this.groundStatus=e('strong',{text:'상태 미수신'});
   this.progress=e('div',{class:'cockpit-ground-steps'},...['DOOR','PAX','CONNECT','CHARGE'].map(text=>e('span',{text})));
@@ -248,6 +248,49 @@ export class CockpitConsole{
   this.findAircraft.hidden=!manual;this.findAircraft.disabled=!manual;
   attribute(this.pause,'aria-pressed',String(manual&&controls?.active===false));
  }
+ // Acknowledgements arrive before the smoothed pose. Use the latest confirmed
+ // switches, including a release, and keep the previous lights while a request travels.
+ updateGuidance(controls,telemetry,stale){
+  const ap=controls?.autopilot??telemetry?.autopilot;
+  const hold=controls?.hold??telemetry?.hold;
+  const {airborne,mode,speed_mps:speed,tilt_deg:tilt}=telemetry??{};
+  const waiting=Boolean(controls?.autopilotPending||controls?.holdPending);
+  this.apEnabled=Boolean(ap?.enabled);
+  const held=!this.apEnabled&&hold?.engaged?hold.mode:'off';
+  this.targets={speed:this.apEnabled?ap.target_speed_mps:null,altitude:held!=='off'?hold.altitude_m:null};
+  // These are indications for the pilot. The flight still checks the route,
+  // stick, tilt and speed at the instant it receives the request.
+  const gate=!controls?'직접 조종 비행에서 사용할 수 있습니다':stale?'비행 정보 수신 지연':
+    waiting?'기체 응답을 기다리고 있습니다':'';
+  const start=!controls?.active?'입력을 재개한 뒤 사용하세요':'';
+  const paint=(key,label,on,pending,blocked,hint)=>{
+   const reason=gate||(!on&&(start||blocked));
+   updateField(key,'hidden',!controls);
+   updateField(key,'disabled',Boolean(reason));
+   set(key,label);
+   attribute(key,'aria-pressed',String(on&&!stale));
+   attribute(key,'aria-busy',String(pending));
+   const text=reason||hint;
+   // The shell temporarily removes title while the pointer rests on the key.
+   if(key.getAttribute('aria-description')!==text){
+    attribute(key,'aria-description',text);updateField(key,'title',text);
+   }
+  };
+  const apBlock=!controls?.autopilotSupported?'이 기체는 항로 자동 조종을 지원하지 않습니다':
+   !airborne?'AP는 이륙 후 고정익 순항에서 사용합니다':
+   (Number.isFinite(tilt)&&tilt<85)||(Number.isFinite(speed)&&speed<28)?'고정익 순항 중 28 m/s 이상에서 AP를 켜세요':'';
+  const hoverBlock=!airborne?'HOVER는 이륙 후 위치와 고도를 함께 유지합니다':
+   (mode&&mode!=='multirotor')||tilt>15?'위치 유지는 멀티로터 모드에서만 걸 수 있습니다':
+   speed>8?'8 m/s 이하로 줄인 뒤 위치 유지를 거세요':'';
+  paint(this.autopilotButton,controls?.autopilotPending?'AP ...':this.apEnabled?'AP ON':'AP OFF',
+    this.apEnabled,Boolean(controls?.autopilotPending),apBlock,
+    this.apEnabled?'AP가 항로와 고도, 속도를 제어합니다. 누르면 해제됩니다':'항로와 고도, 속도 자동 조종');
+  paint(this.holdAltitudeButton,'ALT',held==='altitude',controls?.holdWaitingFor==='altitude',
+    airborne?'':'ALT는 이륙 후 현재 고도를 유지합니다',
+    held==='altitude'?'현재 고도를 유지합니다. 누르면 해제됩니다':'고도 유지: 현재 높이 고정');
+  paint(this.holdPositionButton,'HOVER',held==='position',controls?.holdWaitingFor==='position',hoverBlock,
+    held==='position'?'현재 위치와 고도를 유지합니다. 누르면 해제됩니다':'현재 위치와 고도를 유지합니다. 이동 중에는 감속 후 돌아옵니다');
+ }
  update({controls=null,dockControls=controls,ground=null,chart=null,stale=false,telemetry=null,psu=null,weather=null,psuless=false}={}){
   // A flight that no PSU serves has no PSU page: the others take its room (cockpit_console.css).
   if(Boolean(this.psuless)!==psuless){
@@ -262,25 +305,7 @@ export class CockpitConsole{
    updateField(this.weather.root,'hidden',!weather||(this.focused&&this.focusScreen!=='weather'));
   }
   if(weather)this.weather.paint(weather,stale);
-  const ap=telemetry?.autopilot??controls?.autopilot;
-  this.apEnabled=Boolean(ap?.enabled);this.targets={speed:this.apEnabled?ap.target_speed_mps:null,altitude:null};
-  updateField(this.autopilotButton,'hidden',!controls);
-  updateField(this.autopilotButton,'disabled',!controls?.autopilotSupported||Boolean(controls?.autopilotPending)||(!this.apEnabled&&(!controls?.active||!telemetry?.airborne)));
-  set(this.autopilotButton,controls?.autopilotPending?'AP ...':this.apEnabled?'AP ON':'AP OFF');
-  updateField(this.autopilotButton,'title',(ap?.message??'NAV / ALT / SPEED')+(this.apEnabled?' | '+ap.target_speed_mps+' m/s':''));
-  attribute(this.autopilotButton,'aria-pressed',String(this.apEnabled));
-  const hold=telemetry?.hold??controls?.hold,holdMode=hold?.mode??'off';
-  if(hold?.engaged)this.targets.altitude=hold.altitude_m;
-  for(const [node,mode,label,title] of [[this.holdAltitudeButton,'altitude','ALT','고도 유지: 현재 높이 고정'],
-                                        [this.holdPositionButton,'position','POS','위치 유지: 현재 자리 고정 (멀티로터)']]){
-    updateField(node,'hidden',!controls);
-    // Available in the air and nowhere else, and never while the far end has
-    // not answered the last press.
-    updateField(node,'disabled',Boolean(controls?.holdPending)||(holdMode!==mode&&(!controls?.active||!telemetry?.airborne)));
-    set(node,controls?.holdPending?'…':label);
-    updateField(node,'title',holdMode===mode?(hold?.message??title):title);
-    attribute(node,'aria-pressed',String(holdMode===mode));
-  }
+  this.updateGuidance(controls,telemetry,stale);
 
   // NAV ground-chart distance also drives the approach reservation reminder.
   this.lastChartDistance=Number.isFinite(chart?.distance_m)?chart.distance_m:null;
