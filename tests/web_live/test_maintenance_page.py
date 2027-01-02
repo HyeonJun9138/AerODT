@@ -47,3 +47,17 @@ def test_the_update_page_opens_without_its_pictures(monkeypatch):
         code, _, page = _asked(address, "/")
         assert code == 503 and "{{" not in page and "서버 업데이트 중" in page
     _served(work)
+
+
+def test_a_standby_hands_over_to_a_newer_form_of_itself_while_the_server_stands(monkeypatch, tmp_path):
+    stop, answers = threading.Event(), []
+    with maintenance._claim(tmp_path, 8766, "primary") as held:
+        assert held
+        waiting = threading.Thread(target=lambda: answers.append(maintenance.serve(tmp_path, 8766, stop)))
+        waiting.start()
+        waiting.join(.6)
+        assert waiting.is_alive(), "the same form goes on waiting"
+        monkeypatch.setattr(maintenance, "LOADED", 0)
+        waiting.join(5)
+        stop.set()
+    assert answers == [True]

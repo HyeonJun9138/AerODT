@@ -18,6 +18,8 @@ from server.simulation_host.network_access import preview_address
 MODULE = "server.simulation_host.maintenance"
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "platform/web"
+SOURCE = Path(__file__)
+LOADED = SOURCE.stat().st_mtime_ns
 # What the page shows, carried in it: nothing else is answered while the server is away.
 PICTURES = {"ground": "shell/scenes/seoul.webp", "craft": "shell/scenes/seoul_craft.webp",
             "mark": "branding/aerodt-on-dark-1520.webp"}
@@ -66,6 +68,16 @@ def ensure_standby(root, port):
     subprocess.Popen([sys.executable, "-m", MODULE, str(port)], cwd=root,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
+
+
+def _outdated():
+    """A standby waits for weeks while the page it reads moves on: one that knows an older form of this file would put
+    the new page up with its places unfilled."""
+    try:
+        written = SOURCE.stat().st_mtime_ns
+    except OSError:
+        return False
+    return written != LOADED and time.time_ns() - written > 2_000_000_000
 
 
 def _page(started):
@@ -150,6 +162,7 @@ class _Listener(ThreadingHTTPServer):
 
 
 def serve(root, port, stop):
+    """Until told to stop, or until a newer form of this file should take the place (True)."""
     with _claim(root, port, "standby") as owner:
         if not owner:
             return
@@ -157,6 +170,8 @@ def serve(root, port, stop):
             with _claim(root, port, "primary") as idle:
                 available = idle
             if not available:
+                if _outdated():
+                    return True
                 stop.wait(.25)
                 continue
             with _claim(root, port, "handover") as acquired, ExitStack() as stack:
@@ -188,4 +203,5 @@ def serve(root, port, stop):
 
 
 if __name__ == "__main__":
-    serve(ROOT, int(sys.argv[1]), threading.Event())
+    if serve(ROOT, int(sys.argv[1]), threading.Event()):
+        ensure_standby(ROOT, int(sys.argv[1]))
