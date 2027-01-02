@@ -1476,5 +1476,15 @@
       "Joined Seoul Bridge and two bridges over Tancheon to the ground and removed the old Yeongdeungpo Rotary flyover and its shadow.",
       "Matched the pavement tones on V-World bridges and connecting roads. Ambient traffic now follows the slopes on Seoul Bridge and Olympic-ro."
     ]
+  },
+  {
+    "ko": [
+      "비행 중에도 하늘, 비와 눈, 강수량, 천둥과 번개, 시정을 바꿀 수 있습니다. 화면과 소리에 바로 반영되며 출발 기상을 선택하면 원래 날씨로 돌아갑니다.",
+      "배경 빗소리는 유지하고 기체에 빗방울이 닿을 때 반복되던 높은 소리를 부드럽고 조용하게 바꿨습니다."
+    ],
+    "en": [
+      "Change the sky, precipitation, storms and visibility mid-flight. The scene and sound update immediately. Select Departure weather to restore them.",
+      "Raindrops hitting the aircraft sound softer and quieter, without the repeated high notes. The background rain is unchanged."
+    ]
   }
 ]

@@ -4,6 +4,7 @@
 // next mission. The switch takes over what is shown; from then on the rows above it set the departure's weather.
 import {buildElement} from '../../../../../platform/web/dom_builder.js';
 import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
+import {weatherSource} from '../../../../../platform/web/scene_look_settings.js';
 import {START_WIND,windOfVector,windRow,windVector} from '../../../../../platform/web/wind_setting.js';
 import {LANGUAGE_EVENT,readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 
@@ -30,8 +31,9 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  let redraw=()=>{},preferences=null;
  let draft={...STANDARD},bearing=START_WIND.from,optIn=false,explicit=null,edited=false;
  let confirmed=null,watching=false,single=null,profile=null,flying=false,playing=true;
- let lastSignature='';
+ let lastSignature='',followFlight=true,preview=null;
  const current=()=>confirmed??single;
+ const canPreview=()=>flying||!!confirmed;
  // The wind the flight on the map flies in: that of its own weather, else the calm air the dynamics have without one.
  // Nothing while no flight stands there. The card over the picture says it, and the wind socks, the rain and the clouds
  // move in the same (scene_look.js observedWind).
@@ -109,7 +111,7 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  const summary=el('span',{class:'wx-summary'});
  const label=el('span');
  const toggle=el('button',{type:'button',role:'switch',class:'adt-switch wx-apply',onclick:()=>{
-   if(watching||current())return;
+   if(watching||flying)return;
    explicit=optIn=!optIn;
    if(optIn&&!edited)preset(preferences.weather,preferences.amount);
    changed();
@@ -117,20 +119,28 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  const reset=el('button',{type:'button',text:'기본값',class:'wx-reset',onclick:()=>{
    if(!current()){choose({speed:null,from:null,kind:null});preset(preferences.weather);optIn=explicit===true;changed();}
  }});
- const row=el('div',{class:'flight-weather'},toggle,
-   el('details',{},el('summary',{},el('span',{text:'출발 기상'}),summary),
+ const source=weatherSource({document,source:'flight',name:'출발 기상',live:()=>followFlight,
+   follow:useFlight=>{followFlight=useFlight;redraw();}});
+ const caption=el('span');
+ const details=el('details',{},el('summary',{},caption,summary),
    wind.row,el('div',{class:'wx-grid'},...controls),error,
-   el('div',{class:'wx-foot'},reason,reset)));
+   el('div',{class:'wx-foot'},reason,reset));
+ const row=el('div',{class:'flight-weather'},toggle,source.row,details);
  function render(){
    const held=current(),s=held??draft;
    const active=!!held||(!watching&&armed());
-   // A planned flight in still air is on the map: the next departures of a day are no matter of its window.
-   row.hidden=preferences.style!=='realistic'||flying&&!held&&!watching;
-   toggle.disabled=!!held||watching;
+   row.hidden=preferences.style!=='realistic';
+   // A flight in still air also has a sky to return to, but no stored input to inspect.
+   details.hidden=flying&&!held;
+   caption.textContent=held?'비행 조건':'출발 기상';
+   toggle.hidden=canPreview();
+   source.row.hidden=!canPreview();
+   source.paint();
+   toggle.disabled=flying||watching;
    toggle.setAttribute('aria-checked',String(active));
-   label.textContent=held?(single&&!confirmed?'저장된 비행 기상':'운항에 적용 중'):watching?'현재 운항은 기본 조건':'다음 비행에 반영';
+   label.textContent=watching?'현재 운항은 기본 조건':'다음 비행에 반영';
    reset.disabled=!!held;reset.hidden=!!held;error.textContent='';
-   reason.textContent=held?(watching?'운항 초기화 후 변경 가능':'비행 기록을 닫으면 이전 설정 복원'):
+   reason.textContent=held?'비행 경로와 바람은 출발 설정을 유지합니다.':
      watching?'운항 초기화 전까지 화면에만 반영':'';
    const lines=[fmt(s.temperature_c)+' °C',fmt(windIn(s).speed)+' m/s'];
    if(s.rain_mm_h>0)lines.push('비 '+fmt(s.rain_mm_h));
@@ -141,6 +151,12 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  }
  function visual(look){
    const held=current(),wind=air();
+   if(canPreview()&&!followFlight&&preview){
+     // A local scene choice, not a new flight sample. Keep airspeed cues,
+     // the windsocks and precipitation drift in the flight's own wind.
+     const {time,season,style,quality,softEdges}=look;
+     return {...preview,time,season,style,quality,softEdges,observedWind:wind.vector};
+   }
    // Mission setup sends only the wind in standard air. Keep the display
    // weather just as in calm air. A measured or wet sample still owns its sky.
    const windOnly=single&&single.temperature_c===STANDARD.temperature_c&&single.pressure_hpa===STANDARD.pressure_hpa&&
@@ -150,10 +166,11 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
      edited||armed()?{...look,weather:presetName(draft,look.weather),station:{...draft}}:look;
    return wind?{...drawn,observedWind:wind.vector}:drawn;
  }
- function update(){
-   const next=JSON.stringify([watching,current(),flying,profile]);
+ function update(id){
+   const next=JSON.stringify([watching,current(),flying,profile,id]);
    if(next===lastSignature)return;
    lastSignature=next;
+   followFlight=true;preview=null;
    redraw();
  }
  return {row,inputs:{...inputs,speed:wind.speed,from:wind.bearing},wind,toggle,departure,air,visual,conditions,onChange:tell,
@@ -164,9 +181,11 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
      preset(key,look?.amount);
      optIn=explicit===true;
    },
-   get locked(){return !!current();},
-   get note(){return current()?'비행에 반영됨':!watching&&armed()?'출발 시 적용':'표시만 변경';},
-   attach(look,refresh){preferences=look;redraw=refresh;preset(look.weather,look.amount);lastSignature=JSON.stringify([false,null,false,null]);},
+   get canPreview(){return canPreview();},
+   get previewing(){return canPreview()&&!followFlight;},
+   preview(look){preview=look;followFlight=false;},
+   get note(){return this.previewing?'화면과 소리에만 반영':flying?'출발 설정':confirmed?'비행에 반영됨':!watching&&armed()?'출발 시 적용':'표시만 변경';},
+   attach(look,refresh){preferences=look;redraw=refresh;preset(look.weather,look.amount);lastSignature=JSON.stringify([false,null,false,null,null]);},
    paint(look){
      preferences=look;render();
    },
@@ -176,14 +195,14 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
      if(status){single=null;profile=null;flying=false;}
      const advance=status?.state!=='paused'&&status?.state!=='finished';
      if(advance!==playing){playing=advance;onMotion(advance);}
-     update();
+     update(watching?status.run_id:null);
    },
    setSingle(plan){
      if(watching)return;
      single=validate(plan?.request?.flight_weather??plan?.flight_weather);flying=Boolean(plan);
      const variation=plan?.request?.wind_profile??plan?.wind_profile;
      profile=single&&['gust','veer'].includes(variation)?variation:null;
-     update();
+     update(plan?.plan_id??plan?.run_id);
    },
  };
 }

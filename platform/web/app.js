@@ -1407,7 +1407,8 @@ function paintWeatherCard(){
   if(!wind)return;
   const look=sceneLookControl.value,language=document.documentElement.lang==='en'?'en':'ko',{time,weather}=mapSceneChoices;
   const sky=[time[look.time],weather[look.weather]].map(item=>interiorText(item.label)).join(', ');
-  weatherCard.update(wind,skyReadout(look,sky,language),language==='en'?'Applied to flight':'비행에 적용',language);
+  const source=flightWeather.previewing?(language==='en'?'Scene only':'화면과 소리'):(language==='en'?'Applied to flight':'비행에 적용');
+  weatherCard.update(wind,skyReadout(look,sky,language),source,language);
 }
 sceneLookControl.watch(paintWeatherCard);
 const weatherCardInterval=setInterval(()=>{if(!mapRested)paintWeatherCard();},1000);

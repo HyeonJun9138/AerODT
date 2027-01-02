@@ -10,21 +10,36 @@ const sounds = new WeakMap();
 function textures(c) {
   if (sounds.has(c)) return sounds.get(c);
   const hz = Math.min(24000, c.sampleRate), n = Math.round(hz * 4);
-  const wash = c.createBuffer(2, n, hz), drops = c.createBuffer(2, n, hz);
-  let seed = 88373;
+  const wash = c.createBuffer(2, n, hz), length = Math.round(hz * 7.3);
+  const drops = c.createBuffer(2, length, hz);
+  let seed;
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let ear = 0; ear < 2; ear++) {
-    const noise = wash.getChannelData(ear), taps = drops.getChannelData(ear);
+    // Keep the existing stereo wash (also used for thunder) independent of drop density.
+    seed = ear ? 771455830 : 88373;
+    const noise = wash.getChannelData(ear);
     for (let i = 0; i < n; i++) noise[i] = random() * 2 - 1;
-    // A little body resonance under a much shorter spray of high frequencies.
-    for (let j = 0; j < 215; j++) {
-      const at = Math.floor(random() * n), size = random(), peak = .07 + .47 * size ** 4;
-      const step = Math.PI * 2 * (2450 - 1800 * size + 380 * random()) / hz;
-      const fall = Math.exp(-1 / (hz * (.001 + .006 * size)));
-      for (let i = 0, a = 1; a > .004; i++, a *= fall) {
-        const spray = (random() - .5) * a * a;
-        taps[(at + i) % n] += peak * a * (spray + .48 * Math.sin(i * step * (1 + .07 * a)));
-      }
+  }
+  // A drop spreads on a wet pane. A brief splash gives way to a muffled
+  // patch of noise, without a pitched tail or an instantaneous click.
+  seed = 57361;
+  const left = drops.getChannelData(0), right = drops.getChannelData(1);
+  const rise = Math.exp(-1 / (hz * .00052));
+  for (let j = 0; j < 1150; j++) {
+    const at = Math.floor(random() * length), size = random(), pan = .12 + .76 * random();
+    const peak = .045 + .13 * size * size, l = peak * Math.sqrt(1 - pan), r = peak * Math.sqrt(pan);
+    const decay = Math.exp(-1 / (hz * (.0025 + .005 * size)));
+    const soften = 1 - Math.exp(-2 * Math.PI * (2350 - 1500 * size) / hz);
+    let body = 0, slow = 0, attack = 1;
+    for (let i = 0, a = 1; a > .006; i++, a *= decay) {
+      const noise = random() * 2 - 1;
+      body += soften * (noise - body);
+      slow += .075 * (body - slow);
+      const hit = (body - slow + .24 * a * a * noise) * a * (1 - attack);
+      const pos = (at + i) % length;
+      left[pos] += hit * l;
+      right[pos] += hit * r;
+      attack *= rise;
     }
   }
   const buffers = {wash, drops};
@@ -93,9 +108,11 @@ export class WeatherAudio {
     set(this.wash.level.gain, body * (cabin ? .39 : inside ? .63 : 1));
     set(this.wash.filter.frequency, (inside ? 410 : 820) * (1 + .32 * drift) + rain * (inside ? 390 : 1210));
     set(this.wash.source.playbackRate, .64 + .31 * rain + .11 * drift + .055 * gust);
-    set(this.drops.level.gain, rain * (cabin ? .28 : inside ? .9 + .6 * drift : .62));
-    set(this.drops.filter.frequency, cabin ? 1050 : inside ? 2300 : 4950);
-    set(this.drops.source.playbackRate, .43 + .67 * rain + .24 * drift - .08 * gust);
+    // At speed the fine spray blends into the wash. Keep the wet glass
+    // quieter than the bed even when the windscreen takes the full shower.
+    set(this.drops.level.gain, rain * (cabin ? .12 : inside ? .43 + .18 * drift : .28));
+    set(this.drops.filter.frequency, cabin ? 950 : inside ? 1950 + 450 * drift : 4100);
+    set(this.drops.source.playbackRate, .78 + .21 * rain + .12 * drift - .025 * gust);
   }
 
   // A strike is scheduled once on the audio clock. Air absorbs the crack ahead

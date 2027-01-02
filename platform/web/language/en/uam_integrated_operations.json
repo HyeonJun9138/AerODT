@@ -1,6 +1,11 @@
 {
   "일시정지 중": "Paused",
   "출발 기상": "Departure weather",
+  "기상 기준": "Source",
+  "출발 설정": "Departure settings",
+  "화면과 소리에만 반영": "Scene and sound only",
+  "비행 경로와 바람은 출발 설정을 유지합니다.": "The flight path and wind keep their departure settings.",
+  "강수도 함께 그칩니다": "Stops precipitation",
   "다음 비행에 반영": "Apply to next flight",
   "운항에 적용 중": "Active in simulation",
   "비행에 반영됨": "Flight conditions",

@@ -111,7 +111,7 @@ class Context {
   createDynamicsCompressor() {return this.node('compressor');} createStereoPanner() {return this.node('panner');}
   createWaveShaper() {return this.node('shaper');} createPeriodicWave() {return {};}
   createDelay() {return this.node('delay');} createChannelMerger() {return this.node('merger');} createConstantSource() {return this.node('constant');}
-  createBuffer(channels, length) {const data = new Float32Array(length); return {length, getChannelData: () => data};}
+  createBuffer(channels, length) {const data = Array.from({length:channels},()=>new Float32Array(length)); return {length, getChannelData: i => data[i]};}
   decodeAudioData(bytes) {return Promise.resolve({duration: bytes.seconds});}
   async resume() {this.state = 'running';} async suspend() {this.state = 'suspended';} async close() {this.state = 'closed';}
   sources() {return this.nodes.filter(node => node.kind === 'source' && node.started);}
@@ -174,6 +174,24 @@ test('only two weather loops, more glass impacts up front, no taps in snow, no g
   p.at(3);
   hear(0, 0);
   assert.ok(c.sources().every(source => source.stopped && source.gone));
+  p.player.close();
+});
+
+test('canopy spray has soft peaks, short noise tails and no pitched ringing above the rain bed', () => {
+  const p=player();
+  p.player.update(sceneAmbience({heightM:30,inside:'cockpit',airspeedMps:60,precipitation:{rain:1,snow:0}}));
+  const {drops,wash}=p.player.weather;
+  const data=drops.source.buffer.getChannelData(0);
+  const energy=data.reduce((sum,v)=>sum+v*v,0);
+  const rms=Math.sqrt(energy/data.length)*drops.level.gain.value;
+  assert.ok(rms>.002 && rms<wash.level.gain.value*.15);
+  assert.ok(data.every(v=>Math.abs(v)*drops.level.gain.value<.12));
+  // A repeating carrier leaves a strong correlation even two milliseconds later.
+  for (const lag of [40,52,64,80]) {
+    let sum=0;
+    for(let i=lag;i<data.length;i++)sum+=data[i]*data[i-lag];
+    assert.ok(Math.abs(sum/energy)<.1);
+  }
   p.player.close();
 });
 

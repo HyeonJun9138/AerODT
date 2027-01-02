@@ -90,7 +90,8 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
     }
     return look[key];
   };
-  const minCover=look=>layered&&weatherOf(look)?.falls?normalize({...look,coverage:0}).coverage??0:0;
+  const minCover=look=>layered&&weatherOf(look)?.falls?normalize({weather:look.weather,
+    amount:numberOf(look,'amount'),thunder:look.thunder,coverage:0}).coverage??0:0;
   // The number a look is drawn with: a station's (a departure that flies, an observation), the chosen one, the weather's own.
   const numberOf=(look,key)=>{
     const weather=weatherOf(look);
@@ -112,7 +113,7 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
   }
   const set=(key,id)=>{
     const shown=visual(),falls=key==='weather'||key==='amount'||key==='falls';
-    if((falls||key==='thunder'||key==='sky'||key==='mist')&&extension?.locked)return false;
+    const preview=extension?.canPreview;
     let chosen;
     if(key==='thunder'&&layered){
       if(shown.weather!=='rain'||typeof id!=='boolean'||Boolean(shown.thunder)===id)return false;
@@ -132,9 +133,10 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
     }else if(key==='sky'&&layered){
       if(!['clear','fair','cloudy'].includes(id)||id===selected(shown,'weather'))return false;
       const wet=fallsOf(shown)!=='none';
-      if(wet&&id==='clear')return false;
-      chosen={weather:wet?shown.weather:id,coverage:wet?(id==='cloudy'?100:Math.max(minCover(shown),65)):null,
-        mist:mistOf(shown)==='none'?null:mistOf(shown)};
+      if(wet&&id==='clear'&&!preview)return false;
+      chosen=wet&&id==='clear'?{weather:'clear',amount:null,thunder:null,coverage:null}:
+        {weather:wet?shown.weather:id,coverage:wet?(id==='cloudy'?100:Math.max(minCover(shown),65)):null,
+          mist:mistOf(shown)==='none'?null:mistOf(shown)};
       if(id==='clear')chosen.ceiling=null;
     }else if(key==='softEdges'){
       if(typeof id!=='boolean'||id===(value.softEdges!==false))return false;
@@ -152,6 +154,14 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
       if((key==='weather'?shown.weather:selected(shown,key))===id||!Object.hasOwn(choices[key]??{},id))return false;
       // Another weather comes with its own amount and its own height.
       chosen=key==='weather'?{weather:id,amount:null,coverage:null,ceiling:null,thunder:null,mist:null}:{[key]:id};
+    }
+    // Only the weather layer changes in flight. Start with what is on screen,
+    // including the actual rain rate, never a station or a previous launch draft.
+    if(preview&&(falls||['thunder','sky','mist','coverage','ceiling'].includes(key))){
+      const {weather,coverage,ceiling,thunder,mist}=shown;
+      extension.preview(normalize({weather,coverage,ceiling,thunder,mist,amount:numberOf(shown,'amount'),...chosen}));
+      refresh();
+      return true;
     }
     const {station,...rest}=value;
     value=normalize({...rest,...chosen});
@@ -248,15 +258,15 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
     edges.hidden=plain;
     edges.setAttribute('aria-checked',String(value.softEdges!==false));
     distance.textContent=sightWords(weather.visibility);
-    const flying=extension?.locked?(en?'Weather of the flight':'비행에 적용된 기상'):'',choose=plain?(en?'For the realistic style':'사실적 표현에서 선택'):'';
+    const choose=plain?(en?'For the realistic style':'사실적 표현에서 선택'):'';
     if(thunder){
       thunder.hidden=drawn.weather!=='rain';
       thunder.setAttribute('aria-checked',String(!thunder.hidden&&Boolean(drawn.thunder)));
-      enable(thunder,!thunder.hidden&&!flying&&!plain);
+      enable(thunder,!thunder.hidden&&!plain);
     }
     for(const [key,{row,buttons}] of groups){
       // A time of day and a weather are only something to choose while the air is drawn.
-      const why=['weather','falls','mist'].includes(key)&&flying||(key!=='style'&&key!=='season'&&choose)||'';
+      const why=key!=='style'&&key!=='season'&&choose||'';
       idle(row,why);
       for(const button of buttons){
         const chosen=button.getAttribute('data-choice')===selected(drawn,key);
@@ -264,13 +274,14 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
         button.setAttribute('data-sound',chosen?'none':'ui.tab');
         button.setAttribute('tabindex',chosen&&!why?'0':'-1');
         const clear=layered&&key==='weather'&&button.getAttribute('data-choice')==='clear';
-        const dryOnly=clear&&fallsOf(drawn)!=='none';
-        if(clear)button.title=dryOnly?(en?'Turn off precipitation first':'강수를 끄면 맑음을 선택할 수 있습니다'):'';
-        enable(button,!why&&!dryOnly);
+        const wet=clear&&fallsOf(drawn)!=='none';
+        if(clear)button.title=!wet?'':extension?.canPreview?(en?'Stops precipitation':'강수도 함께 그칩니다'):
+          (en?'Turn off precipitation first':'강수를 끄면 맑음을 선택할 수 있습니다');
+        enable(button,!why&&(!wet||extension?.canPreview));
       }
     }
     for(const [key,{fold,caption,row,input,output,steps,word}] of sliders){
-      const list=steps(weatherOf(drawn)),why=key==='amount'&&flying||choose;
+      const list=steps(weatherOf(drawn)),why=choose;
       fold.setAttribute('data-off',String(!list));
       idle(row,why);
       enable(input,Boolean(list)&&!why);
@@ -319,12 +330,12 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
 
 // The last row of a screen that shows the weather there is: the observation, or what was chosen here instead. Any choice in
 // the rows above goes over to the second, and the first is the way back. `live` says which it is, `follow` is told a press.
-export function observedWeather({document,language='ko',conditions=null,live,follow}){
+export function weatherSource({document,language='ko',live,follow,source='observed',name}){
   const en=language==='en',label=en?'Source':'기상 기준';
   const el=(tag,props,...children)=>buildElement(document,tag,props,...children);
   const pick=real=>{if(real!==live()){follow(real);paint();}};
-  const buttons=[[true,en?'Observed':'실제 기상'],[false,en?'Chosen here':'직접 선택']].map(([real,text])=>el('button',
-    {type:'button',role:'radio','data-choice':real?'observed':'chosen',text,onclick:()=>pick(real),onkeydown:event=>{
+  const buttons=[[true,name],[false,en?'Chosen here':'직접 선택']].map(([real,text])=>el('button',
+    {type:'button',role:'radio','data-choice':real?source:'chosen',text,onclick:()=>pick(real),onkeydown:event=>{
       if(!/^Arrow/.test(event.key))return;
       event.preventDefault?.();pick(!real);buttons[real?1:0].focus?.();
     }}));
@@ -333,11 +344,16 @@ export function observedWeather({document,language='ko',conditions=null,live,fol
   function paint(){
     const real=live();
     for(const button of buttons){
-      const chosen=(button.getAttribute('data-choice')==='observed')===real;
+      const chosen=(button.getAttribute('data-choice')===source)===real;
       button.setAttribute('aria-checked',String(chosen));
       button.setAttribute('tabindex',chosen?'0':'-1');
     }
   }
+  return {row,paint};
+}
+
+export function observedWeather({document,language='ko',conditions=null,live,follow}){
+  const {row,paint}=weatherSource({document,language,live,follow,name:language==='en'?'Observed':'실제 기상'});
   // What is chosen in the rows above is told to the screen after they are drawn: only then is this no longer the observation.
   return {row,paint,settled:paint,conditions,get note(){return live()?'':undefined;}};
 }
