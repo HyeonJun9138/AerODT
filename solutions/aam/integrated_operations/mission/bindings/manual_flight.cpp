@@ -249,6 +249,8 @@ void BindSample(const py::module_& module) {
         });
   };
   face.Field("time_s", &Sample::time_s);
+  seen_if("wind_ned_mps", [](const Sample& sample) { return sample.wind_ned_mps.has_value(); },
+          [](const Sample& sample) { return py::tuple(py::cast(*sample.wind_ned_mps)); });
   seen("position", [](const Sample& sample) { return FromPlace(sample.motion.position); });
   seen("heading_deg", [](const Sample& sample) { return sample.motion.heading_deg; });
   seen("pitch_deg", [](const Sample& sample) { return sample.pitch_deg; });
@@ -299,6 +301,7 @@ AERODT_PYTHON_BINDING(manual_flight, "manual_hold", "manual_autopilot", "manual_
           },
           py::arg("command"), py::arg("steps"))
       .def("advance_ground", &PythonFlight::AdvanceGround, py::arg("seconds"))
+      .def("change_wind", &PythonFlight::ChangeWind, py::arg("north_mps"), py::arg("east_mps"), py::arg("profile"))
       .def(
           "autopilot_request",
           [](PythonFlight& flight, const Json& enabled) { return FromReply(flight.RequestAutopilot(enabled)); },

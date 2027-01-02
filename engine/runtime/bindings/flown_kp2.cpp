@@ -25,8 +25,17 @@ using aerodt::communication::python::WindFieldFrom;
 using runtime::FlownKp2;
 using runtime::Kp2Observation;
 using runtime::WindVelocity;
+using runtime::WindProgram;
 
 namespace {
+
+class ScheduledWind final : public contracts::WindField {
+ public:
+  explicit ScheduledWind(WindProgram program) : program_(std::move(program)) {}
+  WindVelocity At(double seconds) const override { return program_.At(seconds); }
+ private:
+  WindProgram program_;
+};
 
 [[nodiscard]] py::tuple TupleOf(const WindVelocity& wind) { return py::make_tuple(wind[0], wind[1], wind[2]); }
 
@@ -45,6 +54,20 @@ namespace {
 }  // namespace
 
 AERODT_PYTHON_BINDING(flown_kp2, "velocity_runtime", "vdt_controller", "vdt_deck") {
+  py::class_<WindProgram>(module, "WindProgram")
+      .def(py::init([](double north, double east, const std::string& name, double start_s) {
+        const auto profile = runtime::GustProfileNamed(name);
+        if (!profile) throw std::invalid_argument("wind_profile: unknown wind profile");
+        return WindProgram({north, east, 0.}, *profile, start_s);
+      }))
+      .def("change", &WindProgram::Change)
+      .def("encode", &WindProgram::Encode)
+      .def_static("field", [](const std::string& wire) -> std::shared_ptr<contracts::WindField> {
+        return std::make_shared<ScheduledWind>(WindProgram::Decode(wire));
+      })
+      .def("record", [](const WindProgram& program, const py::list& rows) {
+        for (py::handle row : rows) row["wind_ned_mps"] = TupleOf(program.AtFlight(Real(row["t"])));
+      });
   module.attr("CONTROL_DT") = runtime::kKp2ControlStepS;
   module.def("ticks_per_control", &runtime::TicksPerControl, py::arg("dt"),
              "A controller sample must span a whole number of plant ticks in every KP-2 executor.");
@@ -57,7 +80,7 @@ AERODT_PYTHON_BINDING(flown_kp2, "velocity_runtime", "vdt_controller", "vdt_deck
     // The given wind itself while nothing changes it.
     const bool named = py::isinstance<py::str>(profile);
     const std::string name = named ? profile.cast<std::string>() : std::string();
-    if (name == "steady" || time_s <= 4.0) return base_ned;
+    if (name == "steady" || (name != "natural" && time_s <= 4.0)) return base_ned;
     const auto gusts = runtime::GustProfileNamed(name).value_or(runtime::GustProfile::kVeer);
     return TupleOf(runtime::WindAt(WindFrom(base_ned, "바람 벡터를 확인하세요."), gusts, time_s));
   }, py::arg("base_ned"), py::arg("profile"), py::arg("time_s"),

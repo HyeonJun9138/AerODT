@@ -57,6 +57,7 @@ class ManualAutopilot {
   // Joins the route at the nearest piece that is not behind the aircraft. `last` is null before the first sample. Throws
   // std::invalid_argument with the reason for the pilot when it cannot.
   void Engage(const AircraftMotion* last);
+  void SetWind(double north, double east) { wind_north_mps_ = north; wind_east_mps_ = east; }
   // Why it cannot be engaged, wherever the route is; null when only that remains to be seen.
   [[nodiscard]] const char* Refusal(const AircraftMotion* last) const;
   void Disable(std::string reason = "AP OFF");

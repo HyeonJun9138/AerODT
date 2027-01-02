@@ -289,7 +289,8 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
             if prediction_history is not None:
                 prediction_history.open(session.logger.run_id,plan)
                 prediction_history.append(session.logger.run_id,sample)
-            await ws.send_text(message_text({'type':'ready','capabilities':['ground_handling_v1','ground_handling_v2','ground_handling_v3',*(['next_flight_v1'] if flown else []),*(['autopilot_v1'] if getattr(session.runtime,'guidance_writer',None) else [])],'run_id':session.logger.run_id,'sample':sample,
+            live_wind = not flown and getattr(session.runtime, 'cockpit_wind', False)
+            await ws.send_text(message_text({'type':'ready','capabilities':['ground_handling_v1','ground_handling_v2','ground_handling_v3',*(['next_flight_v1'] if flown else []),*(['autopilot_v1'] if getattr(session.runtime,'guidance_writer',None) else []),*(['wind_v1'] if live_wind else [])],'run_id':session.logger.run_id,'sample':sample,
                 **({'plan':plan,'aircraft_id':flown} if flown else {}),'limitations':'버티포트 상면 접촉; 건물 벽 충돌 미지원; AirTaxi 공통 동역학; 배터리 추정'}))
             # Elapsed time is read from the fine clock. The event loop's own moves in 15.6 ms steps
             # here: by it a pilot who sent a message every 50 ms was advanced 44, 48, 60 or 64 ms a
@@ -355,6 +356,20 @@ def create_manual_router(planning,workspace,prediction_history=None,scenario=Non
                     paused=False;remainder=0;await ws.send_json({'type':'resumed'});continue
                 if body.get('type')=='pause':
                     paused=True;remainder=0;await ws.send_json({'type':'paused'});continue
+                if body.get('type') == 'wind':
+                    reply = {'type': 'wind_ack', 'request_id': body.get('request_id'), 'accepted': False}
+                    try:
+                        if not live_wind:
+                            raise ValueError('이 비행에서는 바람을 변경할 수 없습니다.')
+                        if (any(type(body.get(key)) not in (int, float) for key in ('north_mps', 'east_mps'))
+                                or not isinstance(body.get('profile'), str)):
+                            raise ValueError('풍속과 바람 종류를 확인하세요.')
+                        session.change_wind(body['north_mps'], body['east_mps'], body['profile'])
+                        reply.update(accepted=True, time_s=sample['time_s'])
+                    except (TypeError, ValueError, OverflowError) as problem:
+                        reply['message'] = str(problem)
+                    await ws.send_json(reply)
+                    continue
                 if body.get('type')=='autopilot':
                     request_id=body.get('request_id')
                     if body.get('enabled') is not False and (paused or elapsed>2):

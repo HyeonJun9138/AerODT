@@ -1538,5 +1538,21 @@
       "Rain is now drawn in finer, shorter and far more streaks, and the water thrown up by the rotors matches it",
       "Rain and snow always fall downwards, even in a fast descent, and no longer swing about as the aircraft climbs or cruises"
     ]
+  },
+  {
+    "ko": [
+      "계획 비행 중 날씨와 시간에서 바람을 바꿀 수 있습니다. 직접 조종과 자동 비행 모두 5초에 걸쳐 기체에 반영합니다.",
+      "자연풍을 선택하면 북서풍처럼 주된 방향을 유지하면서 세기와 방향이 조금씩 달라집니다.",
+      "자유 비행에서도 무풍을 선택하면 바람이 서서히 잦아들고, 전환 도중에 다시 바꿔도 현재 바람에서 이어집니다.",
+      "조종 연습에서 옆바람을 받으며 복귀할 때 선회와 착륙 직전의 밀림을 보정합니다.",
+      "자동 비행은 변경한 시점부터 달라진 경로를 새 비행 기록으로 남깁니다."
+    ],
+    "en": [
+      "Change wind in Weather and time during a planned flight. The change takes effect over five seconds in both manual and automatic flight.",
+      "Natural wind varies in speed and direction around a prevailing wind such as a northwesterly.",
+      "Wind also fades out gradually in free flight. Changing the setting during a transition continues from the wind the aircraft is experiencing.",
+      "In practice flights, the aircraft corrects for crosswinds while turning home and slows sideways drift just before landing.",
+      "Automatic flight saves a new flight record with the updated trajectory from the time of the change."
+    ]
   }
 ]

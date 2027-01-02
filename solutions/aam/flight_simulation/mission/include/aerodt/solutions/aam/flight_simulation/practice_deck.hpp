@@ -44,6 +44,7 @@ class PracticeDeck final : public engine::contracts::VelocityRuntime {
   [[nodiscard]] bool HasLiveWind() const override { return aircraft_->HasLiveWind(); }
   void SetWind(const WindVelocity& ned_mps) override { ChangeWind(ned_mps, "steady"); }
   void ChangeWind(const WindVelocity& ned_mps, const std::string& profile) override;
+  void TransitionWind(const WindVelocity& ned_mps, const std::string& profile) override;
   void Close() override { aircraft_->Close(); }
 
  private:

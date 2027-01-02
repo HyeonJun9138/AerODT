@@ -163,9 +163,19 @@ void MultirotorRuntime::ChangeWind(const WindVelocity& ned_mps, const std::strin
   Change(ned_mps, profile);
 }
 
-void MultirotorRuntime::Change(const WindVelocity& ned_mps, const std::string& profile) {
+void MultirotorRuntime::TransitionWind(const WindVelocity& ned_mps, const std::string& profile) {
+  const std::lock_guard lock(one_at_a_time_);
+  RequireOpen();
+  Change(ned_mps, profile, true);
+}
+
+void MultirotorRuntime::Change(const WindVelocity& ned_mps, const std::string& profile, bool gradual) {
   const runtime::GustProfile gusts = GustsNamed(profile);
-  plant_->SetWind(VectorOf(ned_mps));
+  if (gradual) previous_wind_ = PartsOf(plant_->Wind());
+  else {
+    plant_->SetWind(VectorOf(ned_mps));
+    previous_wind_.reset();
+  }
   base_wind_mps_ = ned_mps;
   wind_profile_ = profile;
   gusts_ = gusts;
@@ -230,9 +240,14 @@ Json MultirotorRuntime::ModelInfo() const {
 
 // The air at the aircraft now: the base wind, or its gusts on the simulation clock.
 void MultirotorRuntime::UpdateWind() {
-  if (gusts_ == runtime::GustProfile::kSteady) return;
+  if (gusts_ == runtime::GustProfile::kSteady && !previous_wind_) return;
   const double seconds = static_cast<double>(tick_ - wind_start_tick_) * plant_->StepSeconds();
-  plant_->SetWind(VectorOf(runtime::WindAt(base_wind_mps_, gusts_, seconds)));
+  auto wind = runtime::WindAt(base_wind_mps_, gusts_, seconds);
+  if (previous_wind_) {
+    wind = runtime::BlendWind(*previous_wind_, wind, seconds);
+    if (seconds >= runtime::kWindBlendSeconds) previous_wind_.reset();
+  }
+  plant_->SetWind(VectorOf(wind));
 }
 
 void MultirotorRuntime::Control(const VelocityCommand& command) {

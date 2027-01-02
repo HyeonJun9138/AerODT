@@ -97,20 +97,22 @@ constexpr double kBehindMps = 1.5;
 // A wind that is set by hand comes up like one of the sky, not from one moment to the next: it would take all its air from a wing.
 constexpr double kNewWindMps2 = 1.0;
 
+double WindBlendTime(const WindVelocity& before, const WindVelocity& after, bool wing) {
+  if (!wing) return engine::runtime::kWindBlendSeconds;
+  // Smoothstep's peak slope is 1.5. On the wing keep the old limit on the rate of change.
+  const double change = Hypot(Hypot(before[0] - after[0], before[1] - after[1]), before[2] - after[2]);
+  return MaxOf(engine::runtime::kWindBlendSeconds, 1.5 * change / kNewWindMps2);
+}
+
 // That wind for a KP-2, whose plant asks for its wind in every step: the new one, and what is left of the one before.
 class ChangedWind final : public engine::contracts::WindField {
  public:
-  ChangedWind(const WindVelocity& base_mps, engine::runtime::GustProfile gusts, const WindVelocity& before_mps)
-      : base_mps_(base_mps), gusts_(gusts) {
-    for (std::size_t i = 0; i < base_mps.size(); ++i) old_mps_[i] = before_mps[i] - base_mps[i];
-    fades_within_s_ = Hypot(Hypot(old_mps_[0], old_mps_[1]), old_mps_[2]) / kNewWindMps2;
-  }
+  ChangedWind(const WindVelocity& base_mps, engine::runtime::GustProfile gusts, const WindVelocity& before_mps, bool wing)
+      : base_mps_(base_mps), gusts_(gusts), old_mps_(before_mps), fades_within_s_(WindBlendTime(before_mps, base_mps, wing)) {}
 
   [[nodiscard]] WindVelocity At(double time_s) const override {
-    WindVelocity now = engine::runtime::WindAt(base_mps_, gusts_, time_s);
-    if (time_s >= fades_within_s_) return now;
-    for (std::size_t i = 0; i < now.size(); ++i) now[i] += old_mps_[i] * (1.0 - time_s / fades_within_s_);
-    return now;
+    const auto now = engine::runtime::WindAt(base_mps_, gusts_, time_s);
+    return engine::runtime::BlendWind(old_mps_, now, time_s, fades_within_s_);
   }
 
  private:
@@ -299,12 +301,21 @@ PracticeAircraft::State PracticeAircraft::Step(const Command& command, double el
   return Fly(command, elapsed_s, static_cast<int>(ticks));
 }
 
-void PracticeAircraft::ChangeWind(const WindVelocity& ned_mps, const std::string& profile) {
+void PracticeAircraft::RequireWind(const WindVelocity& ned_mps, const std::string& profile) const {
   if (!HasLiveWind()) throw std::invalid_argument("설치된 기체 모델이 바람 변경을 지원하지 않습니다.");
   if (!engine::runtime::GustProfileNamed(profile) || !std::ranges::all_of(ned_mps, [](double v) { return std::isfinite(v); })) {
     throw std::invalid_argument("바람 설정을 확인하세요.");
   }
-  Blow(ned_mps, profile);
+}
+
+void PracticeAircraft::ChangeWind(const WindVelocity& ned_mps, const std::string& profile) {
+  RequireWind(ned_mps, profile);
+  Blow(ned_mps, profile, false);
+}
+
+void PracticeAircraft::TransitionWind(const WindVelocity& ned_mps, const std::string& profile) {
+  RequireWind(ned_mps, profile);
+  Blow(ned_mps, profile, true);
 }
 
 void PracticeAircraft::SetCruise(bool) { throw std::invalid_argument("이 기체에서는 순항 전환을 사용할 수 없습니다."); }
@@ -325,13 +336,18 @@ std::optional<AircraftWind> VdtPractice::Wind() const {
   return AircraftWind{.ned_mps = set.base_mps, .local_ned_mps = aircraft_->PlantWind(), .profile = set.profile};
 }
 
-void VdtPractice::Blow(const WindVelocity& ned_mps, const std::string& profile) {
-  // The wind of a deck is in the axes of its plant: there it changes as before.
-  if (!change_.begun || aircraft_->Deck()) return aircraft_->ChangeWind(ned_mps, profile);
+void VdtPractice::Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) {
+  if (!gradual && !change_.begun) return aircraft_->ChangeWind(ned_mps, profile);
+  auto before = aircraft_->PlantWind();
+  if (const auto& deck = aircraft_->Deck()) {
+    const auto level = deck->ToSite({before[0], before[1]});
+    before = {level.north, level.east, before[2]};
+  }
   aircraft_->SetWindSetting({.base_mps = ned_mps,
                              .profile = profile,
                              .field = std::make_shared<ChangedWind>(ned_mps, *engine::runtime::GustProfileNamed(profile),
-                                                                    felt_wind_mps_)});
+                                                                    before, change_.begun)});
+  aircraft_->UpdateWind(0.);
 }
 
 void VdtPractice::SetCruise(bool enabled) {
@@ -347,7 +363,6 @@ void VdtPractice::SetCruise(bool enabled) {
 PracticeAircraft::State VdtPractice::Fly(const Command& command, double elapsed_s, int /*ticks*/) {
   if (change_.Hovering()) return Report(aircraft_->Fly(command, elapsed_s));
   const std::shared_ptr<const Kp2Observation> seen = aircraft_->Fly(ForTheLaw(command, elapsed_s), elapsed_s);
-  felt_wind_mps_ = aircraft_->PlantWind();
   const double tilt_deg = TiltOf(*seen);
   change_.Tilted(tilt_deg);
   heading_deg_ = seen->heading_deg;
@@ -481,14 +496,15 @@ std::optional<AircraftWind> StickPractice::Wind() const {
   return AircraftWind{.ned_mps = base_wind_mps_, .local_ned_mps = applied_wind_mps_, .profile = wind_profile_};
 }
 
-void StickPractice::Blow(const WindVelocity& ned_mps, const std::string& profile) {
-  if (change_.begun) {
-    for (std::size_t i = 0; i < ned_mps.size(); ++i) old_wind_mps_[i] = applied_wind_mps_[i] - ned_mps[i];
+void StickPractice::Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) {
+  if (gradual || change_.begun) {
+    old_wind_mps_ = applied_wind_mps_;
+    wind_blend_s_ = WindBlendTime(old_wind_mps_, ned_mps, change_.begun);
     base_wind_mps_ = ned_mps;
   } else {
     cockpit_->SetWind(ned_mps);
     base_wind_mps_ = applied_wind_mps_ = ned_mps;
-    old_wind_mps_ = {};
+    wind_blend_s_ = 0.;
   }
   wind_profile_ = profile;
   gusts_ = *engine::runtime::GustProfileNamed(profile);
@@ -562,14 +578,17 @@ StickInput StickPractice::WingStick(const Command& command, const CockpitOutput&
   const models::HandCruise& hand = *model_->hand_cruise;
   const double speed = Hypot(now.north_mps, now.east_mps);
   const double most_turn = hand.MostTurnRadps(speed);
-  const double turn = ClampOf(Radians(command.yaw_rate_deg_s), -most_turn, most_turn);
+  // The cockpit pedal requests a fraction of the available lateral acceleration
+  // on the wing. Convert the requested course rate at this ground speed. Using
+  // the hover yaw rate in a crosswind can make the turn miss the pad entirely.
+  const double full_turn = MinOf(kFullWingTurnRadps, most_turn);
   const double climb = ClampOf(command.climb_mps, -hand.climb_mps, hand.climb_mps) / kFullWingClimbMps;
   climb_stick_ += ClampOf(climb - climb_stick_, -kClimbStickPerS * elapsed_s, kClimbStickPerS * elapsed_s);
   StickInput stick{.throttle = kNeutralThrottle,
                    .roll = 0.0,
                    .pitch = climb_stick_,
                    .on_wing = 0.0,
-                   .yaw = ClampOf(turn / kFullWingTurnRadps, -1.0, 1.0)};
+                   .yaw = ClampOf(Radians(command.yaw_rate_deg_s) / full_turn, -1.0, 1.0)};
   if (!change_.asked) return stick;
   double goal = Hypot(command.north_mps, command.east_mps);
   if (goal > 0) {
@@ -614,15 +633,15 @@ void StickPractice::SetCruise(bool enabled) {
 
 PracticeAircraft::State StickPractice::Fly(const Command& command, double elapsed_s, int ticks) {
   const CockpitOutput now = cockpit_->Step({}, 0);
-  const double old_wind = Hypot(Hypot(old_wind_mps_[0], old_wind_mps_[1]), old_wind_mps_[2]);
-  if (HasLiveWind() && (gusts_ != engine::runtime::GustProfile::kSteady || old_wind > 0.0)) {
-    WindVelocity local = engine::runtime::WindAt(base_wind_mps_, gusts_, now.physics_time_s - wind_start_s_);
-    if (old_wind > 0.0) {
-      const double left = MaxOf(0.0, 1.0 - kNewWindMps2 * elapsed_s / old_wind);
-      for (std::size_t i = 0; i < local.size(); ++i) local[i] += old_wind_mps_[i] *= left;
-    }
+  if (HasLiveWind() && (gusts_ != engine::runtime::GustProfile::kSteady || wind_blend_s_ > 0.)) {
+    const double time = now.physics_time_s - wind_start_s_;
+    WindVelocity local = engine::runtime::WindAt(base_wind_mps_, gusts_, time);
+    const bool ramp = wind_blend_s_ > 0.;
+    if (time < wind_blend_s_) local = engine::runtime::BlendWind(old_wind_mps_, local, time, wind_blend_s_);
+    else wind_blend_s_ = 0.;
     if (local != applied_wind_mps_) {
-      cockpit_->SetWind(local);
+      if (ramp || gusts_ == engine::runtime::GustProfile::kNatural) cockpit_->OverrideWind(local);
+      else cockpit_->SetWind(local);
       applied_wind_mps_ = local;
     }
   }

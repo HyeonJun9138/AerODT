@@ -82,6 +82,9 @@ class CockpitPhysics {
   // Another wind for the rest of the flight, when the model can change it in flight.
   virtual void SetWind(const std::array<double, 3>& velocity_ned_mps) = 0;
   [[nodiscard]] virtual bool CanChangeWind() const = 0;
+  // A planned cockpit may have a station. Keep the legacy practice API unchanged.
+  [[nodiscard]] virtual bool CanOverrideWind() const { return CanChangeWind(); }
+  virtual void OverrideWind(const std::array<double, 3>& wind) { SetWind(wind); }
 
   // What the last step measured. Nothing when the library does not tell.
   [[nodiscard]] virtual std::optional<double> Collective() const = 0;                        // 0 to 1
@@ -104,6 +107,7 @@ struct ManualFunctions {
 
   LibraryFunction<void*(double heading_deg, const double* weather, int count)> create_weather_v1;
   LibraryFunction<int(void* flight, double north_mps, double east_mps, double down_mps)> set_wind_v1;
+  LibraryFunction<int(void* flight, double north_mps, double east_mps, double down_mps)> override_wind_v1;
   LibraryFunction<int(void* flight, int enabled, double heading_deg, double down_m, double speed_mps)> guidance;
   LibraryFunction<int(void* flight, int enabled)> direct_power;
   LibraryFunction<int(void* flight, double speed_mps)> operating_speed;
@@ -131,7 +135,7 @@ class ManualLibrary {
 
 class ManualRuntime final : public CockpitPhysics {
  public:
-  // On the ground with this heading. The weather of a flight stays the same: its wind cannot be changed later.
+  // The departure station remains intact. A cockpit wind override requires a supporting library.
   ManualRuntime(std::shared_ptr<const ManualLibrary> library, double heading_deg,
                 const std::optional<engine::contracts::FlightWeather>& weather = {});
   ~ManualRuntime() override;
@@ -145,6 +149,8 @@ class ManualRuntime final : public CockpitPhysics {
   void AddDeck(std::span<const std::array<double, 2>> outline_ne_m, double down_m) override;
   void SetWind(const std::array<double, 3>& velocity_ned_mps) override;
   [[nodiscard]] bool CanChangeWind() const override { return library_->Functions().set_wind_v1 && !weather_given_; }
+  [[nodiscard]] bool CanOverrideWind() const override { return library_->Functions().override_wind_v1 || CanChangeWind(); }
+  void OverrideWind(const std::array<double, 3>& wind) override;
   [[nodiscard]] std::optional<double> Collective() const override;
   [[nodiscard]] std::optional<std::array<double, 4>> ControlSurfaces() const override;
   [[nodiscard]] std::shared_ptr<const std::string> ActuatorObservation() const override;

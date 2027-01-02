@@ -3709,6 +3709,12 @@ export class LiveGlobe {
   showAirspace(collection) {const count=this.airspaceLayer.show(collection);this.updateGroundScale();this.viewer.scene.requestRender();return count;}
   setAirspaceEnabled(enabled) {if(this.airspaceLayer.setEnabled(enabled)){this.clearHover();this.updateGroundScale();this.viewer.scene.requestRender();}}
   // A flight plan on the map, and the aircraft moved to one second of it.
+  retimeFlight(plan) {
+    // The route and vehicle are unchanged. Preserve the camera even in the pilot seat.
+    this.flightLayer.plan=plan;
+    if(this.cockpit?.single)this.cockpit.singlePlan=plan;
+    this.viewer.scene.requestRender();
+  }
   showFlightPlan(plan) {
     if(this.cockpit?.single)this.cockpit.exit();
     // The camera stays with the flight it was on when that is shown again, and not where another one has been left.

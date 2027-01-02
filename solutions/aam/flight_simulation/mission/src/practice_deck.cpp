@@ -82,6 +82,12 @@ void PracticeDeck::ChangeWind(const WindVelocity& ned_mps, const std::string& pr
   site_wind_mps_ = ned_mps;
 }
 
+void PracticeDeck::TransitionWind(const WindVelocity& ned_mps, const std::string& profile) {
+  const auto to_native = [this](const LevelVector& level) { return deck_ ? deck_->ToNative(level) : level; };
+  aircraft_->TransitionWind(Turned(ned_mps, to_native), profile);
+  site_wind_mps_ = ned_mps;
+}
+
 void PracticeDeck::DepartDeck() {
   if (!deck_) throw std::logic_error("This aircraft stands on no deck.");
   deck_->Release(MotionOf(aircraft_->Observe()));

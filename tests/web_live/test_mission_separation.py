@@ -32,6 +32,20 @@ def setup(tmp_path, engine='kinematic', native=None, kinematic=None):
     return TestClient(app), planning, execution, shelf, records, network
 
 
+def test_wind_edits_need_a_native_run_and_cannot_change_the_plan(tmp_path):
+    _, planning, execution, *_ = setup(tmp_path)
+    prepared = planning.prepare(REQUEST)
+    edit = dict(time_s=20, north_mps=-4., east_mps=4., profile='natural')
+    for invalid in ([], {}, None, [edit] * 65, [dict(edit, time_s=-1)], [dict(edit, north_mps=True)],
+                    [dict(edit, profile='other')], [dict(edit, north_mps=12)], [edit, dict(edit, time_s=15)]):
+        with pytest.raises(ValueError, match='wind_changes'):
+            execution.fly(dict(plan_id=prepared['plan_id'], wind_changes=invalid))
+    with pytest.raises(ValueError, match='flight_weather'):
+        execution.fly(dict(plan_id=prepared['plan_id'], wind_changes=[edit]))
+    assert planning.get(prepared['plan_id']) == prepared
+    assert not execution.list()
+
+
 @pytest.mark.parametrize('mode', ['autopilot', 'manual'])
 def test_skid_exterior_survives_preview_and_preparation(tmp_path, mode):
     http, planning, execution, _, _, _ = setup(tmp_path)

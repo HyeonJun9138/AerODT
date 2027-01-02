@@ -34,6 +34,7 @@ class PracticeAircraft : public engine::contracts::VelocityRuntime {
   void SetWind(const WindVelocity& ned_mps) final { ChangeWind(ned_mps, "steady"); }
   // `profile` is "steady", "gust" or "veer".
   void ChangeWind(const WindVelocity& ned_mps, const std::string& profile) final;
+  void TransitionWind(const WindVelocity& ned_mps, const std::string& profile) final;
   // Refused by whatever practises on its rotors alone.
   void SetCruise(bool enabled) override;
 
@@ -41,9 +42,10 @@ class PracticeAircraft : public engine::contracts::VelocityRuntime {
   explicit PracticeAircraft(double step_s) : step_s_(step_s) {}
 
   virtual State Fly(const Command& command, double elapsed_s, int ticks) = 0;
-  virtual void Blow(const WindVelocity& ned_mps, const std::string& profile) = 0;
+  virtual void Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) = 0;
 
  private:
+  void RequireWind(const WindVelocity& ned_mps, const std::string& profile) const;
   double step_s_;
 };
 
@@ -79,7 +81,7 @@ class VdtPractice final : public PracticeAircraft {
 
  private:
   State Fly(const Command& command, double elapsed_s, int ticks) override;
-  void Blow(const WindVelocity& ned_mps, const std::string& profile) override;
+  void Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) override;
   // Asks the law for the wing or the rotors, and gives the command it takes for that.
   [[nodiscard]] Command ForTheLaw(const Command& command, double elapsed_s);
   // Until its wing carries it, and as long as nobody turns it: the heading it has. On the way back the one the wind leaves it.
@@ -96,7 +98,6 @@ class VdtPractice final : public PracticeAircraft {
   double yields_deg_{};
   bool into_the_wind_{};
   bool knows_the_wind_{};  // it had to turn into it on this way up
-  WindVelocity felt_wind_mps_{};  // on the wing, in the last step
 };
 
 class MultirotorPractice final : public PracticeAircraft {
@@ -114,7 +115,10 @@ class MultirotorPractice final : public PracticeAircraft {
 
  private:
   State Fly(const Command& command, double elapsed_s, int ticks) override;
-  void Blow(const WindVelocity& ned_mps, const std::string& profile) override { aircraft_->ChangeWind(ned_mps, profile); }
+  void Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) override {
+    if (gradual) aircraft_->TransitionWind(ned_mps, profile);
+    else aircraft_->ChangeWind(ned_mps, profile);
+  }
   [[nodiscard]] State Report(State state) const;
 
   std::shared_ptr<Runtime> aircraft_;
@@ -152,7 +156,7 @@ class StickPractice final : public PracticeAircraft {
   using CockpitOutput = communication::python::CockpitOutput;
 
   State Fly(const Command& command, double elapsed_s, int ticks) override;
-  void Blow(const WindVelocity& ned_mps, const std::string& profile) override;
+  void Blow(const WindVelocity& ned_mps, const std::string& profile, bool gradual) override;
   // The stick of a hand that wants this velocity.
   [[nodiscard]] StickInput StickFor(const Command& command, const CockpitOutput& now);
   // The same, leaning against a wind that would carry a waiting aircraft away (HoldPlace).
@@ -169,7 +173,8 @@ class StickPractice final : public PracticeAircraft {
   double origin_s_{};
   WindVelocity base_wind_mps_{};
   WindVelocity applied_wind_mps_{};
-  WindVelocity old_wind_mps_{};  // what is left, on the wing, of the wind before the last change by hand
+  WindVelocity old_wind_mps_{};
+  double wind_blend_s_{};
   std::string wind_profile_{"steady"};
   engine::runtime::GustProfile gusts_{};
   double wind_start_s_{};

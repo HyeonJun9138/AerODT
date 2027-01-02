@@ -44,7 +44,8 @@ export function weatherReadout(document, open) {
     updateAttribute(button, 'data-shifting', kind !== 'steady');
     turn(value);
     if (value?.baseWind) {
-      const windKind = kind === 'veer' ? (en ? 'Veering & vertical gusts' : '풍향 변화와 상하 돌풍') : (en ? 'Gusts' : '돌풍');
+      const windKind = kind === 'natural' ? (en ? 'Natural wind' : '자연풍') :
+        kind === 'veer' ? (en ? 'Veering & vertical gusts' : '풍향 변화와 상하 돌풍') : (en ? 'Gusts' : '돌풍');
       source = windKind + (en ? ' (base wind)' : ' (기준풍)');
     }
     if (source) updateReadout(does, source);

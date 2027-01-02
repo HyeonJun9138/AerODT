@@ -336,3 +336,24 @@ def test_planned_gusts_change_the_flown_path_at_the_same_base_wind():
         assert flown["summary"]["flight_weather"] == station
         airborne.append([s["tilt_deg"] for s in flown["states"] if s["mode"] == "transition"])
     assert airborne[0] != airborne[1] != airborne[2] != airborne[0]
+
+
+@needs_runner
+def test_wind_change_keeps_past_motion_and_changes_the_aircraft():
+    made = plan()
+    before = native.run(made, rate_hz=1, root=ROOT)["states"]
+    at = next(row["t"] for row in before if row["mode"] == "transition")
+    from solutions.aam.integrated_operations.mission.flight_execution import flight_wind
+    program = flight_wind(made, [dict(time_s=at, north_mps=-3., east_mps=3., profile="natural")])
+    after = native.run(made, rate_hz=1, root=ROOT, wind_wire=program.encode())["states"]
+    program.record(after)
+    def motion(s):
+        return s["t"], s["latitude"], s["longitude"], s.get("roll_deg"), s.get("pitch_deg")
+    assert [motion(s) for s in before if s["t"] <= at] == [motion(s) for s in after if s["t"] <= at]
+    assert any(motion(a) != motion(b) for a, b in zip(before, after) if at + 6 < a["t"] < at + 40)
+    for row in after:
+        n, e, d = row["wind_ned_mps"]
+        if row["t"] <= at:
+            assert (n, e, d) == (0., 0., 0.)
+        elif row["t"] > at + 6:
+            assert n < 0 < e and abs(d) < .5

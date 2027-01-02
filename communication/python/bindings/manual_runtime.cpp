@@ -128,6 +128,7 @@ AERODT_PYTHON_BINDING(manual_runtime) {
           py::arg("points"), py::arg("down"))
       .def("set_wind", &SetWind, py::arg("velocity"))
       .def_property_readonly("live_wind", &ManualRuntime::CanChangeWind)
+      .def_property_readonly("cockpit_wind", &ManualRuntime::CanOverrideWind)
       .def("collective", &ManualRuntime::Collective)
       .def("control_surfaces",
            [](const ManualRuntime& runtime) -> py::object {

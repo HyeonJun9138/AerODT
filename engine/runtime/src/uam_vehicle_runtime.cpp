@@ -112,10 +112,15 @@ UamTickResult UamVehicleRuntime::AdvanceGroundAssist(double forward,double right
 // Apply the new sample only after consuming the previous tick's wrench.
 // Config retains its immutable departure values, including on replay/reset.
 void UamVehicleRuntime::UpdateWeather(const contracts::VehicleState& state) {
-  if (!config_.flight_weather) return;
+  if (!config_.flight_weather && !config_.wind_program) return;
   const double height = config_.initial_position_ned_m.z - state.position_ned_m.z;
-  auto atmosphere = config_.flight_weather->AtHeight(height);
-  if (config_.wind_profile != GustProfile::kSteady) {
+  auto atmosphere = config_.flight_weather ? config_.flight_weather->AtHeight(height) : config_.fast_physics.aerodynamic_environment;
+  if (wind_override_) {
+    atmosphere.wind_velocity_ned_mps = *wind_override_;
+  } else if (config_.wind_program) {
+    const auto [north, east, down] = config_.wind_program->At(std::chrono::duration<double>(state.time.elapsed).count());
+    atmosphere.wind_velocity_ned_mps = {north, east, down};
+  } else if (config_.wind_profile != GustProfile::kSteady) {
     const auto& base = atmosphere.wind_velocity_ned_mps;
     const double time_s = std::chrono::duration<double>(state.time.elapsed).count();
     const auto [north, east, down] =
@@ -127,6 +132,11 @@ void UamVehicleRuntime::UpdateWeather(const contracts::VehicleState& state) {
 
 void UamVehicleRuntime::SetWind(const foundation::math::Vector3& velocity_ned_mps) {
   if (config_.flight_weather) throw std::invalid_argument("The weather station owns the flight wind.");
+  OverrideWind(velocity_ned_mps);
+}
+
+void UamVehicleRuntime::OverrideWind(const foundation::math::Vector3& velocity_ned_mps) {
+  wind_override_ = velocity_ned_mps;
   auto atmosphere = Environment();
   atmosphere.wind_velocity_ned_mps = velocity_ned_mps;
   ApplyEnvironment(atmosphere);
@@ -147,7 +157,8 @@ void UamVehicleRuntime::Reset() {
 
 void UamVehicleRuntime::Reset(const contracts::VehicleState& state) {
   physics_.Reset(state);
-  if (config_.flight_weather) UpdateWeather(state);
+  wind_override_.reset();
+  if (config_.flight_weather || config_.wind_program) UpdateWeather(state);
   else ApplyEnvironment(config_.fast_physics.aerodynamic_environment);
   sensors_.Reset(state);
   multirotor_controller_.Reset();

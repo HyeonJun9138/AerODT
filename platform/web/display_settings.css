@@ -72,6 +72,12 @@
  color:var(--adt-color-accent);cursor:pointer;font:inherit}
 .flight-weather .wx-reset:hover{background:var(--adt-color-accent-soft)}
 .flight-weather .wx-error{color:var(--adt-color-status-caution);font-size:var(--adt-text-small)}
+.scene-look .wx-inflight:not([hidden]){margin-block:0;border-bottom:1px solid var(--adt-color-border)}
+.wx-inflight .wx-wind-hint{display:block;padding-top:var(--adt-space-1);color:var(--adt-color-text-2);font-size:var(--adt-text-small);line-height:1.45;word-break:keep-all}
+.wx-inflight .wx-foot{padding-bottom:var(--adt-space-1);flex-wrap:wrap}
+.wx-inflight .wx-foot .adt-btn{margin-inline-start:auto}
+.wind-setting>.wind-setting__live,.wx-inflight .wind-setting>.wind-setting__title{display:none}
+.wx-inflight .wind-setting>.wind-setting__live{display:block;grid-column:1}
 
 /* Weather has one position and one set of choices in both flight views.
    No dark scrim: the pilot can judge the change against the actual scene. */

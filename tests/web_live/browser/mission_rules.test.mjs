@@ -225,7 +225,7 @@ test('wind controls, map and departure agree for both KP-2As and every plannable
     const profile = root.querySelectorAll('select')[1];
     assert.equal(profile.hidden, false);
     assert.equal(profile.value, 'steady');
-    for (const kind of ['gust', 'veer']) {
+    for (const kind of ['natural', 'gust', 'veer']) {
       profile.value = kind; profile.onchange();
       assert.equal(page.sky().wind.kind, kind);
       assert.equal(page.planned().wind_profile, kind);
@@ -245,6 +245,15 @@ test('wind controls, map and departure agree for both KP-2As and every plannable
     assert.equal(page.planned().wind_profile, undefined);
     assert.equal(direction.disabled, true);
   }
+});
+test('a manual plan can depart in the same natural wind that can be selected in flight', () => {
+  const {page, root} = missionInWind(crafts.find(c => c.plan === 'kp2a'), 'manual');
+  const profile = root.querySelectorAll('select')[1];
+  assert.equal(profile.hidden, false);
+  root.querySelectorAll('button').find(b => b.getAttribute('data-wind-speed') === 'strong').click();
+  profile.value = 'natural'; profile.onchange();
+  assert.equal(page.planned().control_mode, 'manual');
+  assert.equal(page.planned().wind_profile, 'natural');
 });
 test('random direction is chosen once per start, never by redraws, and released by an exact bearing', async () => {
   const {page, weather, root, view} = missionInWind(crafts.find(c => c.plan === 'kp2a'));

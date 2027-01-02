@@ -169,7 +169,10 @@ function designDrives(visual, state) {
 
 export function readRun(plan, states) {
   const legs = plan?.legs ?? [];
+  const changes=plan?.execution?.wind_changes??[];
+  let profile=plan?.request?.wind_profile??'steady',nextWind=0;
   return (states ?? []).map((state,index) => {
+    while(nextWind<changes.length&&changes[nextWind].time_s<=state.t)profile=changes[nextWind++].profile;
     const before=states[Math.max(0,index-1)],after=states[Math.min(states.length-1,index+1)];
     const dt=after.t-before.t;
     const rate=(key,wrapped=false)=>{
@@ -180,6 +183,7 @@ export function readRun(plan, states) {
     const placed = leg ? alongLeg(leg, state.f) : null;
     return {
       time_s: state.t, leg_index: state.leg, leg_fraction: state.f,
+      ...(state.wind_ned_mps?{wind_ned_mps:state.wind_ned_mps,wind_profile:profile}:{}),
       stage: state.stage, stage_label: leg?.stage_label ?? state.stage, kind: state.kind,
       segment: leg?.segment ?? '', leg_name: leg?.name ?? '',
       color: STAGE_COLORS[state.stage] ?? '#e6f7fb',
@@ -247,6 +251,8 @@ export function sampleRun(recorded, seconds) {
   const source = within < 0.5 ? before : after;
   return {
     ...source, time_s: time,
+    ...(before.wind_ned_mps&&after.wind_ned_mps&&within>0&&within<1?
+      {wind_ned_mps:before.wind_ned_mps.map((v,i)=>mix(v,after.wind_ned_mps[i]))}:{}),
     position: {latitude: mix(before.position.latitude, after.position.latitude),
       longitude: mix(before.position.longitude, after.position.longitude),
       altitude_m: mix(before.position.altitude_m, after.position.altitude_m)},

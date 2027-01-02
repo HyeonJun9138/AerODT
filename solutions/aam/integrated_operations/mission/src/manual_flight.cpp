@@ -74,6 +74,13 @@ constexpr double kLowBatteryPct = 20.0;
   return value && value->Truthy() ? value->AsReal() : usual;
 }
 
+[[nodiscard]] engine::runtime::WindProgram::Wind DepartureWind(const Json* request) {
+  const auto* weather = request ? request->Find("flight_weather") : nullptr;
+  if (!weather || !weather->Truthy()) return {};
+  const auto station = engine::contracts::FlightWeather::FromRecord(*weather);
+  return {station.wind_north_mps, station.wind_east_mps, 0.};
+}
+
 }  // namespace
 
 // ---- the plan ----
@@ -162,6 +169,7 @@ std::string CockpitSample::Text() const {
       .AddText("autopilot", TextOf(autopilot))
       .AddText("hold", TextOf(hold));
   if (actuator_observation) text.AddText("actuator_observation", *actuator_observation);
+  if (wind_ned_mps) text.Add("wind_ned_mps", *wind_ned_mps);
   text.Add("throttle", throttle);
   if (control_surface_deg) text.Add("control_surface_deg", *control_surface_deg);
   return text.AddText("ground_handling", ground ? ground->Text() : "null").Finish();
@@ -180,6 +188,13 @@ ManualFlight::ManualFlight(CockpitPlan plan, const Geodetic& origin, std::shared
       battery_pct_(*plan_.battery_start_pct) {
   if (!decks.empty()) aircraft_->SetGround(origin_.altitude_m);
   for (const ContactDeck& deck : decks) aircraft_->AddDeck(deck.outline_m, deck.down_m);
+  const auto* request = plan_.record->Find("request");
+  const auto* profile = request ? request->Find("wind_profile") : nullptr;
+  if (profile && profile->IsText() && profile->AsText() != "steady") {
+    const auto kind = engine::runtime::GustProfileNamed(profile->AsText());
+    if (!kind || !aircraft_->CanOverrideWind()) throw std::invalid_argument("이 기체에서 지원하지 않는 바람입니다.");
+    wind_.emplace(DepartureWind(request), *kind);
+  }
 }
 
 void ManualFlight::KeepLog(std::string run_id, FlightLog log) {
@@ -212,6 +227,20 @@ std::shared_ptr<CockpitSample> ManualFlight::InitializeGrounded() {
 }
 
 std::shared_ptr<CockpitSample> ManualFlight::Step(const PilotInput& pilot, int ticks) { return Fly(pilot, ticks, false); }
+
+void ManualFlight::ChangeWind(double north, double east, const std::string& profile) {
+  if (!aircraft_->CanOverrideWind()) throw std::invalid_argument("이 비행에서는 바람을 변경할 수 없습니다.");
+  if (!wind_) {
+    const auto base = DepartureWind(plan_.record->Find("request"));
+    engine::runtime::WindProgram program(base, engine::runtime::GustProfile::kSteady);
+    program.Change(time_s_, north, east, profile);
+    wind_ = std::move(program);
+  } else {
+    wind_->Change(time_s_, north, east, profile);
+  }
+  Log("wind_change", "비행 중 바람 변경", ObjectText().Add("time_s", time_s_).Add("north_mps", north)
+      .Add("east_mps", east).Add("profile", profile).Finish());
+}
 
 PilotVehicleCommand ManualFlight::CommandOf(const PilotInput& flown, const std::optional<PilotGuidanceGoal>& goal, bool held,
                                             int ticks) {
@@ -249,6 +278,7 @@ std::shared_ptr<CockpitSample> ManualFlight::SampleOf(const CockpitOutput& outpu
   const bool grounded = output.grounded != 0;
   auto sample = std::make_shared<CockpitSample>();
   sample->time_s = time_s_;
+  sample->wind_ned_mps = applied_wind_;
   sample->motion = {
       .position = {.latitude_deg = origin_.latitude_deg + output.north_m / kSphereRadiusM * 180 / kPi,
                    .longitude_deg = origin_.longitude_deg +
@@ -292,6 +322,15 @@ void ManualFlight::LookAtStand(CockpitSample& sample, const PilotInput& pilot) {
 }
 
 std::shared_ptr<CockpitSample> ManualFlight::Fly(const PilotInput& asked, int ticks, bool initializing) {
+  if (wind_) {
+    const auto wind = wind_->AtFlight(time_s_);
+    if (!applied_wind_ || *applied_wind_ != wind) {
+      aircraft_->OverrideWind(wind);
+      const auto mean = wind_->Mean(time_s_);
+      autopilot_.SetWind(mean[0], mean[1]);
+      applied_wind_ = wind;
+    }
+  }
   // What the pilot asked for is kept as it arrived: a hold reads it to know when they have taken the aircraft back, and the
   // requests of the ground and the autopilot read it to know whether the stick is neutral.
   pilot_ = ground_->Locked() ? PilotInput{} : asked;

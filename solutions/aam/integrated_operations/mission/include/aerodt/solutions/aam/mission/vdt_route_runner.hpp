@@ -20,6 +20,8 @@
 #include <string_view>
 #include <vector>
 
+#include "aerodt/engine/runtime/gust_profile.hpp"
+
 #include "aerodt/engine/simulation/aerodynamics/aerodynamic_model.hpp"
 #include "aerodt/solutions/aam/aircraft_analysis/stopping.hpp"
 #include "aerodt/solutions/aam/mission/curved_route.hpp"
@@ -126,6 +128,7 @@ class VdtRoutePilot {
                 std::optional<aircraft_analysis::StoppingTable> stopping);
 
   [[nodiscard]] RouteCommand Command(const RouteSample& sample);
+  void SetWindProgram(const std::string& wire) { wind_ = engine::runtime::WindProgram::Decode(wire); }
 
   [[nodiscard]] RouteStage Stage() const { return stage_; }
   [[nodiscard]] bool Complete() const { return stage_ == RouteStage::kComplete; }
@@ -184,6 +187,7 @@ class VdtRoutePilot {
   std::vector<RouteWaypoint> waypoints_;
   RouteProfile profile_;
   RouteStart start_;
+  std::optional<engine::runtime::WindProgram> wind_;
   std::optional<double> landing_yaw_deg_;
   std::optional<aircraft_analysis::StoppingTable> stopping_;
   std::size_t approach_{};  // the approach hover point: the last waypoint before the closing vertical leg

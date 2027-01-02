@@ -268,6 +268,41 @@ export class PlanPanel {
       if(!current())return null;
     }
   }
+  // A batch run is immutable. Ask for another run of the same prepared plan,
+  // preserving all wind choices up to this instant, including after a seek.
+  async changeWind(input) {
+    const plan_id=this.prepared?.plan_id, plan=this.plan, at=this.time, epoch=this.requestEpoch;
+    if(!plan_id||this.controlMode!=='autopilot'||!this.recorded?.length||this.replayHidden||this.destroyed||
+       this.building||this.windPending||sampleRun(this.recorded,at)?.done)throw Error('비행 중에만 변경할 수 있습니다.');
+    const changes=(plan.execution?.wind_changes??[]).filter(edit=>edit.time_s<at);
+    if(changes.length>=64)throw Error('한 비행에서 바람은 64회까지 변경할 수 있습니다.');
+    changes.push({time_s:at,...input});
+    const playing=this.timer!==null;
+    this.pause();
+    this.windPending=epoch;
+    const current=()=>!this.destroyed&&this.requestEpoch===epoch&&!this.replayHidden;
+    try {
+      const answer=await this.api.fly({plan_id,wind_changes:changes});
+      if(!current()||this.plan!==plan||this.time!==at)throw Error('비행 시점이 바뀌었습니다.');
+      const next=answer?.plan, accepted=next?.execution?.wind_changes?.at(-1);
+      if(!answer?.run?.run_id||next?.execution?.plan_id!==plan_id||next?.legs?.length!==plan.legs.length||
+         !answer.states?.length||!answer.states[0].wind_ned_mps||accepted?.time_s!==at||
+         !Object.entries(input).every(([key,value])=>accepted[key]===value))throw Error('바람 변경을 확인하지 못했습니다.');
+      // Same route, deck and terrain. Keep the existing model and cockpit camera in place.
+      const resolved={...next,rounded:plan.rounded,resolved:plan.resolved,
+        legs:next.legs.map((leg,i)=>({...leg,path:plan.legs[i].path}))};
+      const recorded=readRun(resolved,answer.states);
+      this.plan=resolved;this.run=answer.run;this.recorded=recorded;
+      this.onPlan(resolved,{retimed:true});
+      this.drawMonitor();
+      return accepted;
+    } catch(error) {
+      throw Error(inWords(error,'바람 변경 실패'));
+    } finally {
+      if(this.windPending===epoch)this.windPending=null;
+      if(current()&&playing)this.play();
+    }
+  }
   async execute(request,{archive=false}={}) {
     this.onManualStop();this.pause();
     const epoch=++this.requestEpoch;
@@ -369,7 +404,7 @@ export class PlanPanel {
     else if(this.controlMode==='manual'&&this.manualSample)this.onFollow(this.manualSample);
   }
   play() {
-    if (this.destroyed || this.building || this.replayHidden || !this.recorded?.length || this.timer !== null) return;
+    if (this.destroyed || this.building || this.windPending===this.requestEpoch || this.replayHidden || !this.recorded?.length || this.timer !== null) return;
     if (sampleRun(this.recorded, this.time)?.done) this.time = 0;
     this.lastTick = this.now();
     this.timer = this.setTimer(at => this.tick(at));
@@ -400,6 +435,7 @@ export class PlanPanel {
     if (this.timer !== null) this.timer = this.setTimer(next => this.tick(next));
   }
   seek(seconds) {
+    if(this.windPending===this.requestEpoch)return;
     this.time = Math.min(totalSeconds(this.plan), Math.max(0, Number(seconds) || 0));
     this.emit({resetCamera:true});
   }

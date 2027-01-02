@@ -470,6 +470,10 @@ function turned(a,b,t){
   const v=[0,1,2].map(i=>a[i]+(b[i]-a[i])*t),n=Math.hypot(...v);
   return n>.05?v.map(x=>x/n):[0,0,1];
 }
+function precipitationFall(rain,snow){
+  return RAIN_FALL-(RAIN_FALL-1.44*SNOW_FALL)*snow/Math.max(.001,rain+snow);
+}
+
 export class SceneAtmosphere {
   // `restoreImagery(layer)` puts a ground layer back to the look it has without this. `drops`: how many fall round the lens.
   constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null,still=false,drops=distanceEdges?15360:8192}={}){
@@ -580,7 +584,7 @@ export class SceneAtmosphere {
     const v=this.values,set3=(target,[x,y,z])=>{target.x=x;target.y=y;target.z=z;};
     v.weather.z=p.precipitation.rain;v.weather.w=p.precipitation.snow;
     const {rain,snow}=p.precipitation;
-    const fall=RAIN_FALL-(RAIN_FALL-1.44*SNOW_FALL)*snow/Math.max(.001,rain+snow);
+    const fall=precipitationFall(rain,snow);
     v.lean.x=p.precipitation.wind[0]/fall;v.lean.y=p.precipitation.wind[1]/fall;v.lean.z=fogOf(p);
     v.haze.x=p.haze.extinction*(1-FOG_IN_BANKS*v.lean.z);v.haze.y=p.haze.scaleHeight;v.haze.z=p.haze.strength;
     v.cloud.x=p.cloud.coverage;v.cloud.y=p.cloud.base;v.cloud.z=p.cloud.thickness;v.cloud.w=p.cloud.opacity;
@@ -723,6 +727,17 @@ export class SceneAtmosphere {
     v.weather.y=offsetNorth;
     const wind=this.parameters?.precipitation.wind;
     if(wind){wind[0]=east;wind[1]=north;}
+  }
+  // A wind report does not start a new sky transition or reset cloud drift.
+  flightWind(east,north){
+    const p=this.parameters;
+    if(!p?.precipitation?.wind)return;
+    const {rain,snow,wind}=p.precipitation;
+    if(wind[0]===east&&wind[1]===north)return;
+    wind[0]=east;wind[1]=north;
+    const fall=precipitationFall(rain,snow);
+    this.values.lean.x=east/fall;this.values.lean.y=north/fall;
+    this.scene.requestRender?.();
   }
   setMotion(moving){
     if(this.moving===moving)return;

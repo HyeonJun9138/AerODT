@@ -551,6 +551,7 @@ export class CockpitView {
    const heading=pose?.orientation_source==='attitude'||(Number.isFinite(pose?.pitch_deg)&&Number.isFinite(pose?.roll_deg))
      ?pose.heading_deg:null;
    state={...state,weather:cockpitWeather(this.weather,{atmosphere:this.globe.sceneAtmosphere,plan,heading,
+     wind:this.single?this.globe.flightLayer?.sample?.wind_ned_mps:null,
      clock:plan?null:this.readClock?.(this.entityId)})};
   }
   this.console?.update(state);this.hardware?.refresh();

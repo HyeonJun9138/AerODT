@@ -207,6 +207,60 @@ void TestWindChangesBetweenTicksAndResetsWithTheAircraft() {
   } catch (const std::invalid_argument&) {}
 }
 
+void TestWindChangeKeepsTheFlightClockAndTheStation() {
+  using namespace aerodt::engine::runtime;
+  WindProgram wind({}, GustProfile::kSteady, 20.);
+  wind.Change(60., -4., 4., "natural");
+  Near(wind.At(39.)[0], 0., 0., "no change before the request");
+  Near(wind.At(40.)[1], 0., 0., "continuous onset");
+  const auto middle = wind.At(42.);
+  if (!(middle[0] < 0 && middle[1] > 0 && middle[1] < 4.)) throw std::runtime_error("northwest ramp");
+  const auto repeated = WindProgram::Decode(wind.Encode());
+  double low = 100., high = 0.;
+  for (int i = 0; i < 900; ++i) {
+    const double time = 46. + i * .1;
+    const auto [n, e, d] = wind.At(time);
+    const double speed = std::sqrt(n * n + e * e);
+    if (!(n < 0. && e > 0. && std::abs(d) < .6 && speed > 4. && speed < 7.))
+      throw std::runtime_error("wind strayed from the prevailing northwest");
+    Near(repeated.At(time)[0], n, 0., "runner wind round trip");
+    low = std::min(low, speed);
+    high = std::max(high, speed);
+  }
+  if (high - low < .7) throw std::runtime_error("constant natural wind");
+  const auto tracked = wind.Mean(42.);
+  wind.Change(62., 0., 0., "steady");
+  Near(wind.Mean(42.)[1], tracked[1], 0., "guidance retarget during ramp");
+  Near(wind.At(42.)[0], middle[0], 0., "retarget during ramp");
+  Near(wind.At(48.)[1], 0., 0., "calm restored");
+  WindProgram reverse({0., 6., 0.}, GustProfile::kSteady);
+  reverse.Change(10., 0., -6., "steady");
+  Near(reverse.At(12.5)[1], 0., 0., "opposing winds meet at calm");
+  Near(reverse.At(15.)[1], -6., 0., "exact end of wind shift");
+  double previous = 6.;
+  for (int tick = 1; tick <= 1250; ++tick) {
+    const auto v = reverse.At(10. + .004 * tick);
+    if (v[0] != 0. || v[1] > previous || previous - v[1] > .01441)
+      throw std::runtime_error("wind step in reversal");
+    previous = v[1];
+  }
+  Near(reverse.At(10.004)[1], 6., .00003, "soft start");
+  Near(reverse.At(14.996)[1], -6., .00003, "soft stop");
+  auto config = LoadAeroDTAirTaxiRuntimeConfig();
+  config.flight_weather.emplace();
+  config.flight_weather->temperature_c = 33.;
+  config.flight_weather->wind_east_mps = 1.;
+  UamVehicleRuntime aircraft(config);
+  aircraft.OverrideWind({-4., 4., 0.});
+  const auto state = aircraft.Advance(ControlAxes{}).state.vehicle;
+  Near(aircraft.Environment().wind_velocity_ned_mps.x, -4., 0., "live station override");
+  Near(aircraft.Environment().air_density_kgpm3,
+       config.flight_weather->AtHeight(config.initial_position_ned_m.z - state.position_ned_m.z).air_density_kgpm3,
+       1e-12, "preserve density");
+  aircraft.Reset();
+  Near(aircraft.Environment().wind_velocity_ned_mps.y, 1., 0., "return to departure");
+}
+
 void TestPlannedWindUsesTheSameClockAsHandFlight() {
   using aerodt::engine::runtime::GustProfile;
   auto config = LoadAeroDTAirTaxiRuntimeConfig();
@@ -263,6 +317,7 @@ void TestWeatherFollowsAltitudeWithoutResettingTheController() {
 
 int main() {
   try {
+    TestWindChangeKeepsTheFlightClockAndTheStation();
     TestPlannedWindUsesTheSameClockAsHandFlight();
     TestWeatherFollowsAltitudeWithoutResettingTheController();
     TestWindChangesBetweenTicksAndResetsWithTheAircraft();

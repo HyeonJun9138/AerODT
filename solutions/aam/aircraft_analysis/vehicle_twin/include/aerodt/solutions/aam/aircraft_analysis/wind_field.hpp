@@ -23,7 +23,7 @@
 namespace aerodt::solutions::aam::aircraft_analysis {
 
 enum class TurbulenceIntensity { kLight, kModerate, kSevere };
-enum class WindKind { kSteady, kGust, kVeer, kTurbulence };
+enum class WindKind { kSteady, kGust, kVeer, kTurbulence, kNatural };
 
 struct TurbulenceLevel {
   TurbulenceIntensity intensity{};

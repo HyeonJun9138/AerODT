@@ -16,8 +16,8 @@ def profile_fields(request):
     profile = request.get("wind_profile", "steady")
     if profile == "steady":
         return {}
-    if profile not in ("gust", "veer"):
-        raise ValueError("wind_profile: 일정풍, 돌풍 또는 풍향 변화 돌풍을 선택하세요.")
+    if profile not in ("natural", "gust", "veer"):
+        raise ValueError("wind_profile: 바람 종류를 확인하세요.")
     if not request.get("flight_weather"):
         raise ValueError("wind_profile: 돌풍에는 출발 기상이 필요합니다.")
     return {"wind_profile": profile}

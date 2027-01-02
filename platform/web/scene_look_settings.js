@@ -232,7 +232,7 @@ export function sceneLookSetting({document,settings,storage,choices,normalize,de
   const thunder=layered?el('button',{class:'scene-thunder adt-switch',type:'button',role:'switch','data-choice':'storm',
     onclick:()=>set('thunder',!visual().thunder)},el('span',{text:en?'Thunder and lightning':'천둥과 번개'}),el('i')):null;
   const environment=el('section',{class:'scene-look scene-look-part','data-scene-part':'environment','aria-label':en?'Weather and time':'날씨와 시간'},
-    rowOf('time'),rowOf('season'),rowOf('weather'),sliders.get('coverage')?.fold,sliders.get('ceiling')?.fold,
+    rowOf('time'),rowOf('season'),extension?.windPanel,rowOf('weather'),sliders.get('coverage')?.fold,sliders.get('ceiling')?.fold,
     rowOf('falls'),sliders.get('amount')?.fold,thunder,rowOf('mist'),note,extension?.row);
   const graphics=el('section',{class:'scene-look scene-look-part','data-scene-part':'graphics','aria-label':en?'Graphics':'그래픽'},
     rowOf('quality'),rowOf('style'),edges);

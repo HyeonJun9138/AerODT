@@ -36,6 +36,7 @@ ManualLibrary::ManualLibrary(const std::filesystem::path& file) {
   library.Take(functions_.deck, "deck");
   library.TakeIf(functions_.create_weather_v1, "create_weather_v1");
   library.TakeIf(functions_.set_wind_v1, "set_wind_v1");
+  library.TakeIf(functions_.override_wind_v1, "override_wind_v1");
   library.TakeIf(functions_.guidance, "guidance");
   library.TakeIf(functions_.direct_power, "direct_power");
   library.TakeIf(functions_.operating_speed, "operating_speed");
@@ -122,6 +123,14 @@ void ManualRuntime::AddDeck(std::span<const std::array<double, 2>> outline_ne_m,
 void ManualRuntime::SetWind(const std::array<double, 3>& velocity_ned_mps) {
   if (!CanChangeWind()) throw std::invalid_argument("이 비행 모델에서는 풍속을 직접 변경할 수 없습니다.");
   Accepted(library_->Functions().set_wind_v1(flight_, velocity_ned_mps[0], velocity_ned_mps[1], velocity_ned_mps[2]));
+}
+
+void ManualRuntime::OverrideWind(const std::array<double, 3>& wind) {
+  if (const auto write = library_->Functions().override_wind_v1) {
+    Accepted(write(flight_, wind[0], wind[1], wind[2]));
+  } else {
+    SetWind(wind);
+  }
 }
 
 std::optional<double> ManualRuntime::Collective() const {

@@ -115,6 +115,29 @@ test('authoritative conditions survive pause, reconnect and mode changes, then r
  field.setSingle(null);
  assert.deepEqual(field.departure().flight_weather,SCENE_WEATHER.rain.station);
 });
+test('wind is a separate confirmed aircraft command, including a still-air departure and a visual snow edit',async()=>{
+ const {field,look,saved}=harness(),before=saved(),sent=[];
+ field.setSingle({request:{}},{apply:async input=>sent.push(input)});
+ const panel=field.windPanel,button=panel.querySelector('.adt-btn--primary');
+ assert.equal(panel.hidden,false);
+ const wind=field.wind;
+ wind.strengths[2].click();wind.from.value='315';wind.from.onchange();
+ assert.equal(wind.kind.value,'natural');
+ look.set('weather','snow');
+ assert.deepEqual(sent,[]);assert.deepEqual(look.value.observedWind,[0,0]);
+ await button.onclick();
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].profile,'natural');
+ assert.ok(Math.abs(sent[0].north_mps+Math.sqrt(18))<1e-10&&sent[0].east_mps===-sent[0].north_mps);
+ assert.deepEqual(look.value.observedWind,[0,0],'the ack itself is not a measurement');
+ field.sample({wind_ned_mps:[-3,3,.02]});
+ assert.equal(field.air().from_deg,315);assert.deepEqual(look.value.observedWind,[3,-3]);
+ assert.equal(look.value.weather,'snow');
+ assert.equal(wind.value.speed,6,'a gust never writes the next command');
+ assert.deepEqual(saved(),before);
+ field.setSingle({request:{}});assert.ok(panel.hidden);assert.deepEqual(look.value.observedWind,[0,0]);
+ field.setScenario({state:'playing',run_id:'day'});assert.ok(panel.hidden);
+});
 test('a still-air flight has a reversible sky but no next departure controls',()=>{
  const {field,look,saved}=harness();
  const before=saved();

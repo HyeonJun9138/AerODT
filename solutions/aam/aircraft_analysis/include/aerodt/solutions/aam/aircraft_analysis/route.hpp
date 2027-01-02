@@ -56,6 +56,7 @@ struct RoutePlan {
   double charge_target_pct{};
   engine::contracts::FlightWeather weather{kStandardDay};  // its rain and snow are not flown
   engine::runtime::GustProfile wind_profile{engine::runtime::GustProfile::kSteady};
+  std::optional<engine::runtime::WindProgram> wind_program;
 };
 
 // ------------------------------------------------------------------------------------------------ the flight

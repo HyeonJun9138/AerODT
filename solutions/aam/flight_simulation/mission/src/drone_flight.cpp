@@ -434,6 +434,11 @@ DroneFlight::Command DroneFlight::Guidance(const State& state) {
 
 DroneFlight::Command DroneFlight::DescentToThePad(const State& state) {
   Command down = wing_->CloseIn(state);
+  // Brake the sideways motion as the pad approaches. During a gust the
+  // position alone can be centred just as the aircraft is sliding across it.
+  const double damping = ClampOf(1. - state.altitude_m / kLastMetresM, 0., 1.);
+  down.north_mps -= damping * state.north_mps;
+  down.east_mps -= damping * state.east_mps;
   const bool beside = state.altitude_m < kLastMetresM && Hypot(state.north_m, state.east_m) > kBesideThePadM;
   if (beside && !beside_the_pad_since_s_) beside_the_pad_since_s_ = state.time_s;
   if (beside && state.time_s - *beside_the_pad_since_s_ < kWaitsOverThePadS) return down;

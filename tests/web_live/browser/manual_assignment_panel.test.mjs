@@ -147,5 +147,5 @@ test('the choice lives in the plan, the console shows nothing, and the cockpit i
   const app = readFileSync(new URL('../../../platform/web/app.js', import.meta.url), 'utf8');
   assert.match(app, /await arriveAtManualAircraft\(\{aircraftId,getGlobe:/);
   assert.match(app, /isCurrent:\(\)=>manualFlight\.running/);
-  assert.match(app, /if\(manualFlight\.twin\)\{[^}]*setManualSample[\s\S]*?return;\}liveGlobe\?\.moveFlight/, '미리보기를 겹쳐 그리지 않는다');
+  assert.match(app, /if\(manualFlight\.twin\)\{[^}]*setManualSample[\s\S]*?return;\}showFlightWind\(sample\);liveGlobe\?\.moveFlight/, '미리보기를 겹쳐 그리지 않는다');
 });

@@ -117,6 +117,8 @@ class FlownAircraft {
   virtual void ChangeWind(const WindVelocity& /*ned_mps*/, const std::string& /*profile*/) {
     throw std::invalid_argument("This aircraft takes no changing wind.");
   }
+  // A pilot requested a gradual change. Direct setup and test inputs remain instantaneous.
+  virtual void TransitionWind(const WindVelocity& ned_mps, const std::string& profile) { ChangeWind(ned_mps, profile); }
 
   // Lets go of the flight model. Every question after it is a std::runtime_error.
   virtual void Close() = 0;

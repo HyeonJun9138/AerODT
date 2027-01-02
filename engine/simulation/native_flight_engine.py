@@ -84,7 +84,7 @@ def runner_path(root=None, explicit=None):
 
 # ---------------------------------------------------------------- the run
 
-def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT_STEP_S):
+def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT_STEP_S, wind_wire=None):
     """Fly `plan` with the native stack.
 
     Returns `{schema_version, states, summary, plan}` — the plan re-timed to
@@ -112,6 +112,8 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
 
     if variation:
         command.extend(["--wind-profile", variation["wind_profile"]])
+    if wind_wire is not None:
+        command.extend(["--wind-changes", wind_wire])
     stdin, timeout_s = flight.request(step_s, weather)
     try:
         finished = subprocess.run(command, input=stdin, capture_output=True, text=True,
@@ -121,6 +123,8 @@ def run(plan, rate_hz=DEFAULT_RATE_HZ, *, root=None, runner=None, step_s=DEFAULT
     except OSError as error:
         raise ValueError(f"engine: the native flight runner could not be started ({error.strerror})") from None
     first_observation = flight.read(finished.stdout, weather is not None)
+    if wind_wire is not None and "wind_changes_v1" not in finished.stdout.split("\n", 4)[:3]:
+        raise ValueError("wind_changes: 비행 중 바람 변경을 지원하는 비행 엔진이 필요합니다.")
     # Older executables can ignore arguments. Never report a gust they did not acknowledge.
     if variation and not finished.stdout.startswith("wind_profile " + variation["wind_profile"] + "\n",
                                                   finished.stdout.find("\n") + 1):

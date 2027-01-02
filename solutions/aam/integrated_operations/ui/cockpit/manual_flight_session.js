@@ -116,6 +116,21 @@ export class ManualFlightSession {
    this.socket.send(JSON.stringify({type:'autopilot',enabled:Boolean(enabled),request_id:id}));
    this.autopilotTimer=setTimeout(()=>{if(this.autopilotPending===id){this.autopilotPending=null;this.notify('AP 응답 지연, 상태 확인 필요');}},5000);
   }
+  changeWind(input){
+    if(this.windPending||this.socket?.readyState!==1||!this.running||this.twin||!this.capabilities.includes('wind_v1'))
+      return Promise.reject(Error('현재 비행에서 바람 변경을 사용할 수 없습니다.'));
+    const id='wind-'+(++this.groundSequence);
+    return new Promise((resolve,reject)=>{
+      const finish=(error,reply)=>{
+        if(this.windPending?.id!==id)return;
+        clearTimeout(this.windPending.timer);this.windPending=null;
+        if(error)reject(Error(error));else resolve(reply);
+      };
+      this.windPending={id,finish,timer:setTimeout(()=>finish('바람 변경 응답이 지연되고 있습니다.'),8000)};
+      try{this.socket.send(JSON.stringify({type:'wind',request_id:id,...input}));}
+      catch{finish('바람 변경 요청을 보내지 못했습니다.');}
+    });
+  }
   handleHoldAck(message){
    if(message.request_id!==this.holdPending)return;
    clearTimeout(this.holdTimer);this.holdPending=null;
@@ -271,6 +286,9 @@ export class ManualFlightSession {
      if(this.twin){this.pollPsu();this.psuTimer=setInterval(()=>this.pollPsu(),1000);}
      this.loop();
     }else if(message.type==='resumed'){this.inFlight=0;if(!this.resumePending)return;this.resumePending=false;this.autoRecovery=false;this.pauseReason=null;this.pauseAcknowledged=false;this.lastAck=performance.now();this.panel.input.start();this.panel.setStatus('active','조작 중','조작 중: 방향키 지상 이동, Q/E 회전, W/S 스로틀');}
+    else if(message.type==='wind_ack'){
+      if(this.windPending?.id===message.request_id)this.windPending.finish(message.accepted?null:message.message||'바람 변경 실패',message);
+    }
     else if(message.type==='state'){this.inFlight=Math.max(0,this.inFlight-1);this.lastAck=performance.now();if(this.keyWaits)this.sendKey();this.receiveState(message.sample,this.lastAck);}
      else if(message.type==='ground_ack'){
       if(message.request_id!==this.groundPending)return;
@@ -432,6 +450,7 @@ export class ManualFlightSession {
  // that never started.
  stop(notify=true){
   if(this.stopping)return;this.stopping=true;
+  this.windPending?.finish('비행 연결이 종료되었습니다.');
     const live=this.running;this.running=false;this.preparing=false;
   try{this.teardown(notify&&live);}finally{this.stopping=false;}
  }

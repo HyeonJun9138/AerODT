@@ -29,8 +29,7 @@ const readScene = async () => {
   return {MissionScene, light: handheld()};
 };
 
-// Free flight uses the air taxi controls. The legacy manual route accepts only the station wind.
-const variableWind = state => state?.way === 'plan' ? state.control === 'auto' : ['aam', 'lab'].includes(state?.craft?.group);
+const variableWind = state => state?.way === 'plan' || ['aam', 'lab'].includes(state?.craft?.group);
 
 // The map, the weather card and the plan share the same limits and aircraft defaults.
 function missionWind(view, state) {

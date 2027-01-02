@@ -19,6 +19,7 @@ CONTROL_DT = _flown.CONTROL_DT
 ticks_per_control = _flown.ticks_per_control
 physics_steps = _flown.physics_steps
 wind_at = _flown.wind_at
+WindProgram = _flown.WindProgram
 gps_latitude = _native.gps_latitude
 
 

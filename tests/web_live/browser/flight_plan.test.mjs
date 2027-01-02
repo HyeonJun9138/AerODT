@@ -432,8 +432,8 @@ test('the page and the globe carry the flight plan through to the map', () => {
     'VDT batch flight can outlast the 12-second editor timeout');
   assert.match(app, /\/api\/simulation\/runs\/\$\{encodeURIComponent\(runId\)\}\/states/,
     'and can read a stored run back');
-  assert.match(app, /onPlan:plan=>\{liveGlobe\?\.showFlightPlan\(plan\);if\(!plan\)liveGlobe\?\.clearHover\(\)/);
-  assert.match(app, /onSample:sample=>\{?liveGlobe\?\.moveFlight\(sample\)/);
+  assert.match(app, /if\(retimed\)liveGlobe\?\.retimeFlight\(plan\);\s*else\{\s*liveGlobe\?\.showFlightPlan\(plan\);if\(!plan\)liveGlobe\?\.clearHover\(\)/);
+  assert.match(app, /onSample:sample=>\{showFlightWind\(sample\);liveGlobe\?\.moveFlight\(sample\)/);
   assert.match(globe, /this\.flightLayer=new FlightLayer\(C,v,\{assets:/, 'the layer is given the asset catalogue');
   assert.match(globe, /deckTopOf\(id\)/, 'and the deck heights a plan is resolved against');
   assert.match(globe, /this\.flightLayer\?\.pick\(/, 'a click on the aircraft is answered');
@@ -488,6 +488,41 @@ function harness({fail = false, run = RUN} = {}) {
     word: () => dock.querySelector('.flight-strip__word').textContent, frames: () => pending};
 }
 const play = '.flight-strip__play button';
+
+test('a wind fades between recorded frames and scrubs back without a compass jump',()=>{
+  const [a,b]=readRun(PLAN,RECORDED);
+  const frames=[{...a,time_s:0,wind_ned_mps:[-4,4,.2]},{...b,time_s:1,wind_ned_mps:[4,-4,-.2]}];
+  assert.deepEqual(sampleRun(frames,.5).wind_ned_mps,[0,0,0]);
+  assert.deepEqual(sampleRun(frames,.25).wind_ned_mps,[-2,2,.1]);
+  assert.deepEqual(sampleRun(frames,1).wind_ned_mps,[4,-4,-.2]);
+});
+
+test('changing a wind reuses the prepared plan and clock, replaces only future edits and recovers from refusal',async()=>{
+  const {panel,advance}=harness();
+  await panel.launch(REQUEST);
+  panel.seek(50);panel.setSpeed(2);panel.play();
+  const requests=[];
+  panel.api.fly=async body=>{
+    requests.push(body);
+    return {run:{run_id:'new-run'},plan:{...PLAN,execution:body},
+      states:RECORDED.map(s=>({...s,wind_ned_mps:[-4,4,0]}))};
+  };
+  const wind={north_mps:-4,east_mps:4,profile:'natural'};
+  await panel.changeWind(wind);
+  assert.equal(panel.time,50);assert.equal(panel.speed,2);
+  assert.equal(panel.run.run_id,'new-run');assert.deepEqual(panel.sample.wind_ned_mps,[-4,4,0]);
+  advance(1);assert.ok(panel.time>51);
+  panel.pause();panel.seek(60);await panel.changeWind(wind);
+  assert.deepEqual(requests[1].wind_changes.map(w=>w.time_s),[50,60]);
+  panel.seek(55);await panel.changeWind(wind);
+  assert.deepEqual(requests[2].wind_changes.map(w=>w.time_s),[50,55]);
+  assert.equal(panel.timer,null);
+  const still=panel.recorded;
+  panel.api.fly=async()=>{throw Error('offline');};
+  await assert.rejects(panel.changeWind(wind));
+  assert.equal(panel.recorded,still);assert.equal(panel.time,55);assert.equal(panel.timer,null);
+  panel.clearFlight();await assert.rejects(panel.changeWind(wind));panel.destroy();
+});
 
 test('a launch puts the recorded flight on the map at its first second, and playing advances it to its end', async () => {
   const {panel, samples, plans, press, advance, word, dock} = harness();

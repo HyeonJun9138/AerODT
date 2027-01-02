@@ -77,6 +77,7 @@ constexpr double kSagM = 5.0;
 constexpr double kNearerDeg = 1.0;
 constexpr double kNoNearerS = 8.0;
 constexpr double kOnItsWayMps = 6.0;
+constexpr double kTrackControlMps = 15.;  // full ground-track authority of the wing controller
 constexpr double kWorthLiftingM = 5.0;  // a descent of less is left to the sticks
 constexpr double kStillMps = .4;
 constexpr double kLiftTurnDegS = 12.0;
@@ -142,7 +143,8 @@ double WingGuidance::Within(double climb_mps, const State& state, const FlyingFi
 }
 
 double WingGuidance::AirSpeedOf(const State& state) const {
-  const engine::contracts::WindVelocity wind = Wind();
+  const auto measured = aircraft_->Wind();
+  const auto wind = measured ? measured->local_ned_mps.value_or(measured->ned_mps) : engine::contracts::WindVelocity{};
   return Hypot(state.north_mps - wind[0], state.east_mps - wind[1]);
 }
 
@@ -408,10 +410,13 @@ WingGuidance::Command WingGuidance::SteerHome(const State& state, const FlyingFi
   speed_goal_mps_ = MaxOf(speed_goal_mps_, SlowestMps());
   // It may leave with its nose far off, and then its way is another one than the straight way it has risen for.
   const double over = Towards(state.altitude_m, LeastHeightHomeM(state, most_deg_s, field));
+  // Until motion establishes a course the nose may turn into the wind.
+  // Let the transition hold the aligned course, then steer by ground track.
+  const double share = ClampOf((SpeedOf(state) - kTrackControlMps) / kOnItsWayMps, 0., 1.);
   return {.north_mps = speed_goal_mps_ * std::cos(heading),
           .east_mps = speed_goal_mps_ * std::sin(heading),
           .climb_mps = MaxOf(climb, over),
-          .yaw_rate_deg_s = TurnTowardsDegS(state, error_deg, most_deg_s)};
+          .yaw_rate_deg_s = share * TurnTowardsDegS(state, error_deg, most_deg_s)};
 }
 
 double WingGuidance::TurnTowardsDegS(const State& state, double error_deg, double most_deg_s) {

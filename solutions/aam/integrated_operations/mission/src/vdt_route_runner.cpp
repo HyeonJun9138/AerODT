@@ -115,6 +115,11 @@ VdtRoutePilot::VdtRoutePilot(RouteVehicle& vehicle, std::vector<RouteWaypoint> w
 }
 
 RouteCommand VdtRoutePilot::Command(const RouteSample& sample) {
+  if (wind_) {
+    const auto mean = wind_->Mean(sample.time_s);
+    start_.wind_north_mps = mean[0];
+    start_.wind_east_mps = mean[1];
+  }
   switch (stage_) {
     case RouteStage::kSpinUp:
       if (sample.time_s >= kSpinUpS) Enter(RouteStage::kClimb);

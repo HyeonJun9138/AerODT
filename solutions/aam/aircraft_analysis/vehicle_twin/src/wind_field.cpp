@@ -25,12 +25,13 @@ constexpr std::array<TurbulenceLevel, 3> kLevels{{
     {TurbulenceIntensity::kModerate, "moderate", "보통", "Moderate", 0.20, 0.6},
     {TurbulenceIntensity::kSevere, "severe", "강함", "Severe", 0.30, 1.0},
 }};
-constexpr std::array<WindKindDescription, 4> kKinds{{
+constexpr std::array<WindKindDescription, 5> kKinds{{
     {WindKind::kSteady, "steady", "일정풍", "Steady", "세기와 방향이 변하지 않는 바람"},
     {WindKind::kGust, "gust", "돌풍", "Gusts", "24초마다 풍속이 1.5배까지 커지는 돌풍"},
     {WindKind::kVeer, "veer", "풍향 변화 돌풍", "Veering gusts", "돌풍과 함께 풍향이 좌우 45°까지 변화"},
     {WindKind::kTurbulence, "turbulence", "난류 (무작위)", "Turbulence (random)",
      "평균풍에 무작위 변동을 더한 바람, 시험마다 다른 난수"},
+    {WindKind::kNatural, "natural", "자연풍", "Natural wind", "주된 풍향을 유지하며 세기와 방향이 조금씩 변하는 바람"},
 }};
 
 constexpr double kSlowestHz = 0.01;

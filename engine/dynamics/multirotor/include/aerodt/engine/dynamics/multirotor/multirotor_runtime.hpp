@@ -122,6 +122,7 @@ class MultirotorRuntime final : public contracts::CameraDroneRuntime {
   // A new base wind, the profile kept: its gusts start again from it.
   void SetWind(const contracts::WindVelocity& ned_mps) override;
   void ChangeWind(const contracts::WindVelocity& ned_mps, const std::string& profile) override;
+  void TransitionWind(const contracts::WindVelocity& ned_mps, const std::string& profile) override;
   void Close() override;
   // The charger of a deck brought the pack to this share of its capacity. Never less than it has.
   void ChargeOnDeck(double share);
@@ -154,7 +155,7 @@ class MultirotorRuntime final : public contracts::CameraDroneRuntime {
 
   [[nodiscard]] static contracts::VelocityState StateOf(ObservationPointer observation);
   void RequireOpen() const;
-  void Change(const contracts::WindVelocity& ned_mps, const std::string& profile);
+  void Change(const contracts::WindVelocity& ned_mps, const std::string& profile, bool gradual = false);
   void UpdateWind();
   void Control(const contracts::VelocityCommand& command);
   void ReportFaults();
@@ -194,6 +195,7 @@ class MultirotorRuntime final : public contracts::CameraDroneRuntime {
   std::string wind_profile_;
   runtime::GustProfile gusts_{};
   std::int64_t wind_start_tick_{};
+  std::optional<contracts::WindVelocity> previous_wind_;
   Vector3 wind_estimate_mps_;
   bool landed_{};
   Pilot pilot_;

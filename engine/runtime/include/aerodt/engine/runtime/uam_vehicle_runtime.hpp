@@ -84,6 +84,8 @@ class UamVehicleRuntime final {
   [[nodiscard]] const UamRuntimeConfig& Config() const noexcept;
   // Flight-room input between ticks. A station-driven flight owns its own wind.
   void SetWind(const foundation::math::Vector3& velocity_ned_mps);
+  // Explicit in-flight pilot input, independent of the immutable station.
+  void OverrideWind(const foundation::math::Vector3& velocity_ned_mps);
   [[nodiscard]] const simulation::aerodynamics::AerodynamicEnvironment& Environment() const noexcept {
     return physics_.Environment();
   }
@@ -115,6 +117,7 @@ class UamVehicleRuntime final {
   [[nodiscard]] simulation::control::simple_flight::MixerFeedback ActuatorFeedback() const;
 
   UamRuntimeConfig config_;
+  std::optional<foundation::math::Vector3> wind_override_;
   simulation::fast_physics::FastPhysicsEngine physics_;
   simulation::control::simple_flight::SimpleFlightMixer mixer_;
   simulation::control::simple_flight::MultirotorCascadeController

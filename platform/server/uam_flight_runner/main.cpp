@@ -247,12 +247,19 @@ int main(int argc, char** argv) {
     config.front_tilt_control.report_wing_lift = options.trace_control;
     config.report_rotor_vectors = false;
     config.flight_weather = options.flight_weather;
-    if (argc > 1) {
-      if (argc != 3 || std::string_view(argv[1]) != "--wind-profile" || !options.flight_weather)
+    int arg = 1;
+    if (arg < argc && std::string_view(argv[arg]) == "--wind-profile") {
+      if (arg + 1 >= argc || !options.flight_weather)
         throw std::invalid_argument("--wind-profile needs departure weather and a profile name");
       const auto profile = aerodt::engine::runtime::GustProfileNamed(argv[2]);
       if (!profile) throw std::invalid_argument("unknown wind profile");
       config.wind_profile = *profile;
+      arg += 2;
+    }
+    if (arg < argc) {
+      if (arg + 2 != argc || std::string_view(argv[arg]) != "--wind-changes")
+        throw std::invalid_argument("unknown flight option");
+      config.wind_program = aerodt::engine::runtime::WindProgram::Decode(argv[arg + 1]);
     }
     if (options.smooth_flight) config.initial_position_ned_m.z = -config.body_ground_clearance_m;
     if (options.step_seconds > 0.0) config.step = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -262,8 +269,9 @@ int main(int argc, char** argv) {
     if (options.flight_weather) {
       std::cout << "weather_v1 " << std::setprecision(14)
                 << runtime.Environment().air_density_kgpm3 << '\n';
-      if (argc > 1) std::cout << "wind_profile " << argv[2] << '\n';
+      if (arg > 1) std::cout << "wind_profile " << argv[2] << '\n';
     }
+    if (runtime.Config().wind_program) std::cout << "wind_changes_v1\n";
     FlatGroundContactModel flat_ground({
         .ground_plane_down_m = 0.0,
         .body_ground_clearance_m = runtime.Config().body_ground_clearance_m,
@@ -303,6 +311,10 @@ int main(int argc, char** argv) {
     WriteState(state, origin_ned_m, 0.0, 0.0, runtime.IsGrounded(), pilot.WaypointIndex());
     double maximum_tilt_deg = 0.0;
     while (!pilot.IsComplete() && state.time.elapsed < timeout) {
+      if (const auto& wind = runtime.Config().wind_program) {
+        const auto mean = wind->Mean(std::chrono::duration<double>(state.time.elapsed).count());
+        pilot.SetWind({mean[0], mean[1]});
+      }
       const auto command = pilot.Update(state, runtime.IsGrounded(), blend, maximum_tilt_deg);
       if (std::holds_alternative<std::monostate>(command.goal)) continue;
 #if defined(AERODT_AIRCRAFT_BINDING)

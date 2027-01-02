@@ -104,6 +104,7 @@ class RoutePilot final {
       const engine::contracts::VehicleState& state, bool grounded,
       double fixed_wing_blend, double observed_tilt_deg = 0.0);
   [[nodiscard]] std::size_t WaypointIndex() const noexcept { return index; }
+  void SetWind(const GroundVector& wind_mps) { options.wind_mps = wind_mps; }
   [[nodiscard]] bool IsComplete() const noexcept {
     return index >= options.waypoints.size();
   }

@@ -124,7 +124,9 @@ void PilotedFlight::ChangeWind(const Json& setting) {
   const bool profiled = both && setting.Size() == 3 && profile != nullptr && profile->IsText() &&
                         std::find(known.begin(), known.end(), profile->AsText()) != known.end();
   if (!profiled && !(both && setting.Size() == 2)) throw std::invalid_argument("풍향과 풍속을 함께 지정하세요.");
-  if (profiled) {
+  if (profile_.practice && !known.empty()) {
+    aircraft_->TransitionWind(WindFrom(setting), profiled ? profile->AsText() : "steady");
+  } else if (profiled) {
     aircraft_->ChangeWind(WindFrom(setting), profile->AsText());
   } else {
     aircraft_->SetWind(WindFrom(setting));

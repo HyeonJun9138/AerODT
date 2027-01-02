@@ -17,7 +17,7 @@ from engine.simulation.control.simple_flight.multirotor_controller import Multir
 from .plant import MultirotorPlant
 
 _native = native.load("multirotor_runtime")
-WIND_PROFILES = ("steady", "gust", "veer")
+WIND_PROFILES = ("steady", "gust", "veer", "natural")
 
 
 class MultirotorRuntime(_native.MultirotorRuntime):

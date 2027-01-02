@@ -9,9 +9,9 @@ export const WIND_STRENGTHS=Object.freeze([['calm',0,'무풍','Calm'],['light',3
 export const WIND_FROM=Object.freeze([[0,'북풍','North'],[45,'북동풍','Northeast'],[90,'동풍','East'],[135,'남동풍','Southeast'],
   [180,'남풍','South'],[225,'남서풍','Southwest'],[270,'서풍','West'],[315,'북서풍','Northwest']].map(Object.freeze));
 // The departure controls shared by hand-flown air taxis and planned flights.
-export const FLIGHT_WIND_PROFILES=Object.freeze(['steady','gust','veer']);
+export const FLIGHT_WIND_PROFILES=Object.freeze(['steady','gust','veer','natural']);
 export const WIND_KINDS=Object.freeze([['steady','일정풍','Steady wind'],['gust','돌풍','Gusts'],['veer','풍향 변화와 상하 돌풍','Veering & vertical gusts'],
-  ['turbulence','난류','Turbulence']].map(Object.freeze));
+  ['natural','자연풍','Natural wind'],['turbulence','난류','Turbulence']].map(Object.freeze));
 const INTENSITIES=[['light','약한 난류','Light turbulence'],['moderate','보통 난류','Moderate turbulence'],['severe','강한 난류','Severe turbulence']];
 // Until somebody chooses: an air taxi leaves in still air, a small drone in the light wind of its field.
 export const START_WIND=Object.freeze({aam:0,drone:3,from:270});
@@ -84,9 +84,12 @@ export function windRow({document,language='ko',id=name=>'wind-'+name,max=15,kin
   // The four strengths and the eight directions are the choice; the numbers wait folded under them.
   const exactRow=el('details',{class:'wind-setting__exact'},word(el('summary',{}),'숫자로 입력','Exact numbers'),el('div',{class:'wind-setting__line'},speedBox,bearingBox));
   const line=el('div',{class:'wind-setting__line'},from),note=el('span',{class:'wind-setting__why'});
-  const row=el('div',{class:'wind-setting','data-wind':'','data-language':'keep'},word(el('span',{class:'scene-row-label'}),'바람','Wind'),
+  const speedLabel=word(el('span',{class:'scene-row-label wind-setting__live'}),'풍속','Speed');
+  const directionLabel=word(el('label',{class:'scene-row-label wind-setting__live',for:id('from')}),'풍향','From');
+  const profileLabel=word(el('label',{class:'scene-row-label wind-setting__live',for:id('kind')}),'변화','Pattern');
+  const row=el('div',{class:'wind-setting','data-wind':'','data-language':'keep'},word(el('span',{class:'scene-row-label wind-setting__title'}),'바람','Wind'),speedLabel,
     word(el('div',{class:'adt-seg',role:'group'},...strengths),'풍속','Wind speed','aria-label'),
-    line,note,
+    directionLabel,line,note,kind?profileLabel:null,
     kind?el('div',{class:'wind-setting__line'},kind,force):null,exactRow);
   function paint(next=shown,{held=false,why='',limit=max}=state){
     shown=next;state={held,why,limit};speed.max=String(limit);

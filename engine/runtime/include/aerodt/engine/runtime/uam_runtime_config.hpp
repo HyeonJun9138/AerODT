@@ -81,6 +81,7 @@ struct UamRuntimeConfig {
   std::vector<std::string> actuator_order;
   std::optional<simulation::aerodynamics::FlightWeather> flight_weather;
   GustProfile wind_profile{GustProfile::kSteady};  // varies only the wind of the departure station
+  std::optional<WindProgram> wind_program;
   // False where nobody reads the force and torque vectors of single rotors: they are then only good for their sum.
   bool report_rotor_vectors{true};
 };

@@ -147,6 +147,7 @@ AERODT_PYTHON_BINDING(vdt_route_runner, "stopping") {
         const mission::RouteCommand command = pilot.Command(SampleOf(s, up));
         return std::tuple(command.north_mps, command.east_mps, command.climb_mps, command.yaw_dps);
       }, py::arg("s"), py::arg("up"))
+      .def("set_wind_program", &VdtRoutePilot::SetWindProgram)
       .def("complete", &VdtRoutePilot::Complete)
       .def("reached", &VdtRoutePilot::Reached)
       .def_property_readonly("index", &VdtRoutePilot::Index)

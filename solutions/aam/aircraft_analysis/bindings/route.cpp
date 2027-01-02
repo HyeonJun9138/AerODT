@@ -212,9 +212,11 @@ struct Rows {
   }
 }
 
-[[nodiscard]] py::dict Fly(const py::dict& plan, const py::dict& spec, const py::object& rate_hz) {
+[[nodiscard]] py::dict Fly(const py::dict& plan, const py::dict& spec, const py::object& rate_hz,
+                           const std::optional<std::string>& wind_wire) {
   const double rate = RateFrom(rate_hz);
-  const RoutePlan route = RouteFrom(plan);
+  RoutePlan route = RouteFrom(plan);
+  if (wind_wire) route.wind_program = aerodt::engine::runtime::WindProgram::Decode(*wind_wire);
   const ElectricDesign design = python::ReadDesign(spec);
   const RouteFlight flight = [&] {
     const py::gil_scoped_release unlocked;
@@ -278,5 +280,6 @@ AERODT_PYTHON_BINDING(route, "design", "flight_simulation") {
       "estimate", &Estimate, py::arg("plan"), py::arg("spec"),
       "The plan with the times and the energy of a quick look, for a preview while it is edited. It is changed in place.");
   module.def("fly", &Fly, py::arg("plan"), py::arg("spec"), py::arg("rate_hz") = simulation::kDefaultRateHz,
+             py::kw_only(), py::arg("wind_wire") = py::none(),
              "The flight as {schema_version, states, plan, summary}. The plan is timed again in place.");
 }

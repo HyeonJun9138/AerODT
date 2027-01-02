@@ -3,6 +3,7 @@
 #include "selected_vehicle_config.hpp"
 #include "aerodt/engine/simulation/control/simple_flight/manual_vertical_controller.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -29,6 +30,8 @@ struct Manual {
  };
  std::vector<Deck> decks;double terrain_down{};
  std::unique_ptr<runtime::UamVehicleRuntime> vehicle;
+ using Wind = std::array<double, 3>;
+ std::optional<Wind> last_wind, next_wind;
  SurfaceTelemetry surfaces;
  ActuatorTelemetry actuators;
  static constexpr double goal_lead=5;       // m/s, a little more than the goal is ahead while the aircraft brakes as asked (4.3)
@@ -149,6 +152,17 @@ struct Manual {
  void advance(const double* input,int steps){
   if(failed)throw std::runtime_error("reset required");
   for(int n=0;n<steps;n++){
+   // One input packet can cover up to 25 physics ticks. Carry its wind
+   // continuously to the last tick without changing the control sample rate.
+   if(next_wind){
+    auto wind=*next_wind;
+    if(last_wind&&n+1<steps){
+     const double part=double(n+1)/steps;
+     for(size_t i=0;i<wind.size();++i)wind[i]=(*last_wind)[i]+(wind[i]-(*last_wind)[i])*part;
+    }
+    vehicle->OverrideWind({wind[0],wind[1],wind[2]});
+    if(n+1==steps){last_wind=wind;next_wind.reset();}
+   }
    const auto&s=vehicle->State();const auto&q=s.orientation_body_to_ned;
    const double roll=std::atan2(2*(q.w*q.x+q.y*q.z),1-2*(q.x*q.x+q.y*q.y));
    const double pitch=std::asin(std::clamp(2*(q.w*q.y-q.z*q.x),-1.,1.));
@@ -314,11 +328,25 @@ API void* aerodt_manual_create_weather_v1(double yaw, const double* weather, int
 }
 API void* aerodt_manual_create(double yaw){try{if(!std::isfinite(yaw))throw std::invalid_argument("yaw");return new Manual(yaw);}catch(const std::exception&e){failure=e.what();return nullptr;}}
 API int aerodt_manual_step_v2(void*h,const double*in,int steps,double*out){try{if(!h||!in||!out||steps<0||steps>25)throw std::invalid_argument("invalid step");for(int i=0;i<5;i++)if(!std::isfinite(in[i]))throw std::invalid_argument("nonfinite input");if(in[0]<0||in[0]>1||std::abs(in[1])>1||std::abs(in[2])>1||(in[3]!=0&&in[3]!=1)||std::abs(in[4])>1)throw std::invalid_argument("input range");auto&m=*static_cast<Manual*>(h);m.advance(in,steps);m.snapshot(out);return 1;}catch(const std::exception&e){failure=e.what();return 0;}}
+API int aerodt_manual_override_wind_v1(void* handle, double north, double east, double down) {
+  try {
+    if (!handle || !std::isfinite(north) || !std::isfinite(east) || !std::isfinite(down))
+      throw std::invalid_argument("invalid manual wind");
+    static_cast<Manual*>(handle)->next_wind = Manual::Wind{north, east, down};
+    return 1;
+  } catch (const std::exception& e) {
+    failure = e.what();
+    return 0;
+  }
+}
 API int aerodt_manual_set_wind_v1(void* handle, double north, double east, double down) {
   try {
     if (!handle || !std::isfinite(north) || !std::isfinite(east) || !std::isfinite(down))
       throw std::invalid_argument("invalid manual wind");
-    static_cast<Manual*>(handle)->vehicle->SetWind({north, east, down});
+    auto& manual = *static_cast<Manual*>(handle);
+    manual.vehicle->SetWind({north, east, down});
+    manual.last_wind = Manual::Wind{north, east, down};
+    manual.next_wind.reset();
     return 1;
   } catch (const std::exception& e) {
     failure = e.what();

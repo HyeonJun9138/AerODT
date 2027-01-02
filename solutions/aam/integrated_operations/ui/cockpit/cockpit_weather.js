@@ -19,17 +19,20 @@ function precipitation(sample,condition){
 const decimal=n=>finite(n)?n.toFixed(1):'—';
 const distance=m=>finite(m)&&m>0?m:null;
 
-export function cockpitWeather(format,{atmosphere,plan,clock,heading}){
+export function cockpitWeather(format,{atmosphere,plan,clock,heading,wind}){
   if(!format)return null;
   const {presets,validate,station}=format;
   const running=['playing','paused','finished'].includes(clock?.state);
   const saved=validate(plan?plan.request?.flight_weather??plan.flight_weather:running?clock.flight_weather:null);
   const light=atmosphere?.active?atmosphere.parameters:null;
   const scene=presets[light?.look?.weather];
+  const actual=Array.isArray(wind)&&wind.length===3&&wind.every(finite)?
+    {...saved,wind_north_mps:wind[0],wind_east_mps:wind[1]}:null;
   return {
     // Without a sample the air the sky is drawn with: the weather's own, at the amount chosen for it.
-    station:saved??validate(station?.(light?.look)??light?.look?.station)??validate(scene?.station),
-    applied:!!saved,heading:finite(heading)?heading:null,condition:scene?.label,
+    station:actual??saved??validate(station?.(light?.look)??light?.look?.station)??validate(scene?.station),
+    ...(actual?{source:'비행 중 바람'}:{}),
+    applied:!!(actual||saved),heading:finite(heading)?heading:null,condition:scene?.label,
     visibility:distance(light?.haze?.visibility),base:distance(light?.cloud?.base),
   };
 }

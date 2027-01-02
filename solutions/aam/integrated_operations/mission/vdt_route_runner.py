@@ -72,11 +72,11 @@ class VdtRoutePilot(_native.VdtRoutePilot):
                          wind_ned_mps=runtime.base_wind, initial_yaw=initial_yaw, landing_yaw=landing_yaw, stopping=stopping)
 
 
-def open_runtime(weather, initial_yaw, wind_profile="steady"):
+def open_runtime(weather, initial_yaw, wind_profile="steady", wind_wire=None):
     """The VDT KP-2A the single-flight tier names, with the station's wind."""
     from communication.python.vdt_control import VdtSimpleFlight
     from engine.dynamics import resolve_flight
-    from engine.runtime.vdt_kp2 import Kp2Runtime
+    from engine.runtime.vdt_kp2 import Kp2Runtime, WindProgram
 
     selected = resolve_flight("vdt", VDT_MODEL)
     if selected.engine != "vdt_jsbsim" or selected.controller != "aerodt_vdt":
@@ -84,7 +84,9 @@ def open_runtime(weather, initial_yaw, wind_profile="steady"):
     wind = (0.0, 0.0, 0.0)
     if weather is not None:
         wind = (weather["wind_north_mps"], weather["wind_east_mps"], 0.0)
-    runtime = Kp2Runtime(VDT_MODEL, VdtSimpleFlight, heading_deg=initial_yaw, wind_ned_mps=wind, wind_profile=wind_profile)
+    field = WindProgram.field(wind_wire) if wind_wire else None
+    runtime = Kp2Runtime(VDT_MODEL, VdtSimpleFlight, heading_deg=initial_yaw, wind_ned_mps=wind, wind_profile=wind_profile,
+                         wind_field=field)
     if weather is not None:
         runtime.fdm["atmosphere/delta-T"] = (weather["temperature_c"] - 15.0) * 1.8
         runtime.fdm["atmosphere/P-sl-psf"] = weather["pressure_hpa"] * 100.0 / 47.880258889
@@ -96,15 +98,20 @@ def fly(options, out):
     from solutions.aam.aircraft_analysis.vehicle_twin.stopping import stopping_table
 
     profile = options.get("wind_profile", "steady")
-    runtime, selected = open_runtime(options["weather"], options["initial_yaw"], profile)
+    wire = options.get("wind_wire")
+    runtime, selected = open_runtime(options["weather"], options["initial_yaw"], profile, wire)
     try:
         if options["weather"] is not None:
             out.write(f"weather_v1 {runtime.fdm['atmosphere/rho-slugs_ft3'] * 515.3788184:.14g}\n")
             if profile != "steady":
                 out.write(f"wind_profile {profile}\n")
+        if wire:
+            out.write("wind_changes_v1\n")
         runtime.start_sl_m = runtime.fdm["position/h-sl-ft"] * FT
         pilot = VdtRoutePilot(runtime, options["waypoints"], initial_yaw=options["initial_yaw"],
                               landing_yaw=options["landing_yaw"], stopping=stopping_table(VDT_MODEL, "auto"))
+        if wire:
+            pilot.set_wind_program(wire)
         mass = runtime.model.mass
 
         def sample(s):
@@ -139,10 +146,16 @@ def main():
     os.environ["JSBSIM_DEBUG"] = "0"
     try:
         options = read_options(sys.stdin)
-        if len(sys.argv) > 1:
-            if len(sys.argv) != 3 or sys.argv[1] != "--wind-profile" or options["weather"] is None:
+        args = sys.argv[1:]
+        if args[:1] == ["--wind-profile"]:
+            if len(args) < 2 or options["weather"] is None:
                 raise ValueError("--wind-profile needs departure weather and a profile name")
-            options["wind_profile"] = sys.argv[2]
+            options["wind_profile"] = args[1]
+            args = args[2:]
+        if args:
+            if len(args) != 2 or args[0] != "--wind-changes":
+                raise ValueError("unknown flight option")
+            options["wind_wire"] = args[1]
         return fly(options, sys.stdout)
     except Exception as error:  # the engine reads a single error line, as from the C++ runner
         sys.stdout.write(f"error {type(error).__name__}: {error}\n")

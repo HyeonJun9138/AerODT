@@ -688,12 +688,14 @@ const manualFlight=new ManualFlightSession({
   // One airframe of the running day is drawn by the day itself -- the pose goes
   // to the server and comes back with the fleet. Drawing the single-flight
   // preview as well would put two of the same aircraft in the same place.
-  onSample:sample=>{manualFlight.sample=sample;holdingBayLayer()?.update();if(manualFlight.twin){liveGlobe?.entityScene?.setManualSample(`scenario:${manualFlight.twin}`,sample,manualFlight.plan);return;}liveGlobe?.moveFlight(sample);planPanel.acceptManualSample(sample);},
+  onSample:sample=>{manualFlight.sample=sample;holdingBayLayer()?.update();if(manualFlight.twin){liveGlobe?.entityScene?.setManualSample(`scenario:${manualFlight.twin}`,sample,manualFlight.plan);return;}showFlightWind(sample);liveGlobe?.moveFlight(sample);planPanel.acceptManualSample(sample);},
   onTelemetry:sample=>!manualFlight.twin&&replayPresentation?.update({plan:planPanel.plan,run:{run_id:manualFlight.run_id??'manual'},sample}),
  onReady:async()=>{
    const requireMap=()=>{if(liveGlobe?.contextLost)throw new Error('3D 지도 연결이 끊겼습니다. 다시 시도하면 페이지를 새로고침합니다.');};
    requireMap();
    manualFleetActive=Boolean(manualFlight.twin);
+   if(!manualFleetActive&&manualFlight.capabilities.includes('wind_v1'))
+     flightWeather?.setSingle(planPanel.plan,{manual:true,apply:input=>manualFlight.changeWind(input)});
    manualScenarioWasOpen=Boolean(scenarioControl.isOpen&&!scenarioControl.minimised);
    if(manualScenarioWasOpen)scenarioControl.setMinimised(true);
    manualWorkspaceTask=mainWorkspace.active?.node??null;
@@ -1001,8 +1003,21 @@ function groundAt(longitude,latitude){
 }
 let planPanel=createPanel(PlanPanel,{api:planApi,setTimer:step=>pictures.request(step),clearTimer:id=>pictures.cancel(id),groundAt:at=>groundAt(at?.longitude,at?.latitude),departure,onManual:args=>manualFlight.start(args),onManualStop:()=>manualFlight.stop(false),onDismiss:()=>singleFlightBar?.actions.back(),onRecords:()=>openRecords(),twinBusy:()=>scenarioControl.isOpen?'다중 운용 종료 뒤 새 비행과 기록 재생 가능':null,notify:(status,message)=>notify(`plan:${message}`,status,message),
   isReplay:()=>flightCameFrom==='flight_records',
-  onPlan:plan=>{liveGlobe?.showFlightPlan(plan);if(!plan)liveGlobe?.clearHover();flightWeather?.setSingle(plan);syncReplayDisplay(planPanel,plan);if(!plan)replayPresentation?.update(null);},
-  onSample:sample=>{liveGlobe?.moveFlight(sample);replayPresentation?.update({plan:planPanel.plan,run:planPanel.run,sample});},
+  onPlan:(plan,{retimed=false}={})=>{
+    if(retimed)liveGlobe?.retimeFlight(plan);
+    else{
+      liveGlobe?.showFlightPlan(plan);if(!plan)liveGlobe?.clearHover();
+      const canChange=plan&&planPanel.prepared?.plan_id&&planPanel.controlMode==='autopilot'&&
+        planPanel.run?.summary?.engine!=='kinematic';
+      flightWeather?.setSingle(plan,canChange?{apply:async input=>{
+        const accepted=await planPanel.changeWind(input);
+        keepPlannedFlight(plan.request,plan.aircraft);
+        return accepted;
+      }}:null);
+    }
+    syncReplayDisplay(planPanel,plan);if(!plan)replayPresentation?.update(null);
+  },
+  onSample:sample=>{showFlightWind(sample);liveGlobe?.moveFlight(sample);replayPresentation?.update({plan:planPanel.plan,run:planPanel.run,sample});},
   onFollow:(sample,options)=>{if(sample)liveGlobe?.followFlight(sample,options);else liveGlobe?.releaseFlight();},
   // The designed heights are stood on the terrain and the decks the map has,
   // so the flight follows the route exactly as it was drawn.
@@ -1400,6 +1415,14 @@ weatherButton.onclick=()=>operationsWatch?operationsWatch.openWeather():mapWeath
 // The card of wind and weather over a flight on the map, in the corner it has in a flight room: the wind the flight
 // flies in (flight_weather.js air) and the sky it is drawn with. 실시간 모니터링 has its own, of the observed weather.
 const weatherCard=weatherReadout(document,()=>mapWeather.open());
+let nextWindPaint=0;
+function showFlightWind(sample){
+  const wind=flightWeather?.sample(sample);
+  if(!wind||operationsWatch)return;
+  liveGlobe?.sceneAtmosphere?.flightWind(...wind.vector);
+  const now=performance.now();
+  if(now>=nextWindPaint){nextWindPaint=now+250;paintWeatherCard();}
+}
 weatherCard.button.id='flight-weather-card';weatherCard.button.hidden=true;document.body.append(weatherCard.button);
 function paintWeatherCard(){
   const wind=operationsWatch||!operationsMap.active?null:flightWeather.air(),node=weatherCard.button;
@@ -1407,7 +1430,8 @@ function paintWeatherCard(){
   if(!wind)return;
   const look=sceneLookControl.value,language=document.documentElement.lang==='en'?'en':'ko',{time,weather}=mapSceneChoices;
   const sky=[time[look.time],weather[look.weather]].map(item=>interiorText(item.label)).join(', ');
-  const source=flightWeather.previewing?(language==='en'?'Scene only':'화면과 소리'):(language==='en'?'Applied to flight':'비행에 적용');
+  const source=wind.ned_mps?(language==='en'?'Flight wind':'비행 중 바람'):
+    flightWeather.previewing?(language==='en'?'Scene only':'화면과 소리'):(language==='en'?'Applied to flight':'비행에 적용');
   weatherCard.update(wind,skyReadout(look,sky,language),source,language);
 }
 sceneLookControl.watch(paintWeatherCard);

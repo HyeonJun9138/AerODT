@@ -128,7 +128,7 @@ export class MissionRules {
 // The request a planned flight is asked with. It always says its own weather, also when that is none.
 export function planRequest({craft, from, to, control, passengers}, weather, kind = 'steady') {
   return {visual_asset_id: craft.plan, from_vertiport: portId(from.id), to_vertiport: portId(to.id), passengers, flight_weather: weather,
-    ...(weather && kind !== 'steady' && control === 'auto' ? {wind_profile: kind} : {}),
+    ...(weather && kind !== 'steady' ? {wind_profile: kind} : {}),
     ...(control === 'manual' ? {control_mode: 'manual'} : {})};
 }
 export const portId = place => String(place).replace(/^vertiport_/, '').toUpperCase();

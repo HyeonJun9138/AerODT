@@ -735,7 +735,7 @@ def test_the_volocity_practice_flies_in_the_fields_wind_and_its_gusts(tmp_path):
     from solutions.aam.flight_simulation.mission.aam_practice import AamPractice, practice_models
 
     model = next(m for m in practice_models(ROOT) if m["id"] == "volocity")
-    assert model["wind_profiles"] == ["steady", "gust", "veer"] and model["energy_estimated"] is False
+    assert model["wind_profiles"] == ["steady", "gust", "veer", "natural"] and model["energy_estimated"] is False
     assert model["practice_note"] and "·" not in model["practice_note"] + model["purpose"]
     runtime = AamPractice("volocity", heading_deg=0., root=ROOT, wind_ned_mps=wind_ned({"speed_mps": 9, "from_deg": 270}),
                           wind_profile="gust")
@@ -758,7 +758,8 @@ def test_the_volocity_practice_flies_in_the_fields_wind_and_its_gusts(tmp_path):
         assert math.hypot(fast["north_mps"], fast["east_mps"]) > 20.
         flight.clear_input()
         flight.action("wind", {"speed_mps": 6, "from_deg": 90, "profile": "veer"})
-        assert runtime.wind_profile == "veer" and flight.snapshot()["wind"]["from_deg"] == pytest.approx(90.)
+        assert runtime.wind_profile == "veer" and flight.snapshot()["wind_target"]["from_deg"] == pytest.approx(90.)
+        assert flight.snapshot()["wind"]["from_deg"] == pytest.approx(270.)
         with pytest.raises(ValueError):
             flight.action("wind", {"speed_mps": 6, "from_deg": 90, "profile": "turbulence"})
         advance(20)
@@ -827,7 +828,7 @@ def test_corrupt_optional_visual_is_skipped_without_losing_other_practice_aircra
 def test_practice_wind_changes_physics_and_reports_gust_separately(model_id):
     from solutions.aam.flight_simulation.mission.aam_practice import AamPractice, practice_models
     model = next(m for m in practice_models(ROOT) if m["id"] == model_id)
-    assert model["wind_profiles"] == ["steady", "gust", "veer"]
+    assert model["wind_profiles"] == ["steady", "gust", "veer", "natural"]
 
     def fly(speed):
         aircraft = AamPractice(model_id, heading_deg=0., root=ROOT)
@@ -844,7 +845,22 @@ def test_practice_wind_changes_physics_and_reports_gust_separately(model_id):
             assert peak["wind_target"]["speed_mps"] == pytest.approx(speed)
             assert peak["wind"]["ned_mps"] == pytest.approx((0., 1.5 * speed, 0.), abs=1e-6)
             flight.action("wind", {"speed_mps": 0, "from_deg": 90, "profile": "steady"})
-            assert flight.step(.04)["wind"]["speed_mps"] == 0
+            assert flight.snapshot()["wind_target"]["speed_mps"] == 0
+            fade = [flight.step(.04)["wind"]["speed_mps"] for _ in range(130)]
+            assert fade[0] == pytest.approx(1.5 * speed, abs=.01)
+            assert fade[62] == pytest.approx(.75 * speed, abs=.12)
+            assert fade[-1] == 0
+            assert all(0 <= a - b < .08 for a, b in zip(fade, fade[1:]))
+            if speed:
+                flight.action("wind", {"speed_mps": speed, "from_deg": 315, "profile": "natural"})
+                for _ in range(45):
+                    north, east, down = flight.step(.04)["wind"]["ned_mps"]
+                assert north < 0 < east and down != 0.
+                flight.action("wind", {"speed_mps": speed, "from_deg": 135, "profile": "steady"})
+                assert math.dist(flight.step(.04)["wind"]["ned_mps"], (north, east, down)) < .03
+                for _ in range(130):
+                    reversed_wind = flight.step(.04)["wind"]["ned_mps"]
+                assert reversed_wind[0] > 0 > reversed_wind[1]
             return peak
         finally:
             flight.close()

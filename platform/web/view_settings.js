@@ -26,7 +26,7 @@ const GROUPS=Object.freeze({
     aircraft:[true,flag],labels:[true,flag],status:[true,flag],paths:[true,flag],passengers:[true,flag],places:[true,flag],airspace:[false,flag]},
   names:{percent:[null,within(80,200)]},
   panes:{metrics:[null,flag],mapInset:[null,flag],conditions:[null,flag]},
-  wind:{speed:[null,within(0,15)],from:[null,within(0,360)],randomFrom:[false,flag],kind:[null,among('steady','gust','veer','turbulence')]},
+  wind:{speed:[null,within(0,15)],from:[null,within(0,360)],randomFrom:[false,flag],kind:[null,among('steady','gust','veer','natural','turbulence')]},
 });
 export const VIEW_START=Object.freeze(Object.fromEntries(Object.entries(GROUPS).map(([group,fields])=>
   [group,Object.freeze(Object.fromEntries(Object.entries(fields).map(([name,[start]])=>[name,start])))])));

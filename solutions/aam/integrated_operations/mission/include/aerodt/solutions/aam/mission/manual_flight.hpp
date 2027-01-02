@@ -17,6 +17,7 @@
 
 #include "aerodt/communication/python/manual_runtime.hpp"
 #include "aerodt/engine/contracts/pilot_vehicle.hpp"
+#include "aerodt/engine/runtime/gust_profile.hpp"
 #include "aerodt/foundation/records/json.hpp"
 #include "aerodt/foundation/records/number.hpp"
 #include "aerodt/models/flight_mode.hpp"
@@ -53,6 +54,7 @@ struct CockpitPlan {
 // What the page sees of a flight after a step. A step, and a request that changes something, make a new one.
 struct CockpitSample {
   double time_s{};  // flown and spent on the stand
+  std::optional<std::array<double, 3>> wind_ned_mps;
   AircraftMotion motion;
   double pitch_deg{};
   double roll_deg{};
@@ -111,6 +113,7 @@ class ManualFlight {
   // Flies on for so many ticks of 4 ms with this stick, or with what the hold or the autopilot make of it. While people or a
   // cable are outside the stick is dead.
   std::shared_ptr<CockpitSample> Step(const PilotInput& pilot, int ticks);
+  void ChangeWind(double north, double east, const std::string& profile);
   // Lets a procedure on the stand go on by the time of the server, without moving the aircraft. Commands and frames of a page
   // may stop while it is hidden; ground crew and an attached charger must not stop with them. The pose and the state of the
   // controls do stop, also while the input of the pilot is paused. Null when no procedure goes on.
@@ -161,6 +164,8 @@ class ManualFlight {
   std::shared_ptr<ManualGround> ground_;
   TerrainHeight terrain_;
   ManualAutopilot autopilot_;
+  std::optional<engine::runtime::WindProgram> wind_;
+  std::optional<std::array<double, 3>> applied_wind_;
   ManualHold hold_;
 
   std::string run_id_;
