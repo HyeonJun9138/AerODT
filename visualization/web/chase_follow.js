@@ -134,6 +134,15 @@ function besideAircraft(c, fovy, across, below) {
   const cos=Math.sqrt(1-sin*sin);
   return {x:sin*(c.x*sin-c.y*cos),y:sin*(c.y*sin+c.x*cos),z:0};
 }
+// The camera stays on an orbit about the hull. Only its line of sight changes to make room for panels.
+// Resolve the lateral offset first, then measure vertical framing in that same plane.
+export function aircraftFraming(c, fovy, across, down) {
+  const side = across ? besideAircraft(c, fovy, across, down) : NOWHERE;
+  const along = side === NOWHERE ? c : {x: c.x - side.x, y: c.y - side.y, z: c.z};
+  const lift = down ? lookLift(along, fovy, down) : 0;
+  return {side, lift};
+}
+
 // The height above the aircraft of the point that a camera at `offset` sees `tilt` radians over it.
 export function liftFor(offset, tilt) {
   const range = Math.hypot(offset.x, offset.y, offset.z), elevation = Math.atan2(offset.z, Math.hypot(offset.x, offset.y));
@@ -178,7 +187,7 @@ export class ChaseFollow {
     this.reset();
   }
   // A new follow: the spring starts from the heading then and, in the heading style, the camera eases in behind.
-  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.aside = null; this.origin = null; this.settle = null; this.leapt = false; this.across = 0; this.shift = NOWHERE;}
+  reset() {this.spring.reset(); this.key = null; this.at = null; this.heading = NaN; this.lift = 0; this.aside = null; this.origin = null; this.settle = null; this.leapt = false; this.across = this.down = 0; this.shift = NOWHERE;}
   // The aircraft is at another time of its flight than a moment ago (a day played from elsewhere, a slider): that is no
   // turn to follow. The view goes round with it in that very frame and keeps its place.
   leap() {this.leapt = true;}
@@ -220,13 +229,14 @@ export class ChaseFollow {
   // The move is over: the camera rides on from where it stands, looking `lift` metres over the aircraft at `origin`, with
   // nothing left to ease in. Where a hand has stopped it on the way, it looks `aside` (metres east, north and up) past
   // that as well, and the aircraft glides to its place in the picture from there.
-  take({key, now, origin, lift = 0, aside = null}) {
+  take({key, now, origin, lift = 0, aside = null, across = 0, down, side = NOWHERE}) {
     if (key !== this.key) {this.reset(); this.key = key;}
     this.heading = this.spring.value; this.at = now; this.settle = null;
     this.lift = lift; this.origin = {x: origin.x, y: origin.y, z: origin.z};
     this.aside = aside && Math.hypot(aside.x, aside.y, aside.z) > 1e-3 ? {from: {...aside}, now: {...aside}, began: now} : null;
-    this.shift = this.aside?.now ?? NOWHERE;
-    this.across = 0;
+    this.shift = this.aside?.now ?? side;
+    this.across = across;
+    this.down = down ?? (lift ? null : 0);
   }
   // How far the camera's frame stands above the aircraft: only while it is still the frame the last step set.
   liftAt(origin) {return this.lift && near(origin, this.origin) ? this.lift : 0;}
@@ -277,12 +287,13 @@ export class ChaseFollow {
     const goal = framing && Number.isFinite(across) ? across : 0;
     this.across += (goal-this.across)*-Math.expm1(-dt/.16);
     if(hold || Math.abs(goal-this.across)<1e-5)this.across=goal;
-    const side = this.across ? besideAircraft(c, fovy, this.across, down) : NOWHERE;
-    const want = down ? lookLift(side===NOWHERE?c:{x:c.x-side.x,y:c.y-side.y,z:c.z}, fovy, down) : 0;
-    let lift = hold ? 0 : dt > 0 ? from + (want - from) * -Math.expm1(-dt / s.lift_s) : from;
-    if (!want && Math.abs(lift) < 1e-3) lift = 0;
+    // Smooth changes of layout, never a change in the length or angle of the arm.
+    if (this.down === null || hold) this.down = down;
+    this.down += (down - this.down) * -Math.expm1(-dt / s.lift_s);
+    if (Math.abs(down - this.down) < 1e-5) this.down = down;
+    const {side, lift} = aircraftFraming(c, fovy, this.across, this.down);
     this.lift = lift;
-    const gone = !this.aside || held === NOWHERE || hold ? 1 : Math.min(1, Math.max(0, (now - this.aside.began) / (s.aside_s * 1000)));
+    const gone = !this.aside || (this.origin && held === NOWHERE) || hold ? 1 : Math.min(1, Math.max(0, (now - this.aside.began) / (s.aside_s * 1000)));
     const share = 1 - gone * gone * (3 - 2 * gone);
     let left = side;
     if (share > 0) {

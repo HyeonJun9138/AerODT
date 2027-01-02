@@ -227,24 +227,31 @@ export class AirframeLamps {
   constructor(C,slot=''){
     const eye=this.eye=new C.Cartesian4(),nose=this.nose=new C.Cartesian4(),top=this.top=new C.Cartesian4();
     const bank=this.bank=new C.Cartesian4(1,1,0,0);
-    const values={u_lampLift:()=>this.skid ? .15364 : 0,u_lampEye:()=>eye,u_lampNose:()=>nose,u_lampTop:()=>top,u_lampBank:()=>bank};
+    const hull=this.hull=new C.Cartesian4();
+    const values={u_wetHull:()=>hull,u_lampLift:()=>this.skid ? .15364 : 0,u_lampEye:()=>eye,u_lampNose:()=>nose,u_lampTop:()=>top,u_lampBank:()=>bank};
     this.uniforms=Object.fromEntries(Object.entries(values).map(([name,value])=>[name+slot,value]));
   }
   update(rig,camera,daylight,now=liveClock(),precipitation){
     const {eye,nose,top,projector}=this;
     this.projector=null;this.fading=false;
-    eye.w=nose.w=0;
+    eye.w=nose.w=this.hull.w=0;
     const model=rig?.model;
     const wet=Math.min(1,Math.max(0,(precipitation?.rain||0)+(precipitation?.snow||0)));
     if(!model?.ready||!model.show||model.isDestroyed?.()||!(daylight<.94||wet>0))return;
+    // The displayed model is mounted at wheel level. Use its camera-relative origin for
+    // wet pavement even on aircraft without lamps, and never the height in an old sample.
+    const m=model.modelMatrix,p=camera?.positionWC,scale=model.scale;
+    if(!m||!p)return;
+    const x=p.x-m[12],y=p.y-m[13],z=p.z-m[14],d2=x*x+y*y+z*z;
+    if(precipitation?.rain>0&&d2<675*675){
+      const radius=model.boundingSphere?.radius;
+      if(radius>0&&Number.isFinite(radius)){
+        this.hull.x=-x;this.hull.y=-y;this.hull.z=-z;this.hull.w=radius;
+      }
+    }
     const wheel=rig.gearSpec?.light?.on==='KP2A_gear_taxi_light_on';
     if(!wheel&&rig.gearSpec?.legs?.[0]?.piston!=='KP2A_SKID_gear')return;
-    const m=model.modelMatrix,p=camera?.positionWC,scale=model.scale;
-    if(!m||!p||!(scale>0))return;
-    // Subtract in double precision before uploading. A float ECEF camera
-    // position can miss the landing light by several lens diameters.
-    const x=p.x-m[12],y=p.y-m[13],z=p.z-m[14],d2=x*x+y*y+z*z;
-    if(!(d2<150*150))return;
+    if(!(scale>0&&d2<150*150))return;
     const t=Math.min(1,(150-Math.sqrt(d2))/64);
     const dark=Math.min(1,Math.max(0,(.94-daylight)*1.65));
     eye.x=(x*m[0]+y*m[1]+z*m[2])/scale;

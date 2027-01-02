@@ -1428,5 +1428,15 @@
       "The sign-in screen also moves on computers with system animations off and over remote access.",
       "Between sign-in, sign-up and password recovery the scene stays and only the form changes."
     ]
+  },
+  {
+    "ko": [
+      "비행체를 선택하면 패널을 제외한 화면 가운데로 한 번에 이동하고, 빠르게 돌려 봐도 기체 중심과 거리가 유지됩니다.",
+      "비가 올 때 젖은 바닥에 비친 기체가 이륙 후에도 바퀴에 붙어 늘어지던 현상을 줄였습니다."
+    ],
+    "en": [
+      "Selecting an aircraft now centres it in the space between panels in one move. A fast orbit keeps the aircraft centred at the same distance.",
+      "Reduced reflections that appeared to stretch from the wheels to wet pavement after liftoff."
+    ]
   }
 ]

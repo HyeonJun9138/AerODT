@@ -78,17 +78,32 @@ vec3 riverLight(vec3 view,vec3 normal,vec3 up,vec3 wind,float shallows,float pix
 // refined locally. A ray outside the frame has no sample: keep the sky the ground already mirrors
 // there. Open water has its own (water_surface.js), which looks much further.
 export const CITY_REFLECTION_GLSL=`
+uniform vec4 u_wetHull;   // wheel-level origin relative to the eye (world metres), drawn radius
+uniform vec4 u_wetHullB;
+// Only suppress a hit on the airborne model, never the paving or sky under its silhouette.
+// Measure clearance over the actual reflecting surface, including elevated decks.
+float pavingHull(vec3 source,vec3 paving,vec3 up,vec4 hull) {
+    if(hull.w<=0.)return 0.;
+    float clearance=dot(hull.xyz-paving,up);
+    vec3 offset=(source-hull.xyz)/hull.w;
+    return smoothstep(.08,1.2,clearance)*(1.-smoothstep(1.,1.44,dot(offset,offset)));
+}
 vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
     visibility=0.;
     vec3 r=reflect(normalize(ec),normal);
     vec4 origin=czm_projection*vec4(ec,1.);
     vec4 direction=czm_projection*vec4(r,0.);
-    float lo=3.,hi=0.,travel=8.;
+    // Resolve a nearby wheel before taking the long strides used for the skyline.
+    float pixel=2.*abs(ec.z)/max(1.,czm_viewport.w*czm_projection[1][1]);
+    float lo=0.,hi=0.,travel=clamp(10.*pixel,.35,8.);
+    // Once a pixel spans a quarter metre the march starts further out and needs fewer bisections.
+    float precisionM=clamp(pixel,.035,1.);
+    int steps=pixel<.25?20:16;
     // Past a few dozen metres only the tone of the sky is left (see below).
     float limit=190.;
     float margin=0.;
     vec2 hit=vec2(0.);
-    for(int i=0;i<20;i++){
+    for(int i=0;i<steps;i++){
         vec4 clip=origin+travel*direction;
         if(clip.w<=0.)break;
         vec2 uv=.5+.5*clip.xy/clip.w;
@@ -104,14 +119,24 @@ vec3 cityReflection(vec3 ec,vec3 normal,float rough,out float visibility) {
             hi=travel;
             hit=uv;
             margin=gap;
-            if(hi-lo<max(1.,hi*.012))break;
+            if(hi-lo<precisionM)break;
         }else lo=travel;
-        travel=hi>0.?.5*(lo+hi):min(limit,1.47*lo+10.);
+        travel=hi>0.?.5*(lo+hi):min(2.3*lo+.45,min(limit,1.47*lo+10.));
         if(travel==lo)break;
     }
     if(hi==0.)return vec3(0.);
     vec2 border=min(hit,1.-hit);
-    float confidence=smoothstep(0.,.043,min(border.x,border.y))*(1.-smoothstep(12.,65.,margin));
+    // At a depth discontinuity the visible object can be metres in FRONT of the
+    // reflected ray. Such a crossing used to pin its outline to the ground.
+    float tolerance=clamp(3.*pixel+.002*hi,.09,2.);
+    float confidence=smoothstep(0.,.043,min(border.x,border.y))*(1.-smoothstep(.35*tolerance,tolerance,margin));
+    if(u_wetHull.w>0.||u_wetHullB.w>0.){
+        vec3 paving=czm_inverseViewRotation*ec;
+        vec3 source=paving+czm_inverseViewRotation*(r*hi);
+        vec3 up=cross(u_east,u_north);
+        confidence*=1.-max(pavingHull(source,paving,up,u_wetHull),pavingHull(source,paving,up,u_wetHullB));
+    }
+    if(confidence<=0.)return vec3(0.);
     // Wet paving blurs an image more the further its light has come, so a
     // skyline across the street is not laid on the road as a cut-out.
     confidence*=1.-smoothstep(45.,190.,hi);

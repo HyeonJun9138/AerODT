@@ -15,6 +15,113 @@ const arrived = (w, style = 'heading') => {
   if (style === 'heading') {near(wrap(s.round - 180), 0, .3); near(s.up, 15, .3);}
 };
 
+// Project the hull through the same camera the frame presents, including the mouse glide.
+function pixels(w, at) {
+  const {above, across} = w.seen(at), focal = w.globe.viewer.canvas.clientHeight / (2 * Math.tan(w.camera.frustum.fovy / 2));
+  return [focal * Math.tan(across * Math.PI / 180), -focal * Math.tan(above * Math.PI / 180)];
+}
+function pickBesideCard(style, side, far = false) {
+  const w = rideWorld({style, heading: 35, eye: {x: 0, y: far ? -5000 : -70, z: 322}}), {globe} = w;
+  const item = w.add('UAM1', w.at);
+  globe.setFollowCover(36, 120, side / 900);
+  w.as(() => globe.select('UAM1', {focus: true}));
+  for (let i = 0; globe.approach && i < 400; i++) w.frame();
+  assert.ok(globe.tracking);
+  return {w, item};
+}
+
+test('the last picture of a fleet pick already centres the hull between the open panels', () => {
+  for (const style of ['heading', 'free']) for (const side of [-372, 340]) for (const far of [false, true]) {
+    const {w, item} = pickBesideCard(style, side, far);
+    const start = pixels(w, item.position);
+    near(start[0], side / 2, .2);
+    near(start[1], -42, .2);
+    for (let k = 0; k < 70; k++) {
+      w.frame();
+      const [x, y] = pixels(w, item.position);
+      near(x, start[0], .2); near(y, start[1], .2);
+    }
+  }
+});
+
+test('fast mouse orbits turn around the hull, including the buffered part of a turn beside a card', () => {
+  for (const style of ['heading', 'free']) for (const side of [-372, 340]) {
+    const {w, item} = pickBesideCard(style, side), {globe, camera} = w;
+    for (let k = 0; k < 180; k++) w.frame();
+    const range = w.stands(item.position).range;
+    const errors = [0, 0, 0];
+    globe.cameraDrag = {moved: true};
+    for (let k = 0; k < 120; k++) {
+      globe.cameraGlide.restore(camera);
+      const a = (k < 60 ? 1 : -1) * .105, c = Math.cos(a), s = Math.sin(a);
+      const {x, y, z} = camera.position;
+      camera.lookAtTransform(camera.transform, {x: x*c + y*s, y: y*c - x*s, z});
+      globe.cameraSteered = true;
+      w.frame();
+      const [px, py] = pixels(w, item.position);
+      errors[0] = Math.max(errors[0], Math.abs(px - side/2));
+      errors[1] = Math.max(errors[1], Math.abs(py + 42));
+      errors[2] = Math.max(errors[2], Math.abs(w.stands(item.position).range - range));
+    }
+    assert.ok(errors[0] < .3 && errors[1] < .3 && errors[2] < .001, 'drift in px, px, m: ' + errors.join(', '));
+  }
+});
+
+test('a strip measured after the first paint lands with the selection even on a short move', () => {
+  const w = rideWorld({eye: {x: 0, y: -28, z: 309}}), {globe} = w;
+  const item = w.add('UAM1', w.at);
+  w.as(() => globe.select('UAM1', {focus: true}));
+  w.frame(); w.frame();
+  globe.setFollowCover(36, 120, -372 / 900);
+  for (let k = 0; globe.approach && k < 300; k++) w.frame();
+  const [x, y] = pixels(w, item.position);
+  near(x, -186, .2); near(y, -42, .2);
+});
+
+test('a reduced-motion orbit also stays on the aircraft when a panel is beside it', () => {
+  const {w, item} = pickBesideCard('free', -372), {globe, camera} = w;
+  globe.reducedMotion = true;
+  for (let k = 0; k < 4; k++) w.frame();
+  const range = w.stands(item.position).range;
+  for (let k = 0; k < 24; k++) {
+    const {x,y,z} = camera.position;
+    camera.lookAtTransform(camera.transform,{x:y,y:-x,z});
+    w.frame();
+    near(w.stands(item.position).range, range, .001);
+  }
+});
+
+test('a selected aircraft with no known heading uses the same panel framing on arrival', () => {
+  const w = rideWorld(), {globe} = w;
+  const item = w.add('UAM1', w.at, {orientation_source: 'none'});
+  globe.setFollowCover(36, 120, -372/900);
+  w.as(() => globe.select('UAM1', {focus: true}));
+  for (let k=0; globe.approach && k<300; k++) w.frame();
+  const [x, y] = pixels(w, item.position);
+  near(x, -186, .2); near(y, -42, .2);
+  w.frame();
+  near(pixels(w, item.position)[0], x, .2);
+});
+
+test('a sample delivered between frames keeps the buffered orbit in a single flight', () => {
+  const w=rideWorld(), {globe,camera}=w;
+  globe.flightLayer.sample=w.sample;
+  press(w);
+  for(let i=0;i<250;i++) w.frame();
+  globe.cameraDrag={moved:true};
+  const range=w.stands().range;
+  for(let i=0;i<30;i++) {
+    w.play(0);
+    const restored=globe.cameraGlide.restore(camera);
+    if(i>0) assert.ok(restored, 'the live sample did not replace a pending turn with a shifted pivot');
+    const {x,y,z}=camera.position;
+    camera.lookAtTransform(camera.transform,{x:x*Math.cos(.1)+y*Math.sin(.1), y:y*Math.cos(.1)-x*Math.sin(.1),z});
+    globe.cameraSteered=true;
+    w.frame();
+    near(w.stands().range,range,.001);
+  }
+});
+
 test('a flight that is pressed while another aircraft is followed, or on the way to one, is gone to at once', () => {
   for (const style of ['heading', 'free']) for (const halfway of [false, true]) for (const playing of [false, true]) {
     const w = rideWorld({style}); w.add('LIVE1', {x: 2200, y: 1500, z: 500}, {source: 'live'});

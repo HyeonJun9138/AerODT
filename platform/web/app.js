@@ -1452,6 +1452,7 @@ try {
     lookup:async(point,signal)=>(await routeApi.place(point.latitude,point.longitude,{signal})).name,
     loadCities:()=>loadCityBoundaries({signal:startupController.signal})});
   window.addEventListener('pagehide',()=>editorLocationHint.destroy(),{once:true});
+  const readFollowCover=afterPaint(measureFollowCover);
   const globe=new LiveGlobe(globalThis.Cesium,'globe',{reducedMotion,resting:deferGlobe,onHover:(entity,pointer,airspace)=>selectionPanel.hover(entity,pointer,airspace),opening:browserDisplay.opening,
     loadFlightTrack:id=>operationsWatch?operationsWatch.track(id):defaultFlightTrack(id),
     loadTrajectory:id=>operationsWatch?null:defaultTrajectory(id),
@@ -1489,6 +1490,7 @@ try {
     $('scene-mode').setAttribute('aria-label',map?'3D 지구 보기':'2D 지도 보기');
     for(const id of ['north','top'])$(id).disabled=map;
   },onSelect:(entity,{reopen=false,selected=false}={})=>{
+    if(selected)readFollowCover();
     if(replayPresentation?.selected){if(!reopen&&!selected)return;replayPresentation.deselect();}
     // The monitored day tells everything about an aircraft in its one panel.
     if(operationsWatch){
@@ -2861,7 +2863,7 @@ try {
   {let kept=null;try{kept=localStorage.getItem(FOLLOW_STYLE_KEY);}catch{}globe.setFollowStyle(kept);}
   // Read layout after painting. A narrow screen can put the fleet panel below the aircraft.
   function measureFollowCover(){
-    if(globe.followStyle!=='heading'&&!globe.watchActive)return;
+    if(globe.followStyle!=='heading'&&!globe.watchActive&&!globe.operationsView)return;
     const box=globe.viewer?.canvas?.getBoundingClientRect?.();
     if(!(box?.height>0))return;
     const visible=selector=>[...document.querySelectorAll(selector)]
@@ -2871,11 +2873,9 @@ try {
     const {top,bottom,across}=followCover(box,panels,bars);
     globe.setFollowCover(top,bottom,across);
   }
-  const readFollowCover=afterPaint(measureFollowCover);
   const mapStage=$('map-stage');
   if(mapStage&&typeof MutationObserver==='function')
     new MutationObserver(readFollowCover).observe(mapStage,{attributes:true,attributeFilter:['data-panel']});
-  // The strip that opens for a pressed aircraft is part of the picture the camera is on its way to.
   $('zoom-out').onclick=()=>globe.zoom(operationsWatch?1.3:operationsMap.active?1.1:1.5);
   const zoomFloor=()=>globe.minimumRange();
   $('zoom').oninput=event=>{

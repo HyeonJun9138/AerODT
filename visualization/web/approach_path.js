@@ -158,6 +158,17 @@ const level=(heading,pitch)=>{
   const s=Math.sin(heading),c=Math.cos(heading),k=Math.cos(pitch),h=Math.sin(pitch);
   return {direction:{x:s*k,y:c*k,z:h},up:{x:-s*h,y:-c*h,z:k}};
 };
+// Express the final off-centre line of sight in the same coordinates used at departure.
+// Keep the aircraft's bearing continuous even as the direction crosses north.
+export function rideDestination(offset, side, lift, facing, turn) {
+  const x=side.x-offset.x,y=side.y-offset.y;
+  const heading=Math.atan2(x,y),pitch=Math.atan2(lift-offset.z,Math.hypot(x,y));
+  const {direction,up}=level(heading,pitch);
+  const {range,across,above}=rideView(offset,direction,up);
+  const relative=heading-facing;
+  return {range,turn:turn+Math.atan2(Math.sin(relative),Math.cos(relative)),pitch,across,above};
+}
+
 export function rideView(offset,direction,up) {
   const range=Math.max(1,Math.hypot(offset.x,offset.y,offset.z)),flat=Math.hypot(direction.x,direction.y);
   // Looking straight down (or up) the top of the picture says which way it faces.
@@ -172,12 +183,12 @@ export function rideView(offset,direction,up) {
     rest:{direction:sub(direction,flush.direction,{}),up:sub(up,flush.up,{})}};
 }
 // The view at progress t from `start` (rideView) to `end`: {range, turn (from the start's heading, the way round it
-// goes), pitch, above}. The camera's offset from the aircraft, and the directions it looks and holds up.
+// goes), pitch, across, above}. The camera's offset from the aircraft, and the directions it looks and holds up.
 export function ridePose(start,end,t,result={}) {
   const left=1-t,view=level(start.heading+end.turn*t,start.pitch+(end.pitch-start.pitch)*t);
   const direction=normalize(blendIn(view.direction,start.rest.direction,left),result.direction??={},view.direction);
   const up=orthonormal(blendIn(view.up,start.rest.up,left),direction,result.up??={});
-  const right=cross(direction,up,{}),across=start.across*left,above=start.above*left+(end.above??0)*t;
+  const right=cross(direction,up,{}),across=start.across*left+(end.across??0)*t,above=start.above*left+(end.above??0)*t;
   const angle=Math.hypot(across,above),share=angle>1e-9?Math.sin(angle)/angle:1,ahead=Math.cos(angle);
   const range=Math.exp(Math.log(start.range)+(Math.log(Math.max(1,end.range))-Math.log(start.range))*t);
   const offset=result.offset??={};

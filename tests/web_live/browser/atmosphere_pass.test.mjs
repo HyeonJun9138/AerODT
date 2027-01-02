@@ -841,6 +841,32 @@ test('a selected KP-2 carries its beam in the rig frame without spherical-earth 
   assert.doesNotMatch(atmosphereShader({streets:false}),/uniform vec4 u_lampEye/);
 });
 
+test('rain knows the rendered airframe above the reflecting surface even without KP-2 lights',()=>{
+  const C=engine(),camera={positionWC:{x:6223000.05,y:790.8,z:110.22}};
+  const air=new SceneAtmosphere(C,{camera},{streets:{}});
+  const rig={model:{ready:true,show:true,scale:1,boundingSphere:{radius:8},
+    modelMatrix:[0,1,0,0,-1,0,0,0,0,0,1,0,6223001.75,774.6,109.12,1]}};
+  for(const [slot,uniform] of [[air.airframeLamps,'u_wetHull'],[air.peerLamps,'u_wetHullB']]){
+    const hull=slot.uniforms[uniform];
+    const update=(r,rain=1)=>slot.update(r,camera,1,0,{rain});
+    update(rig);
+    assert.ok(Math.abs(hull().x-1.7)<1e-7 && Math.abs(hull().y+16.2)<1e-7 && Math.abs(hull().z+1.1)<1e-7);
+    assert.equal(hull().w,8);
+    rig.model.modelMatrix[14]+=5;
+    update(rig);
+    assert.ok(Math.abs(hull().z-3.9)<1e-7,'the shaded hull moves with the drawn pose');
+    rig.model.modelMatrix[14]-=5;
+    update(rig,0);assert.equal(hull().w,0);
+    update(rig);update(null);assert.equal(hull().w,0);
+    rig.model.show=false;update(rig);assert.equal(hull().w,0);rig.model.show=true;
+  }
+  const shader=atmosphereShader({streets:true});
+  assert.match(shader,/pavingHull\(.*u_wetHull\)/);
+  assert.match(shader,/pavingHull\(.*u_wetHullB\)/);
+  assert.doesNotMatch(shader,/smoothstep\(12\.,65\.,margin\)/,'a depth edge metres in front of the ray is not a reflection');
+  assert.doesNotMatch(atmosphereShader(),/u_wetHull/);
+});
+
 test('wet pad spray follows each drawn shaft and the displayed deck, never an aircraft at altitude',async()=>{
   const {RotorSpray}=await import('../../../visualization/web/rotor_spray.js');
   const C=engine(),transform=(x,y,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];

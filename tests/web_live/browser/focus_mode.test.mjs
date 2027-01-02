@@ -100,10 +100,10 @@ test('right-click app callback restores a collapsed card on fresh telemetry with
   globalThis.document=fakeDocument;globalThis.requestAnimationFrame=callback=>callback();
   const {panel,nodes}=panelHarness();let mission=null;
   const globe={tracking:true,selected:entity.entity_id,detailsTracked:()=>true};
-  const windows=[],map={active:false};
-  const onSelect=new Function('updateAttribute','selectionPanel','$','globe','followMission','selectionWindows','operationsMap',
+  const windows=[],map={active:false};let coverReads=0;
+  const onSelect=new Function('updateAttribute','selectionPanel','$','globe','followMission','selectionWindows','operationsMap','readFollowCover',
     'let operationsWatch=null, dayPage=null, manualFlight={running:false}, detailDrawerOpen=true, cameraTarget, replayPresentation=null, aircraftCamera=null; const AircraftCameraPanel={supports:()=>false}, RADAR_KINDS=[],riskSelection={map(){}};return '+callback)(
-      updateAttribute,panel,id=>nodes[id]??{},globe,e=>mission=e,{open:e=>windows.push(e)},map);
+      updateAttribute,panel,id=>nodes[id]??{},globe,e=>mission=e,{open:e=>windows.push(e)},map,()=>coverReads++);
   try{
     panel.show(entity);panel.setCollapsed(true);
     onSelect({...entity,altitude_m:456});assert.equal(panel.collapsed,true);
@@ -114,7 +114,9 @@ test('right-click app callback restores a collapsed card on fresh telemetry with
     assert.equal(panel.readoutNodes.get('altitude').value.textContent,'567');
     assert.equal(globe.tracking,true);assert.equal(globe.selected,entity.entity_id);assert.equal(mission.altitude_m,567);
     map.active=true;panel.setCollapsed(true);
+    assert.equal(coverReads,0,'ordinary telemetry does not schedule a layout read');
     onSelect(entity,{selected:true});assert.equal(windows.length,1);
+    assert.equal(coverReads,1,'measure the new card on the next paint, before the camera arrives');
     onSelect(entity,{reopen:true});assert.equal(windows.length,2);assert.equal(panel.collapsed,true);
   }finally{panel.destroy();globalThis.document=saved;globalThis.requestAnimationFrame=raf;}
 });

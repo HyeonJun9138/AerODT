@@ -1,7 +1,7 @@
 import {cableAppearance} from './charging_cables.js';
 import {CameraSpringArm} from './camera_spring_arm.js';
 import {SkidCarrier,leanCarriers} from './skid_carrier.js';
-import {CHASE,ChaseFollow,OUTSIDE,carryOffset,drawnHeading,liftFor,lookLift,lookTilt,outsideFit,outsideView,placeOffset,uncoveredBelow,SIDE_DEG} from './chase_follow.js';
+import {CHASE,ChaseFollow,OUTSIDE,aircraftFraming,carryOffset,drawnHeading,liftFor,lookTilt,outsideFit,outsideView,placeOffset,uncoveredBelow,SIDE_DEG} from './chase_follow.js';
 import {DestinationPreparation} from './destination_preparation.js';
 import {aircraftReady,groundProgress,pendingView,waitForInitialView} from './initial_view.js';
 import {CameraRangeMotion,HAND,cameraEase,queueWheel,wheelStep} from './camera_motion.js';
@@ -12,7 +12,7 @@ import {trafficClock} from './street_traffic.js';
 import {updateAirframeLights,bindAirframeView} from './airframe_lighting.js';
 import {updatePilotHands} from './kp2_optics.js';
 import {KeyboardNavigation} from './keyboard_navigation.js';
-import {TRAVEL,localOffset,offsetFromHeadingPitchRange,approachOffset,departureOffset,approachDuration,approachPose,approachView,parting,ridePose,rideView,sightPast,turnDuration} from './approach_path.js';
+import {TRAVEL,localOffset,offsetFromHeadingPitchRange,approachOffset,departureOffset,approachDuration,approachPose,approachView,parting,rideDestination,ridePose,rideView,sightPast,turnDuration} from './approach_path.js';
 import {ViewAhead} from './view_ahead.js';
 import {mapOffset,mapWidthForRange,morphPromise,lockMapControls} from './scene_mode.js';
 import {EntityScene} from './entity_scene.js';
@@ -1969,10 +1969,16 @@ export class LiveGlobe {
     // gently.
     const eased=(had,want)=>had===undefined?want:had+(want-had)*-Math.expm1(-Math.max(0,now-ride.at)/250);
     ride.rise=eased(ride.rise,wanted);offset.z+=ride.rise;
-    const up=Math.atan2(offset.z,Math.hypot(offset.x,offset.y)),cover=this.chase?.cover;
-    const tilt=ride.tilt=eased(ride.tilt,ride.behind?lookTilt(up,camera.frustum?.fovy,uncoveredBelow(this.viewer.canvas?.clientHeight,cover?.top,cover?.bottom,followBelow(this,ride.key))):0);
+    const cover=this.chase?.cover,below=followBelow(this,ride.key);
+    const framed=ride.behind||below===0;
+    // The card is measured just after the first paint. While the move is only starting,
+    // its own easing already carries that change. Later layout changes still ease in.
+    const starting=this.approach?.ride===ride&&(this.approach.progress??0)<.02;
+    ride.down=eased(starting?undefined:ride.down,framed?uncoveredBelow(this.viewer.canvas?.clientHeight,cover?.top,cover?.bottom,below):0);
+    ride.across=eased(starting?undefined:ride.across,below===0?cover?.across||0:0);
     ride.at=now;
-    ride.end={range:Math.hypot(offset.x,offset.y,offset.z),turn:ride.turn+turned,pitch:tilt-up,above:-tilt};
+    const {side,lift}=aircraftFraming(offset,camera.frustum?.fovy,ride.across,ride.down);
+    ride.end=rideDestination(offset,side,lift,ride.facing+turned,ride.turn+turned);
   }
   // The camera on that move at progress t, on the earth; `frame` is the aircraft's own. It goes over a hill that stands
   // in the way of an aircraft which was looked for and not seen, as high as the camera is kept anywhere else. It rises to
@@ -2485,12 +2491,13 @@ export class LiveGlobe {
     if(!seat)return false;
     const camera=this.viewer.camera,cover=this.chase.cover,elevation=seat.elevation*RAD;
     const offset=placeOffset(seat.heading+180,seat.elevation,range,this.rideScratch??=new C.Cartesian3());
-    const lift=t*liftFor(offset,lookTilt(elevation,camera.frustum?.fovy,uncoveredBelow(this.viewer.canvas?.clientHeight,cover.top,cover.bottom,followBelow(this,rider.key))));
+    const down=t*uncoveredBelow(this.viewer.canvas?.clientHeight,cover.top,cover.bottom,followBelow(this,rider.key));
+    const lift=liftFor(offset,lookTilt(elevation,camera.frustum?.fovy,down));
     const up=C.Ellipsoid.WGS84.geodeticSurfaceNormal(rider.at,this.upScratch??=new C.Cartesian3());
     const look=C.Cartesian3.add(rider.at,C.Cartesian3.multiplyByScalar(up,lift,new C.Cartesian3()),new C.Cartesian3());
     offset.z-=lift;
     camera.lookAt(look,offset);
-    this.chase.take({key:rider.key,now,origin:look,lift});
+    this.chase.take({key:rider.key,now,origin:look,lift,down});
     return true;
   }
   stepExteriorPullback(now,shown=now){
@@ -2564,10 +2571,9 @@ export class LiveGlobe {
     const move=chase.step({offset,origin:this.followFrame(),anchor,up:up??{x:0,y:0,z:0},heading,now,key,fovy:camera.frustum?.fovy,
       height:this.viewer.canvas?.clientHeight,below,across:below===0?chase.cover.across:0,
       aim:this.chaseLook??=new C.Cartesian3(),hold:hold||this.is2D()||!up});
-    // The glide smooths the hand. An easing sets the pose itself; a turn with the aircraft or the look point's rise
-    // moves the frame, and the glide's poses go with it (camera_glide.js carry).
+    // Poses in the glide are relative to the hull. Carry only the turn of the aircraft.
     if(move.settling)this.cameraGlide?.reset();
-    else if(move.turn||move.from!==move.to||move.held!==move.left)this.cameraGlide?.carry?.(p=>carryOffset(p,move));
+    else if(move.turn)this.cameraGlide?.carry?.(p=>carryOffset(p,{turn:move.turn}));
     // Free and settled on the aircraft, the camera looks at the anchor itself, exactly as it always did.
     return move.off?move.aim:anchor;
   }
@@ -2668,9 +2674,9 @@ export class LiveGlobe {
   rideOn(ride,aim,t,now) {
     const C=this.C,chase=this.chase,camera=this.viewer.camera,v=C.Cartesian3;
     const {offset:o,direction:d}=ridePose(ride.view,ride.end,t,this.endScratch??={}),offset=v.clone(o,new v());
-    // A heading that was not known yet: the follow camera comes in behind once it is.
-    if(!chase||!ride.behind&&chase.style==='heading'){chase?.reset();camera.lookAt(aim,offset);return;}
-    const lift=!ride.behind?0:t<1?lookLift(offset,camera.frustum?.fovy,uncoveredBelow(this.viewer.canvas?.clientHeight,chase.cover.top,chase.cover.bottom,followBelow(this,ride.key))):liftFor(offset,ride.tilt);
+    if(!chase){camera.lookAt(aim,offset);return;}
+    const across=t<1?0:ride.across,down=ride.down;
+    const {side,lift}=aircraftFraming(offset,camera.frustum?.fovy,across,down);
     const past=t<1?sightPast(o,d):null;
     this.springKey=null;   // a new stretch of following, whatever the clock did meanwhile
     if(past){
@@ -2679,11 +2685,12 @@ export class LiveGlobe {
       chase.take({key:ride.key,now,origin:look,lift,aside:{x:past.x,y:past.y,z:past.z-lift}});
       return;
     }
-    const up=C.Ellipsoid.WGS84.geodeticSurfaceNormal(aim,this.upScratch??=new v());
-    const look=lift?v.add(aim,v.multiplyByScalar(up,lift,new v()),new v()):aim;
-    offset.z-=lift;
-    camera.lookAt(look,offset);
-    chase.take({key:ride.key,now,origin:look,lift});
+    const shift=new v(side.x,side.y,lift);
+    const look=C.Matrix4.multiplyByPoint(C.Transforms.eastNorthUpToFixedFrame(aim,C.Ellipsoid.WGS84,new C.Matrix4()),shift,new v());
+    camera.lookAt(look,v.subtract(offset,shift,offset));
+    chase.take({key:ride.key,now,origin:look,lift,side,across,down});
+    // No heading on arrival: keep the composition and wait for one before turning behind.
+    if(!ride.behind&&chase.style==='heading')chase.settleBehind();
   }
   orient(topDown = false) {
     this.cancelExteriorPullback();
@@ -3538,6 +3545,31 @@ export class LiveGlobe {
     if(Object.values(window).every(Number.isFinite) && window.lomin>window.lomax){window.lomin=-180;window.lomax=180;}
     return Object.values(window).every(Number.isFinite) && window.lamin<window.lamax && window.lomin<window.lomax?window:null;
   }
+  centreOrbit(){
+    const {chase,viewer:{camera}}=this;
+    if(!chase?.origin||this.cockpit?.active||this.travelling||this.is2D())return false;
+    const anchor=this.flightAnchor??(this.tracking&&(this.trackingAnchor??this.items.get(this.selected)?.position));
+    if(!anchor)return false;
+    const {x,y,z}=this.followShift();
+    if(!x&&!y&&!z)return false;
+    const p=this.followOffset(this.orbitOffset??=new this.C.Cartesian3());
+    camera.lookAt(anchor,p);
+    chase.origin=null;
+    return true;
+  }
+  // In the local east/north/up frame, turn the lens to the composition for the *displayed*
+  // bearing and range. Leave camera.position and transform alone for the next native drag.
+  frameOrbit(){
+    const {chase,viewer:{camera}}=this,p=camera.position;
+    const {side,lift}=aircraftFraming(p,camera.frustum?.fovy,chase.across,chase.down);
+    const extra=chase.aside?.now;
+    const x=side.x+(extra?.x??0)-p.x,y=side.y+(extra?.y??0)-p.y,z=lift+(extra?.z??0)-p.z;
+    const h=Math.hypot(x,y),r=Math.hypot(h,z);
+    if(h<1e-8||!Number.isFinite(r))return;
+    Object.assign(camera.direction,{x:x/r,y:y/r,z:z/r});
+    Object.assign(camera.right,{x:y/h,y:-x/h,z:0});
+    Object.assign(camera.up,{x:-x*z/(h*r),y:-y*z/(h*r),z:h/r});
+  }
   // Everything that moves the camera this frame has done so: what is drawn follows it gradually. Whoever else owns
   // the camera is left alone - a scripted arrival or approach, a flight to somewhere, the cockpit, the flat map.
   glideCamera(now) {
@@ -3550,7 +3582,13 @@ export class LiveGlobe {
     const fingers=this.fingers===true;
     const enabled=!this.reducedMotion&&!this.cockpit?.active&&!this.exteriorPullback&&!this.is2D()&&!this.approach&&!this.approaching&&!this.entryActive&&!this.transitioning&&!camera._currentFlight&&
       !this.opening?.settling;
-    if(!enabled){this.orbitEasing=false;glide.reset();return false;}
+    // A card moves the line of sight, never the pivot, even when motion is reduced.
+    const framed=(enabled||this.reducedMotion)&&this.centreOrbit();
+    if(!enabled){
+      this.orbitEasing=false;glide.reset();
+      if(framed)this.frameOrbit();
+      return false;
+    }
     const anchored=!C.Matrix4.equals(camera.transform,C.Matrix4.IDENTITY);
     let size=1;
     if(!anchored){
@@ -3568,6 +3606,7 @@ export class LiveGlobe {
     // A finger's turn is still the hand's while what it asked for is being shown after it has lifted (orbitEasing).
     const handOrbit=anchored && (this.cameraDrag?.moved===true||this.orbitEasing===true) && Boolean(this.tracking||this.flightAnchor);
     const gliding=glide.apply(camera,{anchored,size,steering,rangeMotion,handOrbit,touch:fingers,pixelsPerRadian,now});
+    if(framed)this.frameOrbit();
     if(gliding)v.scene.requestRender?.();else this.orbitEasing=false;
     return gliding;
   }
@@ -3814,6 +3853,11 @@ export class LiveGlobe {
     if(!sample?.position)return;
     // Still on the way to it: that move goes to where the flight is by now, and following goes on from its end.
     if(this.exteriorPullback?.ride){this.followedFlightSample=sample;this.stepFlightRide(now);this.viewer.scene.requestRender();return;}
+    // Between frames the camera is still showing an unfinished drag. Moving its pivot now
+    // would invalidate the saved input. frame() follows this sample after restore().
+    if(!reset&&this.flightAnchor&&this.followedFlightSample&&this.cameraGlide?.pending){
+      this.followedFlightSample=sample;this.viewer.scene.requestRender();return;
+    }
     this.watchView?.restore();
     const C=this.C,at=sample.position,camera=this.viewer.camera;
     const target=singleFlightTarget(C,this.flightLayer,at);
