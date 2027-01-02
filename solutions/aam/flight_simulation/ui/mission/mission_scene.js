@@ -356,6 +356,14 @@ export class MissionScene extends MissionMap {
     const least = this.light ? Math.min(1.5, this.ratio) : Math.min(1, this.ratio);
     if (this.even > 45 && this.seconds > 3 && this.ratio > least) {this.ratio = Math.max(least, this.ratio * .8); this.even = 34; this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(this.size.width, this.size.height);}
   }
+  // The map's scale is measured at its centre. On a tilted map the aircraft can be much closer.
+  craftSize(pose) {
+    const point = this.point3 ??= new T.Vector3();
+    const depth = -point.copy(pose).applyMatrix4(this.camera.matrixWorldInverse).z;
+    if (depth <= this.camera.near) return 0;
+    const pixels = clamp(Math.min(this.size.width, this.size.height) * .09, 48, 72);
+    return pixels * this.unit * depth / this.view.d;
+  }
   draw(passed) {
     if (!this.size?.width || !this.view || !this.land3?.levels) return;
     const {land3: {shared}, flight} = this; this.seconds += passed / 1000;
@@ -364,8 +372,8 @@ export class MissionScene extends MissionMap {
     shared.time.value = flight.shared.time.value = this.seconds % 3600; shared.reach.value = d; shared.fine.value = clamp(1.5 - d / 60, .15, 1); shared.tall.value = clamp(1.7 - d / 70, .5, 1);
     if (this.land3.houses && shared.grow.value < 1) shared.grow.value = Math.min(1, shared.grow.value + passed / 1100);
     flight.shared.unit.value = this.unit;
-    const pose = this.pose(passed), large = clamp(this.size.width * .062, 78, 168);
-    flight.stand(pose, large * this.unit, this.seconds, this.still ? 1000 : passed);
+    const pose = this.pose(passed), size = pose ? this.craftSize(pose) : 0;
+    flight.stand(size ? pose : null, size, this.seconds, this.still ? 1000 : passed);
     if (pose) {flight.sunlight.target.position.set(pose.x, pose.y, pose.z); flight.sunlight.position.set(pose.x - 3, pose.y + 6, pose.z + 4);}
     this.blow(passed);
     // The aircraft and the weather lie over the map, whatever stands in front of them there.

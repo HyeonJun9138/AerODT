@@ -1394,5 +1394,13 @@
       "Switching to the cockpit just after selecting an aircraft no longer shows flight instruments over the previous map.",
       "When memory permits, returning quickly to a vertiport reuses its facades and apron."
     ]
+  },
+  {
+    "ko": [
+      "임무 계획 지도에서 경로를 보기 쉽도록 미리보기 기체를 작게 조정했습니다. 지도를 확대하거나 축소해도 기체 크기가 일정하게 유지됩니다."
+    ],
+    "en": [
+      "The mission planning map now shows a smaller aircraft preview to keep the route visible. The preview stays the same size as you zoom in and out."
+    ]
   }
 ]

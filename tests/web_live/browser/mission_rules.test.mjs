@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
 import {MissionRules, craftGroups, craftList, placeId, planRequest, portId} from '../../../solutions/aam/flight_simulation/ui/mission/mission_rules.js';
 import {forecastOf, flownTimes, routeShape, wayOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_forecast.js';
 import {areaOf, held, nameSides, onPicture, viewOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_map.js';
@@ -249,4 +250,43 @@ test('random direction is chosen once per start, never by redraws, and released 
   assert.equal(weather.words()[1], '서풍 6 m/s');
   await page.begin();
   assert.equal(departures[2].flight_weather.wind_east_mps, 6);
+});
+
+test('a mission aircraft keeps its screen span across wheel and pinch zoom, tilted views and flight heights', async () => {
+  const three = new URL('../../../data/workspace/environment/visual_assets/node_modules/three/', import.meta.url);
+  const hooks = registerHooks({resolve(id, context, next) {
+    if (id === 'three') return next(new URL('build/three.module.js', three).href, context);
+    if (id.startsWith('three/addons/')) return next(new URL('examples/jsm/' + id.slice(13), three).href, context);
+    if (id === '/visualization/route_curves.js') return next(new URL('../../../visualization/web/route_curves.js', import.meta.url).href, context);
+    return next(id, context);
+  }});
+  try {
+    const T = await import('three');
+    const {MissionScene} = await import('../../../solutions/aam/flight_simulation/ui/mission/mission_scene.js');
+    const {MissionFlight} = await import('../../../solutions/aam/flight_simulation/ui/mission/mission_flight.js');
+    const flight = new MissionFlight();
+    flight.rig = {high: .3, spins: [], tilts: []};
+    const pose = {x: .2, y: 0, z: .1, floor: 0, heading: 0, pitch: 0, bank: 0, tilt: 0};
+    const map = Object.assign(Object.create(MissionScene.prototype), {
+      camera: new T.PerspectiveCamera(30), flight, seconds: 0, still: true, pose: () => pose, blow() {},
+      renderer: {render() {}, clearDepth() {}}, land3: {levels: [], shared: {time: {}, reach: {}, fine: {}, tall: {}}},
+    });
+    for (const [width, height, expected] of [[3440, 1440, 72], [1508, 814, 72], [390, 844, 48], [844, 390, 48]]) {
+      map.size = {width, height};
+      for (const [d, tilt, yaw, altitude] of [[92, .72, 0, 0], [9, .9, .5, .4], [2.4, 1.2, -.6, .7]]) {
+        pose.y = altitude;
+        map.view = {x: 0, z: 0, d, tilt, yaw, ox: width * .1, oy: 12};
+        map.put(map.camera, map.view);
+        map.draw(0);
+        const {position, scale} = flight.craft;
+        const tip = new T.Vector3(scale.x, 0, 0).applyQuaternion(map.camera.quaternion).add(position);
+        const pixels = (tip.project(map.camera).x - position.clone().project(map.camera).x) * width / 2;
+        assert.ok(Math.abs(pixels - expected) < .01, `${width}×${height}, d=${d}, span ${pixels}px`);
+      }
+    }
+    pose.y = 20;
+    map.draw(0);
+    assert.ok(!flight.craft.visible && !flight.shadow.visible && !flight.halo.visible);
+    flight.dispose();
+  } finally {hooks.deregister();}
 });
