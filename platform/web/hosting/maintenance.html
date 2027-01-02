@@ -2,40 +2,51 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>업데이트 중 | AeroDT</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>업데이트 중 | AerODT</title>
+<!-- One piece: while this page is shown the server answers nothing else (simulation_host/maintenance.py fills it in).
+     It looks like the start of the program (loading.css), which opens from it. -->
 <style>
 {{tokens}}
+{{scene}}
 * { box-sizing:border-box }
-body { margin:0; padding:var(--adt-space-4); display:grid; place-items:center; min-height:100vh; min-height:100dvh;
-  font:16px/1.6 system-ui,sans-serif; word-break:keep-all; color:var(--adt-color-text-1);
-  background:radial-gradient(ellipse at 20% 0%,var(--adt-ambient-3),transparent 66%),var(--adt-color-bg) }
-main { width:min(100%,30rem); padding:clamp(22px,5vw,40px); background:var(--adt-color-frame);
-  border:1px solid var(--adt-color-border); border-radius:var(--adt-radius-panel); box-shadow:var(--adt-shadow-overlay) }
-strong { color:var(--adt-color-accent); font-size:22px; font-style:italic; letter-spacing:-.04em }
-h1 { font-size:clamp(22px,5vw,28px); margin:var(--adt-space-6) 0 var(--adt-space-1); letter-spacing:-.035em }
-p,dt { margin:0; color:var(--adt-color-text-2); font-size:14px }
-dl { padding:var(--adt-space-4) 0; margin:var(--adt-space-6) 0; border-block:1px solid var(--adt-color-border);
-  display:grid; grid-template-columns:auto 1fr; gap:var(--adt-space-2); align-items:center }
-dd { margin:0; text-align:right; font-size:14px; font-variant-numeric:tabular-nums }
-#elapsed { font-weight:650; font-size:22px; color:var(--adt-color-accent) }
-a { color:var(--adt-color-accent); font-size:14px; text-underline-offset:4px }
+html,body { height:100% }
+body { --pad:clamp(24px,4.6vw,88px); margin:0; display:grid; align-content:end; justify-items:start; overflow:hidden;
+  padding:var(--pad) max(var(--pad),env(safe-area-inset-right)) max(calc(var(--pad) - 24px),calc(env(safe-area-inset-bottom) + 18px)) max(var(--pad),env(safe-area-inset-left));
+  background:#101c36; color:#f7faff; font-family:var(--adt-font); word-break:keep-all; color-scheme:dark }
+body>:not(.scene) { position:relative; z-index:1 }
+.scene { position:fixed; inset:0 }
+.mark { display:block; width:clamp(190px,17vw,330px); height:auto }
+h1 { margin:0; font-size:15px; font-weight:500; line-height:22px; color:#d3dfee }
+.line { width:min(440px,74vw); height:3px; margin:20px 0 14px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.2) }
+.line::after { content:""; display:block; width:36%; height:100%; border-radius:inherit; background:#9bd6ff }
+.now { display:flex; gap:14px; align-items:baseline }
+.now time { font-size:15px; line-height:22px; font-variant-numeric:tabular-nums; color:#f7faff }
+a { display:inline-flex; align-items:center; min-height:44px; margin:16px 0 0; padding:0 20px; border-radius:12px; background:rgba(255,255,255,.2);
+  color:#f7faff; font-size:14px; font-weight:600; text-decoration:none }
+a:hover { background:rgba(255,255,255,.3) }
+@media(prefers-reduced-motion:no-preference) { .line::after { animation:sweep 1.9s cubic-bezier(.45,.05,.3,1) infinite } }
+@keyframes sweep { from { transform:translateX(-110%) } to { transform:translateX(290%) } }
 </style>
 </head>
 <body>
-<main>
-<strong>AeroDT</strong>
-<h1>서버 업데이트 중입니다</h1>
-<p>잠시만 기다려 주세요. 서버가 준비되면 자동으로 로그인 화면이 열립니다.</p>
-<dl>
-<dt>시작 시각</dt><dd>{{started}}</dd>
-<dt>경과 시간</dt><dd id="elapsed" role="timer">00:00:00</dd>
-</dl>
-<a href="/">다시 접속하기</a>
-</main>
+<span class="scene" data-scene="seoul" data-ready="now" aria-hidden="true">
+  <span class="scene__ground"><span class="scene__drift"><img class="scene__plate" alt="" src="{{ground}}"></span></span>
+  <span class="scene__craft"><span class="scene__body"><img class="scene__picture" alt="" src="{{craft}}"><i class="scene__turn scene__turn--a"></i><i class="scene__turn scene__turn--b"></i><i class="scene__turn scene__turn--c"></i><i class="scene__turn scene__turn--d"></i></span></span>
+  <i class="scene__shade"></i>
+</span>
+<img class="mark" src="{{mark}}" alt="AerODT" width="1520" height="508">
+<div class="line"></div>
+<div class="now"><h1>서버 업데이트 중</h1><time id="elapsed" data-started="{{started}}" role="timer" aria-label="경과 시간">00:00:00</time></div>
+<a href="/">다시 시도</a>
 <script>
 const start = Date.now() - {{elapsed}};
-document.querySelector('dd').textContent = '{{started}}'.slice(0,19).replace('T', ' ') + ' KST';
+try {
+  // On the clock of the visit, as every scene (shell/scenes/scene.js).
+  const began = Number(sessionStorage.getItem('aerodt.scene.clock.v1')) || Date.now();
+  sessionStorage.setItem('aerodt.scene.clock.v1', String(began));
+  document.querySelector('.scene').style.setProperty('--clock', `${began - Date.now()}ms`);
+} catch {}
 function showTime() {
   const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
   document.querySelector('#elapsed').textContent = [Math.floor(s/3600),Math.floor(s/60)%60,s%60]

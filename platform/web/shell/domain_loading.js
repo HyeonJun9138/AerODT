@@ -9,6 +9,7 @@
 // waits for it there as it would have without this.
 import {partOf} from './home_domain.js';
 import {paintArrival} from './home_transitions.js';
+import {turnWord} from '../loading.js';
 
 export const DOMAIN_LOADING_MS=2000;
 export const DOMAIN_LOADING_PATIENCE_MS=8000;
@@ -73,7 +74,7 @@ export function holdDomainLoading({stage,tasks=[],since,minimumMs=DOMAIN_LOADING
     paintArrival(stage,final?100:Math.min(99.9,(floor+(1-floor)*fraction)*100));
     const next=pending.values().next().value;
     const text=next?next.label:final?words.ready:(status?.textContent||words.wait);
-    if(status&&status.textContent!==text)status.textContent=text;
+    turnWord(status,text);
   };
   const progress=()=>{
     let done=completed;

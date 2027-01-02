@@ -4,6 +4,7 @@ import {LoadingScreen} from '../loading_screen.js';
 import {getJSON} from '../startup_resources.js';
 import {Home} from './home.js';
 import {HomeTransitions, motionAllowed} from './home_transitions.js';
+import {glideOver} from './scenes/scene.js';
 import {readHomeLanguage} from './home_language.js';
 import {FIRST_PAGE, cinemaCatalog, keepHanded, placeOf} from './solution_entry.js';
 import {loadSolutions} from './solution_client.js';
@@ -75,7 +76,7 @@ if (!signal.aborted) {
   setNavigator(navigate);
   installSearch({document, catalog: () => home.catalog, language: () => home.language, labOpen: researchOpen});
   window.addEventListener('pagehide', () => { unwatch(); sound.destroy(); home.destroy(); }, {once: true});
-  const ready = Promise.all([home.ready, transitions.prepare()]);
+  const ready = home.ready.then(() => glideOver(document));
   const catalog = await home.load();
   const place = cinema && placeOf(catalog, parseRoute(location.hash));
   if (!signal.aborted && place?.item?.opens === 'model_gallery') {

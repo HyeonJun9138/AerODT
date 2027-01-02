@@ -1,4 +1,4 @@
-import {loadingWord} from './loading.js';
+import {loadingWord, turnWord} from './loading.js';
 // A completed launch hands over immediately. Only a degraded launch has
 // a warning to read before the next screen appears.
 const WARNING_HOLD_MS = 900;
@@ -37,7 +37,7 @@ export class LoadingScreen {
   }
   setStatus(words) {
     const message=loadingWord(words);
-    if(!this.disposed && this.root.dataset.phase==='loading' && this.status.textContent!==message)this.status.textContent=message;
+    if(!this.disposed && this.root.dataset.phase==='loading')turnWord(this.status,message);
   }
   // A slow workspace can open after the fade. The hidden cover still says
   // 'leaving', so neither visibility nor phase alone identifies the first visit.
@@ -99,7 +99,9 @@ export class LoadingScreen {
           this.root.dataset.phase='leaving';elapsed=0;handOver();
           if(this.disposed || generation!==this.generation)return;
         }else if(this.root.dataset.phase==='leaving' && elapsed>=(reducedMotion?REDUCED_MOTION_HAND_OVER_MS:HAND_OVER_MS)){
-          this.root.hidden=true;this.frame=null;return;
+          // On its way into a card of home it goes when it has arrived there (shell/scenes/scene.js landScene).
+          if(this.root.dataset.landing===undefined)this.root.hidden=true;
+          this.frame=null;return;
         }
       }
       this.frame=this.requestFrame(tick);

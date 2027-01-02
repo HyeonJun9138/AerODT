@@ -1,10 +1,12 @@
 """Independent, read-only update page for the desktop dashboard port."""
+from base64 import b64encode
 from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 from select import select
 import subprocess
 import sys
@@ -16,6 +18,9 @@ from server.simulation_host.network_access import preview_address
 MODULE = "server.simulation_host.maintenance"
 ROOT = Path(__file__).resolve().parents[3]
 WEB = ROOT / "platform/web"
+# What the page shows, carried in it: nothing else is answered while the server is away.
+PICTURES = {"ground": "shell/scenes/seoul.webp", "craft": "shell/scenes/seoul_craft.webp",
+            "mark": "branding/aerodt-on-dark-1520.webp"}
 
 
 @contextmanager
@@ -63,12 +68,27 @@ def ensure_standby(root, port):
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), start_new_session=os.name != "nt")
 
 
+def _page(started):
+    """The first scene of the program (shell/scenes) in one piece, whatever of it can be read: its files may be on the
+    way to being replaced."""
+    def read(path):
+        try:
+            return (WEB / path).read_bytes()
+        except OSError:
+            return b""
+    page = (WEB / "hosting/maintenance.html").read_text(encoding="utf-8")
+    scene = re.sub(r"url\(\./[^)]*\)", "none", read("shell/scenes/scene.css").decode("utf-8"))
+    parts = {"started": started, "tokens": read("design_system/tokens.css").decode("utf-8"), "scene": scene}
+    parts.update((name, "data:image/webp;base64," + b64encode(read(path)).decode("ascii")) for name, path in PICTURES.items())
+    for name, text in parts.items():
+        page = page.replace("{{" + name + "}}", text)
+    return page
+
+
 def _handler():
     started = datetime.now(timezone(timedelta(hours=9))).isoformat(timespec="milliseconds")
     since = time.monotonic()
-    page = (WEB / "hosting/maintenance.html").read_text(encoding="utf-8")
-    page = page.replace("{{started}}", started).replace(
-        "{{tokens}}", (WEB / "design_system/tokens.css").read_text(encoding="utf-8"))
+    page = _page(started)
 
     class UpdatePage(BaseHTTPRequestHandler):
         timeout = 3
@@ -92,7 +112,7 @@ def _handler():
             self.send_header("X-AeroDT-Maintenance", "1")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
-                             "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                             "script-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("Connection", "close")
             self.end_headers()

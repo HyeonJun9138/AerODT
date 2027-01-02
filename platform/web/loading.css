@@ -1,51 +1,64 @@
-/* One loading look, whatever opens (DESIGN.md 로딩): the start of the program (#loading), a solution (.domain-arrival), the
-   map or a flight (#operations-loading, shell/workspace_loading.js) and a studio page (.studio-shell__loading,
-   shell/studio_shell.js). From above to below, at the same places and of the same size: the picture or mark of what opens,
-   its name, one thin line, one short word of what is on its way, and the two buttons there can be (취소, and 다시 시도
-   after a failure). The line shows work that is done where that is known and only that something moves where it is not;
-   nothing here advances on a timer. */
-:is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){
+/* One loading look, whatever opens (DESIGN.md 로딩): the start of the program (#loading), a solution (.domain-arrival) and
+   the map or a flight (#operations-loading, shell/workspace_loading.js). Each is a cover: the whole screen is a living scene
+   (shell/scenes/scene.css), and at its lower left, at the same places in all of them, stand the mark or name of what opens,
+   one thin line, one short word of what is on its way, and the two buttons there can be (취소, and 다시 시도 after a
+   failure). The line shows work that is done where that is known and only that something moves where it is not; nothing
+   here advances on a timer. A studio page (.studio-shell__loading, shell/studio_shell.js) opens inside the program's own
+   frame and keeps its colours: the same line and word, in the middle of its place. */
+:is(#loading,.domain-arrival,#operations-loading){
+  --pad:clamp(24px,4.6vw,88px);--track:min(440px,74vw);--foot:60px;
+  box-sizing:border-box;background:var(--scene-night);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:left
+}
+:is(#loading,.domain-arrival,#operations-loading:is([open],[data-leaving])){
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:end;justify-items:start;gap:0;overflow:hidden;
+  padding:var(--pad) max(var(--pad),env(safe-area-inset-right)) max(calc(var(--pad) - 24px),calc(env(safe-area-inset-bottom) + 18px)) max(var(--pad),env(safe-area-inset-left))
+}
+:is(#loading,.domain-arrival,#operations-loading)>:not(.scene){position:relative;z-index:1}
+.studio-shell__loading{
   --art:min(34vh,300px,46vw);--track:240px;--under-art:24px;--foot:56px;
-  box-sizing:border-box;background:var(--adt-color-bg);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:center;
+  box-sizing:border-box;background:var(--adt-color-bg);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:center
 }
-:is(.domain-arrival,#operations-loading:is([open],[data-leaving]),.studio-shell__loading .adt-loader){
-  display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:0;padding:var(--adt-space-4)
-}
+.studio-shell__loading .adt-loader{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:0;padding:var(--adt-space-4)}
 /* The name, the line, the word: the same three in every one of them. */
-:is(.domain-arrival__name,#operations-loading-title,.loading-flight-name,.studio-shell__loading .adt-loader__label){
+:is(.domain-arrival__name,#operations-loading-title,.loading-flight-name){
+  margin:0;font-size:clamp(32px,3.1vw,60px);font-weight:var(--adt-weight-bold);line-height:1.16;letter-spacing:-.022em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
+}
+.studio-shell__loading .adt-loader__label{
   margin:var(--under-art) 0 0;font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:28px;letter-spacing:-.01em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
 }
 :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.studio-shell__loading .adt-loader__bar){
-  position:relative;display:block;flex:none;box-sizing:border-box;width:var(--track);max-width:70vw;height:3px;margin:20px 0 0;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-pressed)
+  position:relative;display:block;flex:none;box-sizing:border-box;width:var(--track);max-width:74vw;height:3px;margin:20px 0 0;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-pressed)
 }
 :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar)::after{
   content:"";display:block;width:var(--loading-progress,var(--arrival-progress,0%));height:100%;border-radius:inherit;background:var(--adt-color-accent)
 }
 :is(#loading-step,.domain-arrival__status,#operations-loading-label,.studio-shell__loading .adt-loader__status){
-  box-sizing:border-box;min-height:20px;margin:14px 0 0;max-width:min(420px,84vw);font-size:var(--adt-text-body);font-weight:var(--adt-weight-medium);line-height:20px;color:var(--adt-color-text-2);
+  box-sizing:border-box;min-height:22px;margin:14px 0 0;max-width:min(440px,84vw);font-size:var(--adt-text-strong);font-weight:var(--adt-weight-medium);line-height:22px;color:var(--adt-color-text-2);
   font-variant-numeric:tabular-nums;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere
 }
 /* The room of the buttons is kept where there are none, so nothing stands higher in one than in another. */
-.operations-loading-actions,.loading-actions{display:flex;justify-content:center;gap:var(--adt-space-2);height:var(--foot);padding-top:20px;box-sizing:border-box}
+.operations-loading-actions,.loading-actions{display:flex;justify-content:flex-start;gap:var(--adt-space-2);height:var(--foot);padding-top:20px;box-sizing:border-box}
 .operations-loading-actions>[hidden],.loading-actions>[hidden]{display:none}
-.domain-arrival,.studio-shell__loading .adt-loader{padding-bottom:calc(var(--adt-space-4) + var(--foot))}
+#operations-loading .operations-loading-actions .adt-btn:not(.adt-btn--primary){background:var(--adt-color-surface-pressed)}
+.domain-arrival::after{content:"";display:block;height:var(--foot)}
+.studio-shell__loading .adt-loader{padding-bottom:calc(var(--adt-space-4) + var(--foot))}
 
-/* ---- The start of the program: the logo is picture and name in one ---- */
+/* ---- The start of the program: the mark is picture and name in one ---- */
 :root[data-edge="right"] #loading{right:calc(-1*var(--adt-edge-right))}
 :root[data-edge="right"]:has(#loading:not([hidden],[data-phase=leaving]))::after{display:none}
-#loading{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:var(--adt-space-4);overflow:auto;
+#loading{position:fixed;inset:0;z-index:100;
   /* The veil hands off to the map for exactly LoadingScreen's HAND_OVER_MS. */
   opacity:1;transition:opacity 240ms var(--adt-ease)}
 #loading[data-phase=leaving]{opacity:0;pointer-events:none}
 #loading[hidden]{display:none!important}
+/* On its way into its card of home it stands above home, a modal dialog (shell/scenes/scene.js landScene). */
+#loading[data-landing]{width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;opacity:1;transition:none}
 /* A quick mark appears with the status. On a slow connection the status can stand on its own. */
-.loading-content{display:grid;justify-items:center;min-width:0;opacity:0;animation:loading-content-whole 1ms linear 420ms forwards}
+.loading-content{display:grid;justify-items:start;min-width:0;opacity:0;animation:loading-content-whole 1ms linear 420ms forwards}
 #loading[data-phase=error] .loading-content,.loading-content[data-ready=true]{opacity:1;animation:none}
 @keyframes loading-content-whole{to{opacity:1}}
-#loading-title{display:grid;align-content:end;width:min(380px,64vw);height:calc(var(--art) + var(--under-art) + 28px);margin:0;line-height:0}
-#loading-title[data-flight]{width:84vw;height:auto;justify-items:center}
-.loading-logo-light{display:var(--adt-logo-light-display,block)}
-.loading-logo-dark{display:var(--adt-logo-dark-display,none)}
+#loading-title{width:clamp(190px,17.5vw,350px);margin:0 0 -2px;line-height:0}
+#loading-title[data-flight]{width:auto;max-width:84vw;margin:0}
 .loading-logo{display:block;width:100%;height:auto;object-fit:contain;opacity:0;animation:loading-logo-whole 1ms linear 4s forwards}
 .loading-logo[data-ready=true]{opacity:1;animation:none}
 @keyframes loading-logo-whole{to{opacity:1}}
@@ -54,23 +67,33 @@
 #loading[data-phase=error] #loading-progress::after{background:var(--adt-color-status-danger)}
 
 /* ---- A solution: shared by its card on home and the first paint after the change of page ---- */
-.domain-arrival{position:fixed;inset:0;z-index:101;grid-template-rows:auto}
+.domain-arrival{position:fixed;inset:0;z-index:101}
+/* After a change of page nothing is written before the scene can be drawn: until then the browser leaves the page before it
+   on the screen, and that is the same cover. */
+.domain-arrival[data-arrival-page]:has(>.scene:not([data-ready]))>:is(.domain-arrival__art,.domain-arrival__name,.domain-arrival__progress,.domain-arrival__status),
+:root:has(.domain-arrival[data-arrival-page]) #loading>:is(.scene,.loading-content){visibility:hidden}
 .domain-arrival[hidden]{display:none}
-.kp2-drafting{grid-area:1/1;opacity:0;pointer-events:none;color:var(--adt-color-accent);stroke-dasharray:1;fill-opacity:0}
-.domain-arrival__art{display:block;width:auto;max-width:84vw;height:var(--art);object-fit:contain}
+
+/* ---- What stands in the sky in the place of the scene's own aircraft: a room's picture, or what is flown ---- */
+.domain-arrival>.domain-arrival__art,#operations-loading>#operations-loading-aircraft,.loading-flight-art,.domain-arrival>.kp2-drafting{
+  position:absolute;z-index:1;left:50%;top:42%;width:min(74vw,112vh,900px);height:min(56vh,46vw,520px);translate:-50% -50%;object-fit:contain
+}
+.loading-flight-art{position:fixed}
+:is(#operations-loading-aircraft,.loading-flight-art){display:grid;place-items:center}
+:is(#operations-loading-aircraft,.loading-flight-art) :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain}
+.kp2-drafting{opacity:0;pointer-events:none;color:var(--adt-color-accent-hover);stroke-dasharray:1;fill-opacity:0}
+/* No portrait of what is flown (the map of many flights, a slow line), or the KP-2A, which is the scene's own aircraft:
+   that one is there. */
+#operations-loading[data-portrait] .scene__craft,#loading:has(.loading-flight-art>*) .scene__craft{display:none}
+#operations-loading[data-workspace=drone] #operations-loading-aircraft:empty{background:url("./shell/branding/rotors/drone_camera.webp") center/contain no-repeat}
+#operations-loading[data-workspace=drone]:has(#operations-loading-aircraft:empty) .scene__craft{display:none}
 
 /* ---- The map or a flight ---- */
 #operations-loading:is([open],[data-leaving]){position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;outline:none}
-#operations-loading::backdrop{background:var(--adt-color-bg)}
+#operations-loading::backdrop{background:var(--scene-night)}
 /* The map stands finished behind its cover, and the cover dissolves over it (workspace_loading.js). By then the dialog is
    closed and no longer modal: the map can be used from the first moment it is seen. */
 #operations-loading[data-leaving]{z-index:100;opacity:0;pointer-events:none;transition:opacity 400ms ease-in-out}
-:is(#operations-loading-aircraft,.loading-flight-art){display:grid;place-items:center;width:84vw;height:var(--art)}
-:is(#operations-loading-aircraft,.loading-flight-art) :is(img,canvas){max-width:100%;height:var(--art);object-fit:contain}
-/* No portrait of what is flown (the map of many flights, a slow line): the program's own aircraft. */
-:is(#operations-loading-aircraft,.loading-flight-art):empty{background:url("./shell/branding/domains/uam.webp") center / contain no-repeat}
-#operations-loading[data-workspace=drone] #operations-loading-aircraft:empty{background-image:url("./shell/branding/rotors/drone_camera.webp")}
-#operations-loading[data-workspace=drone][data-runway=true] #operations-loading-aircraft:empty{background-image:url("./shell/branding/domains/uam.webp")}
 /* How much is left is not known: the line only says that something moves. */
 :is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
   width:40%;animation:adt-loader-sweep 1.2s ease-in-out infinite alternate;transition:none
@@ -96,44 +119,28 @@
 .studio-shell__loading .workspace-approach{display:grid;place-items:end center;height:var(--art)}
 .studio-shell__loading .adt-loader__mark{width:72px;height:72px;color:var(--adt-color-accent)}
 
+@keyframes entry-form-out{to{opacity:0}}
 @media(prefers-reduced-motion:no-preference){
-  /* The animated overlay and the still from the card share a 2:1 box.
-     Keep the same picture across the card handoff and a page arrival. */
   .domain-arrival[data-domain=flight_lab] .domain-arrival__art{
     aspect-ratio:2;
     background:url("../../solutions/aam/aircraft_analysis/ui/kp2_flow.png") center / contain no-repeat;
     content:url("../../solutions/aam/aircraft_analysis/ui/kp2_wind.svg")
   }
-  /* Before a choice exists the arrival keeps its domain aircraft. */
-  .domain-arrival[data-domain=uam] .domain-arrival__art,
-  .domain-arrival[data-domain=drone] .domain-arrival__art[src$="/uam.webp"]{content:url("./shell/branding/rotors/kp2a.webp")}
   .domain-arrival[data-domain=drone] .domain-arrival__art{content:url("./shell/branding/rotors/drone_camera.webp")}
-  #operations-loading[data-workspace=operations]:not([data-failed]) #operations-loading-aircraft:empty{background-image:url("./shell/branding/rotors/kp2a.webp")}
-  .domain-arrival:is([data-domain=uam],[data-domain=drone]) .domain-arrival__art,
+  .domain-arrival[data-domain=drone] .domain-arrival__art,
   #cockpit-entry:not([hidden]) .cockpit-entry-aircraft,
   #operations-loading:is([open],[data-leaving]):not([data-failed]) #operations-loading-aircraft{
     animation:aircraft-hover var(--adt-motion-hover-flight) ease-in-out infinite
   }
-  .domain-arrival[data-domain=satellite] .domain-arrival__art{
-    transform-origin:center calc(50% + 120vmin);
-    animation:orbital-pass var(--adt-motion-orbit) ease-in-out infinite
-  }
   @keyframes aircraft-hover{
-    0%,100%{translate:0 2px;rotate:-.45deg}
-    50%{translate:0 -5px;rotate:.55deg}
-  }
-  @keyframes orbital-pass{
-    0%,100%{rotate:-2.6deg}
-    50%{rotate:2.6deg}
+    0%,100%{transform:translateY(3px) rotate(-.45deg)}
+    50%{transform:translateY(-7px) rotate(.55deg)}
   }
   :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar[aria-valuenow],.studio-shell__loading .adt-loader__bar[aria-valuenow])::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
-
-  /* Use the same cues at card and full size: the drawing is traced, the aircraft banks before its horizon, or cruises. */
+  /* The drawing of the design room is traced, as on its card. */
   .domain-arrival[data-domain=flight_design]:has(.kp2-drafting) .domain-arrival__art,
-  .domain-arrival[data-domain=flight_design] .kp2-drafting{
-    grid-area:1/1;height:var(--art);aspect-ratio:1004/628;animation:kp2-paper var(--adt-motion-entry) ease-in-out both
-  }
-  .domain-arrival[data-domain=flight_design] .kp2-drafting{z-index:1;animation-name:kp2-ink}
+  .domain-arrival[data-domain=flight_design] .kp2-drafting{animation:kp2-paper var(--adt-motion-entry) ease-in-out both}
+  .domain-arrival[data-domain=flight_design] .kp2-drafting{z-index:2;animation-name:kp2-ink}
   @keyframes kp2-paper{
     0%,100%{opacity:1}
     18%,54%{opacity:.24}
@@ -144,28 +151,15 @@
     72%{stroke-dashoffset:0;opacity:1}
     100%{stroke-dashoffset:0;opacity:0}
   }
-  .domain-arrival[data-domain=drone]:has(>.domain-arrival__art[src$="/uam.webp"])::before{
-    content:"";grid-area:1/1;height:var(--art);aspect-ratio:1004/628;
-    background:url("./shell/branding/domains/pilot_attitude.svg") center/contain no-repeat
-  }
-  .domain-arrival[data-domain=drone] .domain-arrival__art[src$="/uam.webp"]{
-    grid-area:1/1;z-index:1;transform-origin:48% 52%;animation-name:kp2-bank
-  }
-  .domain-arrival[data-domain=uam] .domain-arrival__art{animation-name:kp2-cruise}
-  @keyframes kp2-bank{
-    0%,100%{rotate:0deg}
-    24%{rotate:-3.2deg}
-    72%{rotate:3.2deg}
-  }
-  @keyframes kp2-cruise{
-    0%,100%{translate:0 0;rotate:0deg}
-    46%{translate:-1.3% -3.2%;rotate:.7deg}
-    76%{translate:-.5% -1.4%;rotate:-.25deg}
-  }
-  @keyframes kp2-passage{
-    0%,100%{translate:0 0}
-    50%{translate:4% 1%}
-  }
+  /* From the sign-in to the start the scene stays where it is and its aircraft glides to its new place (hosting/account.css
+     names the same two). A reload is not such a navigation: there the browser keeps the last picture itself. */
+  @view-transition{navigation:auto}
+  #loading>.scene{view-transition-name:entry-scene}
+  #loading>.scene .scene__craft{view-transition-name:entry-craft}
+  :root:has(.domain-arrival[data-arrival-page]) #loading :is(.scene,.scene__craft){view-transition-name:none}
+  ::view-transition-group(entry-scene),::view-transition-group(entry-craft){animation-duration:.86s;animation-timing-function:cubic-bezier(.5,.02,.14,1)}
+  /* The form of the sign-in is gone before the scene has moved on, its blurred ground with it. */
+  ::view-transition-group(entry-form){animation:entry-form-out .34s ease-out both}
 }
 @media(prefers-reduced-motion:reduce){
   /* Match LoadingScreen's shorter hand-over. */
@@ -175,7 +169,7 @@
     animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto
   }
 }
-@media(max-height:480px){:is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){--under-art:12px;--foot:48px}}
+@media(max-height:480px){:is(#loading,.domain-arrival,#operations-loading){--pad:clamp(18px,3vw,32px);--foot:52px}.studio-shell__loading{--under-art:12px;--foot:48px}}
 @media(forced-colors:active){
   :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){background:Canvas;color:CanvasText}
   :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar)::after{forced-color-adjust:none;background:Highlight}

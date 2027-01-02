@@ -218,8 +218,9 @@ test('late successful API work cannot overwrite a render failure during boot',as
 
 test('the start screen has the brand, one line, one word and one button',()=>{
   const html=readFileSync(new URL('../../../platform/web/index.html',import.meta.url),'utf8');
-  // The original mark for a light ground, the dark-ground mark for dark; one is announced.
-  assert.match(html,/<h1[^>]*id="loading-title"[^>]*><picture class="loading-logo-light">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt="AERODT"[^>]*><\/picture><picture class="loading-logo-dark">[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt=""[^>]*aria-hidden="true"[^>]*><\/picture><\/h1>/);
+  // One mark, for the dark ground the scene is in both themes.
+  assert.match(html,/<h1[^>]*id="loading-title"[^>]*><picture>[\s\S]*?<img[^>]*class="loading-logo"[^>]*alt="AERODT"[^>]*><\/picture><\/h1>/);
+  assert.match(html,/<section id="loading"[^>]*>\s*<span class="scene" data-scene="seoul" aria-hidden="true">/);
   assert.match(html,/id="loading-progress"[^>]*role="progressbar"/);
   assert.match(html,/id="loading-progress"[^>]*aria-label="시작 준비 진행률"/);
   assert.match(html,/<div class="loading-actions"><button id="retry" class="adt-btn adt-btn--primary" hidden>다시 시도<\/button><\/div>/);
@@ -243,8 +244,8 @@ test('the loading line shows work that is done, in one flat colour, the same in 
     }
     assert.match(selectors,/\):is\(:not\(\[aria-valuenow\]\),\[aria-valuenow="0"\]\)::after\s*$/);
   }
-  // Name, line and word are each written once for all four.
-  for(const part of [['.domain-arrival__name','#operations-loading-title','.adt-loader__label'],
+  // Name, line and word are each written once for all of them; a studio page's name is that of its page.
+  for(const part of [['.domain-arrival__name','#operations-loading-title','.loading-flight-name'],
     ['#loading-progress','.domain-arrival__progress','.operations-loading-bar','.adt-loader__bar'],
     ['#loading-step','.domain-arrival__status','#operations-loading-label','.adt-loader__status']]){
     const rule=[...css.matchAll(/:is\(([^{]*)\)\{/g)].map(found=>found[1]).find(list=>part.every(name=>list.includes(name)));
@@ -280,10 +281,11 @@ test('a studio loader uses the owning field for its scene and keeps the action a
 
 test('the pictures of the loading screens fly only with motion enabled',()=>{
   const file=path=>readFileSync(browserResourceFile('/static/'+path),'utf8');
+  // Their scenes: shell/scenes/scene.css (entry_scenes.test.mjs). Here the pictures that stand in a scene's place.
   const css=file('loading.css'), motion=css.lastIndexOf('@media(prefers-reduced-motion:no-preference)');
   const normal=css.slice(motion);
   assert.ok(motion>0);
   assert.match(normal,/\.domain-arrival__art/);
-  assert.match(normal,/satellite/);
   assert.match(normal,/#operations-loading-aircraft/);
+  assert.doesNotMatch(css.slice(0,motion).replace(/@keyframes [a-z-]+\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g,''),/animation:aircraft-hover/);
 });

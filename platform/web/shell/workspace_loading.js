@@ -1,6 +1,9 @@
 import {playRotorView, rotorView} from './branding/rotor_views.js';
 import {dialogEscape} from './dialog_escape.js';
-import {loadingWord} from '../loading.js';
+import {loadingWord, turnWord} from '../loading.js';
+import {wakeScene} from './scenes/scene.js';
+
+const OWN_CRAFT = /\/civilian\/kp2a\//;
 
 // Keep the selected still for slow connections, reduced motion and retries.
 // A late canvas from the setup desk cannot replace an already spinning rig.
@@ -20,6 +23,8 @@ function aircraftView(dialog, art, runway, active) {
   }
   return {
     preview(url, modelUrl) {
+      // The KP-2A flies in the scene itself, in the light of its sky (scenes/scene.css).
+      if (OWN_CRAFT.test(url) || OWN_CRAFT.test(modelUrl)) return;
       const next = rotorView(modelUrl, runway);
       if (next !== source) {
         source = next;
@@ -293,7 +298,7 @@ export class WorkspaceLoading {
       progress(share, message, done = false) {
         if (!this.active || failed || last === 100) return;
         const word = message && loadingWord(message);
-        if (word && status.textContent !== word) status.textContent = word;
+        if (word) turnWord(status, word);
         if (!Number.isFinite(share)) return;
         const value = done ? 100 : Math.min(99, Math.round((start + (1 - start) * share) * 100));
         if (value <= last) return;
@@ -333,12 +338,13 @@ export class WorkspaceLoading {
     };
     button.onclick = back;
     dialog.showModal();
+    void wakeScene(dialog.querySelector('.scene'));
     if (start > 0) ticket.progress(0);
     const view = aircraftView(dialog, art, runway, () => ticket.active && !failed);
     if (modelUrl) ticket.preview(null, modelUrl);
     // The original canvas stays in the model editor. A missing portrait
     // keeps the flight mark visible and never delays the scene.
-    if (portrait) Promise.resolve(portrait).then(source => {
+    if (portrait && !OWN_CRAFT.test(modelUrl)) Promise.resolve(portrait).then(source => {
       if (!ticket.active || failed || !source?.width || !source.height) return;
       const copy = dialog.ownerDocument.createElement('canvas');
       copy.width = source.width;

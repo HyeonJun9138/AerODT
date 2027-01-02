@@ -255,7 +255,7 @@ const loadingScreen=new LoadingScreen({root:$('loading'),progress:$('loading-pro
 // How home moves; on a page opened for a change of domain it carries the arrival from the first paint.
 const homeTransitions=new HomeTransitions({document,bootShare:operationsBoot ? 1 : .6});
 // The two sheets home is drawn with are asked for now: the loading screen leaves only once they are here.
-const homeStyle=Promise.all([loadHomeStyle(document),homeTransitions.prepare()]);
+const homeStyle=loadHomeStyle(document);
 // Aircraft are requested for the area on screen, not the whole globe.
 const viewReporter=new ViewReporter({send:postView()});
 let shownProgress=0,lastProgress=performance.now(),bootFinished=false,progressFrame;
@@ -2759,7 +2759,7 @@ try {
       document.body.append(stage);
       if(home.isOpen)home.close();
       try{await standPlace(stage,place,{since:Date.now()});}catch(error){home.fail(error.message);}
-      return morph(document,'arriving',()=>stage.remove()).finished;
+      return morph(document,'arriving',()=>stage.remove(),{cover:stage}).finished;
     }
     if(home.isOpen)home.close();
     try{return await openPlace(place,handed??(route.aircraft?{modelId:route.aircraft}:undefined));}

@@ -13,6 +13,10 @@ import re
 
 MARK = "h"
 KEPT = "private, max-age=31536000, immutable"
+# The pictures of the entry scenes stand on every page of a visit, before the sign-in (simulation_host/access_forms.py) and
+# after it, under one address. Asked for again once an hour, they are at hand in the first frame of the next page; a changed
+# picture comes under a new name.
+SCENES, SCENES_KEPT = "shell/scenes/", "private, max-age=3600"
 
 _MAP = re.compile(r'(<script type="importmap">)(.*?)(</script>)', re.DOTALL)
 # Tags that load a script themselves: the browser does not look those up in the map.

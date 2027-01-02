@@ -248,7 +248,7 @@ function paint(){
     if(data.long_ms)notes.push('최장 프레임 '+ms(data.long_ms)+', 그리기 '+ms(data.long_draw)+
       (data.long_setup==null?'':' (준비 '+ms(data.long_setup)+' 포함)')+
       (data.long_gpu==null?'':', GPU '+ms(data.long_gpu))+
-      (data.long_weather_age==null?'':', 날씨·시간 변경 후 '+ms(data.long_weather_age))+
+      (data.long_weather_age==null?'':', 날씨, 시간 변경 후 '+ms(data.long_weather_age))+
       (data.long_script==null?'':', 스크립트 '+ms(data.long_script)+(data.long_file?' '+data.long_file:'')+', 스타일 '+ms(data.long_style))+
       (data.long_tiles?', 대기 타일 '+data.long_tiles+'개':''));
     if(data.stops||data.jumps)notes.push('표시 시계 정지 '+data.stops+'회, 도약 '+data.jumps+'회');

@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="/account/tokens.css">
   <link rel="stylesheet" href="/account/server_notice.css">
   <script type="module" src="/account/server_notice.js"></script>
-  <link rel="preload" href="/account/cover.png" as="image" fetchpriority="high">
+  <link rel="preload" href="/static/shell/scenes/seoul.webp" as="image">
+  <link rel="preload" href="/static/shell/scenes/seoul_craft.webp" as="image">
+  <link rel="stylesheet" href="/static/shell/scenes/scene.css">
   <link rel="stylesheet" href="/account/style.css">
   <!-- Kept on a home screen or a desktop (hosting/install.js): its name, its icons, and no browser around it. -->
   <link rel="manifest" href="/account/manifest.json">
@@ -21,6 +23,12 @@
   <script type="module" src="/account/install.js"></script>
 </head>
 <body class="entry">
+  <span class="scene" data-scene="seoul" aria-hidden="true">
+    <span class="scene__ground"><span class="scene__drift"><img class="scene__plate" alt="" draggable="false" src="/static/shell/scenes/seoul.webp" fetchpriority="high"><i class="scene__lights scene__lights--a"></i><i class="scene__lights scene__lights--b"></i><i class="scene__cloud scene__cloud--far"></i></span></span>
+    <span class="scene__craft"><span class="scene__body"><img class="scene__picture" alt="" draggable="false" src="/static/shell/scenes/seoul_craft.webp" fetchpriority="high"><i class="scene__turn scene__turn--a"></i><i class="scene__turn scene__turn--b"></i><i class="scene__turn scene__turn--c"></i><i class="scene__turn scene__turn--d"></i></span></span>
+    <i class="scene__cloud scene__cloud--near"></i><i class="scene__shade"></i>
+  </span>
+  <script src="/static/shell/scenes/first_scene.js"></script>
   <header class="masthead">
     <div class="release-brand"><img src="/account/wordmark.webp" alt="AeroDT">
       <small data-server-version></small></div>

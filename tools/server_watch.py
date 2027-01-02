@@ -7,7 +7,7 @@ One look, then it ends:
 
   the server answers                     nothing is done.
   nothing of ours runs on the port       the update page is put up (the standby the launcher itself uses,
-                                         simulation_host/maintenance.py: "서버 업데이트 중입니다") and the server is
+                                         simulation_host/maintenance.py: "서버 업데이트 중") and the server is
                                          started exactly as `python main.py --reuse --no-browser` starts it.
   a server is starting                   it is left to finish, behind the update page.
   a server runs but stays silent         after two looks in a row at the same process it is restarted the way

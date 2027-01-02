@@ -4,6 +4,8 @@ from html import escape
 from pathlib import Path
 from starlette.responses import HTMLResponse
 
+from communication.web.script_addresses import SCENES_KEPT
+
 WEB = Path(__file__).resolve().parents[2] / "web"
 PAGES = WEB / "hosting"
 PRIVATE = {"Cache-Control": "private, no-store", "Referrer-Policy": "same-origin",
@@ -27,6 +29,18 @@ ASSETS = {"/account/style.css": PAGES / "account.css", "/account/status.js": PAG
           "/account/app-icon-192.png": WEB / "branding/app-icon-192.png",
           "/account/app-icon-512.png": WEB / "branding/app-icon-512.png",
           "/account/app-icon-maskable-512.png": WEB / "branding/app-icon-maskable-512.png"}
+# The scene behind the sign-in is the program's own (web/shell/scenes), at the program's own addresses: the start that
+# follows finds its pictures in the browser. Pictures, their style and what moves them, nothing else.
+SCENES = {f"/static/shell/scenes/{item.name}": item for item in sorted((WEB / "shell/scenes").iterdir())
+          if item.suffix in (".css", ".js", ".webp")}
+ASSETS.update(SCENES)
+KEPT = {**PRIVATE, "Cache-Control": SCENES_KEPT}
+
+
+def asset_headers(path):
+    return KEPT if path in SCENES and path.endswith(".webp") else PRIVATE
+
+
 DEVELOPER = """<form action="/account/developer" method="post"><button type="submit" class="developer">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
 개발자 버전</button></form>"""

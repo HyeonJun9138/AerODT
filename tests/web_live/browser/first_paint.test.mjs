@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {FakeElement,fakeDocument} from './fake_dom.mjs';
 import {ARRIVAL_FRESH_MS,ARRIVAL_KEY,arrivalStage,rememberArrival} from '../../../platform/web/shell/home_transitions.js';
+import {sceneNode} from '../../../platform/web/shell/scenes/scene.js';
 
 const read=name=>readFileSync(browserResourceFile('/static/'+name),'utf8');
 const satellite={domain:'satellite',label:'위성',art:'http://127.0.0.1:8766/static/shell/branding/domains/satellite.webp',tone:'#6a62d8'};
@@ -22,14 +23,16 @@ function firstPaint(stored,{now=50_000,studio='',language='ko',hash='',design=fa
   const store=new Map(stored===undefined?[]:[[ARRIVAL_KEY,stored]]);
   const placed=[];
   const loading={parentNode:{insertBefore:(node,next)=>placed.push({node,next})},nextSibling:'next to the loading screen'};
-  const document={documentElement:new FakeElement('html'),getElementById:id=>id==='loading'?loading:null,
+  // The scene written into the start, which the arrival takes a copy of.
+  const scene=sceneNode(fakeDocument,'seoul');scene.cloneNode=()=>sceneNode(fakeDocument,'seoul');
+  const document={documentElement:new FakeElement('html'),getElementById:id=>id==='loading'?loading:null,querySelector:selector=>selector==='#loading .scene'?scene:null,
     createElement:tag=>{const node=new FakeElement(tag);node.appendChild=child=>node.append(child);return node;}};
   const sessionStorage={getItem:key=>store.has(key)?store.get(key):null,removeItem:key=>store.delete(key)};
   document.documentElement.dataset.startStudio=studio;
   if(design)document.documentElement.dataset.designRoom='true';
   const localStorage={getItem:key=>key==='aerodt.home.language.v1'?language:null};
   vm.runInNewContext(code,{document,sessionStorage,localStorage,location:{hash},Date:{now:()=>now},JSON,String});
-  return {stage:placed[0]?.node??null,next:placed[0]?.next,left:store.has(ARRIVAL_KEY),placed:placed.length};
+  return {stage:placed[0]?.node??null,start:scene,next:placed[0]?.next,left:store.has(ARRIVAL_KEY),placed:placed.length};
 }
 
 test('Aircraft Design keeps its drawing and entry time across a reload',()=>{
@@ -40,8 +43,9 @@ test('Aircraft Design keeps its drawing and entry time across a reload',()=>{
     assert.equal(placed,1);
     assert.equal(stage.getAttribute('data-domain'),'flight_design');
     assert.equal(stage.getAttribute('data-arrival-at'),stored?'49000':'50000');
-    assert.equal(stage.children[0].src,stored?'/static/domains/flight_lab/plan.svg':'/solutions/aam/aircraft_design/ui/plan.svg');
-    assert.equal(stage.children[1].textContent,'설계');
+    assert.equal(stage.children[0].dataset.bare,'','its own drawing before the sky, without the sky\'s aircraft');
+    assert.equal(stage.children[1].src,stored?'/static/domains/flight_lab/plan.svg':'/solutions/aam/aircraft_design/ui/plan.svg');
+    assert.equal(stage.children[2].textContent,'설계');
   }
 });
 
@@ -63,7 +67,7 @@ test('Cinema has one initial cover on card and direct viewer routes',()=>{
     const {stage,placed}=firstPaint(undefined,{hash});
     assert.equal(placed,1);
     assert.equal(stage.getAttribute('data-domain'),'cinema');
-    assert.equal(stage.children[0].src,'/static/shell/branding/domains/cinema.webp');
+    assert.equal(stage.children[0].dataset.scene,'cinema');assert.equal(stage.children[0].querySelector('.scene__plate').src,'/static/shell/scenes/cinema.webp');
     assert.equal(stage.children[1].textContent,'Cinema');
   }
   assert.equal(firstPaint(undefined,{hash:'#/library/drone'}).placed,0);
@@ -79,7 +83,9 @@ test('after the reload the first script draws the same arrival, from a fresh not
   assert.deepEqual(drawn.stage.children.map(node=>node.className),twin.children.map(node=>node.className),'the same screen the page left on');
   assert.equal(drawn.stage.getAttribute('data-arrival-page'),'');assert.equal(drawn.stage.getAttribute('data-domain'),'satellite');
   assert.equal(drawn.stage.getAttribute('aria-hidden'),'true');assert.equal(drawn.stage.style['--tone'],'#6a62d8');
-  assert.equal(drawn.stage.children[0].src,'/static/shell/branding/domains/satellite.webp');
+  assert.equal(drawn.stage.children[0].querySelector('.scene__picture').src,'/static/shell/scenes/satellite_craft.webp');
+  assert.ok(twin.children[0].querySelector('.scene__picture').src.endsWith('/shell/scenes/satellite_craft.webp'));
+  assert.equal(drawn.stage.children[0].dataset.ready,'now','with its pictures, as it is drawn');
   assert.equal(drawn.stage.children[1].textContent,'위성');
   // Anything else is not this tab's arrival: the page starts as usual, and the note is gone.
   for(const [why,stored] of [
@@ -100,8 +106,8 @@ test('a direct flight lab bookmark has the same single KP2 cover as the AAM card
     const {stage,placed}=firstPaint(undefined,{studio:'flight_lab',language});
     assert.equal(placed,1);
     assert.equal(stage.getAttribute('data-domain'),'flight_lab');
-    assert.equal(stage.children[0].src,'/solutions/aam/aircraft_analysis/ui/kp2_flow.png');
-    assert.equal(stage.children[1].textContent,language==='ko'?'가상 풍동':'Virtual wind tunnel');
+    assert.equal(stage.children[1].src,'/solutions/aam/aircraft_analysis/ui/kp2_flow.png');
+    assert.equal(stage.children[2].textContent,language==='ko'?'가상 풍동':'Virtual wind tunnel');
   }
   assert.equal(firstPaint(undefined,{studio:'comm'}).placed,0);
 });

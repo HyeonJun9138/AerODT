@@ -10,17 +10,16 @@ test('loading screen and map overlay use the supplied local logo with accessible
   const loading = html.match(/<h1 id="loading-title"[\s\S]*?<\/h1>/)?.[0];
   assert.doesNotMatch(html,/<header\b/);
   const overlay = html.match(/<div id="attribution"[\s\S]*?<\/div>\s*<\/div>/)?.[0];
-  for (const markup of [loading, overlay]) {
+  for (const markup of [overlay]) {
     // The display asset first, the untouched original as the fallback source,
     // with the display resolution as the intrinsic size so nothing reflows.
     assert.match(markup, /<source[^>]*srcset="\/static\/branding\/aerodt-1520\.webp"[^>]*type="image\/webp"/);
     assert.match(markup, /<img[^>]*src="\/static\/branding\/aerodt.png"[^>]*alt="AERODT"[^>]*width="1520"[^>]*height="508"/);
   }
   assert.match(css, /\.brand-mark\{[^}]*width:74px[^}]*height:auto/);
-  assert.match(loading,/class="loading-logo"/);
-  // A dark ground carries the dark-ground mark; the original stays for light.
-  assert.match(loading,/<picture class="loading-logo-dark"><source srcset="\/static\/branding\/aerodt-on-dark-1520\.webp" type="image\/webp">/);
-  assert.match(loading,/<img id="loading-logo-dark"[^>]*src="\/static\/branding\/aerodt-on-dark\.png"[^>]*alt=""[^>]*aria-hidden="true"[^>]*width="1520"[^>]*height="508"/);
+  // The start stands on a scene that is dark in both themes: it carries the dark-ground mark alone.
+  assert.match(loading,/<picture><source srcset="\/static\/branding\/aerodt-on-dark-1520\.webp" type="image\/webp">/);
+  assert.match(loading,/<img id="loading-logo" class="loading-logo"[^>]*src="\/static\/branding\/aerodt-on-dark\.png"[^>]*alt="AERODT"[^>]*width="1520"[^>]*height="508"/);
   assert.match(overlay, /title="Developed by KADA"/);
   assert.match(overlay, /KADA/);
   assert.match(overlay, /id="map-credits"/);
@@ -99,18 +98,6 @@ function bootstrap(image,content){
   const document={getElementById:id=>id==='loading-logo'?image:null,querySelector:selector=>selector==='.loading-content'?content:null};
   new Function('document',source)(document);
 }
-test('in the dark theme the reveal waits for the dark-ground mark and shows both',async()=>{
-  const source=html.match(/<script id="brand-reveal">([\s\S]*?)<\/script>/)?.[1];
-  let settle;const dark={dataset:{},decode(){return new Promise(resolve=>{settle=resolve;});}};
-  const light={dataset:{},decode(){throw new Error('the light mark is not the one waited for');}},content={dataset:{}};
-  const document={documentElement:{dataset:{theme:'dark'}},
-    getElementById:id=>({'loading-logo':light,'loading-logo-dark':dark})[id]??null,
-    querySelector:selector=>selector==='.loading-content'?content:null};
-  new Function('document',source)(document);
-  await Promise.resolve();assert.equal(content.dataset.ready,undefined);
-  settle();await Promise.resolve();await Promise.resolve();
-  assert.equal(dark.dataset.ready,'true');assert.equal(light.dataset.ready,'true');assert.equal(content.dataset.ready,'true');
-});
 test('the brand and the text are revealed together, only once the image is whole',async()=>{
   let settle;const image={dataset:{},decode(){return new Promise((resolve,reject)=>{settle={resolve,reject};});}};
   const content={dataset:{}};

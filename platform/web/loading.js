@@ -27,3 +27,12 @@ export function updateLoadingLine(line,label,share=null) {
     line.style.setProperty('--loading-progress',value+'%');
   }
 }
+
+// The word under a line changes softly: the new one comes up in the place of the old.
+export function turnWord(node, text) {
+  if (!node || node.textContent === text) return;
+  const first = !node.textContent;
+  node.textContent = text;
+  if (!first && !node.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+    node.animate?.([{opacity: .15, transform: 'translateY(5px)'}, {opacity: 1, transform: 'none'}], {duration: 260, easing: 'ease-out'});
+}

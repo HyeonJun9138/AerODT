@@ -180,6 +180,20 @@ test('KP flight and drone receive separate cancel actions through the shared loa
   assert.equal(dialog.open,false);
 });
 
+test('the KP-2A needs no picture of its own on the cover: it is the aircraft of the scene',async()=>{
+  const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
+  const {dialog}=loadingScreen(),loader=new WorkspaceLoading(dialog),made=[];
+  dialog.ownerDocument={createElement:tag=>{const node={tag,getAttribute:()=>null};made.push(node);return node;}};
+  const asked=url=>{
+    made.length=0;
+    const ticket=loader.open('plan',{title:'계획 비행',label:'비행 계획 확인 중'});
+    ticket.preview(url);ticket.close();
+    return made.filter(node=>node.src===url).length;
+  };
+  assert.equal(asked('/visual-assets/aircraft/civilian/kp2a/practice.webp'),0);
+  assert.equal(asked('/visual-assets/aircraft/civilian/joby_s4/practice.webp'),1,'every other aircraft stands in its place');
+});
+
 test('flight stages describe the visible bottleneck and never carry over to a new workspace',async()=>{
   const {WorkspaceLoading}=await import('../../../platform/web/shell/workspace_loading.js');
   const {dialog,get}=loadingScreen(),loader=new WorkspaceLoading(dialog);

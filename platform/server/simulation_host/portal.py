@@ -15,7 +15,7 @@ from communication.web.simulation_host.relay import DashboardRelay
 from data.settings.members import Members
 from server.simulation_host.access import Access
 from server.simulation_host.administration import Administration
-from server.simulation_host.access_forms import ASSETS, PAGES, PAGESPEC, PRIVATE
+from server.simulation_host.access_forms import ASSETS, PAGES, PAGESPEC, PRIVATE, asset_headers
 from server.simulation_host.provision import SOCKET, check_accounts, valid_origin
 from server.simulation_host.sessions import Logins
 from server.simulation_host.performance import (
@@ -215,7 +215,7 @@ class Portal:
         elif self.local and not network and path == "/api/health" and safe_read:
             response = JSONResponse({"status": "ready", "schema_version": 1}, headers=PRIVATE)
         elif path in ASSETS and safe_read:
-            response = FileResponse(ASSETS[path], headers=PRIVATE)
+            response = FileResponse(ASSETS[path], headers=asset_headers(path))
         elif administrator and (path.startswith("/api/v1/host/admin/") or path.startswith("/account/administration.")
                                 or path in PAGES_BY_PATH):
             response = await self.administration.route(conn, administrator, lambda: read_form(Request(scope, receive)))

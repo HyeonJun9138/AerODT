@@ -1,4 +1,5 @@
-// Home: the three solutions, side by side, one press each (2026-12-30, docs/adr/20261230_gui_v3.md). Until then home was a
+// Home: the three solutions, side by side, one press each (2026-12-30, docs/adr/20261230_gui_v3.md), each a window onto
+// its own living scene since 2027-01-03 (scenes/scene.js, docs/adr/20270103_entry_scenes.md). Until 12-30 home was a
 // ring of cards with arrows, dots and a button, then three cards of AAM, then a list of tasks: four presses before a
 // first page. Now a card opens the first page of its solution, and the sidebar of that page leads everywhere else.
 //
@@ -12,13 +13,13 @@ import {LANGUAGE_EVENT, homeWords, readHomeLanguage} from './home_language.js';
 import {homeDomainOf} from './home_domain.js';
 import {accountName, openAccountMenu} from './account_menu.js';
 import {arrivalStage, morph, rememberArrival} from './home_transitions.js';
-import {assetRotorView, playRotorView} from './branding/rotor_views.js';
+import {clockScene, landScene, leanScene, sceneNode, sceneOf, wakeScene} from './scenes/scene.js';
 import {dialogEscape} from './dialog_escape.js';
 
 const picture = name => new URL(`./branding/domains/${name}.webp`, import.meta.url).href;
 // `scene`: the look of its loading screen (loading.css). `parts`: the fields of the catalogue a solution is made of (home_domain.js). One of them open, and it can be entered.
 export const SOLUTIONS = Object.freeze([
-  Object.freeze({id: 'aam', scene: 'uam', label: 'AAM', tone: '#0b84cc', art: picture('uam'), alive: 'kp2a', parts: Object.freeze(['flight_design', 'drone', 'uam']),
+  Object.freeze({id: 'aam', scene: 'uam', label: 'AAM', tone: '#0b84cc', art: picture('uam'), parts: Object.freeze(['flight_design', 'drone', 'uam']),
     line: Object.freeze({ko: '설계, 비행 시뮬레이션, 운용', en: 'Design, flight simulation, operations'})}),
   Object.freeze({id: 'satellite', scene: 'satellite', label: 'Satellite', tone: '#6a62d8', art: picture('satellite'), parts: Object.freeze(['satellite']),
     line: Object.freeze({ko: '위성 궤도 모니터링 및 시뮬레이션', en: 'Satellite orbit monitoring and simulation'})}),
@@ -51,8 +52,9 @@ export class Home {
     running = () => null, resume = () => {}, leaving = () => null, reopen = () => null, leave = () => {}, storage, transition = morph, now = () => Date.now()}) {
     Object.assign(this, {root, document, window, loadCatalog, onRetry, open, running, resume, leaving, reopen, leave, storage, transition, now});
     this.catalog = null; this.language = readHomeLanguage(storage); this.busy = false; this.disposed = false; this.failure = null;
-    this.ready = loadHomeStyle(document);
     this.build();
+    // Home is shown whole: its style, and the three pictures (a slow line is not waited for longer than this).
+    this.ready = Promise.all([loadHomeStyle(document), ...this.scenes.map(scene => wakeScene(scene, {patienceMs: 2500}))]);
     this.speak = () => { this.language = readHomeLanguage(storage); this.paint(); };
     // Escape goes back to the work behind, where there is any; home itself has nothing to be closed to.
     this.cancel = event => { event.preventDefault(); if (!this.busy && this.running()) this.back(); };
@@ -71,16 +73,13 @@ export class Home {
     this.menu = this.el('button', {type: 'button', class: 'home__me adt-btn adt-btn--quiet', 'data-home-menu': '', 'aria-haspopup': 'menu', onclick: () => openAccountMenu(this.menu, {document, align: 'end'})},
       this.initial = this.el('span', {class: 'adt-initial', 'data-language': 'keep', hidden: true}), this.name = this.el('span', {class: 'home__name', 'data-language': 'keep', hidden: true}), iconNode(document, 'gear', {size: 20, className: 'adt-icon'}));
     this.title = this.el('h1', {id: 'home-title', class: 'home__title'});
-    this.cards = new Map();
+    this.cards = new Map(); this.scenes = [];
     const list = this.el('div', {class: 'home__cards', role: 'group', 'aria-labelledby': 'home-title'});
     for (const item of SOLUTIONS) {
-      const image = this.el('img', {src: item.art, alt: '', draggable: 'false', decoding: 'async'}), moving = this.el('img', {class: 'home-card__alive', alt: '', draggable: 'false', hidden: true});
-      const art = this.el('span', {class: 'home-card__art'}, image, moving), line = this.el('span', {class: 'home-card__line'}), state = this.el('span', {class: 'home-card__state', hidden: true});
+      const scene = sceneNode(document, sceneOf(item.scene).name), line = this.el('span', {class: 'home-card__line'}), state = this.el('span', {class: 'home-card__state', hidden: true});
       const node = this.el('button', {type: 'button', class: 'home-card', 'data-solution': item.id, onclick: () => void this.choose(item.id)},
-        art, this.el('span', {class: 'home-card__words'}, this.el('span', {class: 'home-card__name', text: item.label}), line), state);
-      node.style.setProperty('--tone', item.tone);
-      // Its rotors turn while it is pointed at: the moving picture is asked for on the first time only.
-      if (item.alive) this.enliven(node, moving, assetRotorView(item.alive));
+        scene, this.el('span', {class: 'home-card__words'}, this.el('span', {class: 'home-card__name', text: item.label}), line), state);
+      this.scenes.push(scene);
       this.cards.set(item.id, {item, node, line, state});
       list.append(node);
     }
@@ -89,21 +88,12 @@ export class Home {
     this.root.className = 'home'; this.root.setAttribute('aria-labelledby', 'home-title');
     this.root.replaceChildren(this.el('header', {class: 'home__top'}, logo('light', 'aerodt-1520'), logo('dark', 'aerodt-on-dark-1520'), this.menu),
       this.el('main', {class: 'home__main'}, this.title, list, this.el('div', {class: 'home__note'}, this.status, this.retry)));
+    this.lean = leanScene(this.root, {window: this.window});
     void accountName({window: this.window}).then(account => {
       if (!account || this.disposed) return;
       this.initial.textContent = account.initial; this.name.textContent = account.name; this.initial.hidden = this.name.hidden = false;
     });
   }
-  enliven(node, moving, url) {
-    let stop = null;
-    const start = () => { stop ??= playRotorView(this.document, url, image => { moving.hidden = !image; if (image) moving.src = image.src ?? url; node.dataset.alive = String(Boolean(image)); }); };
-    const rest = () => { stop?.(); stop = null; moving.hidden = true; node.dataset.alive = 'false'; };
-    node.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') start(); });
-    node.addEventListener('focus', () => { if (node.matches(':focus-visible')) start(); });
-    node.addEventListener('pointerleave', () => { if (this.document.activeElement !== node) rest(); });
-    node.addEventListener('blur', rest);
-  }
-
   paint() {
     const {root, words} = this, running = this.running(), label = this.say('메뉴', 'Menu');
     root.lang = this.language;
@@ -112,7 +102,7 @@ export class Home {
     for (const {item, node, line, state} of this.cards.values()) {
       const open = solutionState(this.catalog, item.id) === 'ready', here = running?.id === item.id;
       line.textContent = item.line[this.language] ?? item.line.ko;
-      node.dataset.running = String(here);
+      node.dataset.running = String(here); node.dataset.planned = String(Boolean(this.catalog) && !open);
       const text = here ? this.say([running.text, '이어서 하기'].filter(Boolean).join(' '), ['Continue', running.text].filter(Boolean).join(' ')) : open || !this.catalog ? '' : words.planned;
       state.textContent = text; state.hidden = !text;
       if (open && !this.busy) node.removeAttribute('aria-disabled'); else node.setAttribute('aria-disabled', 'true');
@@ -162,12 +152,19 @@ export class Home {
     if (this.disposed) return;
     this.busy = false; this.paint();
     delete this.root.dataset.leaving;
-    if (!this.root.open) this.root.showModal();
+    // The start, still on the screen, closes into the card of its scene; any later time home simply comes in.
+    const start = this.shown ? null : this.document.getElementById?.('loading'), scene = start?.querySelector?.('.scene')?.dataset.scene;
+    this.shown = true;
+    if (!this.root.open) { this.root.showModal(); this.scenes.forEach(clockScene); }
+    const land = [...this.cards.values()].find(card => sceneOf(card.item.scene).name === scene);
+    if (land) void landScene(start, land.node);
+    // What the start closes into stands there already: it does not come in a second time (home.css).
+    if (start?.dataset?.landing !== undefined) this.root.dataset.landed = '';
     // No ring on a card before a key was pressed: the window has the focus, the arrows find the first card.
     this.root.tabIndex = -1; this.root.focus({preventScroll: true});
   }
-  close() { if (this.root.open) this.root.close(); this.stage?.remove(); this.stage = null; this.busy = false; delete this.root.dataset.leaving; }
-  back() { this.transition(this.document, 'arriving', () => { this.close(); this.resume(); }); }
+  close() { if (this.root.open) this.root.close(); this.stage?.remove(); this.stage = null; this.busy = false; delete this.root.dataset.leaving; delete this.root.dataset.landed; }
+  back() { this.transition(this.document, 'arriving', () => { this.close(); this.resume(); }, {cover: this.root}); }
   fail(detail, key = 'openError') {
     this.stage?.remove(); this.stage = null; this.busy = false; delete this.root.dataset.leaving;
     const failure = this.failure = detail ? {key, detail} : null; this.show();
@@ -191,9 +188,9 @@ export class Home {
     this.busy = true; this.failure = null; this.paint();
     const {item, node} = card, since = this.now(), cover = {domain: item.scene, label: item.label, art: item.art, tone: item.tone};
     const stage = this.stage = arrivalStage(this.document, cover);
-    // The card opens over the whole screen: its picture and name are the same ones on the arrival (home_transitions.css).
-    node.dataset.chosen = '';
-    const grown = this.transition(this.document, 'departing', () => { this.root.dataset.leaving = ''; this.root.append(stage); delete node.dataset.chosen; }).finished;
+    // The card opens over the whole screen: the scene in it is the one that stands there while the page is made ready.
+    const grown = this.transition(this.document, 'departing', () => this.root.append(stage), {cover: stage, panel: node}).finished
+      .then(() => { if (this.stage === stage) this.root.dataset.leaving = ''; });
     // Work of another solution is open: the program is loaded anew at this one's address, under the same cover.
     const address = this.reopen(id);
     if (address) {
@@ -206,7 +203,7 @@ export class Home {
       await grown;
       if (this.stage !== stage || this.disposed) return false;
       // The page stands behind: the cover fades from it.
-      await this.transition(this.document, 'arriving', () => this.close()).finished;
+      await this.transition(this.document, 'arriving', () => this.close(), {cover: stage}).finished;
       return true;
     } catch (error) {
       if (this.stage === stage && !this.disposed) this.fail(error?.message ?? String(error));
@@ -217,6 +214,6 @@ export class Home {
     this.disposed = true;
     this.document.removeEventListener(LANGUAGE_EVENT, this.speak);
     this.root.removeEventListener('cancel', this.cancel); this.root.removeEventListener('keydown', this.key);
-    this.close();
+    this.lean(); this.close();
   }
 }

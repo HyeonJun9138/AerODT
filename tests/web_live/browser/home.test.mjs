@@ -128,5 +128,6 @@ test('the program opens every page through one place, and home keeps nothing of 
   assert.equal(app.includes('setNavigator(openAddress)'),true);assert.equal(app.includes('const openPlace='),true);
   assert.doesNotMatch(app,/HomeScreen|DomainCarousel|goList|goCards|window\.confirm\('조종/);
   assert.match(read('platform/web/index.html'),/<dialog id="home"[^>]*><\/dialog>/);
+  // The scenes bring their own colours (shell/scenes/scene.css); home itself has the tokens only.
   assert.doesNotMatch(read('platform/web/shell/home.css'),/linear-gradient|backdrop-filter|#[0-9a-f]{3,8}\b/i);
 });

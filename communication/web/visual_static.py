@@ -10,7 +10,7 @@ from starlette.datastructures import Headers
 from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles, NotModifiedResponse
 
-from communication.web.script_addresses import KEPT, names_its_content
+from communication.web.script_addresses import KEPT, SCENES, SCENES_KEPT, names_its_content
 from communication.web.vworld_routes import accepts_gzip
 
 
@@ -144,6 +144,10 @@ class RevalidatedStaticFiles(StaticFiles):
             return await super().get_response(path, scope)
         return Response(data, status_code=response.status_code, headers=response.headers)
 
+    def _scene_picture(self, scope):
+        path = Path(self.get_path(scope)).as_posix()
+        return path.startswith(SCENES) and path.endswith(".webp")
+
     def file_response(self, full_path, stat_result, scope, *args, **kwargs):
         response = super().file_response(full_path, stat_result, scope, *args, **kwargs)
         # An unregistered .mjs extension on Windows otherwise becomes text/plain.
@@ -154,7 +158,8 @@ class RevalidatedStaticFiles(StaticFiles):
         if self.pinned_versions and not pinned:
             pinned = self.pinned_versions.get(self.get_path(scope)) == (
                 full_path, stat_result.st_mtime_ns, stat_result.st_size)
-        response.headers["Cache-Control"] = KEPT if pinned or names_its_content(scope, full_path, stat_result) else "no-cache"
+        again = SCENES_KEPT if self._scene_picture(scope) else "no-cache"
+        response.headers["Cache-Control"] = KEPT if pinned or names_its_content(scope, full_path, stat_result) else again
         return response
 
 

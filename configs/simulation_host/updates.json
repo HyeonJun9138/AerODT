@@ -1348,7 +1348,7 @@
       "운항 지도에서 기체를 선택할 때 전환용 지도를 다시 그리는 작업을 줄였습니다. 여유 있는 PC에서는 가까운 나무와 기체 그림자도 미리 준비합니다.",
       "기기 여건에 따라 하늘과 구름을 병렬로 준비하며 비와 눈으로 바꿀 때 필요한 그래픽 작업을 나눴습니다.",
       "모바일에서 여유가 있을 때 추적 중인 한 대의 조종석을 미리 준비합니다. 준비 도중 다른 시점을 선택하면 마지막 선택을 유지합니다.",
-      "성능 모니터링에 100ms를 넘긴 횟수와 최장 프레임의 준비 시간, 측정 가능한 GPU 시간, 날씨·시간 변경 후 경과 시간을 추가했습니다."
+      "성능 모니터링에 100ms를 넘긴 횟수와 최장 프레임의 준비 시간, 측정 가능한 GPU 시간, 날씨, 시간 변경 후 경과 시간을 추가했습니다."
     ],
     "en": [
       "Selecting an aircraft reuses a map frame for the transition. Capable PCs also prepare nearby trees and aircraft shadows as the map opens.",
@@ -1401,6 +1401,22 @@
     ],
     "en": [
       "The mission planning map now shows a smaller aircraft preview to keep the route visible. The preview stays the same size as you zoom in and out."
+    ]
+  },
+  {
+    "ko": [
+      "로그인, 시작, 홈, 로딩 화면이 한 장면으로 이어집니다. 기체와 위성, 카메라가 그 안에서 계속 움직입니다.",
+      "홈의 카드가 화면을 채우고, 누른 카드가 그대로 펼쳐져 로딩 화면이 됩니다.",
+      "비행을 불러오는 동안 고른 기체가 서울의 저녁 하늘에 섭니다.",
+      "화면이 바뀌는 순간 그림이 잠깐 비던 현상을 없앴습니다.",
+      "서버 업데이트 안내 화면도 같은 모습으로 바꿨습니다."
+    ],
+    "en": [
+      "Sign-in, start, home and loading now continue as one scene, in which the aircraft, the satellite and the camera keep moving.",
+      "The cards of home fill the page, and the card you press opens into the loading screen.",
+      "While a flight loads, the aircraft you chose stands in the evening sky of Seoul.",
+      "The picture no longer goes missing for a moment when the page changes.",
+      "The notice shown during a server update has the same look."
     ]
   }
 ]

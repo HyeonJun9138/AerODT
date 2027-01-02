@@ -1,3 +1,6 @@
+import {leanScene} from '/static/shell/scenes/scene.js';
+
+leanScene(document.body);
 for (const control of document.querySelectorAll('.reveal')) {
   control.addEventListener('click', () => {
     const field = control.previousElementSibling;
@@ -20,9 +23,16 @@ for (const form of document.forms) {
   });
   form.addEventListener('submit', () => {
     const submit = form.querySelector('[type=submit]');
-    if (submit) submit.disabled = true;
+    if (!submit) return;
+    submit.disabled = true;
+    submit.dataset.busy = '';
+    if (new URL(form.action).pathname === '/account/login') submit.textContent = '로그인 중';
   });
 }
 window.addEventListener('pageshow', () => {
-  for (const button of document.querySelectorAll('[type=submit]')) button.disabled = false;
+  for (const button of document.querySelectorAll('[type=submit]')) {
+    button.disabled = false;
+    if ('busy' in button.dataset && new URL(button.form.action).pathname === '/account/login') button.textContent = '로그인';
+    delete button.dataset.busy;
+  }
 });

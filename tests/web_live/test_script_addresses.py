@@ -320,6 +320,27 @@ def test_an_answer_is_kept_only_under_the_mark_of_what_it_holds(tmp_path):
     _ask(files, work)
 
 
+def test_the_pictures_of_the_entry_scenes_are_at_hand_on_the_next_page(tmp_path):
+    """Before and after the sign-in alike: a change of page must not wait for the picture it already shows."""
+    from server.simulation_host.access_forms import KEPT as BEFORE, asset_headers
+    web = tmp_path / "web"
+    (web / "shell/scenes").mkdir(parents=True)
+    (web / "shell/scenes/seoul.webp").write_bytes(b"picture")
+    (web / "shell/scenes/scene.js").write_text("export {};")
+    (web / "shell/other.webp").write_bytes(b"picture")
+
+    async def work(client):
+        kept = {name: (await client.get(f"/static/{name}")).headers["cache-control"]
+                for name in ("shell/scenes/seoul.webp", "shell/scenes/scene.js", "shell/other.webp")}
+        assert kept == {"shell/scenes/seoul.webp": "private, max-age=3600", "shell/scenes/scene.js": "no-cache",
+                        "shell/other.webp": "no-cache"}
+        assert asset_headers("/static/shell/scenes/seoul.webp") == BEFORE
+        assert BEFORE["Cache-Control"] == kept["shell/scenes/seoul.webp"]
+        assert "no-store" in asset_headers("/static/shell/scenes/scene.js")["Cache-Control"]
+
+    _ask(RevalidatedStaticFiles(directory=web, cache_bytes=1 << 20), work)
+
+
 def test_a_script_changed_while_it_is_read_is_not_kept(tmp_path):
     web = _folder(tmp_path)
     address = ScriptAddresses({"/static": web}).addresses()["/static/app.js"]

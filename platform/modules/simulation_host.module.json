@@ -31,6 +31,7 @@
     "tests/web_live/test_hosted_runtime.py",
     "tests/web_live/test_flight_lab.py",
     "tests/web_live/test_dashboard_signin.py",
+    "tests/web_live/test_maintenance_page.py",
     "tests/web_live/test_session_monitor.py",
     "tests/web_live/browser/frame_probe.test.mjs",
     "docs/adr/20261216_session_monitor.md",
