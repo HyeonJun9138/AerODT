@@ -189,12 +189,19 @@ export function hourLight(time,date=Date.now()){
   if(hour>=SOLAR_NOON+half-1)return 'sunset';
   return hour<10?'morning':hour<14?'noon':'afternoon';
 }
-// Until the first report the sky is the usual one: a rain chosen on the map would stand there as the observed weather.
-export function watchStart({time,weather,amount,coverage,ceiling,station,observedWind,...drawn}){return drawn;}
+// The monitor owns these weather choices. Its station and wind are transient,
+// while graphics and season follow the rest of the application.
+export const WATCH_WEATHER_KEYS=Object.freeze(['time','weather','amount','coverage','ceiling','thunder','mist']);
+export function watchStart({station,observedWind,...drawn}){
+  for(const key of WATCH_WEATHER_KEYS)delete drawn[key];
+  return drawn;
+}
 export function watchSky(look,point,kind,time,presets,date){
-  const weather={sun:'clear',partly:'fair',broken:'broken',cloud:'cloudy',rain:'rain',storm:'rain',fog:'fog',snow:'snow'}[kind];
-  const result={...look,style:look.style??'realistic',time:hourLight(time,date),weather:weather??look.weather};
-  delete result.station;delete result.observedWind;delete result.amount;delete result.ceiling;delete result.coverage;
+  const weather={sun:'clear',partly:'fair',broken:'broken',cloud:'cloudy',rain:'rain',storm:'rain',fog:'fog',haze:'haze',snow:'snow'}[kind];
+  const result={...watchStart(look),style:look.style??'realistic',time:hourLight(time,date),weather:weather??look.weather};
+  // A shower can be heavier than a thunderstorm. Only the reported kind
+  // indicates lightning, even when the station's other fields are missing.
+  if(kind==='storm')result.thunder=true;
   const cover=point?.cloud_cover_percent;
   if(Number.isFinite(cover)&&cover>=0&&cover<=100)result.coverage=Math.round(cover);
   const falls=presets?.[weather]?.falls,amount=falls&&FALLING[point?.weather_code];

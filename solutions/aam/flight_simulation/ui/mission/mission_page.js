@@ -260,7 +260,8 @@ export class MissionPage {
   sky() {
     const {scene: {normalize, defaults, choices}} = this.service, look = normalize({...defaults, ...this.view.value.look}), {falls, station, coverage = 0} = choices?.weather?.[look.weather] ?? {};
     const usual = falls && station?.[falls.field], much = usual ? Math.min(1.4, Math.max(.5, .55 + .45 * (look.amount ?? usual) / usual)) : 1;
-    return {hour: look.time, weather: look.weather, cover: ['fair', 'broken'].includes(look.weather) ? (look.coverage ?? coverage * 100) / 100 : null, much, wind: missionWind(this.view, this.state)};
+    return {hour: look.time, weather: look.weather, cover: (look.coverage ?? coverage * 100) / 100,
+      mist: look.mist, thunder: look.thunder, much, wind: missionWind(this.view, this.state)};
   }
   paintStart() {
     this.blocked = Boolean(this.busy());
@@ -311,7 +312,7 @@ export class MissionPage {
         return [look.style === 'classic' ? '' : lookWords(look, choices, language), windWords(chosen(), language)];
       },
       node: () => {
-        this.look ??= sceneLookSetting({document, settings: view, choices, normalize, defaults, language});
+        this.look ??= sceneLookSetting({document, settings: view, choices, normalize, defaults, language, conditions: this.service.scene.conditions});
         return box ??= this.el('div', {class: 'ms-weather mx-tools__scene'}, this.look.parts.environment, wind.row);
       },
       refresh: ({max}) => {

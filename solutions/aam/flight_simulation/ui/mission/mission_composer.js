@@ -61,7 +61,8 @@ export class MissionComposer {
     const people = passengers === null ? '' : passengers ? `${passengers}명` : '없음'; this.crew.hidden = !people; updateReadout(this.people, people);
     this.set('craft', craft?.name ?? '', people && '승객 ' + people);
     const icon = this.weather.icon?.() ?? 'sun'; if (this.sky.dataset.icon !== icon) {this.sky.dataset.icon = icon; this.sky.replaceChildren(iconNode(this.document, icon, {size: 24, className: 'adt-icon'}));}
-    this.set('from', from?.name ?? '없음'); this.set('to', to?.name ?? '없음');
+    this.set('from', from?.name ?? '출발 선택');
+    this.set('to', to?.name ?? (state.missing?.field === 'to' ? '도착 선택' : '자유 비행'));
     this.set('conditions', this.weather.words().filter(Boolean).join(', '));
     this.weather.parts?.().forEach((text, i) => {const {node, value} = this.airs[i]; node.hidden = !text; updateReadout(value, text);});
     this.control.set(control);
@@ -76,7 +77,10 @@ export class MissionComposer {
   // `blocked`: why no flight can be started at all now.
   ready({missing = null, blocked = '', working = false}) {
     busy(this.start, working); enable(this.start, !blocked, blocked);
-    if (!blocked) this.start.title = missing?.text ?? '';
+    // The next press opens the arrival list when the autopilot needs a route.
+    const needPort = missing?.field === 'to' && !blocked;
+    updateReadout(this.start.querySelector('.adt-btn__label'), needPort ? missing.text : '비행 시작');
+    if (!blocked) this.start.title = '';
   }
   // What was refused, over the field it is about; 'info': what a choice has moved.
   say(text, field = null, tone = 'danger') {

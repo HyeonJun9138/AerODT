@@ -1,5 +1,5 @@
 import {ChaseOrbit} from './drone_view_angle.js';
-import {vertiportShare} from './ambience_mix.js';
+import {DAYLIGHT, precipitationMix, vertiportShare} from './ambience_mix.js';
 
 // What a drone at the field sounds like, as numbers: which tones each rotor makes and how loud,
 // how the air between the aircraft and the listener changes them, and what else is heard there.
@@ -169,6 +169,7 @@ export function acousticProfile(model, family = 'multirotor') {
   const winged = tilting.size > 0 || model.cruise_supported === true;
   return {
     id: model.id, family, mass_kg: mass, span_m: span, blades, rotors, lifting,
+    drives: rotors.filter(rotor => rotor.role === 'tilt').length,
     hover, measured, model_hover_rpm: measured ? model.hover_rpm : MODEL_HOVER_RPM[model.id] ?? null,
     // Lightly loaded blades are also the quieter ones: about 2.5 dB at the VoloCity's loading.
     loudness: Math.min(Math.pow(mass, .65), played) * (family === 'conventional' ? 1.25 : 1) * (1 - .25 * softness),
@@ -255,7 +256,7 @@ export function rotorVoice(profile, rotor, rpm, {hoverRpm = profile.model_hover_
   // Air crossing the disc edge-on loads each blade unevenly once a turn, and the tone grows harsh:
   // a lifting rotor in forward flight, a nacelle part-way over. In the hover and with the nacelle
   // flat in the stream the flow is along the shaft and the tone is clean.
-  const across = !profile.measured || rotor.role === 'thrust' || tip < 1 ? 0 :
+  const across = (!profile.measured && !profile.large) || rotor.role === 'thrust' || tip < 1 ? 0 :
     Math.max(0, finite(airspeedMps) ? airspeedMps : 0) * (tilted ? Math.sin(clamp(tiltDeg, 0, 90) * rad) : 1) / tip;
   // The rush of the blades is turbulence shed at a scale that goes with the blade: a rotor of two
   // metres rushes near 600 Hz where a hand-sized propeller hisses near 4 kHz.
@@ -275,7 +276,14 @@ export function rotorVoice(profile, rotor, rpm, {hoverRpm = profile.model_hover_
 export function tiltActuator(profile, rateDegS) {
   const rate = finite(rateDegS) ? Math.abs(rateDegS) : 0;
   const pace = clamp(rate / TILT_PACE_DPS, 0, 1.5);
-  return {level: profile.loudness * .36 * ease((rate - .3) / 2) * (.6 + .4 * Math.min(1, pace)), hz: (profile.actuator_hz ?? 600) * (.85 + .3 * pace)};
+  // Even a scheduled, minutes-long transition is audible. With several drives
+  // working together the gear mesh is less distinct under the bearings.
+  const moving = rate <= .3 ? 0 : .32 * ease((rate - .3) / .35) + .68 * ease((rate - .3) / 2);
+  const bank = clamp(((profile.drives ?? 2) - 2) / 6, 0, 1);
+  const returning = rateDegS < 0;
+  const hz = (profile.actuator_hz ?? 600) * (.85 + .3 * pace) * (1 + .17 * bank) * (returning ? .93 : 1);
+  return {level: profile.loudness * .36 * moving * (.6 + .4 * Math.min(1, pace)), hz,
+    texture: .35 + .65 * bank + (returning ? .14 : 0), pace};
 }
 
 // The listener: where the ears are for each view and which way they face. The pilot's own view
@@ -325,7 +333,7 @@ export const dopplerRatio = radial => SPEED_OF_SOUND_MPS / (SPEED_OF_SOUND_MPS +
 export function airframeNoise(profile, state) {
   const ground = finite(state.ground_speed_mps) ? state.ground_speed_mps : Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0);
   if (state.grounded && ['taxi_out', 'taxi_in'].includes(state.ground_service?.stage)) {
-    const pace = state.ground_service.carrier ? 0 : clamp(ground / 5.5, 0, 1);
+    const pace = state.ground_service.carrier ? 0 : clamp((ground - .25) / 5.25, 0, 1);
     return {roll_level: profile.loudness * .9 * Math.pow(pace, .8), roll_hz: 90 + 160 * pace,
       whoosh_level: 0, whoosh_hz: 500};
   }
@@ -436,12 +444,13 @@ export function streamNoise(profile, state, listener) {
 // city are recordings now, the wind stays drawn because it has to follow the wind). `deckDistanceM`: how far the listener is
 // from the nearest vertiport, whose sound goes with the distance as on the map; unknown is on the deck.
 export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onboard = false, cabin = false, airspeedMps = 0, place = 'field',
-  deckDistanceM = 0} = {}) {
+  deckDistanceM = 0, amount, station, precipitation, rear = false, cabinSpeedMps = airspeedMps} = {}) {
+  const fall = precipitationMix({weather, amount, station, precipitation, windMps, inside: cabin ? (rear ? 'cabin' : 'cockpit') : null, airspeedMps: cabinSpeedMps});
   const wind = onboard ? Math.hypot(windMps, airspeedMps) : Math.max(0, windMps);
   const blow = clamp(wind / 9, 0, 2.2);
-  const day = {morning: 1, noon: .6, afternoon: .7, sunset: .45, night: 0}[time] ?? .6;
+  const day = DAYLIGHT[time] ?? .6;
   const dusk = {sunset: .5, night: 1}[time] ?? 0;
-  const still = 1 - clamp(windMps / 12, 0, .7);
+  const still = (1 - clamp(windMps / 12, 0, .7)) * (fall?.life ?? 1);
   const city = (time === 'night' ? .55 / .8 : 1) * (weather === 'haze' ? 1.1 : 1);
   const beds = onboard ? (cabin ? {AMB_cabin: 1} : {})
     : place === 'deck' ? {AMB_vertiport: vertiportShare(deckDistanceM), AMB_city_far: .6 * city, AMB_night: dusk * still}
@@ -451,7 +460,7 @@ export function ambience({windMps = 0, time = 'afternoon', weather = 'fair', onb
   // Fewer birds where there is less green: a street has a few.
   const green = {street: .4}[place] ?? 1;
   return {
-    beds,
+    beds, fall,
     // Inside a cabin the stream is a low rumble on the skin, not wind in a microphone.
     wind_level: (cabin ? .22 : onboard ? .5 : 1) * (.05 + .95 * Math.pow(blow, 1.6)), wind_hz: (cabin ? .45 : 1) * (260 + 520 * clamp(blow, 0, 1.5)),
     gust_depth: clamp(.15 + .35 * blow, 0, .6),
@@ -502,9 +511,18 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
   });
   // How fast the nacelles are being driven, measured between moments. A long gap is not one movement.
   const tilt = finite(nacelles) && profile.rotors.some(rotor => rotor.role === 'tilt') ? nacelles : null;
-  if (elapsed > 0) {
-    const rate = tilt !== null && memory.tilt !== null && elapsed < .5 && !state.paused ? Math.abs(tilt - memory.tilt) / elapsed : 0;
+  let lock = false;
+  if (tilt === null || memory.tilt === null || elapsed >= .5 || state.paused || seconds < memory.time) {
+    memory.tiltRate = 0;
+    memory.tiltArmed = false;
+  } else if (elapsed > 0) {
+    const rate = (memory.tilt - tilt) / elapsed;
     memory.tiltRate += (rate - memory.tiltRate) * (1 - Math.exp(-elapsed / .15));
+    if (tilt > 4 && tilt < 86) memory.tiltArmed = true;
+    if (memory.tiltArmed && (tilt < .25 || tilt > 89.75)) {
+      lock = Math.abs(rate) < 100;
+      memory.tiltArmed = false;
+    }
   }
   memory.tilt = tilt;
   const ears = listenerPlace(view, site, state, model, chaseEye);
@@ -515,6 +533,7 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
   const path = stream.mask ? (spread => ({...spread, gain: spread.gain * (1 - stream.mask)}))(propagation(state, listener)) : propagation(state, listener);
   const events = state.paused ? [] : flightEvents(memory.previous, state, {gear: memory.gear ??= {}, seconds})
     .filter(event => event.type !== 'spool_up' || profile.arming_tones !== false);
+  if (lock) events.push({type: 'tilt_lock', reverse: tilt > 45});
   memory.previous = state;
   memory.time = seconds;
   const pose = state.ground_service?.carrier;
@@ -526,11 +545,14 @@ export function soundFrame({profile, state, view = 'ground', site, model, chaseE
       speed: Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0), distance: source.distance_m, pan: source.pan};
   }
   return {
-    carrier,
+    connector: !state.paused && typeof state.ground_service?.plugged === 'boolean'
+      ? {id: profile, plugged: state.ground_service.plugged, inside: listener.cabin, distance: path.distance_m, pan: path.pan} : null,
+    carrier, rollingMps: state.grounded && !state.paused ? state.ground_speed_mps ?? Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0) : 0,
     rotors, airframe: state.paused ? {roll_level: 0, roll_hz: 100, whoosh_level: 0, whoosh_hz: 600} : airframeNoise(profile, state),
     path, listener, events, brightness: profile.brightness, tilt: tiltActuator(profile, memory.tiltRate), stream,
     // A VDT aircraft has the stream of its own flight as a voice of its own; the field's wind is then only the wind.
     ambience: ambience({windMps: wind?.speed_mps ?? 0, time: look?.time, weather: look?.weather, onboard: listener.onboard, cabin: Boolean(listener.cabin),
+      amount: look?.amount, station: look?.station, precipitation: look?.precipitation, rear: listener.rear, cabinSpeedMps: state.airspeed_mps,
       // The VDT room flies from the vertiport; everything else, measured or not, from the field.
       place: place ?? (profile.family === 'vdt' ? 'deck' : 'field'), deckDistanceM,
       airspeedMps: profile.measured ? 0 : finite(state.airspeed_mps) ? state.airspeed_mps : Math.hypot(state.north_mps ?? 0, state.east_mps ?? 0)}),

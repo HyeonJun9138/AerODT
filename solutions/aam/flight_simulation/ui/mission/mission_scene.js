@@ -93,10 +93,11 @@ export class MissionScene extends MissionMap {
   drawn() {return this.first;}
   height(x, z) {return this.land3?.levels ? this.land3.ground(x, z) : 0;}
   tint() {
-    const {theme, sky, flight} = this, dark = theme === 'dark', colours = PALETTES[theme], {[theme]: tint} = HOURS[sky.hour] ?? HOURS.noon, air = AIRS[sky.weather] ?? AIRS.clear, dull = 1 - (air.dull ?? 0);
+    const {theme, sky, flight} = this, dark = theme === 'dark', colours = PALETTES[theme], {[theme]: tint} = HOURS[sky.hour] ?? HOURS.noon, air = AIRS[sky.weather] ?? AIRS.clear;
+    const dull = 1 - (air.dull ?? 0) - (sky.thunder ? .09 : 0), haze = Math.max(air.haze ?? 0, AIRS[sky.mist]?.haze ?? 0);
     this.land3?.paint(theme, sky.hour);
     // What it goes over to in a moment, not at once.
-    this.goalMood = {red: tint[0] * dull, green: tint[1] * dull, blue: tint[2] * (dull + (1 - dull) * .25), haze: air.haze ?? 0, cover: sky.cover ?? air.cover ?? 0, white: (air.white ?? 0) * (dark ? .8 : 1),
+    this.goalMood = {red: tint[0] * dull, green: tint[1] * dull, blue: tint[2] * (dull + (1 - dull) * .25), haze, cover: sky.cover ?? air.cover ?? 0, white: (air.white ?? 0) * (dark ? .8 : 1),
       rain: air.rain ? sky.much ?? 1 : 0, snow: air.snow ? sky.much ?? 1 : 0, wind: air.rain || air.snow ? 0 : Math.min(1, (sky.wind.speed || 0) / 4)};
     if (!this.mood || this.themed !== theme) this.mood = {...this.goalMood};
     this.themed = theme;

@@ -1,11 +1,11 @@
-import {observedWeather,sceneLookSetting,weatherDialog} from '../../../../../platform/web/scene_look_settings.js';
+import {choiceWord,observedWeather,sceneLookSetting,weatherDialog} from '../../../../../platform/web/scene_look_settings.js';
 import {viewSettingsOf} from '../../../../../platform/web/view_settings.js';
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 import {updateLoadingLine} from '../../../../../platform/web/loading.js';
-import {aircraftState,watchSnapshot,watchSchedule,watchDeck,watchSky,watchStart,hourLight,watchSurfaces} from './watch_projection.js';
+import {aircraftState,watchSnapshot,watchSchedule,watchDeck,watchSky,watchStart,hourLight,watchSurfaces,WATCH_WEATHER_KEYS} from './watch_projection.js';
 import {skyReadout,weatherReadout} from '../../../../../platform/web/shell/weather_card.js';
 import {nearestWeather,weatherSymbol} from '../../../../../platform/web/vertiport_operations.js';
-import {WatchClock,WatchSlices,trafficAt,parkedAt,clockText,regionalDay,totalsAt} from './watch_day.js';
+import {WatchClock,WatchSlices,trafficAt,parkedAt,projectTrack,clockText,regionalDay,totalsAt} from './watch_day.js';
 import {TrackReader,trackOf} from './watch_tracks.js';
 import {WaitReader,delayParts,lateMinutes} from './watch_delay.js';
 import {REGIONS,phaseWord,portName,weatherWords} from './watch_words.js';
@@ -116,19 +116,11 @@ export class OperationsWatch{
       // How the scene is drawn and the season are everybody's, and are kept like a choice made on the map.
       const language=this.english?'en':'ko';
       this.look=this.normalize(hourLook(this.readLook()));
-      this.sceneControl=sceneLookSetting({document:this.document,choices:this.choices,normalize:this.normalize,
-        defaults:this.look,settings:viewSettingsOf(this.document).own(['time','weather','amount','coverage','ceiling']),language,
+      this.sceneControl=sceneLookSetting({document:this.document,choices:this.choices,normalize:input=>this.normalizeSky(input),
+        defaults:this.look,settings:viewSettingsOf(this.document).own(WATCH_WEATHER_KEYS),language,
         extension:observedWeather({document:this.document,language,conditions:this.skyConditions,live:()=>!this.override,
           follow:real=>{if(real)this.observe();else{this.chooseSky();this.sceneControl.reflect(this.look);this.paintCard();}}}),
-        apply:value=>{
-          // Graphics choices do not disconnect the live weather feed.
-          const previous=this.look;
-          if(['time','weather','amount','coverage','ceiling'].some(key=>previous[key]!==value[key]))this.chooseSky();
-          this.look={...value,observedWind:previous.observedWind};
-          if(this.override)delete this.look.station;
-          else this.look.station=previous.station;
-          this.applySceneLook(this.look);this.paintCard();
-        }});
+        apply:value=>this.applyWeatherChoice(value)});
       this.applySceneLook(this.look);
       this.settingsHome=this.settings.parentElement;
       // How the scene is drawn is the map's own rows still, in the group 그래픽: one choice for every page, followed here.
@@ -224,9 +216,13 @@ export class OperationsWatch{
     const {point,english}=this,{sky}=weatherWords(this.point,this.kind,this.kindWord??'',english);
     this.card.button.hidden=!point&&!this.override;
     if(this.card.button.hidden)return;
-    const look=skyReadout(this.look,'',english?'en':'ko'),chosen=this.override&&this.choices?.weather?.[this.look.weather]?.label;
-    this.card.update({speed_mps:point?.wind_speed_ms,from_deg:point?.wind_direction_deg},{name:chosen?chosen:sky,visibility:look.visibility,icon:look.icon},
-      this.override?this.t('직접 선택','Chosen'):this.t('실제 기상','Live weather'),english?'en':'ko');
+    const language=english?'en':'ko',look=skyReadout(this.look,'',language),presets=this.choices?.weather;
+    const main=this.look.thunder?presets?.rain?.storm:presets?.[this.look.weather];
+    const mist=presets?.[this.look.mist];
+    const names=mist&&!presets?.[this.look.weather]?.falls?[mist]:[main,mist];
+    const chosen=this.override&&names.filter(Boolean).map(item=>choiceWord(item,language)).join(', ');
+    this.card.update({speed_mps:point?.wind_speed_ms,from_deg:point?.wind_direction_deg},{name:chosen||sky,visibility:look.visibility,icon:look.icon},
+      this.override?this.t('직접 선택','Chosen'):this.t('실제 기상','Live weather'),language);
     this.card.button.toggleAttribute('data-chosen',Boolean(this.override));
   }
   buildStrip(){
@@ -602,6 +598,22 @@ export class OperationsWatch{
     popup.dialog.addEventListener('close',()=>popup.dialog.remove(),{once:true});
     popup.open();
   }
+  normalizeSky(input){
+    // ViewSettings shares the graphics but never persists an observation.
+    // On a graphics-only edit keep the original report's wind marker so
+    // the cloud minimum for a manually drawn storm cannot change the feed.
+    const sameReport=!this.override&&this.look.observedWind&&WATCH_WEATHER_KEYS.every(key=>input[key]===this.look[key]);
+    return this.normalize(sameReport?{...input,observedWind:this.look.observedWind}:input);
+  }
+  applyWeatherChoice(value){
+    // Graphics and season changes leave the live feed attached.
+    const previous=this.look;
+    if(WATCH_WEATHER_KEYS.some(key=>previous[key]!==value[key]))this.chooseSky();
+    this.look={...value,observedWind:previous.observedWind};
+    if(this.override)delete this.look.station;
+    else this.look.station=previous.station;
+    this.applySceneLook(this.look);this.paintCard();
+  }
   // From here on the sky is a person's own. What was observed is kept for the way back.
   chooseSky(){
     if(!this.override)this.observed=this.look;
@@ -613,8 +625,10 @@ export class OperationsWatch{
     const seen=this.override&&this.sceneControl&&this.observed;
     this.override=false;this.skyKey='';
     if(!seen)return;
-    const {time,weather,amount,coverage,ceiling,station,observedWind}=seen;
-    this.look={...this.sceneControl.value,time,weather,amount,coverage,ceiling,station,observedWind};
+    this.look=watchStart(this.sceneControl.value);
+    for(const key of [...WATCH_WEATHER_KEYS,'station','observedWind']){
+      if(seen[key]!==undefined)this.look[key]=seen[key];
+    }
     this.sceneControl.reflect(this.look);this.applySceneLook(this.look);
   }
   move(delta,speed){
@@ -757,6 +771,7 @@ export class OperationsWatch{
         this.sent=slot.rows?time:undefined;this.sentEpoch=this.epoch;this.speed=this.clock.speed;
         this.traffic=slot.rows?trafficAt(this.day,slot.rows,time,slot.following):[];
         this.parked=parkedAt(this.day,time,this.traffic);
+        this.globe.scenarioPassengers?.setWatchTraffic?.(this.traffic,this.parked,time,projectTrack,id=>this.nextFlight(id));
         this.countRegions();
         this.countPorts(now);
         const snapshot=watchSnapshot(this.globe.C,this.day,this.traffic.concat(this.parked),time,this.speed,this.epoch,++this.sequence);

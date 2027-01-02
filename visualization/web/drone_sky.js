@@ -71,6 +71,8 @@ export class DroneGround {
     this.worlds = viewers.map((viewer, index) => new WorldLayers(C, viewer,
       {...roomWorld(C, index, {city, still, field, handheld, home, page: page(index)}), parts}));
     this.atmospheres = this.worlds.map(world => world.air);
+    // Share a strike in world coordinates, so only one thunderclap is scheduled.
+    for (const air of this.atmospheres.slice(1)) if (air) air.stormSource = this.atmospheres[0]?.storm;
     // The second camera sees the same river: one survey serves both.
     for (const world of this.worlds) if (world.water) world.water.twin = this.worlds.find(other => other !== world)?.water ?? null;
     this.look = sceneLook(DEFAULT_SCENE_LOOK);

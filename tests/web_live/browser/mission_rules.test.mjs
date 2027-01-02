@@ -7,13 +7,30 @@ import {MissionRules, craftGroups, craftList, placeId, planRequest, portId} from
 import {forecastOf, flownTimes, routeShape, wayOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_forecast.js';
 import {areaOf, held, nameSides, onPicture, viewOf} from '../../../solutions/aam/flight_simulation/ui/mission/mission_map.js';
 import {FLIGHT_LOG_MAX, flightLog, rememberFlight} from '../../../solutions/aam/flight_simulation/ui/mission/flight_log.js';
-import {findItems} from '../../../solutions/aam/flight_simulation/ui/mission/mission_composer.js';
+import {findItems, MissionComposer} from '../../../solutions/aam/flight_simulation/ui/mission/mission_composer.js';
 import {fieldOf, MissionPage} from '../../../solutions/aam/flight_simulation/ui/mission/mission_page.js';
 import {fakeDocument} from './fake_dom.mjs';
+import {miniDocument} from './shell_dom.mjs';
 import {ViewSettings} from '../../../platform/web/view_settings.js';
 import {buildElement} from '../../../platform/web/dom_builder.js';
 import {DEFAULT_SCENE_LOOK, SCENE_TIMES, SCENE_WEATHER, sceneLook} from '../../../visualization/web/scene_look.js';
 import {AREAS} from '../../../solutions/aam/flight_simulation/ui/mission/maps/areas.js';
+
+test('an empty destination distinguishes free flight from the next action in a planned flight', () => {
+  const document = miniDocument();
+  const panel = new MissionComposer({document, host: document.body, weather: {words: () => []}});
+  const arrival = panel.fields.get('to').value, action = panel.start.querySelector('.adt-btn__label');
+  for (const [control, to, missing, label, next] of [
+    ['manual', null, null, '자유 비행', '비행 시작'],
+    ['auto', null, {field: 'to', text: '도착 선택'}, '도착 선택', '도착 선택'],
+    ['auto', {name: '여의도'}, null, '여의도', '비행 시작'],
+  ]) {
+    panel.paint({control, to, missing, limits: {}, passengers: null}, {});
+    panel.ready({missing});
+    assert.equal(arrival.textContent, label);
+    assert.equal(action.textContent, next);
+  }
+});
 
 test('mission wind buttons, direction, exact speed and the departure summary share one setting', () => {
   const view = new ViewSettings(), scene = {choices: {time: SCENE_TIMES, weather: SCENE_WEATHER}, normalize: sceneLook, defaults: DEFAULT_SCENE_LOOK};

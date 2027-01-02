@@ -13,6 +13,7 @@
 import {EARTH_RADIUS_M,extinctionFrom,lookParameters,terrainFog} from './scene_look.js';
 import {updateAircraftLight} from './kp2_optics.js';
 import {PrecipitationVolume} from './precipitation_volume.js';
+import {StormLight,LIGHTNING_GLSL} from './storm_light.js';
 import {AIR_BANKS_GLSL} from './air_banks_shader.js';
 import {DISSOLVE_S,dissolve,fogOf,FOG_IN_BANKS} from './weather_change.js';
 import {prelinkViewport} from './parallel_shader_compile.js';
@@ -83,6 +84,7 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);}
 
 // STREET_SURFACE
+${LIGHTNING_GLSL}
 #define BANK_STEPS ${BANK_STEPS}
 ${AIR_BANKS_GLSL}
 
@@ -372,6 +374,7 @@ void main(){
   bank*=1.-far;
 #endif
   color=color*(1.-bank.a)+bank.rgb;
+  if(u_strike.w>0.)color=lightning(color,ray,mu,h0,solid?length(eye.xyz)/eye.w:1.e9);
 #ifdef CITY_NIGHT
   if(u_lampEye.w>0.||u_lampEyeB.w>0.){
     color=applyAirframeLights(color,ray,solid?length(eye.xyz)/eye.w:10000.);
@@ -469,7 +472,7 @@ function turned(a,b,t){
 }
 export class SceneAtmosphere {
   // `restoreImagery(layer)` puts a ground layer back to the look it has without this. `drops`: how many fall round the lens.
-  constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null,drops=distanceEdges?15360:8192}={}){
+  constructor(C,scene,{now=()=>performance.now(),restoreImagery=()=>{},distanceEdges=false,streets=null,still=false,drops=distanceEdges?15360:8192}={}){
     Object.assign(this,{C,scene,now,restoreImagery,distanceEdges,streets});
     this.edgeWeight=1;
     this.active=false;this.parameters=null;this.stage=null;this.stageKey=null;this.saved=null;
@@ -484,6 +487,7 @@ export class SceneAtmosphere {
     this.sunShade=streets?new SunShade(C,scene):null;
     this.hillsBelow=streets?new SunShade(C,scene,{reach:24000}):null;     // for the view from far above
     this.precipitation=new PrecipitationVolume(C,scene,drops);
+    this.storm=new StormLight(C,still);
     const c3=()=>new C.Cartesian3(),c4=()=>new C.Cartesian4();
     this.values={sun:new C.Cartesian3(0,0,1),east:new C.Cartesian3(1,0,0),north:new C.Cartesian3(0,1,0),
       lean:c3(),haze:c4(),overview:c4(),hazeHorizon:c3(),hazeSun:c3(),cloud:c4(),sunColor:c3(),sunDisc:c4(),view:c4(),weather:c4(),grade:c3(),backdrop:c4()};
@@ -543,6 +547,7 @@ export class SceneAtmosphere {
     this.change=this.shown=this.turn=null;
     this.coverSky(false);this.dome.clear();this.lowClouds.clear();
     this.precipitation.destroy();
+    if(!this.stormSource)this.storm.reset();
     this.flightSky?.clear();this.water?.clear();this.detail?.clear();this.sunShade?.clear();this.hillsBelow?.clear();this.apronLighting?.clear();
     updateAircraftLight(this.C,this.scene,null,0);
     if(!this.active)return;
@@ -695,6 +700,7 @@ export class SceneAtmosphere {
       u_sunDirection:()=>v.sun,u_east:()=>v.east,u_north:()=>v.north,
       ...(this.streets&&{u_overview:()=>v.overview}),u_haze:()=>v.haze,u_hazeHorizon:()=>v.hazeHorizon,u_hazeSun:()=>v.hazeSun,
       u_weather:()=>v.weather,u_lean:()=>v.lean,u_backdrop:()=>v.backdrop,
+      u_strike:()=>(this.stormSource??this.storm).strike,
       u_frontMode:()=>{const pair=frontLayers(this.scene);return pair?(pair._translucentMRTSupport?1:2):0;},
       u_frontColor:()=>frontLayers(this.scene)?._accumulationTexture??this.scene.context?.defaultTexture,
       u_frontWeight:()=>frontLayers(this.scene)?._revealageTexture??this.scene.context?.defaultTexture,
@@ -759,6 +765,8 @@ export class SceneAtmosphere {
     v.weather.y-=p.precipitation.wind[1]*elapsed;
     v.view.w=fade;
     this.seeFrom(threeD?place.height:0);
+    // Cancel a pending strike as soon as thunder is deselected, even while rain is dissolving.
+    if(!this.stormSource)this.storm.update(scene,v,place.height,now,this.parameters.precipitation.thunder);
     if(threeD&&scene.aerodtCovered)this.precipitation.prepare();
     this.precipitation.update(p,v,place.height,fade>0);
     if(fade>0&&place.height<12000)this.detail?.load();

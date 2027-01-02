@@ -61,17 +61,17 @@ export function windNed(wind) {
   return [-wind.speed_mps*Math.cos(wind.from_deg*rad), -wind.speed_mps*Math.sin(wind.from_deg*rad), 0];
 }
 
-// What each drawn rotor carries (N) by its name, as the flight reports it.
+// Per-shaft force and speed by the names in the actual model.
 const names = new WeakMap();
-function thrusts(record, observation) {
+function shafts(record, observation) {
   if (!observation?.rotors || !record) return null;
   let known = names.get(record);
-  if (known?.airframe !== observation.airframe) names.set(record, known = {airframe: observation.airframe,
+  if (!known || known.airframe !== observation.airframe) names.set(record, known = {airframe: observation.airframe,
     ids: new Map(measuredRotorGroups(record, observation.airframe).map(group => [group.spec.nodes[0].name, group.id]))});
   const {rotors} = observation;
   return name => {
     const id = known.ids.get(name);
-    return (Array.isArray(rotors) ? rotors.find(rotor => rotor.id === id) : rotors[id])?.thrust_n;
+    return Array.isArray(rotors) ? rotors.find(rotor => rotor.id === id) : rotors[id];
   };
 }
 
@@ -79,15 +79,18 @@ function thrusts(record, observation) {
 // place's east, north and up. `model` with its `rotors` rig; `record` the library's rotors. Thrust as reported (`observation`),
 // else `carried(name)`, else what the drawn speed of the rotor stands for.
 export function drawnWash(C, {model, rotors, record, position, east, north, up, height, observation, carried, wind, travel}) {
-  const reported = thrusts(record, observation), disks = [];
+  const reported = shafts(record, observation), disks = [];
   for (const rotor of rotorDisks(C, model, rotorNodes(rotors))) {
     const {hub, axis, radius_m: radius} = rotor;
     const x = hub.x-position.x, y = hub.y-position.y, z = hub.z-position.z;
     const on = (v, a, b, c) => v.x*a + v.y*b + v.z*c;
     const smear = rotorSmear(model, rotor.channel);
-    const thrust = reported?.(rotor.name) ?? carried?.(rotor.name) ?? (smear > .15 ? USUAL_LOADING_PA*Math.PI*radius*radius*Math.min(1, smear/.6)**2 : 0);
-    disks.push(washDisk({north: on(north,x,y,z), east: on(east,x,y,z), height: height+on(up,x,y,z), radius, thrust_n: thrust,
-      thrown: [-on(north,axis.x,axis.y,axis.z), -on(east,axis.x,axis.y,axis.z), on(up,axis.x,axis.y,axis.z)]}, wind, travel));
+    const sample = reported?.(rotor.name);
+    const thrust = sample?.thrust_n ?? carried?.(rotor.name) ?? (smear > .15 ? USUAL_LOADING_PA*Math.PI*radius*radius*Math.min(1, smear/.6)**2 : 0);
+    const disk = washDisk({north: on(north,x,y,z), east: on(east,x,y,z), height: height+on(up,x,y,z), radius, thrust_n: thrust,
+      thrown: [-on(north,axis.x,axis.y,axis.z), -on(east,axis.x,axis.y,axis.z), on(up,axis.x,axis.y,axis.z)]}, wind, travel);
+    if (disk && finite(sample?.speed_radps)) disk.radps = sample.speed_radps;
+    disks.push(disk);
   }
   return disks;
 }
@@ -118,7 +121,11 @@ export class RotorWash {
     const step = finite(seconds) && finite(this.seconds) ? Math.min(1, Math.max(0, seconds-this.seconds)) : 0;
     this.seconds = seconds;
     if (disks?.length && finite(seconds)) {
-      const count = Math.min(MOST_PER_ROTOR, Math.max(2, Math.floor(LINES/disks.length)));
+      // The realistic surface already scatters dust or spray. Keep a few
+      // broken glints in it instead of drawing a diagram of white spokes.
+      const natural = scene.aerodtAtmosphere?.active;
+      const count = natural ? Math.max(1,Math.floor(16/disks.length)) :
+        Math.min(MOST_PER_ROTOR, Math.max(2, Math.floor(LINES/disks.length)));
       for (let i=0; i<disks.length; i++) {
         const disk = disks[i];
         if (!disk || disk.visibility < .04) continue;
@@ -133,14 +140,15 @@ export class RotorWash {
             return place(n,e,z);
           };
           const positions = [at(phase),at(phase+.09),at(phase+.16)];
-          const alpha = (.29 + Math.min(.16, 3*(disk.gain-1)))*disk.visibility*Math.sin(Math.PI*phase);
+          const alpha = (natural ? .062 : .29 + Math.min(.16, 3*(disk.gain-1)))*disk.visibility*Math.sin(Math.PI*phase);
           let line = this.lines[used++];
           if (!line) {
             const material = C.Material.fromType('Color',{color:new C.Color(.84,.95,1,alpha)});
-            line = this.collection.add({positions,width:1.65,material});
+            line = this.collection.add({positions,width:natural?1.12:1.65,material});
             this.lines.push(line);
           } else {
             line.show = true;
+            line.width = natural?1.12:1.65;
             line.positions = positions;
             line.material.uniforms.color.alpha = alpha;
           }

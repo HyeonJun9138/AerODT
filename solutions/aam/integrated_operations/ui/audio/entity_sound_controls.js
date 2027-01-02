@@ -1,5 +1,6 @@
 import {soundMuted} from '../../../../../platform/web/shell/sound/cue.js';
 import {mapLevels} from '../../../../../platform/web/shell/sound/sound_settings.js';
+import {airframeFor} from '../cockpit/cockpit_airframes.js';
 
 // The aircraft a planned flight is drawn with, as an entity of the map; the shape its sound is taken from beside it.
 const plannedEntity=(globe,sample)=>({...sample,entity_id:'preview:selected-flight',kind:'uam',flight_phase:sample.stage,
@@ -7,6 +8,19 @@ const plannedEntity=(globe,sample)=>({...sample,entity_id:'preview:selected-flig
 // Rotors running down after a landing are heard as they are drawn (visualization/web/rotor_run_down.js).
 const runningDown=item=>item?.runDown?.shown>1&&!(item.entity?.rotor_radps>0)&&item.lod==='model';
 const rigOf=(globe,entity)=>globe.entityScene?.assets?.get?.(entity.visual_asset_id)?.flight_visual??null;
+
+// Use the instrument panel's shaft IDs, never the order of an actuator packet.
+// If a recording only has a mean, leave the existing mean-speed model in charge.
+function shaftSpeeds(entity){
+  const packet=entity.actuator_observation,rotors=packet?.rotors;
+  if(!rotors||packet.schema_version!==1||!(entity.rotor_radps>0))return null;
+  const craft=airframeFor(entity.visual_asset_id,packet);
+  if(!craft)return null;
+  const measured=airframeFor(null,packet);
+  if(measured&&measured!==craft)return null;
+  const speeds=craft.rotors.map(({id})=>(Array.isArray(rotors)?rotors.find(r=>r?.id===id):rotors[id])?.speed_radps);
+  return speeds.every(rate=>Number.isFinite(rate)&&rate>=0&&rate<=1000)?speeds:null;
+}
 
 // Application-side adaptation of the displayed object; never write back into
 // the live entity or display sample buffers.
@@ -37,11 +51,16 @@ export function selectedSoundSample(globe){
       if(!Number.isFinite(entity[key]))continue;
       if(Number.isFinite(telemetry[key]))entity[key]=telemetry[key];
     }
-    if(runningDown(item))entity.rotor_radps=item.runDown.shown;
+    if(telemetry.actuator_observation)entity.actuator_observation=telemetry.actuator_observation;
+    if(runningDown(item)){entity.rotor_radps=item.runDown.shown;entity.actuator_observation=null;}
   }
   const camera=globe.viewer?.camera?.positionWC;
   if(!entity||!position||!camera)return null;
   const planned=entity.entity_id==='preview:selected-flight';
+  if(entity.kind==='uam'&&entity.actuator_observation){
+    const shafts=shaftSpeeds(entity);
+    if(shafts)entity={...entity,rotors_rpm:shafts.map(speed=>speed*30/Math.PI)};
+  }
   return {entity,rig:rigOf(globe,entity),doorModel:(planned?globe.flightLayer?.model:item?.model)??null,cockpit:Boolean(globe.cockpit?.active),distance:Math.hypot(camera.x-position.x,camera.y-position.y,camera.z-position.z)};
 }
 
@@ -56,7 +75,8 @@ export function placeFacts(globe){
   const heightM=p.height-(Number.isFinite(ground)?ground:0);
   const deckDistanceM=heightM<3000?globe.nearestVertiport?.(origin)?.distance??null:null;
   const seen=globe.water?.last,water=seen?.samples>0?Math.min(1,Math.max(0,seen.water/seen.samples)):0;
-  return {heightM,deckDistanceM,time:globe.soundLook?.time,weather:globe.soundLook?.weather,water,windMps:globe.soundWindMps};
+  const sky=globe.sceneAtmosphere,precipitation=(sky?.shown??sky?.parameters)?.precipitation;
+  return {heightM,deckDistanceM,time:globe.soundLook?.time,weather:globe.soundLook?.weather,water,windMps:globe.soundWindMps,precipitation};
 }
 
 // Full-fleet ranking is limited to four times a second. Only the six chosen
@@ -136,7 +156,10 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
   if(e&&running(e)&&!rolling(e)&&Number.isFinite(selected.distance))rotorNearM=selected.distance;
   for(const other of nearby)if(!rolling(other.entity)&&other.distance<rotorNearM)rotorNearM=other.distance;
   const inside=cockpit?((globe.cockpit?.camera?.viewpoint??'pilot')==='pilot'?'cockpit':'cabin'):null;
-  const place=cache.place&&e?.kind!=='satellite'?{...cache.place,inside,aloft:cache.aloft??0,rotorNearM}:null;
+  const place=cache.place&&e?.kind!=='satellite'?{...cache.place,inside,airspeedMps:speed,aloft:cache.aloft??0,rotorNearM}:null;
+  const handling=e?.ground_handling,crew=globe.scenarioPassengers?.chargingCrew?.get(selectedId);
+  const connector=e?.kind==='uam'&&(handling||crew)?{id:selectedId,inside,pan,distance:selected.distance,
+    plugged:handling?handling.phase==='charging':crew.action==='connected'||crew.insert>=.99}:null;
   // The carrier moves independently of the aircraft, even with all rotors stopped.
   const carriers=[];
   for(const [item,unit] of globe.entityScene?.carriers??[]){
@@ -161,7 +184,7 @@ export function sceneSoundSample(globe,now=globalThis.performance.now()){
     }
   }
   const viewGain=globe.viewSoundGain?.(now)??1;
-  return {...selected,cockpit,pan,nearby,...(viewGain<1?{viewGain}:{}),...(carriers.length?{carriers}:{}),
+  return {...selected,cockpit,pan,nearby,...(connector?{connector}:{}),...(viewGain<1?{viewGain}:{}),...(carriers.length?{carriers}:{}),
     environment:local&&e?.kind!=='satellite'?{speed:Math.min(1,Math.max(0,speed/80))}:null,place};
 }
 

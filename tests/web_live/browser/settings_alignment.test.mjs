@@ -29,8 +29,8 @@ test('the rows of 날씨와 시간 and of the wind start their control on one li
   const look = rule(css, LENT + ' .scene-row{');
   assert.ok(look.includes(columns) && look.includes('gap:var(--adt-space-1) var(--adt-space-3)'), 'the rows of the look');
   assert.ok(rule(css, '.wind-setting{').includes('grid-template-columns:var(--settings-name,max-content) minmax(0,1fr)'), 'the wind');
-  // Eight weathers do not fit one line beside a name: two lines of four.
-  assert.ok(rule(css, LENT + ' .scene-row[data-scene-row="weather"] .scene-choices{').includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
+  // Six time choices wrap into two lines on narrow screens.
+  assert.ok(css.includes('.scene-row[data-scene-row="time"] .scene-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}'));
   // What falls and how high the cloud hangs: a slider that ends in its value, in a cell of one width.
   assert.ok(rule(css, LENT + ' .scene-row--number{').includes(columns + ' 68px'));
   for (const opening of [LENT + ' .scene-row{', LENT + ' .scene-row .scene-choices button{', '.wind-setting{'])

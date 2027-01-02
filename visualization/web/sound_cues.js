@@ -163,6 +163,18 @@ function chirp(out, r, start, len, f0, f1, amp, decay) {
     return amp * Math.sin(phase) * ramp(t / 0.002) * Math.exp(-t / decay) * ramp((len - t) / 0.008);
   });
 }
+// A short, damped contact and the quieter return of the key. The two
+// transients are independent of the pitched feedback and the sample rate.
+function detent(out, rate, rand, travel, weight) {
+  for (const [at, gain, band] of [[0, weight, 3100], [travel, weight * .38, 1850]]) {
+    const contact = filterBand(rate);
+    layer(out, rate, at, .016, t => {
+      const tap = contact(rand(), 520, band) * Math.exp(-t / .0022);
+      const body = Math.sin(tau * 338 * t) * .12 * Math.exp(-t / .0036);
+      return gain * ramp(t / .0007) * (tap + body);
+    });
+  }
+}
 function electricRotor(out, r, rand, up) {
   const phases = [0.22, 1.13, 2.85, 5.16],
     detune = [0.991, 0.997, 1.004, 1.011];
@@ -302,15 +314,19 @@ export function renderCue(id, options = {}) {
   else {
     switch (id) {
       case "ui.tick":
-        n(0, 0.024, "Fs5", 1, { tick: true });
+        detent(out, r, rand, .012, 1.55);
+        n(0, 0.024, "Fs5", .55, { tick: true });
         break;
       case "ui.tab":
-        n(0, 0.032, "A5", 1, { tick: true });
+        detent(out, r, rand, .019, 1.15);
+        n(0, 0.032, "A5", .6, { tick: true });
         break;
       case "ui.on":
+        detent(out, r, rand, .024, .95);
         pair("D5", "A5", 0.042, 0.035, 0.035);
         break;
       case "ui.off":
+        detent(out, r, rand, .018, .8);
         pair("A5", "D5", 0.042, 0.035, 0.035);
         break;
       case "ui.open":

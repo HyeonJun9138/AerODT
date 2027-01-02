@@ -1,11 +1,10 @@
-// The one sound control (settings, 소리): the switch, how loud, and folded under 세부 how loud each kind of sound is beside
-// the others. It only draws the set (sound_settings.js) and changes it; who plays what is the engines' business, and
-// they watch the same set.
+// Power, master volume and the collapsible mixer share the same settings as the audio engines.
 import {buildElement} from '../../dom_builder.js';
 import {slider, toggle} from '../../design_system/parts.js';
 import {SOUND_ITEMS, SOUND_WORDS} from './sound_settings.js';
+import {soundCue} from './cue.js';
 
-const LOUDNESS = {ko: '크기', en: 'Volume'}, PARTS = {ko: '세부', en: 'Details'};
+const LOUDNESS = {ko: '전체 음량', en: 'Master volume'}, PARTS = {ko: '소리별 음량', en: 'Mixer'};
 
 export class SoundPanel {
   // settings: the page's SoundSettings. items: which levels (all of them unless told).
@@ -21,10 +20,16 @@ export class SoundPanel {
     this.switch = this.power.root;
     this.rows = new Map();
     for (const [key, ko, en] of SOUND_ITEMS.filter(([key]) => this.items.includes(key))) {
-      this.rows.set(key, slider(document, {label: key === 'master' ? LOUDNESS[language] : english ? en : ko, max: 100, step: 5, unit: '%', onInput: value => settings.set({[key]: value / 100})}));
+      this.rows.set(key, slider(document, {label: key === 'master' ? LOUDNESS[language] : english ? en : ko, max: 100, step: 5, unit: '%',
+        onInput: value => settings.set({[key]: value / 100}),
+        // Preview on release only. Aircraft and environment levels use the scene itself.
+        onChange: () => {
+          if ((key === 'master' || key === 'interface') && settings.value.enabled && settings.value.master && settings.value.interface)
+            soundCue('ui.tab', {}, document);
+        }}));
     }
     const kinds = [...this.rows].filter(([key]) => key !== 'master').map(([, part]) => part.root);
-    this.fold = kinds.length ? buildElement(document, 'details', {class: 'set-fold', open: this.fold?.open || null}, buildElement(document, 'summary', {text: PARTS[language]}), buildElement(document, 'div', {class: 'set-rows'}, ...kinds)) : null;
+    this.fold = kinds.length ? buildElement(document, 'details', {class: 'set-fold', open: this.fold?.open === false ? null : ''}, buildElement(document, 'summary', {text: PARTS[language]}), buildElement(document, 'div', {class: 'set-rows'}, ...kinds)) : null;
     this.node.replaceChildren(...[this.switch, this.rows.get('master')?.root, this.fold].filter(Boolean));
     this.paint();
   }

@@ -230,6 +230,10 @@ input[type=range]:not(.adt-range--own)::-moz-range-thumb{width:14px;height:14px;
 @keyframes adt-loader-breathe{from{opacity:.35}to{opacity:1}}
 
 @media(prefers-reduced-motion:no-preference){
+  :where(.adt-seg button,.adt-nav__row,.adt-tile,.adt-menu__row,.scene-choices button,.ms-field):active:not(:disabled,[aria-disabled="true"],[aria-busy="true"]){
+    scale:.982;
+    transition:scale var(--adt-motion-press) ease-out;
+  }
   .adt-card:hover:where(button,a,[role=button]):not(:disabled,[aria-disabled="true"]){transform:translateY(-3px)}
   .adt-card:active:where(button,a,[role=button]):not(:disabled,[aria-disabled="true"]){transform:scale(.985);transition-duration:var(--adt-motion-hover),200ms,var(--adt-motion-press)}
 }

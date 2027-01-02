@@ -122,6 +122,7 @@ export class DroneSound {
 
   // Switched off while playing: fade first, then sleep, so switching off is not a click.
   rest() {
+    if (!this.settings.enabled || !this.settings.master || !this.settings.ambient) this.engine?.place?.quietWeather?.();
     if (this.settings.enabled || this.context?.state !== 'running') return;
     this.engine?.update(this.silence(), this.settings);
     this.window?.setTimeout?.(() => {if (!this.settings.enabled) void this.context?.suspend?.().catch?.(() => {});}, 400);
@@ -137,6 +138,7 @@ export class DroneSound {
   setHidden(hidden) {
     this.hidden = Boolean(hidden);
     if (this.hidden) this.engine?.carrierAudio?.update([]);
+    if (this.hidden) this.engine?.place?.quietWeather?.();
     if (!this.context) return;
     if (this.hidden) void this.context.suspend?.().catch?.(() => {});
     else if (this.settings.enabled) void this.context.resume?.().catch?.(() => {});

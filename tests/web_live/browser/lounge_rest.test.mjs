@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {agentPlace, crewOutside, outsideRow, restingAt} from '../../../visualization/web/lounge_rest.js';
+import {agentPlace, restingAt} from '../../../visualization/web/lounge_rest.js';
 import {walkersAt} from '../../../visualization/web/passenger_boarding.js';
 import {assignBodies, crewPlace} from '../../../visualization/web/scenario_passengers.js';
 
@@ -83,7 +83,7 @@ test('the gate agent stands by the desk, clear of the aisle, and turns to the qu
   assert.equal(given.get(slots[0]), hand, 'a uniform is never lent to the desk');
 });
 
-test('a stand\'s crew waits out on the deck, along the glass past the door, and never walks through the room', () => {
+test('each crew route respects the doorway on its way to the stand and back', () => {
   // As the plan has it: inside at the end of the queue, out through the door, then over the deck.
   const inside = [[7.6, .85], [6.75, .45], [6.75, -.5]];
   const leg = (action, t0, points, more = {}) => {
@@ -94,21 +94,15 @@ test('a stand\'s crew waits out on the deck, along the glass past the door, and 
   for (let k = 0; k < 3; k++) {
     const spot = [7.95, 1.35 + .8 * k], away = [spot, ...inside, [4, -3], [-1, -3.2]];
     const out = leg('out', 100, away), work = {action: 'plug', t0: out.t1, t1: out.t1 + 6, path: [at(-1, -3.2)], d: [0], heading: 30};
-    const told = {role: 'charger', spot: at(...spot), heading: 0, segments: [out, work, leg('back', work.t1, away.slice().reverse())]};
-    const row = outsideRow(told, k);
-    assert.equal(outsideRow(told, k), row, 'worked out once');
-    assert.equal(row.segments[1], work, 'the job itself is the plan\'s');
-    assert.equal(row.segments[0].t1, out.t1); assert.equal(row.segments[2].t0, work.t1);
-    let before = null, home = 0;
+    const row = {role: 'charger', spot: at(...spot), heading: 0, segments: [out, work, leg('back', work.t1, away.slice().reverse())]};
+    let before = null, crossings = 0;
     for (let t = 90; t < 140; t += .05) {
       const p = crewPlace(row, t), [a, d] = room(p);
-      assert.ok(d < -.5, `outside at ${t.toFixed(1)} s: ${a.toFixed(2)}, ${d.toFixed(2)}`);
+      if (Math.abs(d) < .22) {assert.ok(a > 5.6 && a < 6.95, 'cross the front only through the opening'); crossings++;}
       if (before) assert.ok(Math.hypot(a - before[0], d - before[1]) < .05 * 1.41 + 1e-6, 'at their own pace');
-      if (p.action === 'standby') {home++; assert.ok(a > 7.4 && a < 9.3, 'past the door'); assert.equal(p.heading, 0);}
+      if (p.action === 'standby') assert.deepEqual([p.longitude,p.latitude], at(...spot));
       before = [a, d];
     }
-    assert.ok(home > 100);
-    const [a, d] = room(Object.fromEntries(crewOutside([...at(7.95, 1.35), 0, 0, 0], k).map((v, i) => [['longitude', 'latitude'][i], v])));
-    assert.ok(Math.hypot(a - before[0], d - before[1]) < .02, 'where somebody without a job stands');
+    assert.ok(crossings>=10);
   }
 });

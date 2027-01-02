@@ -11,7 +11,8 @@
 import {cabinAt} from './cabin_passengers.js';
 import {boardingBody,pathHeading} from './boarding_motion.js';
 import {GRIP_UP_M} from './charging_cables.js';
-import {LOUNGE_AGENT,agentPlace,crewOutside,outsideRow,restingAt} from './lounge_rest.js';
+import {LOUNGE_AGENT,agentPlace,restingAt} from './lounge_rest.js';
+import {facePilot,guidePose,watchGuide} from './stand_guidance.js';
 import {SkidCarrier,carrierOnDuty} from './skid_carrier.js';
 import {assistanceAt,PILOT_FIGURE} from './boarding_staff.js';
 import {applyAssistance,clearAssistance,applyBoardingPose,releasePose,luggageHand} from './boarding_pose.js';
@@ -105,8 +106,7 @@ const connected=(a,b)=>a && b && Math.abs(a.t1-b.t0)<1e-4 && atSpot(a.path.at(-1
 
 /**
  * Where a member of a stand's crew is at day time `t` on their timeline (ground_crew.py): walking along a segment's
- * path, standing in a segment's place, or - before their first job and after their walk back - in their place in
- * front of the stand's lounge (lounge_rest.js outsideRow). Returns {longitude, latitude, heading, walking, action, stride_s, cable}.
+ * path, standing at the job, or off duty at the indoor starting position.
  */
 export function crewPlace(row, t) {
   const segments=Array.isArray(row?.segments)?row.segments:[];
@@ -332,7 +332,7 @@ export class ScenarioPassengerLayer {
     if (!asset?.uri) return;    // the catalogue may still be loading
     this.loading = true;
     try {
-      // A resting station has a ground team even with no flight at the gate.
+      // All roles use the same pool, even if the first job is a solo guide.
       // Keep cast indices and role order stable when boarding starts later.
       const batch=this.bodyOrder.filter(body=>!body.filled&&(!roles||roles.has(body.role))).slice(0,opening?1:BODIES_PER_UPDATE);
       for (const body of batch) {
@@ -382,10 +382,30 @@ export class ScenarioPassengerLayer {
     const shown=this.shown;
     this.setShown(false);
     this.watchStations=stations;
+    if(!stations)this.watchTraffic=null;
+    this.crewSchema=undefined;
     this.terminalTime=null;
     this.walkEpoch=undefined;
     this.stateTime=null;
     this.setShown(shown);
+  }
+
+  setWatchTraffic(traffic,parked,time,project,nextFlight) {
+    const rows=[],nearby=[];
+    for(const list of [traffic,parked])for(const track of list){
+      if(!track.ground)continue;
+      const f=track.flight,deck=track.phase==='gate_out'?f.origin:f.destination;
+      nearby.push({id:f.aircraft,deck,point:[track.lon,track.lat]});
+      if(track.phase!=='parked'||Number.isFinite(f.in_block)&&time>=f.in_block&&time-f.in_block<10)rows.push(track);
+      if(track.phase==='parked'){
+        // A parked record can still refer to yesterday's arrival. Dispatch
+        // for the next flight, only when due here at this exact stand.
+        const next=nextFlight?.(f.aircraft);
+        if(next?.origin===deck&&next.departure_stand===f.stand&&next.departure-time<10)
+          rows.push({...track,phase:'gate_out',flight:next});
+      }
+    }
+    this.watchTraffic={time,rows,nearby,project};
   }
 
   // A recorded terminal uses absolute time. A seek, including backwards, takes effect on
@@ -495,7 +515,7 @@ export class ScenarioPassengerLayer {
     if(!this.crewRows.has(row)){
       this.crewRows.add(row);
       const drawn=this.crewDrawn.get(owner);
-      if(this.primed && drawn && t-drawn.t<5){
+      if(this.primed && drawn && t>=drawn.t && t-drawn.t<5){
         const away=L=>{const p=crewPlace(row,t-L);return Math.hypot((p.longitude-drawn.p[0])*111320*Math.cos(p.latitude*Math.PI/180),(p.latitude-drawn.p[1])*111320);};
         if(away(lag)>.6){
           let best=lag,bestD=away(lag);
@@ -567,24 +587,27 @@ export class ScenarioPassengerLayer {
     }
     const day=Number(this.walkTime)+carried;
     const busy=new Set(this.away);
-    for(const told of this.crew){
-      let crew=told;
+    for(const crew of this.crew){
       if(Array.isArray(crew.segments) && Array.isArray(crew.spot)){
-        crew=outsideRow(told,CREW_ROLES.indexOf(told.role));
-        busy.add(crew.owner);
-        // A stand's crew member on their timeline (ground_crew.py).
+        // The native path starts inside and goes through the actual doorway.
+        // Keep cable ownership between visits, without keeping a worker beside it.
         if(!Number.isFinite(day))continue;
-        const time=this.crewTime(crew,day),place=crewPlace(crew,time);
+        const time=this.crewTime(crew,day);
+        let place=crewPlace(crew,time);
+        if(crew.role==='marshaller'&&this.pilot?.deck===crew.vertiport&&this.pilot.stand===crew.stand)
+          place=facePilot(place,this.pilot,this.nearby,time);
         const height=(this.deckTop(crew.vertiport)??crew.deck_m??0)+.03;
         const distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(place.longitude,place.latitude,height));
         const handling=crew.role==='charger'?cableHandling(crew,time,height-.03):null;
         if(handling)handling.heading=place.heading;
         this.rememberCable(handling);
+        if(place.action==='standby'||busy.has(crew.owner))continue;
+        busy.add(crew.owner);
         if(distance>=this.visible_m)continue;
         const work=crew.role==='stair' && place.action==='assist' && assists.get(crew.aircraft_id);
         const assist=work?assistanceAt(work.schedule,work.elapsed+(time-day)):null;
         out.push({distance,height,handling,crew:{...crew,action:place.action},owner:crew.owner,walking:place.walking,cable:place.cable,
-          person:{assist,longitude:place.longitude,latitude:place.latitude,heading:place.heading,elapsed:place.stride_s,stride_s:place.stride_s,stride_m:place.stride_m}});
+          person:{...place,assist,elapsed:place.stride_s}});
         continue;
       }
       const path=crew.path;
@@ -606,27 +629,41 @@ export class ScenarioPassengerLayer {
         owner:`${crew.role}:${crew.aircraft_id}:${crew.charger_id??crew.stand??''}`,
         person:{longitude,latitude,elapsed:path?Math.min(crew.walk_s,Math.max(0,Number(crew.elapsed_s)+carried)):0,heading}});
     }
-    // Everybody else of each stand's crew waits in their place before its lounge, facing the stand.
-    for(const [deck,station] of Object.entries(this.stations??{})){
+    // A recorded day has no live crew rows. Its own ground tracks and the
+    // assigned stand decide when a guide walks out, signals and returns.
+    const watch=this.watchTraffic;
+    if(watch&&this.watchStations)for(const track of watch.rows){
+      const flight=track.flight,depart=track.phase==='gate_out';
+      const deck=depart?flight.origin:flight.destination,stand=depart?flight.departure_stand:flight.stand;
+      const post=this.stations?.[deck]?.guides?.[stand],owner=`marshaller:${deck}:${stand}`;
+      if(!post||busy.has(owner))continue;
+      const height=(this.deckTop(deck)??track.alt??0)+.03;
+      const distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(...post.path.at(-1),height));
+      if(distance>=this.visible_m)continue;
+      const person=watchGuide(post,track,watch.time,watch.project,watch.nearby);
+      if(!person)continue;
+      busy.add(owner);
+      out.push({distance,height,owner,walking:person.walking,person,crew:{role:'marshaller',action:person.action,vertiport:deck,stand,aircraft_id:flight.aircraft}});
+    }
+    // The desk is staffed for actual passenger movements. Standby locations
+    // are continuity anchors for delayed reports, not a queue of idle bodies.
+    const serving=new Set(this.walks.map(w=>w.vertiport+':'+w.stand));
+    if((!watch&&Number.isFinite(day))||(serving.size&&this.agents))for(const [deck,station] of Object.entries(this.stations??{})){
       const height=(this.deckTop(deck)??station.deck_m??0)+.03,stands=Object.entries(station.stands??{});
       if(!stands.length)continue;
       const [lon0,lat0]=stands[0][1];
       if(C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(lon0,lat0,height))>=this.visible_m+500)continue;
       if(this.agents)for(const [stand,spots] of stands){
+        if(!serving.has(deck+':'+stand))continue;
         const person=agentPlace(spots),distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(person.longitude,person.latitude,height));
         if(distance<Math.min(AGENT_VISIBLE_M,this.visible_m))
           out.push({distance,height,owner:`agent:${deck}:${stand}`,figure:LOUNGE_AGENT,walking:false,crew:{role:'agent',vertiport:deck,stand,action:'standby'},person});
       }
+      if(!Number.isFinite(day)||watch)continue;
       for(const [stand,spots] of stands)for(let k=0;k<CREW_ROLES.length;k++){
         const owner=`${CREW_ROLES[k]}:${deck}:${stand}`;
         if(busy.has(owner))continue;
-        const [longitude,latitude]=crewOutside(spots,k);
-        // where they were last, for when a job of theirs is first heard of after it began (crewTime)
-        if(Number.isFinite(day))this.crewDrawn.set(owner,{p:[longitude,latitude],t:day});
-        const distance=C.Cartesian3.distance(camera,C.Cartesian3.fromDegrees(longitude,latitude,height));
-        if(distance>=this.visible_m)continue;
-        out.push({distance,height,owner,walking:false,crew:{role:CREW_ROLES[k],vertiport:deck,stand,action:'standby'},
-          person:{longitude,latitude,heading:spots[4],elapsed:0,stride_s:0}});
+        this.crewDrawn.set(owner,{p:[spots[0]+k*spots[2],spots[1]+k*spots[3]],t:day});
       }
     }
     // Active jobs get a uniform before anyone waiting.
@@ -723,6 +760,7 @@ export class ScenarioPassengerLayer {
     for (const slot of this.slots) {
       const item = given.get(slot);
       clearAssistance(slot);
+      if(slot.signalling&&!item?.person?.cue)guidePose(this.C,slot,null);
       if (!item) {slot.model.show = slot.model===this.opening?.model;luggageHand(this.C,slot,null);releasePose(slot);chargerGrip(this.C,slot,null);continue;}
       used += 1;
       slot.model.show = true;
@@ -732,11 +770,12 @@ export class ScenarioPassengerLayer {
       slot.elapsed = Math.max(0, item.person.stride_s ?? Math.min(item.person.elapsed,item.person.walk_s??Infinity));
       // A marshaller signals; anybody who is not actually going anywhere stands (rather than freezing mid-stride).
       const action = item.crew?.action;
-      const clip = action === 'signal' ? 'signal' : (item.crew ? item.walking : !item.person.waiting && item.person.walking !== false) ? 'walk' : 'idle';
+      const clip = action === 'signal' && !item.person.cue ? 'signal' : (item.crew ? item.walking : !item.person.waiting && item.person.walking !== false) ? 'walk' : 'idle';
       if(slot.bagArm && !item.party)luggageHand(this.C,slot,null);
       if(slot.gripping && !item.handling)chargerGrip(this.C,slot,null);
       applyBoardingPose(this.C,slot,item.person);
       if(!slot.rig?.active)playClip(this.C, slot, clip, clip === 'walk' ? walkSeconds(slot,item.person,slot.elapsed) : ambientSeconds(slot.index));
+      if(item.person.cue)guidePose(this.C,slot,item.person);
       if(item.person.assist)applyAssistance(this.C,slot,item.person.assist);
       if(item.handling && item.handling.extension>0 && item.handling.action!=='connected'){
         this.handlingCable=true;

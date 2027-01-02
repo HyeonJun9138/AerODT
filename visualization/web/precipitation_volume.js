@@ -28,10 +28,20 @@ export function precipitationSeeds(drops,spray=0){
   // A float32 keeps the fraction of a seed below the next whole number only if it is not rounded up to it.
   const part=()=>Math.min(rnd(),.9999);
   for(let i=0;i<drops+spray;i++){
-    const layer=i>=drops||i<drops*SHARE[0]?0:i<drops*(SHARE[0]+SHARE[1])?1:2;
-    seeds[4*i]=(i<drops?0:1)+part();seeds[4*i+1]=layer+part();seeds[4*i+2]=part();seeds[4*i+3]=part();
+    // Interleave ranges; each prefix has all three. Order by the acceptance
+    // threshold so the GPU needn't run a vertex shader for every invisible drop.
+    const band=(i*61%100)/100;
+    const layer=i>=drops||band<SHARE[0]?0:band<SHARE[0]+SHARE[1]?1:2;
+    seeds[4*i]=(i<drops?0:1)+part();seeds[4*i+1]=layer+part();seeds[4*i+2]=part();
+    seeds[4*i+3]=i<drops?(i+part())/drops:part();
   }
   return seeds;
+}
+
+// Upper end of activeAmount in the shader, plus one stratum for float rounding.
+// Spray, when visible, occupies the tail of the same instance buffer.
+export function fallingCount(drops,rain,snow){
+  return Math.min(drops,1+Math.ceil(drops*(.28+.98*Math.max(rain,snow))));
 }
 
 // Project the velocity at the drop, not an assumed vertical screen direction.
@@ -98,13 +108,20 @@ void main(){
     // across the eight-pi wrap, without synchronising all the flakes.
     float rate=.75+.25*floor(4.*seed.y);
     vec3 angle=clock*vec3(rate,rate+.25,rate+.5)+vec3(phase,phase+size*4.,phase);
-    float drift=.09+size*.26;
+    float drift=.09+size*(.26+.16*heavy);
     pos+=vec3(drift*sin(angle.x),drift*cos(angle.y),.12*cos(angle.z));
     flutter+=vec3(rate*drift*cos(angle.x),-(rate+.25)*drift*sin(angle.y),-.12*(rate+.5)*sin(angle.z));
   }
   pos=mod(pos-centre+span*.5,span)-span*.5;
   vec3 face=abs(pos)/(span*.5);
   pos+=centre;
+  // A rolling gust across neighbouring streaks, stronger for powder. The
+  // phase follows the unwrapped travel within a box and repeats with it.
+  float gustPhase=dot(pos.xy+u_particleOrigin.xy,vec2(1.,-1.)*(6.2831853/24.))+clock*1.5;
+  float gustScale=heavy*mix(.105,.51,flake);
+  vec2 across=vec2(.76,.65);
+  pos.xy+=across*(gustScale*sin(gustPhase));
+  flutter.xy+=across*(gustScale*1.5*cos(gustPhase));
   float d=length(pos);
   // Each box hands over to the next. Nothing is drawn nearer than the cockpit's glass and frames.
   float edge=1.-smoothstep(.76,.98,max(face.x,max(face.y,face.z)));
@@ -138,7 +155,9 @@ void main(){
   float columns=layer<.5?1.:(layer<1.5?mix(2.,3.,flake):5.);
   float column=layer<.5?2.*soft:clamp((layer<1.5?.17:.36)*pixelsPerMeter,2.8*soft,(layer<1.5?11.:12.5)*pixelScale);
   float halfWidth=.5*column*columns;
-  float room=layer<.5?0.:column*columns*1.25;
+  // Bound unused alpha around distant drops. The shorter randomized offset
+  // still breaks up straight rows without paying for a broad empty quad.
+  float room=layer<.5?0.:column*columns*.83;
   float halfLength=.5*trail+soft+.5*room;
   vec2 px=vec2(-along.y,along.x)*weatherCorner.x*halfWidth+along*weatherCorner.y*halfLength;
   clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
@@ -146,6 +165,7 @@ void main(){
   v_depth=clipPos.w;
   // Light spread over a long streak or a wide soft disc is thinner. Few are bright, most are faint.
   float glint=.88+.12*sin(phase*17.+clock*(1.5+flake));
+  if(flake>.5)glint*=.86+.26*abs(sin(phase*5.+clock*(1.5+.25*floor(4.*seed.y))));
   float weight=mix(mix(.46,.27,smoothstep(3.,60.,d)),mix(.50,.95,smoothstep(2.,7.,d))-.30*smoothstep(14.,70.,d),flake);
   weight*=(.42+.58*seed.x*seed.x+.34*size)*glint*(1.+mix(.85,.75,flake)*heavy);
   weight*=inversesqrt(1.+mix(.030,.11,flake)*trail/pixelScale);
@@ -196,11 +216,15 @@ void main(){
     vec2 chance=n>1.5?fract(vec2(column*.618+v_shape.y*47.31,column*.377+v_shape.y*91.7)):vec2(.5);
     float y=v_drop.y*v_run.x-(chance.y-.5)*v_run.z;
     vec2 q=vec2((x-column-mix(.22,.78,chance.x))*v_shape.x,max(0.,abs(y)-v_run.y))/v_shape.z;
-    float core=1.-smoothstep(0.,1.,length(q));
+    // A tumbling flake has a narrower, soft core. A rain streak has a
+    // pinpoint at its leading end, fading towards the tail.
+    q.x*=mix(1.,.80+.62*chance.y,v_drop.w);
+    float core=1.-smoothstep(0.,1.,dot(q,q));
     // A streak is drawn out behind its drop; a flake is a soft disc.
     float taper=mix(.46+.54*smoothstep(-1.,.55,y/(v_run.y+v_shape.z)),1.,v_drop.w);
     float own=fract(chance.x*7.+chance.y*3.);
-    a=v_drop.z*core*taper*(n>1.5?.30+1.05*own*own:1.);
+    float head=1.-smoothstep(0.,1.,abs(y-v_run.y)/v_shape.z);
+    a=v_drop.z*core*taper*(n>1.5?.27+.97*own*own:.91)*mix(.84+.55*head,.87,v_drop.w);
   }
   a*=1.+v_beam*.8;
   // Most of a quad is empty: what stands behind it is only asked where there is a drop.
@@ -319,7 +343,10 @@ export class PrecipitationVolume {
           if(!linked){scene.requestRender?.();return;}
         }
         this.preparing=false;
-        if(this.show)frame.commandList.push(command);
+        if(this.show){
+          command.instanceCount=this.instances;
+          frame.commandList.push(command);
+        }
       },
       isDestroyed:()=>false,
       destroy:drop,
@@ -359,6 +386,7 @@ export class PrecipitationVolume {
     const u=this.uniforms,t=v.view.z,x=v.view.x,y=v.view.y;
     C.Cartesian3.clone(v.east,u.u_localEast);C.Cartesian3.clone(v.north,u.u_localNorth);
     this.spray.update(this.focus,this.decks,eye,v.east,v.north);
+    this.primitive.instances=this.spray.rotors.x?this.count+Math.floor(this.count*1008/15360):fallingCount(this.count,rain,snow);
     // x/y are in whole metres in JS doubles until the final modulo. The
     // boxes are 108, 36 and 12 m across, so each wraps exactly.
     const origin=u.u_particleOrigin;

@@ -51,6 +51,7 @@ test('a vertiport is heard from 900 m, a third of it where the camera stands aft
 
 test('what the sky shows is what is heard: birds by day, insects at night, nothing that is not drawn', () => {
   const at = time => sceneAmbience({heightM: 10, time, windMps: 0});
+  near(at('dawn').birdsPerMinute, 7.2);
   assert.equal(at('morning').birdsPerMinute, 9);
   near(at('noon').birdsPerMinute, 5.4);
   assert.equal(at('night').birdsPerMinute, 0);
@@ -137,6 +138,66 @@ function player({random = () => .5} = {}) {
   return {context, player: made, asked, out, settle, at: seconds => {context.currentTime = seconds;}};
 }
 
+test('the drawn fall wins over the forecast, suppresses wildlife and fades above the scene', () => {
+  const at = (precipitation, heightM = 12) => sceneAmbience({heightM, weather: 'rain', time: 'morning', precipitation});
+  const rain = at({rain: .82, snow: 0});
+  assert.equal(rain.fall.rain, .82);
+  assert.equal(rain.birdsPerMinute, 0);
+  assert.ok(at({rain: .12}).birdsPerMinute > 0);
+  assert.equal(at({rain: 0}).fall, null);
+  assert.equal(at({rain: .82}, 2200).fall, null);
+  assert.equal(at({snow: .77}).fall.rain, 0);
+  const globe = {sceneAtmosphere: {shown: {precipitation: {rain: .38, snow: 0}}},
+    viewer: {camera: {positionWC: {}, positionCartographic: {height: 34}}}};
+  assert.equal(sceneAmbience(placeFacts(globe)).fall.rain, .38);
+});
+
+test('only two weather loops, more glass impacts up front, no taps in snow, no graph left in fair weather', () => {
+  const p = player(), c = p.context;
+  const hear = (rain, snow, inside, airspeedMps) => p.player.update(sceneAmbience({heightM: 30, inside, airspeedMps,
+    precipitation: {rain, snow}}));
+  hear(0, 0);
+  assert.equal(p.player.weather, undefined);
+  hear(.3, 0, 'cockpit', 0);
+  const weather = p.player.weather, taps = weather.drops.level.gain, hush = weather.wash.level.gain;
+  const light = taps.value, quiet = hush.value;
+  for (let i = 0; i < 30; i++) hear(.8, 0, 'cockpit', 55);
+  assert.equal(c.sources().length, 2);
+  assert.ok(taps.value > light && hush.value > quiet);
+  const pilot = taps.value;
+  hear(.8, 0, 'cabin', 55);
+  assert.ok(taps.value < pilot / 2);
+  hear(0, .8);
+  assert.equal(taps.value, 0);
+  assert.ok(hush.value > 0);
+  hear(0, 0);
+  p.at(3);
+  hear(0, 0);
+  assert.ok(c.sources().every(source => source.stopped && source.gone));
+  p.player.close();
+});
+
+test('thunder is delayed and directional, bounded and cancelled when the view goes away', () => {
+  const p = player(), c = p.context;
+  c.state = 'running';
+  p.player.update(sceneAmbience({heightM: 20, weather: 'rain'}));
+  const weather = p.player.weather;
+  assert.equal(weather.flash({distanceM: NaN}), false);
+  assert.equal(weather.flash({distanceM: 1715, pan: -.7}), true);
+  assert.equal(weather.flash({distanceM: 1715, pan: -.7}), false);
+  assert.equal(weather.thunder.size, 4);
+  const arrivals = [...weather.thunder].map(source => source.started.at);
+  assert.equal(Math.min(...arrivals), 5);
+  assert.ok(Math.max(...arrivals) > 5.6);
+  assert.equal(c.nodes.find(node => node.kind === 'panner').pan.value, -.7);
+  c.state = 'suspended';
+  p.at(6);
+  assert.equal(weather.flash({distanceM: 1715}), false);
+  p.player.close();
+  assert.ok(c.sources().every(source => source.stopped));
+  assert.equal(weather.thunder.size, 0);
+});
+
 test('a bed is read the first time it is wanted and played round with its end laid over its next beginning', async () => {
   const p = player();
   assert.equal(p.asked.length, 0, 'making the player reads nothing');
@@ -168,6 +229,23 @@ test('a bed is read the first time it is wanted and played round with its end la
   p.at(ends + 7); p.player.update({beds: {}});
   assert.equal(bed.stopped, true);
   assert.ok(second.stopped);
+});
+
+test('the connector latches once per transition, never on arrival, a new target or a long gap', () => {
+  const {player: place} = player(), heard = [];
+  place.prepare = () => {};
+  place.play = (id, options) => heard.push([id, options]);
+  const hear = (when, id, plugged, distance = 2) =>
+    place.update({connector: {id, plugged, distance, inside: true, pan: .25}}, when);
+  hear(0, 'a', false);
+  hear(.1, 'a', true);
+  hear(.2, 'a', true);
+  hear(.3, 'b', false);
+  hear(2, 'b', true);
+  hear(2.1, 'b', false);
+  hear(2.2, 'b', true, 80);
+  assert.deepEqual(heard.map(([id, o]) => [id, o.when, o.lowpassHz, o.pan, o.offset]),
+    [['FOL_charger', .1, 1400, .25, 0], ['FOL_charger', 2.1, 1400, .25, .07]]);
 });
 
 test('birds call as often as asked, never the same twice, mostly from far off, and go quiet for a rotor', async () => {
@@ -238,6 +316,33 @@ async function engine({plain = false} = {}) {
   return {audio, context, places, voice: () => audio.voices[audio.active]};
 }
 const here = {heightM: 30, deckDistanceM: 60, time: 'morning', weather: 'fair', water: 0, windMps: 2, inside: null, aloft: 0, rotorNearM: Infinity};
+
+test('muting, covering or hiding the map cancels in-flight thunder; a new visit rebuilds just two loops', async () => {
+  const context = new Context();
+  const audio = new SelectedEntityAudio({createContext: () => context,
+    createPlace: (c, destination) => new AmbiencePlayer(c, destination, {fetch: null})});
+  await audio.enable();
+  const sample = {place: {...here, weather: 'rain'}};
+  audio.update(sample);
+  const sound = audio.place.weather;
+  for (const [pause, resume] of [
+    [() => audio.setMix('environment', 0), () => audio.setMix('environment', .55)],
+    [() => audio.setVolume(0), () => audio.setVolume(.7)],
+    [() => audio.setResting(true), () => audio.setResting(false)],
+    [() => audio.setHidden(true), () => audio.setHidden(false)],
+  ]) {
+    context.currentTime += 2;
+    assert.equal(sound.flash({distanceM: 1800}), true);
+    await pause();
+    assert.equal(sound.thunder.size, 0);
+    assert.equal(sound.wash, null);
+    await resume();
+    audio.update(sample);
+    assert.ok(sound.wash && sound.drops);
+  }
+  await audio.destroy();
+  assert.ok(context.sources().every(s => s.stopped));
+});
 
 test('the map plays the place it is told it is at, and the wind is the place\'s, not the aircraft\'s speed', async () => {
   const e = await engine();

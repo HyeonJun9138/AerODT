@@ -7,7 +7,7 @@ import {lookSettings} from './stage_looks.js';
 
 // The painted sky has no layer at a height, and the photographs have the one season they were taken in: no rows for those.
 export const FILM_CHOICES=Object.freeze({time:SCENE_TIMES,
-  weather:Object.freeze(Object.fromEntries(Object.entries(SCENE_WEATHER).map(([id,{ceiling,...weather}])=>[id,weather])))});
+  weather:Object.freeze(Object.fromEntries(Object.entries(SCENE_WEATHER).map(([id,{ceiling,storm,...weather}])=>[id,weather])))});
 
 // Until 2026-12-30 a time of day was one of the weathers of this page: what a browser remembers from then stays what it was.
 const BEFORE={sunset:{time:'sunset',weather:'clear'},night:{time:'night',weather:'clear'},neon:{time:'night',weather:'clear',neon:true}};
@@ -20,6 +20,7 @@ export function filmSettings(saved={}){
 // Zenith, horizon and lit cloud. An open sky has the colours of its hour; a closed or murky one its own by day, and by
 // the hour less light.
 const OPEN={
+  dawn:['#514f85','#f2b89d','#ffe5c8'],
   morning:['#3a76b4','#f0dcc6','#fff2df'],
   noon:['#2671b1','#d1ebfc','#fffdf8'],
   afternoon:['#2c6fab','#dfe8e8','#fff8eb'],
@@ -35,7 +36,7 @@ const CLOSED={
   snow:['#697b8d','#bbc8d6','#eff6fa'],
 };
 // By night a closed sky over a city has no blue in it: the streets light it from below.
-const HOUR={morning:'#f6eee6',noon:'#ffffff',afternoon:'#fbf6ee',sunset:'#a98a8c',night:'#79665a'};
+const HOUR={dawn:'#a698ab',morning:'#f6eee6',noon:'#ffffff',afternoon:'#fbf6ee',sunset:'#a98a8c',night:'#79665a'};
 // The air between the camera and the city at a weather's own amount; it closes in as sight does.
 const AIR={clear:.000058,fair:.000062,broken:.000074,cloudy:.000105,haze:.00026,fog:.00092,rain:.00031,snow:.00038};
 const LIFT={sunset:.000077,night:.000093};

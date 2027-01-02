@@ -1,5 +1,5 @@
 // The stand's ground crew on the day's screen (ground_crew.py, scenario_passengers.js crewPlace, 2026-11-25): each one
-// waits in their place before the lounge, walks out along the served path when there is something to do and back in; a job
+// walks out through the door when there is something to do and returns to the lounge afterwards. A job
 // first heard of after it began is drawn from its start and catches up, never jumped to; and a stair comes out only once
 // its stair hand is beside it.
 import test from 'node:test';
@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import {ScenarioPassengerLayer,crewPlace,CATCH_UP_RATE} from '../../../visualization/web/scenario_passengers.js';
 import {stairTimes,stepsUnfold,crewAt,walkersAt} from '../../../visualization/web/passenger_boarding.js';
 
-import {crewOutside,outsideRow} from '../../../visualization/web/lounge_rest.js';
+import {guideCue,facePilot,guidePose,guidePost,watchGuide} from '../../../visualization/web/stand_guidance.js';
 import {loungeStations} from '../../../visualization/web/vertiport_layer.js';
 
-test('watch uses lounge standby positions, isolated from live walks across seeks and visibility changes',async()=>{
+test('quiet stands use no uniforms, isolated from live walks across seeks and visibility changes',async()=>{
   let loads=0;
   const layer=new ScenarioPassengerLayer(C,scene,{load:async()=>{loads++;return {};},displayAnchor:()=>({epoch:2})});
   const crew_m={spots:[[1,2],[2,2],[3,2]],bearing_deg:42};
@@ -20,11 +20,9 @@ test('watch uses lounge standby positions, isolated from live walks across seeks
   await layer.refresh();
   assert.equal(loads,0);
   const people=layer.people(scene.camera.positionWC);
-  assert.equal(people.length,4,'the three of the crew and the gate agent');
-  assert.ok(people.every(p=>p.crew.action==='standby'&&p.crew.vertiport==='VP002'));
-  assert.ok(people.filter(p=>p.crew.role!=='agent').every(p=>p.person.heading===42));
+  assert.equal(people.length,0);
   layer.setShown(false);layer.setShown(true);
-  assert.equal(layer.people(scene.camera.positionWC).length,4);
+  assert.equal(layer.people(scene.camera.positionWC).length,0);
   layer.setWatchStations(null);
   await layer.refresh();
   assert.equal(loads,1);
@@ -38,7 +36,7 @@ test('one flight tells its own crew, and whoever another layer draws at work lea
   layer.setWatchStations({VP:{stands:{G1:[...at(0,0),1e-5,0,15]}}});
   layer.setShown(true);
   const owners=()=>layer.people(scene.camera.positionWC).map(p=>p.owner).sort();
-  assert.deepEqual(owners(),['agent:VP:G1','charger:VP:G1','marshaller:VP:G1','stair:VP:G1']);
+  assert.deepEqual(owners(),[]);
   layer.away=new Set(['stair:VP:G1']);
   assert.ok(!owners().includes('stair:VP:G1'));
   clock.time=100;
@@ -47,7 +45,7 @@ test('one flight tells its own crew, and whoever another layer draws at work lea
   const worker=layer.people(scene.camera.positionWC).find(p=>p.owner==='charger:VP:G1');
   assert.equal(worker.walking,true);
   layer.tell([],111);
-  assert.equal(layer.people(scene.camera.positionWC).find(p=>p.owner==='charger:VP:G1').walking,false);
+  assert.deepEqual(owners(),[]);
 });
 
 class Point {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z){return new Point(x,y,z);}static distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);}}
@@ -56,6 +54,77 @@ const scene={primitives:{add:x=>x,remove:()=>{}},camera:{positionWC:new Point()}
 // metres east and north of a stand at 37 N as [lon, lat]
 const LAT=37,DEG=1/111320;
 const at=(e,n)=>[127+e*DEG/Math.cos(LAT*Math.PI/180),LAT+n*DEG];
+
+test('the watch sends the right guide out for an actual departure, turns and stops for traffic, and walks back',()=>{
+  const crew_m={spots:[[7.95,-1.35],[7.95,-2.15],[7.95,-2.95]],way:[[7.6,-.85],[6.75,-.45],[6.75,.5]],bearing_deg:0};
+  const room={gate:'G1',lounge:{crew_m}};
+  const layout={frame:{latitude:37,longitude:127}, gates:[{id:'G1',center_m:[6,17],radius_m:7}],boarding_points:[room]};
+  const flight={aircraft:'A',origin:'VP',destination:'VP',departure:100,departure_stand:'G1',stand:'G1',stand_cleared:109,arrival:180,in_block:210};
+  const track={flight,phase:'gate_out',ground:true,lon:at(6,17)[0],lat:at(6,17)[1],hdg:0,speed:2,points:{}};
+  const idle={...track,phase:'parked',speed:0,points:null};
+  const next=()=>({lon:at(9,19)[0],lat:at(9,19)[1]});
+  const layer=new ScenarioPassengerLayer(C,scene,{});
+  layer.setWatchStations(loungeStations([{id:'VP',layout}])); layer.setShown(true);
+  const atTime=(t,others=[])=>{
+    const parked=t<100||t>=210;
+    layer.setWatchTraffic(parked?[]:[track],parked?[idle]:others,t,next,()=>t<100?flight:null);
+    return layer.people(scene.camera.positionWC).map(p=>p.person);
+  };
+  assert.deepEqual(atTime(50),[]);
+  assert.equal(atTime(98)[0].action,'out');
+  const first=atTime(101);
+  assert.equal(first[0].cue,'right');
+  assert.equal(atTime(101,[{...idle,flight:{...flight,aircraft:'B',stand:'G2'},lon:at(12,21)[0],lat:at(12,21)[1]}])[0].cue,'stop');
+  assert.equal(atTime(111)[0].action,'home');
+  assert.deepEqual(atTime(120),[]);
+  assert.equal(atTime(210)[0].cue,'stop');
+  assert.equal(atTime(212)[0].action,'home');
+  assert.deepEqual(atTime(222),[]);
+  assert.deepEqual(atTime(101),first,'rewinding restores the same gesture');
+  assert.equal(guidePost({...layout,edges:[{points_m:[[8,-20],[8,20]],width_m:8}]},room),null);
+  const otherSide=guidePost({...layout,dimensions:{vehicle_d_m:16},edges:[{points_m:[[16,-20],[16,20]],width_m:10}]},room);
+  assert.ok(otherSide.path.at(-1)[0]<at(5,.5)[0],'the far jamb clears the rotor span, not only the pavement');
+  const post=guidePost(layout,room);
+  let crossings=0;
+  for(let t=95;t<115;t+=.025){
+    const p=watchGuide(post,track,t,next,[]);
+    if(!p?.walking)continue;
+    const [x,y]=metres(p);
+    if(Math.abs(y)<.1){assert.ok(Math.abs(x-6.75)<.01);crossings++;}
+  }
+  assert.ok(crossings>=10,'through the door in both directions');
+});
+
+test('the live signal agrees with the next directed taxi segment and dock limits',()=>{
+  const pilot={id:'A',deck:'VP',point:at(0,0),heading:359,drive:{bearing_deg:1,speed_mps:3,remaining_m:18}};
+  const indicate=(drive={},traffic=[])=>guideCue({...pilot,drive:{...pilot.drive,...drive}},traffic);
+  assert.equal(indicate(),'ahead');
+  assert.equal(indicate({bearing_deg:330}),'left');
+  assert.equal(indicate({bearing_deg:180}),'reverse');
+  assert.equal(indicate({remaining_m:4}),'slow');
+  for(const event of [{blocked:true},{can_dock:true},{remaining_m:4,dock_radius_m:5}])assert.equal(indicate(event),'stop');
+  const traffic={id:'B',deck:'VP',point:at(0,13)};
+  assert.equal(indicate({},[traffic]),'stop');
+  assert.equal(indicate({},[{...traffic,deck:'other'},{...traffic,point:at(0,-1)}]),'ahead');
+  const place={longitude:127,latitude:at(0,18)[1],action:'idle'};
+  const signal=facePilot(place,pilot,[],22);
+  assert.equal(signal.cue,'ahead');assert.equal(Math.abs(signal.heading),180);
+  assert.equal(facePilot({...place,latitude:37},pilot,[],22).cue,'stop');
+  assert.equal(facePilot({...place,latitude:at(0,75)[1]},pilot,[],22).action,'idle');
+});
+
+test('hand signals move all four joints and give them back when the worker walks home',()=>{
+  const nodes={},slot={model:{ready:true,getNode:name=>nodes[name]??={originalMatrix:{}}}};
+  const cesium={Matrix3:{fromRotationX:x=>({x}),fromRotationZ:z=>({z}),multiply:(a,b,out)=>Object.assign(out,a,b)},
+    Matrix4:{fromRotationTranslation:r=>r,multiply:(_,r)=>r}};
+  guidePose(cesium,slot,{cue:'right',seconds:1});
+  assert.ok(Math.abs(nodes.shoulder_l.matrix.z)>Math.abs(nodes.shoulder_r.matrix.z));
+  guidePose(cesium,slot,{cue:'stop',seconds:1});
+  assert.equal(nodes.shoulder_l.matrix.x,nodes.shoulder_r.matrix.x);
+  assert.ok(Object.values(nodes).every(n=>n.matrix));
+  guidePose(cesium,slot,null);
+  assert.ok(Object.values(nodes).every(n=>n.matrix===undefined));
+});
 const metres=p=>[(p.longitude-127)/DEG*Math.cos(LAT*Math.PI/180),(p.latitude-LAT)/DEG];
 const near=(p,e,n,slack=1e-3)=>{const [x,y]=metres(p);assert.ok(Math.hypot(x-e,y-n)<slack,`${x.toFixed(3)}, ${y.toFixed(3)} is not ${e}, ${n}`);};
 
@@ -79,9 +148,8 @@ test('a job heard of after it began is drawn from its start and catches up; a pa
   let time=200,answer={state_time:200,time_s:100,crew_schema:2,aircraft:[],crew:[row([])]};
   const l=new ScenarioPassengerLayer(C,scene,{load:async()=>answer,displayAnchor:()=>({time,epoch:1})});
   l.setShown(true);await l.refresh();
-  const [e0,n0]=metres(Object.fromEntries(outsideRow(row([]),2).spot.map((v,i)=>[['longitude','latitude'][i],v])));
-  const where=()=>{const [e,n]=metres(l.people(scene.camera.positionWC).find(x=>x.crew).person);return [e-e0,n-n0];};
-  assert.deepEqual(where().map(v=>Math.abs(Math.round(v*1000)/1000)),[0,0],'standing before the lounge');
+  const where=()=>{const p=l.people(scene.camera.positionWC).find(x=>x.crew);return p?metres(p.person):[0,0];};
+  assert.equal(l.people(scene.camera.positionWC).length,0,'nobody on the deck before dispatch');
   // the screen keeps drawing them there until the next answer, which says they set off eight seconds ago
   for(;time<208;time+=8/60)where();
   time=208;answer={state_time:208,time_s:108,crew_schema:2,aircraft:[],crew:[row([walkSeg('out',100,[0,0],[0,20])])]};
@@ -131,7 +199,7 @@ test('the stair comes out once its stair hand is beside it, and the people getti
   assert.equal(state.passengers[0].elapsed,3-1.5-2);
 });
 
-test('everybody of a stand\'s crew without a job stands in their place before its lounge; a busy one is drawn on their job', async () => {
+test('only workers with an active job are on deck', async () => {
   const stations={VP:{deck_m:0,stands:{G1:[...at(0,0),...at(0,.8).map((v,i)=>v-at(0,0)[i]),15]}}};
   const answer={state_time:200,time_s:100,crew_schema:2,crew_stations:stations,crew_asset_id:'kenney_blocky_person_q',aircraft:[],
     crew:[{...row([walkSeg('out',90,[0,0],[0,20])]),owner:'charger:VP:G1'}]};
@@ -139,10 +207,7 @@ test('everybody of a stand\'s crew without a job stands in their place before it
   l.setShown(true);await l.refresh();
   const people=l.people(scene.camera.positionWC);
   const by=Object.fromEntries(people.map(p=>[p.owner,p]));
-  assert.deepEqual(Object.keys(by).sort(),['agent:VP:G1','charger:VP:G1','marshaller:VP:G1','stair:VP:G1']);
-  const places=[0,1].map(k=>metres(Object.fromEntries(crewOutside(stations.VP.stands.G1,k).map((v,i)=>[['longitude','latitude'][i],v]))));
-  near(by['stair:VP:G1'].person,...places[0]);near(by['marshaller:VP:G1'].person,...places[1]);
-  assert.equal(by['stair:VP:G1'].person.heading,15);assert.ok(!by['stair:VP:G1'].walking);
+  assert.deepEqual(Object.keys(by),['charger:VP:G1']);
   const [e,n]=metres(by['charger:VP:G1'].person);assert.ok(n>8&&n<20&&Math.abs(e)<2);assert.ok(by['charger:VP:G1'].walking,'the charging hand is out on the job');
 });
 

@@ -8,7 +8,7 @@ export const flightNetwork = () => getJSON('/api/simulation/routes');
 export const missionScene = look => ({
   choices: {style: look.SCENE_STYLES, time: look.SCENE_TIMES, weather: look.SCENE_WEATHER,
     season: look.SCENE_SEASONS, quality: look.QUALITY_CHOICES},
-  normalize: look.sceneLook, defaults: look.DEFAULT_SCENE_LOOK,
+  normalize: look.sceneLook, defaults: look.DEFAULT_SCENE_LOOK, conditions: look.skyConditions,
 });
 export function missionInputs(catalog, language, scene) {
   return {

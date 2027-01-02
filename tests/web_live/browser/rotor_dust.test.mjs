@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DUST_QUADS,RotorDust,washOf} from '../../../visualization/web/rotor_dust.js';
+import {DUST_QUADS,RotorDust,washOf,shaftShare} from '../../../visualization/web/rotor_dust.js';
 import {FlightAirflow} from '../../../visualization/web/flight_airflow.js';
 import {lookParameters} from '../../../visualization/web/scene_look.js';
 
@@ -142,18 +142,18 @@ test('dust starts at the downwash on the pavement and narrows as rotors tilt out
     {east:-4,north:3,r:1.3,visibility:.4,driftE:4,driftN:-2},null];
   let i=blow(30,{disks});
   const [command]=draw(),u=command.uniformMap;
-  assert.equal(typeof u.u_jet0,'function');
-  assert.deepEqual(u.u_jet0(),{x:3,y:-4,z:1.4,w:1});
-  assert.deepEqual(u.u_jet2(),{x:-4,y:3,z:1.3,w:.4});
-  assert.equal(u.u_jet1().w,0);
+  assert.equal(typeof u.u_jets,'function');
+  assert.deepEqual(u.u_jets()[0],{x:3,y:-4,z:1.4,w:1});
+  assert.deepEqual(u.u_jets()[2],{x:-4,y:3,z:1.3,w:.4});
+  assert.equal(u.u_jets()[1].w,0);
   const vertex=command.shaderProgram.vertexShaderSource.sources.join('');
   assert.match(vertex,/at\.xy\s*\+=\s*jet\.xy\s*\+\s*way\s*\*\s*reach/,'each fan spreads from its own rotor footprint');
   assert.ok(u.u_blow().z>0&&u.u_blow().w<0);
   assert.ok(command.count>32*6);
   assert.equal('u_leaf' in u,false,'seasonal debris never enters the airfield draw');
-  const jet=u.u_jet0();
+  const jet=u.u_jets()[0];
   i=blow(1,{disks},look('clear','autumn'),i);
-  assert.equal(draw()[0].uniformMap.u_jet0(),jet,'reuse the uniform and the buffer in every season');
+  assert.equal(draw()[0].uniformMap.u_jets()[0],jet,'reuse the uniform and the buffer in every season');
   assert.equal(made(),1);
   blow(1,{disks:[null,null,null,null]},look(),i);
   assert.equal(draw().length,0);assert.equal(dust.force,0);
@@ -182,6 +182,44 @@ test('dust settles before the aircraft leaves the deck and another model cannot 
   const j=blow(40,{},look(),i+1);draw();
   dust.update({model:{...model}},decks,look(),1000+j*40);
   assert.equal(draw().length,0);
+});
+
+test('measured RPM drives the speed, density and reach of the plume even with fully blurred blades',()=>{
+  const {dust,blow,draw}=rig({spin:1});
+  const state={rotor_radps:0},disks=[{east:0,north:0,visibility:1,r:1.17}];
+  let i=blow(40,{shaft:shaftShare(state,null,disks)});
+  assert.equal(dust.force,0);
+  let prev=0,clock=0,step=0;
+  for(const speed of [37,52,70,96]){
+    state.rotor_radps=speed;
+    const shaft=shaftShare(state,null,disks);
+    i=blow(50,{shaft},look(),i);
+    const lift=draw()[0].uniformMap.u_lift();
+    assert.ok(Math.abs(lift.z-shaft)<.01);
+    assert.ok(dust.force>prev&&dust.clock-clock>step);
+    prev=dust.force;step=dust.clock-clock;clock=dust.clock;
+  }
+  assert.equal(shaftShare({rotors_rpm:[350,600,590,10]},{hover_rpm:1200},disks),.5);
+  assert.equal(shaftShare({rotor_radps:0},null,[null,{radps:50,r:1.17}]),.5,'a fresh pilot observation beats a stale map value');
+  assert.equal(shaftShare({},null,null),null);
+});
+
+test('wide airframes keep all working footprints, soil warms the plume only off a paved deck',()=>{
+  const {blow,draw,decks}=rig(),disks=Array.from({length:18},(_,i)=>({visibility:i>14?.98:0,east:i,north:0,r:.9}));
+  let i=blow(35,{disks,loose:true});
+  const u=draw()[0].uniformMap;
+  assert.equal(u.u_lift().x,18);
+  assert.equal(u.u_lift().y,0);
+  assert.equal(u.u_jets()[17].x,17);
+  assert.equal(u.u_jets()[17].w,.98);
+  assert.equal(u.u_jets()[0].w,0);
+  i=blow(2,{disks,lean:true},look(),i);
+  assert.equal(draw()[0].count,18*6,'an 18-rotor type keeps all of them in the low detail pass');
+  decks.clear();
+  i=blow(8,{disks,fieldHeight:2,loose:true},look(),i);
+  assert.equal(draw()[0].uniformMap.u_lift().y,1);
+  blow(8,{disks,fieldHeight:2,loose:false},look(),i);
+  assert.equal(draw()[0].uniformMap.u_lift().y,0);
 });
 
 test('the airflow of a flight carries it, also while the aircraft hovers',()=>{

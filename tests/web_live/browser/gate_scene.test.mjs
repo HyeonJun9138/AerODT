@@ -30,6 +30,27 @@ function room(id, options = {}) {
 const state = (stage, more = {}) => ({time_s: 10, north_m: 0, east_m: 0, heading_deg: 0,
   ground_service: {stage, start_s: 0, vertiport: 'VP', gate: 'G1', charger: 'C1', on_board: 0, passengers: 0, ...more}});
 
+test('the live marshal receives the pilot route and the other aircraft on this deck',()=>{
+  const {view,scene,crew}=room('joby_s4'),drive={bearing_deg:58,remaining_m:17};
+  const position={longitude:127,latitude:37.0001};
+  view.peers={peers:new Map([['B',{position,gate:{deck:'VP'}}],['C',{position,gate:{deck:'other'}}]])};
+  let last;
+  crew.at=(time,pilot,nearby)=>{last={time,pilot,nearby};};
+  scene.update(state('gate_out',{drive}));
+  assert.equal(last.pilot.drive,drive);
+  assert.equal(last.pilot.stand,'G1');
+  assert.equal(last.nearby.length,1);
+  assert.deepEqual(last.nearby[0].point,[127,37.0001]);
+  scene.update(state('service'));
+  assert.equal(last.pilot,null);
+  const peer=new GateScene(view,{},[],{peer:true});
+  peer.update(state('taxi_in'));
+  assert.equal(peer.deck,'VP');
+  peer.update(state('air'));
+  assert.equal(peer.deck,null,'an overflight is not conflicting traffic on the deck');
+  peer.destroy();
+});
+
 test('every aircraft on skids has its own fit on the carrier, a KP-2A that of its skid version', () => {
   assert.equal(room('volocity', {on_skids: true}).scene.liftedAs, 'volocity');
   assert.equal(room('projectairsim_airtaxi', {on_skids: true}).scene.liftedAs, 'projectairsim_airtaxi');

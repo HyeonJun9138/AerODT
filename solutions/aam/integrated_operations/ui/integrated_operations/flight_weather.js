@@ -141,8 +141,11 @@ export function flightWeatherSetting({document,view=viewSettingsOf(document),pre
  }
  function visual(look){
    const held=current(),wind=air();
-   // A flight in still air: its clouds and its windsocks stand still too, and the next departures of a day are no matter of it.
-   if(flying&&!held&&!watching)return {...look,observedWind:wind.vector};
+   // Mission setup sends only the wind in standard air. Keep the display
+   // weather just as in calm air. A measured or wet sample still owns its sky.
+   const windOnly=single&&single.temperature_c===STANDARD.temperature_c&&single.pressure_hpa===STANDARD.pressure_hpa&&
+     !single.rain_mm_h&&!single.snow_water_mm_h&&Math.hypot(single.wind_north_mps,single.wind_east_mps)>0;
+   if(flying&&!watching&&(!held||windOnly))return {...look,observedWind:wind.vector};
    const drawn=held?{...look,weather:presetName(held,look.weather),station:{...held}}:
      edited||armed()?{...look,weather:presetName(draft,look.weather),station:{...draft}}:look;
    return wind?{...drawn,observedWind:wind.vector}:drawn;

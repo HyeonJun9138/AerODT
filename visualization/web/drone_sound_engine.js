@@ -239,21 +239,29 @@ export class DroneSoundEngine {
     // Blade rush: broadband, and beating at the blade-passing rate like the real thing.
     this.rushGain = this.gain(0, this.source);
     this.rushFilter = this.filter('bandpass', 3500, .7, this.rushGain);
-    this.noise(this.white, .3, this.rushFilter);
+    const air = this.noise(this.white, .3, this.rushFilter);
     this.rushBeat = this.oscillator('sine', 120);
     this.rushDepth = this.gain(0);
     this.rushBeat.connect(this.rushDepth); this.rushDepth.connect(this.rushGain.gain);
-    // Motor whine.
+    // The electric drive has a pole-passage tone and a thin, wider band above
+    // it. Reuse the blade noise for the latter; no oscillator per harmonic.
     this.motorGain = this.gain(0, this.source);
     this.motorFilter = this.filter('bandpass', 700, 1.4, this.motorGain);
-    this.motor = this.oscillator('sawtooth', 700, this.motorFilter);
+    const winding = this.context.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .22, .07, .025, .08, .045]));
+    this.motor = this.oscillator(winding, 700, this.motorFilter);
+    this.windingGain = this.gain(0, this.source);
+    this.winding = this.filter('bandpass', 1600, 5, this.windingGain);
+    air.connect(this.winding);
     // The airframe through the air, and wheels on the ground.
     this.whooshGain = this.gain(0, this.source);
     this.whooshFilter = this.filter('bandpass', 700, .45, this.whooshGain);
     this.windNoise(1.7, this.whooshFilter, this.flowSwell, .89);
     this.rollGain = this.gain(0, this.source);
     this.rollFilter = this.filter('lowpass', 150, .8, this.rollGain);
-    this.noise(this.pink, 3.1, this.rollFilter);
+    this.tyre = this.noise(this.pink, 3.1, this.rollFilter);
+    this.treadGain = this.gain(0, this.source);
+    this.tread = this.filter('bandpass', 720, .83, this.treadGain);
+    this.tyre.connect(this.tread);
     this.rattle = this.oscillator('sine', 11);
     this.rattleDepth = this.gain(0);
     this.rattle.connect(this.rattleDepth); this.rattleDepth.connect(this.rollGain.gain);
@@ -261,8 +269,12 @@ export class DroneSoundEngine {
     this.actuatorGain = this.gain(0, this.source);
     this.actuatorFilter = this.filter('bandpass', 1200, 1.1, this.actuatorGain);
     this.actuator = [1, 1.498].map(ratio => ({ratio, voice: this.oscillator('sawtooth', 500 * ratio, this.actuatorFilter)}));
+    this.bearingGain = this.gain(0, this.actuatorFilter);
+    air.connect(this.bearingGain);
     // A slow drift shared by every rotor, on top of each one's own flutter.
     this.wow = this.drift(.12, 4.2);
+    this.wow.connect(this.gain(3, this.motor.detune));
+    for (const {voice} of this.actuator) this.flowSwell.connect(this.gain(7, voice.detune));
   }
 
   // Both ears hear the same low pressure swell. Faster, local eddies give the softer upper band width.
@@ -346,6 +358,7 @@ export class DroneSoundEngine {
       }
     }
     this.profile = profile;
+    this.driveRatio = null;
     // The rush of large blades is a wide band of moving air; of small ones a narrower hiss.
     this.rushFilter.Q.value = profile.large ? .5 : .7;
     const waves = new Map();
@@ -404,11 +417,21 @@ export class DroneSoundEngine {
       set(this.tone.frequency, Math.max(400, Math.min(9000, mean * (4 + 5 * work + 8 * harsh / tones) * (frame.brightness ?? 1))), Math.max(.12, lag));
       set(this.rushBeat.frequency, mean, Math.max(.08, lag));
     }
+    const work = tones > 1e-6 ? ratio / tones : 0;
+    const previous = this.driveRatio;
+    this.driveRatio = work;
+    const loading = previous != null && elapsed > 0 && elapsed < .5
+      ? Math.min(1, Math.max(0, (work - previous) / elapsed)) : 0;
+    const drive = motor / Math.sqrt(Math.max(1, this.rotors.length));
     if (motor > 1e-6) {
-      set(this.motor.frequency, motorHz / motor, .08);
-      set(this.motorFilter.frequency, motorHz / motor, .08);
+      const hz = motorHz / motor;
+      set(this.motor.frequency, hz, .08);
+      set(this.motorFilter.frequency, hz * 1.12, .08);
+      set(this.winding.frequency, Math.min(5200, hz * (large ? 4.9 : 2.6)), .11);
     }
-    set(this.motorGain.gain, motor / Math.sqrt(Math.max(1, this.rotors.length)), Math.max(.08, lag));
+    // A brief brighter sweep as the drive loads up. Deceleration leaves the blades.
+    set(this.motorGain.gain, drive * (.8 + .28 * loading), Math.max(.08, lag));
+    set(this.windingGain.gain, drive * (.65 + 1.55 * loading), .095);
     const rushLevel = Math.sqrt(rush);
     if (rushLevel > 1e-6) set(this.rushFilter.frequency, rushHz / frame.rotors.reduce((sum, v) => sum + (v.rush_level ?? 0), 0), .12);
     set(this.rushGain.gain, rushLevel, Math.max(.08, lag));
@@ -420,13 +443,26 @@ export class DroneSoundEngine {
       for (const {ratio: step, voice} of this.actuator) set(voice.frequency, tilt.hz * step, .1);
       set(this.actuatorFilter.frequency, tilt.hz * 2.4, .1);
     }
-    set(this.actuatorGain.gain, tilt.level * .5, .09);
+    set(this.actuatorGain.gain, tilt.level * .43, .09);
+    set(this.bearingGain.gain, (tilt.texture ?? .35) * (.6 + .27 * (tilt.pace ?? 0)), .1);
 
     set(this.whooshGain.gain, frame.airframe.whoosh_level, .15);
     set(this.whooshFilter.frequency, frame.airframe.whoosh_hz, .2);
     set(this.rollGain.gain, frame.airframe.roll_level, .1);
     set(this.rollFilter.frequency, frame.airframe.roll_hz, .15);
-    set(this.rattleDepth.gain, frame.airframe.roll_level * .3, .1);
+    // Tread movement follows ground speed; the wheel hub and the contact patch
+    // are distinct. On a wet deck the high spray opens up above the tyre noise.
+    const rolling = frame.airframe.roll_level;
+    if (rolling > 0) {
+      const pace = Math.min(1, Math.max(0, frame.rollingMps ?? 0) / 7);
+      const fall = frame.ambience?.fall;
+      set(this.tyre.playbackRate, .57 + .81 * pace, .16);
+      set(this.rattle.frequency, 2 + (large ? 12 : 20) * pace, .12);
+      set(this.tread.frequency, 440 + 710 * pace + 1200 * (fall?.rain ?? 0), .25);
+      set(this.treadGain.gain, rolling * (.18 + .26 * pace + .55 * (fall?.rain ?? 0)) * (1 - .42 * (fall?.snow ?? 0)), .16);
+    } else if (this.wasRolling) set(this.treadGain.gain, 0, .09);
+    this.wasRolling = rolling > 0;
+    set(this.rattleDepth.gain, rolling * .21, .1);
 
     const stream = frame.stream ?? {level: 0, hz: 230, air_level: 0, air_hz: 820, buffet: 0};
     for (const ear of this.stream ?? []) {
@@ -440,7 +476,7 @@ export class DroneSoundEngine {
     }
 
     this.follow(frame.path, when);
-    if (this.ambientOut) this.surround(frame.ambience, when, elapsed);
+    if (this.ambientOut) this.surround(frame.ambience, when, elapsed, settings.enabled && settings.master > 0 && settings.ambient > 0, frame.connector);
     for (const event of frame.events ?? []) this.play(event, when);
   }
 
@@ -464,7 +500,7 @@ export class DroneSoundEngine {
     this.panner.pan.setTargetAtTime(path.pan, when, .1);
   }
 
-  surround(ambience, when, elapsed) {
+  surround(ambience, when, elapsed, audible, connector) {
     const set = (param, value, tau = SLOW) => param.setTargetAtTime(value, when, tau);
     for (const out of this.windGains) set(out.gain, ambience.wind_level);
     for (const filter of this.windFilters) set(filter.frequency, ambience.wind_hz);
@@ -479,7 +515,7 @@ export class DroneSoundEngine {
       this.place = this.createPlace(this.context, this.placeBus);
     }
     this.place?.update(recorded ? {beds: ambience.beds, birdsPerMinute: ambience.birds_per_minute, birdsScared: Boolean(ambience.birds_scared),
-      nearShare: .2} : null, when);
+      nearShare: .2, connector: audible ? connector : null, fall: audible ? ambience.fall : null} : null, when);
     const drawn = this.place ? DRAWN_CITY_SHARE : 1;
     set(this.cityGain.gain, ambience.city_level * .5 * drawn);
     set(this.cityDepth.gain, ambience.city_level * .12 * drawn);
@@ -551,6 +587,12 @@ export class DroneSoundEngine {
         voice.connect(envelope); envelope.connect(this.source);
         voice.start(at); voice.stop(at + .09);
       });
+    } else if (event.type === 'tilt_lock') {
+      // A short double contact at the mechanical stop. More hinges settle over
+      // a longer interval; the drive winding down by itself makes no knock.
+      const pitch = (this.profile?.actuator_hz ?? 600) * (event.reverse ? .7 : .88);
+      burst(this.pink, 'bandpass', pitch, 1.4, .29 * loudness, .12);
+      burst(this.white, 'bandpass', pitch * 2.1, 1.6, .12 * loudness, .07, when + .025 + .006 * (this.profile?.drives ?? 2));
     } else if (event.type === 'touchdown') {
       const strength = (event.strength ?? .5) * loudness;
       thump(.9 * strength);

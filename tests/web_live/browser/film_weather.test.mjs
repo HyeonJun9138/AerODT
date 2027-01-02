@@ -48,7 +48,7 @@ test('every hour with every weather is a picture of its own: whole colours, dark
     seen.add(mood.palette.join()+mood.field+mood.haze);
     if(time==='night')assert.ok(light(mood.palette[1])<light(film(weather).palette[1])*.45,weather+' by night');
   }
-  assert.equal(seen.size,40);
+  assert.equal(seen.size,Object.keys(SCENE_TIMES).length*Object.keys(SCENE_WEATHER).length);
   const air=['clear','broken','cloudy','rain','fog'].map(weather=>film(weather).haze);
   assert.deepEqual(air,[...air].sort((a,b)=>a-b));
   assert.equal(filmWeather({neon:true,time:'night',weather:'clear'}).neon,true);
@@ -120,7 +120,7 @@ function page(){
 }
 test('Cinema has the rows of every weather window in its panel, and the choice is kept with the stage',()=>{
   const {studio,kept}=page(),{weather,sections}=studio.panel,rows=weather.parts.environment.querySelectorAll('div').map(row=>row.getAttribute('data-scene-row')).filter(Boolean);
-  assert.deepEqual(rows,['time','weather','amount','coverage'],'the common rows, in the common order');
+  assert.deepEqual(rows,['time','weather','coverage','amount'],'the common rows, in the common order');
   // Indoors there is no weather to choose.
   studio.paint();assert.equal(sections.get('air').hidden,true);
   studio.choosePlace('city');assert.equal(sections.get('air').hidden,false);
@@ -132,9 +132,9 @@ test('Cinema has the rows of every weather window in its panel, and the choice i
   assert.deepEqual([studio.settings.amount,studio.settings.key],[60,.9]);
   weather.set('coverage',54);
   const saved=JSON.parse(kept.get('aerodt.library.models.v1')).settings;
-  assert.equal(saved.coverage,54);
-  assert.equal(filmWeather(saved).cover,.54);
-  assert.ok(filmWeather({...saved,coverage:75}).field<filmWeather(saved).field);
+  assert.equal(saved.coverage,85,'the heavy rain needs a cloud layer');
+  assert.equal(filmWeather(saved).cover,.85);
+  assert.ok(filmWeather({...saved,coverage:100}).field<filmWeather(saved).field);
   assert.deepEqual([saved.time,saved.weather,saved.amount],['night','rain',60]);
   weather.set('weather','clear');assert.equal(studio.settings.amount,null);
 });

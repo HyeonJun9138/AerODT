@@ -21,6 +21,7 @@ export const PALETTES = {
 };
 // What the time of day does to both: a tint, how much is lit, where the light comes from.
 export const HOURS = {
+  dawn: {light: [.96, .9, .93], dark: [1.03, .91, .97], lit: .65, sun: [-.91, .22, .26]},
   morning: {light: [1.02, .985, .94], dark: [1.12, 1.06, .98], lit: .12, sun: [-.75, .5, .42]}, noon: {light: [1, 1, 1], dark: [1.26, 1.24, 1.2], lit: 0, sun: [-.2, .9, .4]},
   afternoon: {light: [1.02, .97, .9], dark: [1.16, 1.06, .95], lit: .15, sun: [.7, .55, .45]}, sunset: {light: [1.01, .92, .85], dark: [1.16, .93, .82], lit: .6, sun: [.85, .28, .3]},
   night: {light: [.68, .75, .85], dark: [.84, .9, 1], lit: 1, sun: [-.4, .7, .5]},

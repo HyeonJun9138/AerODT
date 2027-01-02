@@ -89,6 +89,7 @@ export class GateScene {
 
   update(state) {
     const g = state.ground_service;
+    if(this.peer)this.deck=g&&state.grounded!==false&&g.stage!=='air'&&g.stage!=='away'?g.vertiport:null;
     if (!g) return;
     const {C,map,gateProfile,frameHeight,decks} = this.view;
     // One model per physical bay, including while the aircraft is airborne.
@@ -143,7 +144,21 @@ export class GateScene {
         showDoors(C,model,gateProfile,cabin);
       }
     }
-    if (!this.peer) this.crew?.at(state.time_s);
+    if (!this.peer && this.crew) {
+      // The same next corner and dock limit as the taxi instrument. Only
+      // consider pilots on this deck when signalling a crossing conflict.
+      const point=position=>{
+        const p=C.Cartographic.fromCartesian(position);
+        return [C.Math.toDegrees(p.longitude),C.Math.toDegrees(p.latitude)];
+      };
+      const pilot=g.drive&&this.view.dronePosition ? {id:'gate',deck:g.vertiport,stand:g.gate,
+        point:point(this.view.dronePosition),drive:g.drive,heading:state.heading_deg} : null;
+      const traffic=[];
+      if(pilot)for(const peer of this.view.peers?.peers?.values()??[]){
+        if(peer.gate?.deck===g.vertiport && peer.position)traffic.push({id:peer,deck:g.vertiport,point:point(peer.position)});
+      }
+      this.crew.at(state.time_s,pilot,traffic);
+    }
     this.lead(g,state,top);
   }
 

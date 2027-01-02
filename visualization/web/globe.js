@@ -1005,7 +1005,7 @@ export class LiveGlobe {
     // Under a cover the look is there at once. A sky that turns from noon to night would still be turning when it lifts.
     const parameters=this.world.setLook(space?{...look,style:'classic'}:look,tier,{efficient:row.lean,cut:this.covers>0,water:false});
     if(previous&&parameters?.look&&this.frameInfo&&
-       ['time','weather','amount','coverage','ceiling'].some(key=>previous[key]!==parameters.look[key]))
+       ['time','weather','amount','coverage','ceiling','mist','thunder'].some(key=>previous[key]!==parameters.look[key]))
       this.frameInfo.weatherAt=performance.now();
     if(space)this.spaceScene?.enter({tier});
     else if(!this.sceneAtmosphere.active)setSunLighting(this.viewer.scene,this.sunEnabled);

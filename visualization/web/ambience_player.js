@@ -7,6 +7,8 @@
 // update(mix): the shares come from ambience_mix.js and are followed slowly, so a fast zoom never
 // makes the place jump.
 
+import {WeatherAudio} from './weather_audio.js';
+
 const FOLLOW_S = 1.5;
 const IDLE_STOP_S = 6;
 // Birds that a near rotor has sent off stay away this long after it has gone.
@@ -109,6 +111,19 @@ export class AmbiencePlayer {
     if (this.closed) return;
     const elapsed = this.lastUpdate === null ? 0 : Math.max(0, when - this.lastUpdate);
     this.lastUpdate = when;
+    if (mix?.fall && !this.weather) this.weather = new WeatherAudio(this.context, this.output);
+    this.weather?.update(mix?.fall, when);
+    // Follow an actual cable transition. Arriving at an already occupied stand,
+    // changing aircraft or seeking over a visit must never fire a latch sound.
+    const last = this.connector;
+    const plug = this.connector = mix?.connector ?? null;
+    if (plug && plug.distance < 45) {
+      this.prepare('FOL_charger');
+      if (last && last.id === plug.id && last.plugged !== plug.plugged && elapsed > 0 && elapsed < .6) {
+        this.play('FOL_charger', {when, pan: plug.pan, gainDb: (plug.inside ? -4 : 1) - 20 * Math.log10(Math.max(1, plug.distance / 4)),
+          lowpassHz: plug.inside ? 1400 : null, offset: plug.plugged ? 0 : .07});
+      }
+    }
     const wanted = mix?.beds ?? {};
     for (const id of new Set([...Object.keys(wanted), ...this.beds.keys()])) {
       const asked = clamp(Number.isFinite(wanted[id]) ? wanted[id] : 0, 0, 2), share = asked < LEAST_SHARE ? 0 : asked;
@@ -215,8 +230,13 @@ export class AmbiencePlayer {
   // Ask for files ahead of the moment they are wanted (a door about to open).
   prepare(...ids) {for (const id of ids) this.buffer(id);}
 
+  // Delayed thunder belongs to this visit. A hidden or muted view cannot
+  // carry an earlier storm forward to the next time the listener returns.
+  quietWeather() {this.weather?.silence();}
+
   close() {
     this.closed = true;
+    this.weather?.close();
     for (const bed of this.beds.values()) {
       this.stopBed(bed);
       bed.gain.disconnect();

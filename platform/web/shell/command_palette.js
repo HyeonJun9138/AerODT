@@ -18,15 +18,15 @@ const GROUPS = [['here', '이 화면', 'This page'], ['page', '화면', 'Pages']
 const SETTINGS = [
   ['screen', 'monitor', '화면 설정', 'Display', '밝기 어둡게 밝게 다크 모드 테마 언어 영어 한국어 글자 크기 움직임 전체 화면 해상도 theme dark light mode brightness language english korean text size font motion full screen'],
   ['graphics', 'image', '그래픽 설정', 'Graphics', '화질 해상도 프레임 건물 지형 영상 quality resolution fps buildings terrain'],
-  ['sound', 'sound', '소리 설정', 'Sound', '음량 볼륨 음소거 volume mute'],
+  ['sound', 'sound', '소리 설정', 'Sound', '음량 볼륨 음소거 효과음 조작음 알림음 환경음 엔진음 로터 소음 volume mute audio effects ambience rotor engine'],
   ['control', 'yoke', '조종 설정', 'Controls', '조이스틱 감도 터치 키보드 단축키 게임패드 joystick keyboard shortcuts gamepad sensitivity'],
   ['about', 'info', '업데이트 내역', 'Updates', '버전 정보 version about'],
 ];
 // What is done on a page, by its address: a person types the thing and not the name of the page. [Korean, English], each
 // a list of phrases; the phrase that holds the word stands behind the name of the page.
 const INSIDE = {
-  '#/uam/flight_map/plan': [['조종석, 추적 시점', '이륙, 순항, 착륙', '날씨, 바람, 비, 밤', '승객 탑승', '자동 비행, 직접 조종', '함께 비행, 동시 접속', '출발지, 도착지', '배터리, 고도, 속도', '계기판, 시뮬레이션 시작', '드론, 헬기, 비행기'],
-    ['Cockpit view, chase view', 'Takeoff, cruise, landing', 'Weather, wind, rain, night', 'Passengers, boarding', 'Automatic flight, autopilot, fly by hand', 'Fly together, multiplayer', 'Origin, destination', 'Battery, altitude, speed', 'Instruments, start simulation', 'Drone, helicopter, airplane']],
+  '#/uam/flight_map/plan': [['조종석, 추적 시점', '이륙, 순항, 착륙', '날씨, 바람, 비, 밤', '뇌우, 천둥, 번개', '눈, 강설, 강수량', '승객 탑승', '자동 비행, 직접 조종', '함께 비행, 동시 접속', '출발지, 도착지', '배터리, 고도, 속도', '계기판, 시뮬레이션 시작', '드론, 헬기, 비행기'],
+    ['Cockpit view, chase view', 'Takeoff, cruise, landing', 'Weather, wind, rain, night', 'Storm, thunder, lightning', 'Snow, precipitation', 'Passengers, boarding', 'Automatic flight, autopilot, fly by hand', 'Fly together, multiplayer', 'Origin, destination', 'Battery, altitude, speed', 'Instruments, start simulation', 'Drone, helicopter, airplane']],
   '#/uam/flight_map/records': [['다시 보기, 재생', '비행 그래프, 고도와 속도', '비행 비교', '충돌'], ['Replay, playback, history', 'Flight graphs, altitude and speed', 'Compare flights', 'Crash, collision']],
   '#/uam/design_analysis/operations_watch': [['지금 비행 중인 기체', '지연, 대기, 정시', '교통 지도, 레이더', '실제 기상'], ['Aircraft in flight now', 'Delay, late, on time', 'Traffic map, radar', 'Current weather']],
   '#/uam/design_analysis/operations/multi': [['시간표 생성, 스케줄', '하루 운항, 여러 기체', '승객 수요, 배정', '기체 구성, 편성', '배속, 운항 시작', '난수 번호'], ['Timetable, schedule', 'Whole day, many aircraft', 'Passenger demand', 'Fleet mix', 'Speed, start the day', 'Random number, seed']],

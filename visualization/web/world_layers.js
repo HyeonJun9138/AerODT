@@ -101,7 +101,7 @@ export class WorldLayers {
     const plain = this.restoreImagery = restoreImagery ?? (layer => applyImageryStyle(layer, scene.globe?.enableLighting));
     if (this.has.has('streets')) {this.streets = new parts.streets(C, viewer, {still}); this.streets.ownField = field;}
     if (!lazy) {this.start('traffic'); this.start('skyline'); this.start('infill');}
-    if (this.has.has('air')) this.air = new parts.air(C, scene, {distanceEdges: edges, streets: this.streets ?? null, restoreImagery: plain,
+    if (this.has.has('air')) this.air = new parts.air(C, scene, {distanceEdges: edges, streets: this.streets ?? null, restoreImagery: plain, still,
       // The rain on a lens that is looked through is the rain of the map, whatever becomes of its edges.
       ...(role === 'lens' ? {drops: 15360} : {})});
     if (this.has.has('steady')) this.steady = new parts.steady(C, scene, {off: handheld});

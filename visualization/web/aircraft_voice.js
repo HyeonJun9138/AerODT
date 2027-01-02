@@ -89,21 +89,30 @@ export function heardRotor(voice, rotorRadps, tiltDeg, airspeedMps = 0) {
 
 // The listened-to aircraft as the flight room's engine takes it. `memory` is soundMemory(voice.profile), one per aircraft;
 // `shift` is the pitch it is heard at as it closes, `share` what is left of it at the edge of what the map lets be heard.
-export function aircraftFrame(voice, entity, {inside = null, distance = 0, pan = 0, shift = 1, share = 1, seconds = 0, rotorRadps = 0, grounded = false, events = true}, memory) {
+export function aircraftFrame(voice, entity, {inside = null, distance = 0, pan = 0, shift = 1, share = 1, seconds = 0, rotorRadps = 0, grounded = false, events = true, precipitation}, memory) {
   const speed = finite(entity.speed_mps) ? Math.max(0, entity.speed_mps)
     : Array.isArray(entity.velocity_ecef_mps) && entity.velocity_ecef_mps.every(finite) ? Math.hypot(...entity.velocity_ecef_mps) : 0;
   const tilt = finite(entity.tilt_deg) ? clamp(entity.tilt_deg, 0, 90) : 0;
-  const state = {rotors_rpm: rotorSpeeds(voice, rotorRadps * RPM, tilt), front_tilt_deg: 90 - tilt, north_m: 0, east_m: 0, altitude_m: grounded ? 0 : 1,
+  const shafts = entity.rotors_rpm;
+  const measured = rotorRadps > 0 && Array.isArray(shafts) && shafts.length === voice.profile.rotors.length && shafts.every(n => finite(n) && n >= 0);
+  const state = {rotors_rpm: measured ? shafts : rotorSpeeds(voice, rotorRadps * RPM, tilt), front_tilt_deg: 90 - tilt, north_m: 0, east_m: 0, altitude_m: grounded ? 0 : 1,
     north_mps: speed, east_mps: 0, climb_mps: 0, ground_speed_mps: grounded && entity.skid_carrier ? 0 : speed, airspeed_mps: speed,
     grounded, flight_regime: tilt > 1 || speed > 12 ? 'transition' : 'hover', time_s: seconds,
     ...(grounded ? {ground_service: {stage: 'taxi_out'}} : {})};
   const side = clamp(finite(pan) ? pan : 0, -1, 1), ahead = Math.sqrt(1 - side * side);
   const frame = soundFrame({profile: voice.profile, model: voice.model, state, view: inside === 'cabin' ? 'cabin' : inside ? 'pilot' : 'chase',
     site: null, chaseEye: {north_m: -ahead * distance, east_m: -side * distance, up_m: state.altitude_m, facing_deg: 0, onboard: false},
-    memory, seconds});
+    look: {precipitation}, memory, seconds});
   // The map's camera leaps and its day runs fast: no line of travelling sound, the pitch of the closing instead.
   frame.path = {...frame.path, delay_s: 0, gain: frame.path.gain * (inside ? 1 : share)};
-  if (shift !== 1) for (const rotor of frame.rotors) rotor.blade_pass_hz *= shift;
+  if (shift !== 1) {
+    for (const rotor of frame.rotors) {
+      rotor.blade_pass_hz *= shift;
+      rotor.motor_hz *= shift;
+      rotor.rush_hz *= shift;
+    }
+    frame.tilt.hz *= shift;
+  }
   if (!events) frame.events = [];
   return frame;
 }

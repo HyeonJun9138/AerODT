@@ -1,4 +1,4 @@
-// Who is where in a gate lounge: its passengers on the seats and at the door, the stand's crew out on the deck.
+// Who is where in a gate lounge: the passengers at their seats and the desk agent by the queue.
 //
 // Sitting down in a gate lounge. A party comes up minutes before its flight is called, and the plan says where each of
 // them stands in the queue at the door (deck_service.cpp LoungeQueueM). Those who wait long enough take a seat by the
@@ -80,40 +80,4 @@ export function restingAt(b, index, elapsed, seatNo = index) {
 export function agentPlace([longitude, latitude, , , front]) {
   const [lon, lat] = placed([longitude, latitude], front, CREW, AGENT);
   return {longitude: lon, latitude: lat, heading: front + AGENT_TURN_DEG, elapsed: 0, stride_s: 0};
-}
-
-// The plan has a stand's crew wait inside, at the end of the queue (deck_service.hpp kLoungeCrewM), and in their vests
-// and ear defenders they were taken for the passengers. They are drawn in front of the room instead, along the glass
-// past the door, looking at the stand. That end is clear on every deck: no cabinet, sign or walkway of the passengers.
-const CREW_APART = .8, OUT_FROM = 7.58, OUT_APART = .72, OUT_D = -.56, ROOM = [9.6, 5.2], DOOR_SIDE = 6.75;
-const outside = k => [OUT_FROM + k * OUT_APART, OUT_D];
-
-/** Where the `k`th of a stand's crew waits, [longitude, latitude], from their first place in the plan. */
-export const crewOutside = ([longitude, latitude, , , front], k) => placed([longitude, latitude], front, CREW, outside(k));
-
-const outRows = new WeakMap();
-/** A crew member's day (ground_crew.cpp) as it is drawn: their place, and the ways from and to it, before the room and
- * not through it. The jobs keep their times and their places; a shorter way is walked at the same pace, so it begins
- * a moment later or ends a moment sooner. */
-export function outsideRow(row, k) {
-  if (outRows.has(row)) return outRows.get(row);
-  const front = Number(row.heading), from = [CREW[0], CREW[1] + CREW_APART * k];
-  if (!(k >= 0) || !Number.isFinite(front)) return row;
-  const h = front * Math.PI / 180, sin = Math.sin(h), cos = Math.cos(h), [lon, lat] = row.spot, wide = EARTH_M * Math.cos(lat * Math.PI / 180);
-  const spot = placed(row.spot, front, from, outside(k)), home = p => metres(p, row.spot) < .02;
-  const move = p => {
-    if (home(p)) return spot;
-    const e = (p[0] - lon) * wide, n = (p[1] - lat) * EARTH_M, a = from[0] + cos * e - sin * n, d = from[1] - sin * e - cos * n;
-    return a > 0 && a < ROOM[0] && d > OUT_D && d < ROOM[1] ? placed(row.spot, front, from, [Math.max(a, DOOR_SIDE), OUT_D]) : p;
-  };
-  const segments = row.segments.map(s => {
-    const path = s.path.map(move);
-    if (path.every((p, i) => p === s.path[i])) return s;
-    if (path.length < 2 || !(s.d?.at(-1) > 0)) return {...s, path};
-    const way = line(path), took = s.t1 - s.t0, takes = Math.min(took, took * way.length / s.d.at(-1));
-    return {...s, path, d: way.marks, ...(home(s.path[0]) ? {t0: s.t1 - takes} : home(s.path.at(-1)) ? {t1: s.t0 + takes} : {})};
-  });
-  const out = {...row, spot, segments};
-  outRows.set(row, out);
-  return out;
 }

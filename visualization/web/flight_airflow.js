@@ -2,7 +2,7 @@
 // and the scud under and in a cloud deck. They hang in the world, drift with its wind and are passed by the camera, as
 // near things in an aerial picture are. Clear air shows nothing. One small translucent mesh, depth tested outside the
 // cabin. No screen copy or new clock.
-import {RotorDust,TUFTS_GLSL} from './rotor_dust.js';
+import {RotorDust,TUFTS_GLSL,shaftShare} from './rotor_dust.js';
 import {DETAIL,HAND_DETAIL} from './detail_grades.js';
 const finite = Number.isFinite;
 const smooth = (lo, hi, x) => {
@@ -222,12 +222,13 @@ export class FlightAirflow {
 
   // Called once the primary eye is in place. The presentation clock follows
   // flight time but limits large steps after a slow frame or in fast replay.
-  present(state, p, now, {source, seconds, wind, range = 0, lean = false, underPressure = false, cockpit = false, rig = null, decks = null, disks, fieldHeight}) {
+  present(state, p, now, {source, seconds, wind, range = 0, lean = false, underPressure = false, cockpit = false, rig = null, decks = null, disks, fieldHeight, loose = false}) {
     this.armed = false;
     const detail = this.adjustDetail(now, underPressure);
     const compact = lean || p?.look?.quality === 'low';
     if (rig || this.dust.force) this.dust.update(rig, decks, p, now, {lean:compact, detail, disks, fieldHeight, still:this.still, held:Boolean(state?.paused),
-      standing:Boolean(state?.grounded || state?.airborne === false || state?.kind === 'ground')});
+      standing:Boolean(state?.grounded || state?.airborne === false || state?.kind === 'ground'),
+      shaft:shaftShare(state,source,disks),loose});
     const wet = p?.precipitation, model = rig?.model;
     const pane = state && (wet?.rain || wet?.snow) && range < 16 && model?.modelMatrix &&
       model.show !== false && !model.isDestroyed?.() && model.customShader?.uniforms?.u_kp2Flow?.value;

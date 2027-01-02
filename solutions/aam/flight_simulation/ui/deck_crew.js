@@ -1,5 +1,4 @@
-// The crew of the stands in the flight room, by the layer that draws them on the operations map: they wait in their
-// places before the lounges, and who has something to do about an aircraft walks as the flight tells it (gate_crew.py).
+// The flight owns the timing of each worker's trip through the lounge door (gate_crew.py).
 import {ScenarioPassengerLayer} from '/visualization/scenario_passengers.js';
 import {loungeStations} from '/visualization/vertiport_layer.js';
 import {handheld} from '/visualization/memory_class.js';
@@ -26,7 +25,11 @@ export class DeckCrew {
   }
 
   // The time of the flight as drawn.
-  at(seconds) {this.clock.time = seconds;}
+  at(seconds, pilot, traffic) {
+    this.clock.time = seconds;
+    this.layer.pilot = pilot;
+    this.layer.nearby = traffic;
+  }
 
   // Who is out from this second of the flight on.
   tell(rows, seconds) {this.layer.tell(rows, seconds);}

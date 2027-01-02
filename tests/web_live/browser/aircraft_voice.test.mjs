@@ -58,6 +58,21 @@ async function mapEngine() {
   return {context, audio, played};
 }
 
+test('selected propulsion uses the instrument shaft IDs, including a stopped motor, and rejects partial packets', () => {
+  const entity = flying('kp2a', {rotor_radps: 75, actuator_observation: {schema_version: 1, airframe: 'vtol-front-tiltrotor',
+    rotors: ['RR', 'FR', 'RL', 'FL'].map((id, index) => ({id: 'Prop_' + id + '_actuator', speed_radps: [0, 95, 100, 105][index]}))}});
+  const globe = {selected: 'u1', items: new Map([['u1', {entity, position: {x: 1, y: 0, z: 0}}]]),
+    viewer: {camera: {positionWC: {x: 0, y: 0, z: 0}}}};
+  const at = sceneSoundSample(globe, 0);
+  const voice = aircraftVoice('kp2a'), settings = {rotorRadps: 75, distance: 20};
+  const frame = aircraftFrame(voice, at.entity, settings, soundMemory(voice.profile));
+  near(frame.rotors[0].blade_pass_hz, 105 * 5 / (2 * Math.PI));
+  assert.equal(frame.rotors[3].level, 0);
+  assert.equal(entity.rotors_rpm, undefined);
+  entity.actuator_observation.rotors.pop();
+  assert.equal(sceneSoundSample(globe, 300).entity.rotors_rpm, undefined);
+});
+
 test('the same rotor speed gives the same note, blades and level in the flight room and on the map', () => {
   for (const [id, rpm] of Object.entries(HOVER)) for (const share of [.7, 1, 1.15]) {
     const model = roomModel(id), profile = acousticProfile(model, 'multirotor'), voice = aircraftVoice(id);

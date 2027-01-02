@@ -2,7 +2,8 @@
 // leave on the city, and the way one weather goes over into the next.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PrecipitationVolume,precipitationSeeds,dropLight,RAIN_VERTEX,RAIN_FRAGMENT} from '../../../visualization/web/precipitation_volume.js';
+import {PrecipitationVolume,precipitationSeeds,fallingCount,dropLight,RAIN_VERTEX,RAIN_FRAGMENT} from '../../../visualization/web/precipitation_volume.js';
+import {StormLight} from '../../../visualization/web/storm_light.js';
 import {mixLooks,dissolve,fogOf,DISSOLVE_S} from '../../../visualization/web/weather_change.js';
 import {AIR_BANKS_GLSL} from '../../../visualization/web/air_banks_shader.js';
 import {WEATHER_SURFACE_GLSL} from '../../../visualization/web/weather_surface_shader.js';
@@ -104,6 +105,109 @@ function scene(){
   return {C,host,list,made,gone,v};
 }
 
+test('drizzle costs fewer instances than a downpour and keeps every visible seed at each distance',()=>{
+  const drops=15360,seeds=precipitationSeeds(drops);
+  for(const rain of [.01,.16,.36,.64,.87,1]){
+    const used=fallingCount(drops,rain,0);
+    assert.equal(used,fallingCount(drops,0,rain));
+    const ranges=[0,0,0];
+    for(let i=0;i<drops;i++){
+      if(i>=used)assert.ok(seeds[4*i+3]-.12>=.16+.98*rain,'a skipped seed is already transparent');
+      else ranges[Math.floor(seeds[4*i+1])]++;
+    }
+    assert.ok(ranges.every(k=>k>.10*used));
+  }
+  assert.ok(fallingCount(drops,.01,0)<.3*drops);
+  assert.equal(fallingCount(drops,.95,0),drops);
+});
+
+test('a storm produces a single spatial thunder cue for a soft flash, anchored during a camera move',()=>{
+  const {C,host,v}=scene(),storm=new StormLight(C);
+  const wet=lookParameters({weather:'rain',thunder:true,amount:.5}).precipitation;
+  v.cloud={y:930};v.view.w=1;v.weather.z=wet.rain;v.weather.w=0;
+  host.camera.directionWC=v.north;host.camera.rightWC=v.east;
+  const events=[],dispatch=globalThis.dispatchEvent;
+  globalThis.dispatchEvent=e=>events.push(e);
+  const tick=(t,now=t*1000,h=80)=>{v.view.z=t;storm.update(host,v,h,now,wet.thunder);return storm.strike.w;};
+  try{
+    tick(0);assert.ok(storm.next>=3.5&&storm.next<=5);
+    const start=storm.next;
+    for(let i=1;i<start;i++)assert.equal(tick(i),0);
+    const onset=tick(start),peak=tick(start+.08);
+    assert.ok(peak>onset&&onset>0&&peak<1);
+    assert.equal(events.length,1);assert.equal(events[0].type,'aerodt-lightning');
+    const {distanceM,pan,visible}=events[0].detail;
+    assert.equal(visible,true);
+    assert.ok(distanceM>1200&&distanceM<2700);
+    assert.ok(Math.abs(storm.strike.x/distanceM-pan)<1e-6);
+    const point={...storm.strike};
+    v.view.x+=31;
+    assert.equal(tick(start+.08,50000),peak,'the paused picture holds its weather');
+    assert.deepEqual({...storm.strike},point);
+    assert.ok(tick(start+.29)<peak);assert.equal(tick(start+1),0);
+    assert.equal(tick(100),0,'no catch-up burst on a seek');
+    assert.equal(events.length,1);
+    assert.equal(tick(101,101000,1600),0,'high over the storm');assert.equal(storm.next,null);
+  }finally{
+    if(dispatch)globalThis.dispatchEvent=dispatch;else delete globalThis.dispatchEvent;
+  }
+});
+
+test('even the strongest rain, including a station report, never implies lightning',()=>{
+  const {C,host,v}=scene(),storm=new StormLight(C);
+  v.cloud={y:930};v.view.w=1;v.weather.w=0;
+  const station={version:1,temperature_c:16,pressure_hpa:1000,wind_north_mps:0,wind_east_mps:2,
+    rain_mm_h:100,snow_water_mm_h:0};
+  const tick=(t,wet)=>{
+    v.view.z=t;v.weather.z=wet.rain;
+    storm.update(host,v,80,t*1000,wet.thunder);
+  };
+  tick(0,lookParameters({weather:'rain',thunder:true,amount:100}).precipitation);
+  assert.ok(storm.next>0);
+  for(const look of [{weather:'rain',amount:100},{weather:'rain',station}]){
+    const wet=lookParameters(look).precipitation;
+    assert.ok(wet.rain>.9);
+    for(let t=1;t<=40;t++){
+      tick(t,wet);
+      assert.equal(storm.next,null,'switching thunder off cancels pending and future strikes');
+      assert.equal(storm.strike.w,0);
+    }
+  }
+  assert.equal(storm.number,0);
+});
+
+test('once enabled, rain adjusts a storm gently across the entire slider',()=>{
+  const first=amount=>{
+    const {C,host,v}=scene(),storm=new StormLight(C);
+    const wet=lookParameters({weather:'rain',thunder:true,amount}).precipitation;
+    v.cloud={y:930};v.view.w=1;v.weather.z=wet.rain;v.weather.w=0;
+    for(let i=0;i<=50;i++){v.view.z=i*.1;storm.update(host,v,80,i*100,wet.thunder);}
+    assert.equal(storm.number,1);
+    return storm;
+  };
+  const light=first(.5),middle=first(20),heavy=first(100);
+  assert.ok(light.peak<middle.peak&&middle.peak<heavy.peak&&heavy.peak-light.peak<.15);
+  assert.ok(light.next>middle.next&&middle.next>heavy.next&&light.next-heavy.next<5);
+});
+
+test('no flash for reduced motion, hidden maps, snow or a flat map',()=>{
+  const {C,host,v}=scene(),events=[],dispatch=globalThis.dispatchEvent;
+  globalThis.dispatchEvent=e=>events.push(e);
+  try{
+    for(const [still,covered,rain,snow,fade] of [[true,false,1,0,1],[false,true,1,0,1],[false,false,0,1,1],[false,false,1,0,0]]){
+      const storm=new StormLight(C,still);
+      v.cloud={y:850};host.aerodtCovered=covered;v.view.w=fade;v.weather.z=rain;v.weather.w=snow;
+      for(let i=0;i<=80;i++){
+        v.view.z=i*.1;storm.update(host,v,180,i*100,1);
+        assert.equal(storm.strike.w,0);
+      }
+    }
+    assert.equal(events.length,1);assert.equal(events[0].detail.visible,false,'thunder can still be heard without a flash');
+  }finally{
+    if(dispatch)globalThis.dispatchEvent=dispatch;else delete globalThis.dispatchEvent;
+  }
+});
+
 test('the cover prepares one hidden rain and snow program, reused across clear weather',()=>{
   const {C,host,list,made,gone,v}=scene(),rain=new PrecipitationVolume(C,host,640);
   const frame={passes:{render:true},mode:3,context:host.context,useLogDepth:true,frameNumber:1,commandList:[]};
@@ -144,7 +248,8 @@ test('rain is one draw after the air pass, only in the picture itself, and waits
   primitive.update(frame);
   const [command]=frame.commandList;
   assert.equal(command.pass,13,'over the finished picture: never hazed or graded, on phones as on computers');
-  assert.equal(command.count*command.instanceCount,4*(640+42));
+  assert.equal(command.count,4);
+  assert.ok(command.instanceCount<=640&&command.instanceCount>500,'no active rotor spray or unused tail');
   assert.equal(command.renderState.depthMask,false);
   // The picture's own depth, asked for at every draw: a resize replaces it.
   assert.equal(command.uniformMap.u_sceneDepth(),'white');

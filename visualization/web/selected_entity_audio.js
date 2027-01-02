@@ -207,6 +207,7 @@ export class SelectedEntityAudio {
   }
   releaseFailedGraph(){
     this.carrierAudio?.close();this.carrierAudio=null;
+    this.place?.close?.();
     const context=this.context;
     this.version++;this.enabled=false;this.ready=false;this.context=null;this.key=null;
     this.roomOut=this.roomDuck=this.engine=this.engineKey=this.engineSwap=null;this.waves=null;
@@ -231,6 +232,7 @@ export class SelectedEntityAudio {
   }
   applyVolume(){
     if(!this.master)return;
+    if(!this.enabled||!this.volume||this.hidden)this.place?.quietWeather?.();
     // The engine and the rest of the scene have separate output paths. Shape
     // both without changing saved levels or the independent warning duck.
     const view=this.enabled&&!this.hidden?(this.viewGain??1):0;
@@ -241,6 +243,7 @@ export class SelectedEntityAudio {
   setVolume(value){if(Number.isFinite(value)){this.volume=Math.max(0,Math.min(1,value));this.applyVolume();}}
   setMix(channel,value){
     if(['traffic','environment','aircraft'].includes(channel)&&Number.isFinite(value))this[channel+'Volume']=Math.max(0,Math.min(1,value));
+    if(!this.environmentVolume)this.place?.quietWeather?.();
   }
   disable(){
     this.carrierAudio?.update([]);
@@ -259,6 +262,7 @@ export class SelectedEntityAudio {
   // its own length (playEffect); uncovering the map wakes it for good.
   setResting(resting){
     this.resting=Boolean(resting);clearTimeout(this.restTimer);this.restTimer=null;
+    if(this.resting)this.place?.quietWeather?.();
     if(!this.context||this.disposed)return;
     if(this.resting)this.sleepAfter(REST_SLEEP_MS);
     else if(this.enabled&&!this.hidden&&this.context.state==='suspended')void this.context.resume().then(()=>this.applyVolume()).catch(()=>{});
@@ -315,6 +319,7 @@ export class SelectedEntityAudio {
         this.place=this.createPlace(c,this.placeBus);
       }
       target(this.placeBus.gain,PLACE_OUTPUT*this.environmentVolume/.45,c.currentTime,.3);
+      if(sample.connector&&pace>0&&pace<=2)place.connector=sample.connector;
       this.place.update(place,c.currentTime);
       this.hearSteps(sample);
       this.hearDoor(sample);
@@ -375,7 +380,7 @@ export class SelectedEntityAudio {
     const inside=sample.cockpit?(sample.place?.inside==='cabin'?'cabin':'cockpit'):null;
     const grounded=entity.grounded===true||entity.airborne===false||DECK.has(entity.flight_phase??entity.stage);
     const frame=aircraftFrame(voice,entity,{inside,distance:sample.distance,pan:sample.pan,shift:inside?1:this.doppler(wanted,sample.distance),share:between((HEARD_M-sample.distance)/(HEARD_M*.3),0,1),
-      seconds:now,rotorRadps:profile.rotorRadps??0,grounded,events:pace<=2},this.engineMemory);
+      seconds:now,rotorRadps:profile.rotorRadps??0,grounded,events:pace<=2,precipitation:sample.place?.precipitation},this.engineMemory);
     // Bouncing between airborne and not does not chatter.
     if(frame.events.length){
       if(now-(this.engineMemory.eventAt??-Infinity)<=EVENT_REST_S)frame.events=[];else this.engineMemory.eventAt=now;

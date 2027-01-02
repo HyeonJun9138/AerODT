@@ -207,6 +207,16 @@ export class InterfaceSound {
     const found = pressCue(event.target, this.document);
     if (!found) return;
     if (found.kind) {this.cue(found.kind, found.detail); return;}
+    if (found.disclosure) {
+      // A summary toggles after the click, unless its handler cancelled it.
+      const prior = found.disclosure.open, at = this.clock();
+      const timer = setTimeout(() => {
+        if (this.lastAny < at && prior !== found.disclosure.open)
+          this.cue(found.disclosure.open ? 'ui.on' : 'ui.off', {gainDb: -5});
+      }, 0);
+      timer?.unref?.();
+      return;
+    }
     // What a switch sounds like depends on what the press did to it, known once its handler has run.
     const before = toggleState(found.toggle), lit = found.others.filter(node => toggleState(node) === true);
     const pressedAt = this.clock();

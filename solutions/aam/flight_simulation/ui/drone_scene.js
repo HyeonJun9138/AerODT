@@ -2048,7 +2048,7 @@ export class DroneScene {
     const fieldHeight = field && state.altitude_m < 12 ? state.altitude_m + (this.model.clearance_m ?? 0) -
       (this.gearDrop ?? 0) - (this.rides ? this.riseUnder(state) : 0) : undefined;
     this.airflow.present(state, this.sky.atmospheres?.[0]?.shown ?? this.sky.parameters, time, {
-      disks, fieldHeight,
+      disks, fieldHeight, loose: Boolean(field && !this.site?.runway),
       source: this.model, seconds: state.time_s, cockpit, wind, underPressure, lean: this.detailRow.lean,
       range: cockpit ? 0 : this.C.Cartesian3.distance(this.map.camera.positionWC, this.dronePosition),
       rig: this.sky.atmospheres[0].lampFocus, decks: this.vertiports?.layers[0]?.pilotDetail?.ready,

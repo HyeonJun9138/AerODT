@@ -26,7 +26,6 @@ import * as soundCues from '/visualization/sound_cues.js';
 import {InterfaceSound} from './shell/sound/interface_sound.js';
 import {soundCue} from './shell/sound/cue.js';
 import {soundSettingsOf} from './shell/sound/sound_settings.js';
-import {EntitySoundControls,sceneSoundSample} from '../../solutions/aam/integrated_operations/ui/audio/entity_sound_controls.js';
 import {RiskRadar} from '../../solutions/aam/integrated_operations/ui/prediction/risk_radar.js';
 import {readOperating} from '../../solutions/aam/integrated_operations/ui/operations/operating_client.js';
 import {OperatingEnvironment} from '../../solutions/aam/integrated_operations/ui/operations/operating_environment.js';
@@ -1923,6 +1922,7 @@ try {
     watchWhileVisible();
     await libraryPanel.sync();
     if(uam){
+      const {EntitySoundControls,sceneSoundSample}=await import('../../solutions/aam/integrated_operations/ui/audio/entity_sound_controls.js');
       // What only the page knows about the moment: how fast the day is being run, whether the
       // pilot is out on the deck on foot, and the door of the aircraft being flown by hand
       // (any other's is heard as it is drawn).

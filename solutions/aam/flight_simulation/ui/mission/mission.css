@@ -176,14 +176,13 @@
 :is(.ms-pop--from,.ms-pop--to) .adt-tile>img{object-fit:cover}
 .ms-crowd{min-height:18px;font-size:var(--adt-text-small);color:var(--adt-color-text-2);font-variant-numeric:tabular-nums}
 .ms-conditions{container:conditions / inline-size}
-.ms-conditions .scene-conditions{display:none!important}
+.ms-conditions .scene-conditions span:last-child{display:none}
 .ms-conditions .mx-tools__scene{--settings-name:64px}
 html:lang(en) .ms-conditions .mx-tools__scene{--settings-name:84px}
 .ms-conditions .mx-tools__scene .scene-look{margin:0}
 .ms-conditions .mx-tools__scene :is(.scene-row,.wind-setting){column-gap:var(--adt-space-2)}
 .ms-conditions .wind-setting__exact>summary{font-size:var(--adt-text-body)}
 .ms-conditions .wind-setting__number{flex:1;min-width:0}
-html:lang(ko) .ms-conditions .scene-row[data-scene-row="weather"] .scene-choices{display:flex}html:lang(ko) .ms-conditions .scene-row[data-scene-row="weather"] .scene-choices button{flex:1 1 auto;padding-inline:4px}
 @container conditions (max-width:360px){
   .ms-conditions :is(.scene-row:not(.scene-row--number),.wind-setting){grid-template-columns:minmax(0,1fr)}
   .ms-conditions .wind-setting>:not(.scene-row-label){grid-column:1}

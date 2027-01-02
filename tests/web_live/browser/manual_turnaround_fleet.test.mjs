@@ -8,7 +8,7 @@ function fixture(){
  class Value{constructor(v={}){Object.assign(this,v);}}
  class Collection{constructor(){this.values=[];}add(x){this.values.push(x);return x;}remove(x){this.values=this.values.filter(v=>v!==x);}}
  class Vector{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}static fromDegrees(x,y,z,e,out=new Vector()){return Object.assign(out,{x,y,z});}static distance(){return 10;}}
- const C={Cartesian3:Vector,PrimitiveCollection:Collection,Matrix4:class{},HeadingPitchRoll:class{},Math:{toRadians:x=>x*Math.PI/180},Axis:{Z:2,Y:1},
+ const C={Cartesian3:Vector,PrimitiveCollection:Collection,Matrix4:class{static IDENTITY={clone:()=>({})}},HeadingPitchRoll:class{},Math:{toRadians:x=>x*Math.PI/180},Axis:{Z:2,Y:1},
   Transforms:{eastNorthUpToFixedFrame:x=>x,headingPitchRollToFixedFrame:(p,h,e,f,r)=>Object.assign(r,p)},
   Model:{async fromGltfAsync(){return {ready:false,destroy(){this.destroyed=true;}};}},
   Primitive:Value,Geometry:Value,GeometryAttribute:Value,GeometryInstance:Value,PerInstanceColorAppearance:Value,
@@ -34,7 +34,15 @@ test('fleet manual sample reaches the same renderer: alighting, waiting, crew, p
  update(55,connected);await flush();update(55,connected);
  assert.equal(scene.manualTurnaround.worker.slots[0].model.show,true);
  assert.equal(scene.manualTurnaround.cable.geometryInstances.length,4,'cable tube and connector');
+ const worker=scene.manualTurnaround.worker;
+ update(62,connected);
+ assert.equal(worker.chargingCrew.get('manual').action,'plug');
  update(66,{...connected,phase:'charging'});assert.ok(scene.manualTurnaround.cable);
+ assert.equal(worker.chargingCrew.get('manual').action,'connected');
+ assert.equal(worker.slots[0].model.show,true,'the same worker returns to the cabinet');
+ update(71,{...connected,phase:'charging'});
+ assert.equal(worker.slots[0].model.show,false);
+ assert.ok(scene.manualTurnaround.cable,'the connected cable stays without a worker');
  scene.updateManualGround(false);assert.equal(scene.manualTurnaround.cable,null);
  assert.equal(scene.manualTurnaround.worker.slots[0].model.show,false);
  update(75,{...connected,phase:'released',release_s:70,door_open:0});assert.equal(scene.manualTurnaround.cable,null);

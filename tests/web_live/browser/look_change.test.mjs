@@ -249,7 +249,7 @@ test('a reduced-motion monitor still waits for its scene and softens sound, with
   assert.equal(g.viewSoundGain(0),0);
   g.releasePicture();
   assert.equal(p.parts.length,0);assert.equal(p.watchers(),0);
-  assert.equal(g.viewSoundGain(g.watchOpenedAt+550),.5);
+  assert.ok(Math.abs(g.viewSoundGain(g.watchOpenedAt+550)-.5)<1e-12,'half gain at the midpoint of the fade');
 });
 
 test('a monitored view counts actual model and terrain checks and resets on a different destination',t=>{

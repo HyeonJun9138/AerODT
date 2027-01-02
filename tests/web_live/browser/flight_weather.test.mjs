@@ -201,6 +201,17 @@ test('a planned flight in still air shows still air, and a weather that was give
  assert.equal(look.value.observedWind,undefined);assert.equal(look.value.weather,'rain');assert.equal(field.row.hidden,false);
 });
 
+test('planning a crosswind keeps the visual storm independent of the flight wind sample',()=>{
+ const {field,look}=harness();
+ look.set('falls','rain');look.set('thunder',true);look.set('mist','fog');
+ field.setSingle({request:{flight_weather:{...SCENE_WEATHER.rain.station,temperature_c:15,pressure_hpa:1013.25,rain_mm_h:0}}});
+ assert.equal(look.value.weather,'rain');assert.equal(look.value.mist,'fog');
+ assert.ok(skyConditions(look.value).precipitation.thunder>0);
+ assert.deepEqual(look.value.observedWind,[-2,1]);
+ field.setSingle({request:{flight_weather:{...SCENE_WEATHER.snow.station}}});
+ assert.equal(skyConditions(look.value).precipitation.thunder,undefined);
+});
+
 test('the weather card identifies the saved base wind of gusts and forgets it on the next flight',()=>{
  const {field}=harness();
  const flight_weather={...SCENE_WEATHER.snow.station};

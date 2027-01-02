@@ -341,6 +341,24 @@ test('the airframe\'s rush goes with airspeed alone: it does not switch with the
   assert.ok(airframeNoise(acousticProfile(KP2C, 'vdt'), vdtState(KP2C, {airspeed_mps: 22})).whoosh_hz > at(59).whoosh_hz * 1.5);
 });
 
+test('a hinge changes timbre on reversal and seats once at an endpoint, never on a seek or pause', () => {
+  const profile = acousticProfile(KP2A, 'vdt'), memory = soundMemory(profile);
+  const frame = (seconds, front_tilt_deg, paused = false) => soundFrame({profile, model: KP2A, site: SITE, memory, seconds,
+    state: vdtState(KP2A, {front_tilt_deg, paused})});
+  const locks = frame => frame.events.filter(e => e.type === 'tilt_lock').length;
+  assert.ok(tiltActuator(profile, .6).level > 0);
+  assert.ok(tiltActuator(profile, 8).hz > tiltActuator(profile, -8).hz);
+  assert.ok(tiltActuator({...profile, drives: 8}, 8).texture > tiltActuator(profile, 8).texture);
+  assert.equal(locks(frame(0, 16)), 0);
+  assert.equal(locks(frame(.2, 8)), 0);
+  assert.equal(locks(frame(.4, 0)), 1);
+  assert.equal(locks(frame(.6, 0)), 0);
+  assert.equal(locks(frame(.8, 8)), 0);
+  assert.equal(locks(frame(4, 90)), 0);
+  assert.equal(frame(4.1, 84, true).tilt.level, 0);
+  assert.equal(locks(frame(4.2, 90)), 0);
+});
+
 test('the nacelle drive is heard while the tilt angle moves, at a pitch that follows how fast', () => {
   const large = acousticProfile(KP2A, 'vdt'), small = acousticProfile(KP2C, 'vdt');
   assert.equal(tiltActuator(large, 0).level, 0);

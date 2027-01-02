@@ -15,6 +15,7 @@ export const SCENE_STYLES={realistic:{label:'사실적',label_en:'Realistic'},cl
 // at 168 to 174 degrees and 56 to 63 up, as in Seoul at twelve o'clock in spring; so the shadows drawn at noon fall on
 // those in the picture, and nothing stands under two suns.
 export const SCENE_TIMES={
+  dawn:{label:'새벽',label_en:'Dawn',azimuth:91,elevation:2},
   morning:{label:'아침',label_en:'Morning',azimuth:112,elevation:18},
   noon:{label:'한낮',label_en:'Midday',azimuth:172,elevation:60},
   afternoon:{label:'오후',label_en:'Afternoon',azimuth:245,elevation:24},
@@ -59,6 +60,7 @@ export const SCENE_WEATHER={
   fog:{label:'저시정',label_en:'Low visibility',visibility:2000,coverage:.92,overcast:1,
     cloud:{form:'sheet',share:1.2,base:1250,thickness:600,droplets:.03},low:'fog'},
   rain:{label:'비',label_en:'Rain',visibility:7600,coverage:1,overcast:1,ceiling:CEILINGS,falls:FALLS.rain,
+    storm:{label:'뇌우',label_en:'Storm'},
     cloud:{form:'sheet',share:1.08,base:930,thickness:900,droplets:.05,knobs:1.3,rags:1,depth:.62,air:.3},low:'rain',
     station:{version:1,temperature_c:18,pressure_hpa:998,wind_north_mps:1,wind_east_mps:-2,rain_mm_h:12,snow_water_mm_h:0}},
   snow:{label:'눈',label_en:'Snow',visibility:4000,coverage:1,overcast:1,ceiling:CEILINGS,falls:FALLS.snow,
@@ -159,6 +161,15 @@ function strength(rate,knee,scale,most){
   if(rate<=knee)return Math.sqrt(rate/scale);
   return mix(Math.sqrt(knee/scale),1,clamp(Math.log(rate/knee)/Math.log(most/knee),0,1));
 }
+// Rendering limits for a single, continuous layer over the scene. They
+// describe the simulated sky, never a correction to an observed station.
+function coverFloor(look){
+  if(!SCENE_WEATHER[look.weather]?.falls)return 0;
+  if(look.weather==='rain'&&look.thunder===true)return 85;
+  const wet=SCENE_WEATHER[look.weather],usual=wet.station[wet.falls.field];
+  const rate=look.amount??usual;
+  return Math.round(30+35*smooth(0,usual,rate)+20*smooth(usual*2.5,usual*5,rate));
+}
 
 // The wind (m/s to the east, to the north) of a sky that was chosen and not measured: from the west, light, as a test
 // flight starts with. The cones on the roofs point the same way on both pages. A flight's own wind and the measured one of
@@ -183,14 +194,18 @@ function skyCover(weather,percent){
     return {...source,cloud,precipitation,coverage,overcast:closed,
       visibility:Math.round(mix(mix(160000,150000,smooth(0,.15,coverage)),120000,rise)*(1-closed)+32000*closed)};
   }
-  // Rain, snow and ground fog are independent of the selected gaps in the overhead layer.
+  // Keep the ground layer when the user opens gaps in the sheet overhead.
   const ratio=Math.min(1,coverage/original);
   return {...weather,coverage,overcast:weather.overcast*(.42+.58*ratio),
     cloud:{...weather.cloud,share:coverage===0?0:mix(.15,weather.cloud.share,ratio),ice:(weather.cloud.ice??0)*ratio}};
 }
 
 export function skyConditions(look){
-  return skyCover(conditionsOf(look),look.coverage);
+  const base=skyCover(conditionsOf(look),look.coverage);
+  const layer=look.mist==='fog'||look.mist==='haze'?SCENE_WEATHER[look.mist]:null;
+  if(!layer)return base;
+  return {...base,visibility:Math.min(base.visibility,layer.visibility),
+    overcast:Math.max(base.overcast,layer.overcast*.65),groundFog:look.mist==='fog'};
 }
 function conditionsOf(look){
   const preset=SCENE_WEATHER[look.weather]??SCENE_WEATHER.fair;
@@ -205,6 +220,11 @@ function conditionsOf(look){
   const visibility=Math.round(Math.min(rain?SCENE_WEATHER.rain.visibility*(12/rainRate)**(rainRate>12?.63:.42):Infinity,
     snow?SCENE_WEATHER.snow.visibility*(1.8/snowRate)**(snowRate>1.8?.63:.45):Infinity,16000)/50)*50;
   const layer=snow>rain?SCENE_WEATHER.snow:SCENE_WEATHER.rain;
+  if(look.weather==='rain'&&look.thunder===true&&rain>0&&!snow){
+    return {...layer,visibility:Math.min(visibility,8500),
+      cloud:{...layer.cloud,thickness:2350,knobs:1.65,depth:.85},
+      precipitation:{rain,snow,wind,thunder:.4+.6*rain}};
+  }
   return {...layer,visibility,precipitation:{rain,snow,wind}};
 }
 // A stored or half-given choice, made whole. Anything unknown falls back to the default,
@@ -221,7 +241,10 @@ export function sceneLook(input={}){
     quality:given.quality==='auto'||own(SCENE_QUALITY,given.quality)?given.quality:DEFAULT_SCENE_LOOK.quality,
     // Water in mm/h, cover in percent and height above ground in metres. A preset supplies omitted values.
     ...(amount===null?{}:{amount}),
-    ...(Number.isFinite(given.coverage)&&given.coverage>=0&&given.coverage<=100?{coverage:Math.round(given.coverage)}:{}),
+    ...(Number.isFinite(given.coverage)&&given.coverage>=0&&given.coverage<=100?
+      {coverage:Math.max(station||given.observedWind?0:coverFloor({weather,amount,thunder:given.thunder}),Math.round(given.coverage))}:{}),
+    ...(weather==='rain'&&given.thunder===true&&(!station||station.rain_mm_h>0&&!station.snow_water_mm_h)?{thunder:true}:{}),
+    ...(given.mist==='haze'||given.mist==='fog'?{mist:given.mist}:{}),
     ...(ceiling===null?{}:{ceiling}),
     ...(station?{station}:{}),
     ...(given.season!=='auto'&&own(SCENE_SEASONS,given.season)?{season:given.season}:{}),
@@ -334,6 +357,7 @@ export function lookParameters(input,tier='medium'){
   for(const key of ['horizon','sun','cloudLit','cloudShade'])tones[key]=tones[key].map(value=>value*gloom);
   const {form,share,thickness,droplets=.05,knobs=1,rags=0,ice=0,depth=0,air=1}=weather.cloud;
   const height=cloudHeight(weather,look.ceiling);
+  if(weather.groundFog)height.low={...height.low,...LOW_CLOUDS.fog};
   if(look.coverage!==undefined&&height.low.share>0){
     height.low.share*=smooth(0,.92,weather.coverage);
   }

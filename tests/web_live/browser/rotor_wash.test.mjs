@@ -86,11 +86,32 @@ test('the wash costs the same few lines for four rotors and for eighteen, and st
   assert.ok(wash.lines.every(line => !line.show));
 });
 
+test('the ground plume sees the speed of the corresponding physical shaft, even in a reordered record',()=>{
+  const rig=drawn(2);
+  rig.record.electric=true;
+  const observation={rotors:[{id:'Prop_2',thrust_n:1600,speed_radps:89},{id:'Prop_1',thrust_n:600,speed_radps:57}]};
+  const disks=drawnWash(C,{...rig,observation});
+  assert.deepEqual(disks.map(d=>d.radps),[57,89]);
+  assert.ok(disks[0].speed<disks[1].speed);
+});
+
 test('the wind is read from every screen as the way the air goes', () => {
   assert.deepEqual(windNed([3, -2]), [-2, 3, 0]);
   assert.ok(windNed({speed_mps: 5, from_deg: 270}).every((v, i) => Math.abs(v - [0, 5, 0][i]) < 1e-9));
   assert.deepEqual(windNed({ned_mps: [1, 2, 3], speed_mps: 9, from_deg: 0}), [1, 2, 3]);
   assert.deepEqual(windNed(undefined), [0, 0, 0]);
+});
+
+test('the realistic plume replaces most streamline geometry and leaves subdued highlights',()=>{
+  const scene={primitives:{add:item=>item},aerodtAtmosphere:{active:true}};
+  const wash=new RotorWash(C,scene),disks=drawnWash(C,drawn(4)),place=(n,e,z)=>[n,e,z];
+  wash.update(disks,100,place);
+  assert.equal(wash.lines.length,16);
+  assert.ok(wash.lines.every(line=>line.material.uniforms.color.alpha<.07));
+  scene.aerodtAtmosphere.active=false;
+  wash.update(disks,100.1,place);
+  assert.equal(wash.lines.length,48);
+  assert.ok(wash.lines.some(line=>line.material.uniforms.color.alpha>.10));
 });
 
 test('the map draws the wash only by a detailed deck, never from the seat, in space or without a deck', () => {

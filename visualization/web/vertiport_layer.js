@@ -1,4 +1,5 @@
 import {VertiportFacilityDetail} from './vertiport_facility_detail.js';
+import {guidePost} from './stand_guidance.js';
 // World-space annotations obey depth: aircraft and opaque geometry occlude them.
 // Places generated vertiport layouts on the globe as a raised platform slab
 // with a painted deck on top (markings, taxi lanes and the name, see
@@ -271,20 +272,21 @@ export function geographicPoints(frame, points) {
   return points.map(([east, north]) => ({longitude: frame.longitude + east / (metresPerDegree * cosLat), latitude: frame.latitude + north / metresPerDegree}));
 }
 
-// Standby positions for the recorded operations view. Use the same centre and
-// spacing as the scenario's crew_stations, computed once per layout change.
+// Reuse the native lounge exit and stand orientation on recorded days.
 export function loungeStations(records) {
   const stations=Object.create(null);
   for(const {id,layout} of records){
     if(!layout?.frame)continue;
-    const stands=Object.create(null);
+    const stands=Object.create(null),guides=Object.create(null);
     for(const point of layout.boarding_points??[]){
       const seats=point.lounge?.crew_m;
       if(!(seats?.spots?.length>=2))continue;
       const [a,b]=geographicPoints(layout.frame,seats.spots);
       stands[point.gate]=[a.longitude,a.latitude,b.longitude-a.longitude,b.latitude-a.latitude,seats.bearing_deg];
+      const guide=guidePost(layout,point);
+      if(guide)guides[point.gate]=guide;
     }
-    if(Object.keys(stands).length)stations[id]={stands};
+    if(Object.keys(stands).length)stations[id]={stands,guides};
   }
   return stations;
 }

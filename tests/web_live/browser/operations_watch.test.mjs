@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fakeDocument} from './fake_dom.mjs';
-import {SCENE_WEATHER,lookParameters,sceneLook} from '../../../visualization/web/scene_look.js';
-import {watchSnapshot,watchSchedule,watchSky,watchStart,watchDeck,aircraftState} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
+import {SCENE_WEATHER,SCENE_TIMES,SCENE_SEASONS,SCENE_STYLES,lookParameters,sceneLook,skyConditions} from '../../../visualization/web/scene_look.js';
+import {sceneLookSetting,observedWeather} from '../../../platform/web/scene_look_settings.js';
+import {watchSnapshot,watchSchedule,watchSky,watchStart,watchDeck,aircraftState,WATCH_WEATHER_KEYS} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_projection.js';
+import {ViewSettings} from '../../../platform/web/view_settings.js';
 import {hourLook,OperationsWatch} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/operations_watch.js';
 import {cityLabelPosition} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_overview.js';
 import {phaseWord} from '../../../solutions/aam/integrated_operations/ui/integrated_operations/watch_words.js';
@@ -498,11 +500,100 @@ test('the actual service day rolls at 06:30 KST even across sleep, independent o
   assert.equal(cleared.length,2);
 });
 
+test('a thunder report lights the storm irrespective of rain rate, and the next report clears it',()=>{
+  const sky=(before,kind,weather_code,wind_speed_ms=3)=>watchSky(before,
+    {wind_direction_deg:90,wind_speed_ms,temperature_c:12,pressure_hpa:1000,weather_code},kind,43200,SCENE_WEATHER);
+  const before={weather:'rain',thunder:true,mist:'fog',amount:15,season:'winter'};
+  const shower=sky(before,'rain',82);
+  assert.equal(shower.amount,40);
+  assert.ok(!('thunder' in shower)&&!('mist' in shower));
+  for(const code of [95,96,99]){
+    const storm=sky(shower,'storm',code);
+    assert.equal(storm.weather,'rain');
+    assert.equal(storm.thunder,true);
+    assert.ok(lookParameters(storm).precipitation.thunder>0);
+    assert.equal(storm.station.rain_mm_h,storm.amount);
+    assert.equal(storm.mist,undefined);
+    assert.equal(sky(storm,'rain',82).thunder,undefined);
+  }
+  assert.equal(sky(shower,'storm',95,19).thunder,true,'the wind can exceed the saved station limit');
+  for(const kind of ['haze','fog']){
+    const report=sky(before,kind,45);
+    assert.equal(report.weather,kind);
+    assert.equal(report.mist,undefined,'an observation uses its own preset');
+    assert.equal(report.thunder,undefined);
+  }
+  const unknown=watchSky(before,null,'unknown',43200,SCENE_WEATHER);
+  assert.ok(!('thunder' in unknown)&&!('mist' in unknown));
+  assert.equal(before.mist,'fog');
+  assert.equal(before.thunder,true);
+});
+
 test('the monitoring does not begin with the weather chosen on the map, only with how the map is drawn',()=>{
-  const chosen=sceneLook({time:'sunset',weather:'rain',amount:30,ceiling:600,season:'winter',quality:'high',softEdges:false});
+  const chosen=sceneLook({time:'sunset',weather:'rain',amount:30,ceiling:600,thunder:true,mist:'fog',season:'winter',quality:'high',softEdges:false});
   const begun=sceneLook(watchStart(chosen)),usual=sceneLook({});
-  for(const key of ['time','weather','amount','ceiling'])assert.equal(begun[key],usual[key],key);
+  for(const key of WATCH_WEATHER_KEYS)assert.equal(begun[key],usual[key],key);
+  assert.ok(!('thunder' in begun)&&!('mist' in begun));
   for(const key of ['style','season','quality','softEdges'])assert.equal(begun[key],chosen[key],key);
+});
+
+test('weather choices stay local to the monitor across shared graphics changes and the return to live',()=>{
+  const view=new ViewSettings();
+  view.set({look:{weather:'rain',thunder:true,mist:'fog',quality:'high'}});
+  const local=view.own(WATCH_WEATHER_KEYS);
+  assert.deepEqual(local.value.look,{quality:'high'});
+  const document=fakeDocument,watch=new OperationsWatch({look:sceneLook(local.value.look),applySceneLook(){},paintCard(){},normalize:sceneLook});
+  const control=watch.sceneControl=sceneLookSetting({document,settings:local,
+    choices:{weather:SCENE_WEATHER,time:SCENE_TIMES,season:SCENE_SEASONS,style:SCENE_STYLES},
+    defaults:watch.look,normalize:input=>watch.normalizeSky(input),
+    extension:observedWeather({document,live:()=>!watch.override,conditions:skyConditions}),
+    apply:value=>watch.applyWeatherChoice(value)});
+  const point={weather_code:65,cloud_cover_percent:55,wind_direction_deg:90,wind_speed_ms:3,temperature_c:12,pressure_hpa:1000};
+  const seen=watch.look=watchSky(control.value,point,'rain',43200,SCENE_WEATHER);
+  control.reflect(seen);
+  view.set({look:{quality:'low',mist:'haze'}});
+  assert.ok(!watch.override);
+  assert.equal(watch.look.station,seen.station);
+  assert.equal(control.value.coverage,55);
+  assert.equal(watch.look.mist,undefined);
+  for(const [key,value] of [['mist','fog'],['mist','haze'],['thunder',true],['time','dawn']]){
+    assert.ok(control.set(key,value));
+    assert.equal(watch.override,true);
+    assert.equal(watch.look.station,undefined);
+    assert.deepEqual(watch.look.observedWind,seen.observedWind);
+    assert.equal(watch.look[key],value);
+    watch.observe();
+    assert.deepEqual(watch.look,{...seen,quality:'low'});
+  }
+  assert.deepEqual(view.value.look,{weather:'rain',thunder:true,mist:'haze',quality:'low'});
+  watch.look=watchSky(control.value,{...point,weather_code:95},'storm',43200,SCENE_WEATHER);
+  control.reflect(watch.look);
+  view.set({look:{quality:'high'}});
+  assert.ok(!watch.override);
+  assert.equal(control.value.coverage,55,'graphics changes preserve observed cover below the manual storm minimum');
+  assert.ok(control.set('thunder',false));
+  assert.equal(watch.override,true);
+  assert.equal(watch.look.thunder,undefined);
+  watch.observe();
+  assert.equal(watch.look.thunder,true,'the original thunderstorm comes back');
+  assert.equal(local.value.look.thunder,true);
+  control.release();
+});
+
+test('the manual weather card names both thunder and mist in the current language',()=>{
+  let title;
+  const watch=new OperationsWatch({look:sceneLook({weather:'rain',mist:'fog',thunder:true,amount:2}),override:true,
+    choices:{weather:SCENE_WEATHER},card:{button:{toggleAttribute(){}},update(_,sky){title=sky.name;}},t:ko=>ko});
+  watch.paintCard();
+  assert.equal(title,'뇌우, 저시정');
+  watch.english=true;watch.paintCard();
+  assert.equal(title,'Storm, Low visibility');
+  watch.look=sceneLook({weather:'clear',mist:'haze'});
+  watch.paintCard();
+  assert.equal(title,'Haze');
+  watch.look=sceneLook({weather:'rain',amount:40});
+  watch.paintCard();
+  assert.equal(title,'Rain');
 });
 
 test('the map is made ready in the light of the hour in Seoul, before the day is there',()=>{

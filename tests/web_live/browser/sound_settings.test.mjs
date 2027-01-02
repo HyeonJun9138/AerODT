@@ -86,7 +86,7 @@ test('the control shows the set as a switch, one level and four folded ones, in 
   const shown = () => [...panel.rows.values()].map(({root}) => [root.children[0].textContent, root.querySelector('input').value]);
   assert.equal(panel.switch.getAttribute('role'), 'switch');
   assert.equal(panel.switch.getAttribute('aria-checked'), 'true');
-  assert.deepEqual(shown().map(([name, value]) => [name, String(value)]), [['크기', '60'], ['조작음과 알림', '70'], ['기체', '100'], ['주변 기체', '65'], ['환경', '60']]);
+  assert.deepEqual(shown().map(([name, value]) => [name, String(value)]), [['전체 음량', '60'], ['조작음과 알림', '70'], ['기체', '100'], ['주변 기체', '65'], ['환경', '60']]);
   assert.equal(panel.fold.querySelectorAll('.adt-slide').length, 4, 'the kinds of sound are folded under 세부');
   // A row moved is the set changed.
   const ambient = panel.rows.get('ambient').root.querySelector('input');
@@ -102,7 +102,7 @@ test('the control shows the set as a switch, one level and four folded ones, in 
   assert.ok([...panel.rows.values()].every(({root}) => root.querySelector('input').disabled));
   panel.switch.click();
   panel.setLanguage('en');
-  assert.deepEqual(shown().map(([name]) => name), ['Volume', 'Interface', 'Aircraft', 'Other aircraft', 'Surroundings']);
+  assert.deepEqual(shown().map(([name]) => name), ['Master volume', 'Interface', 'Aircraft', 'Other aircraft', 'Surroundings']);
   // Gone, it follows nothing.
   panel.destroy();
   assert.equal(set.watchers.size, 0);

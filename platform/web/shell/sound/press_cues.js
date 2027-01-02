@@ -7,14 +7,14 @@
 //   data-sound="ui.step"     a step of a ladder; the place among its marked siblings is the note
 // Everything else is told from the shared classes of design_system/base.css.
 
-const CONTROL = 'button,[role="button"],[role="switch"],[role="tab"],summary,a[href]';
+const CONTROL = 'button,[role="button"],[role="switch"],[role="tab"],[role="radio"],summary,a[href]';
 // What leads somewhere: the blue button, a card of home, a row of the sidebar, of a small menu and of the search.
 const TICK = '.adt-btn--primary,.home-card,.adt-nav__row,.adt-menu__row,.search-row';
 const SWITCH = '.adt-switch,[role="switch"]';
-const SEGMENT = '.adt-seg button,[role="tab"]';
+const SEGMENT = '.adt-seg button,[role="tab"],[role="radio"],[role="menuitemradio"]';
 
 const attribute = (node, name) => node?.getAttribute?.(name) ?? null;
-const lit = node => attribute(node, 'aria-pressed') === 'true' || attribute(node, 'aria-selected') === 'true';
+const lit = node => attribute(node, 'aria-pressed') === 'true' || attribute(node, 'aria-selected') === 'true' || attribute(node, 'aria-checked') === 'true';
 
 // On or off, as the control says of itself; null when it says nothing.
 export function toggleState(control) {
@@ -34,13 +34,13 @@ function ladderPlace(marked) {
 // handler has run), or null for silence.
 export function pressCue(target, document) {
   let control = target?.closest?.(CONTROL) ?? null;
-  const disabled = node => node?.disabled || attribute(node, 'aria-disabled') === 'true';
+  const disabled = node => node?.disabled || attribute(node, 'aria-disabled') === 'true' || attribute(node, 'aria-busy') === 'true';
   if (disabled(control)) return null;
   if (target?.closest?.('[data-sound="none"]')) return null;
   // A button that stands for another (the top bar's for the rail's) sounds as that one.
   const stood = control?.dataset?.for ? document?.getElementById?.(control.dataset.for) : null;
   if (stood) {
-    if (disabled(stood)) return null;
+    if (disabled(stood) || stood.closest?.('[data-sound="none"]')) return null;
     control = stood;
   }
   const marked = (stood ?? target)?.closest?.('[data-sound]') ?? null;
@@ -53,6 +53,8 @@ export function pressCue(target, document) {
     return {kind, detail: {}};
   }
   if (!control?.matches) return null;
+  if (control.matches('summary')) return {disclosure: control.parentElement};
+  if (control.matches('.adt-nav__row') && attribute(control, 'aria-current') === 'page') return null;
   if (control.matches(SWITCH)) return {toggle: control, others: []};
   // The segment already showing is pressed to no effect, and says nothing.
   if (control.matches(SEGMENT)) return lit(control) ? null : {kind: 'ui.tab', detail: {}};
@@ -62,6 +64,9 @@ export function pressCue(target, document) {
     // is told afterwards: in a set, pressing one lets another go.
     const others = [...(control.parentElement?.children ?? [])].filter(node => node !== control && node.hasAttribute?.('aria-pressed'));
     return {toggle: control, others};
+  }
+  if (control.matches('[aria-haspopup="menu"],.adt-nav__fold,.adt-nav-open,.adt-tile')) {
+    return lit(control) ? null : {kind: 'ui.tick', detail: {gainDb: -4}};
   }
   return null;
 }

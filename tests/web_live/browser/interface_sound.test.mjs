@@ -140,6 +140,19 @@ test('a press sounds by what was pressed: primary, segment, switch, card, and si
   assert.equal(pressCue(primary, p.document), null);
 });
 
+test('disclosures speak once after a real change, selected radios and busy controls stay quiet', t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const p = page(), fold = p.add(['details', {}, ['summary']]);
+  p.press(fold.children[0]); t.mock.timers.tick(1);
+  assert.equal(p.context.started.length, 0);
+  p.press(fold.children[0]); fold.open = true; t.mock.timers.tick(1);
+  assert.equal(p.context.started.length, 1);
+  assert.equal(pressCue(p.add(['button', {role:'radio', 'aria-checked':'true'}]), p.document), null);
+  assert.equal(pressCue(p.add(['button', {role:'radio', 'aria-checked':'false'}]), p.document).kind, 'ui.tab');
+  assert.equal(pressCue(p.add(['button.adt-btn--primary', {'aria-busy':'true'}]), p.document), null);
+  assert.equal(pressCue(p.add(['button', {'aria-haspopup':'menu'}]), p.document).kind, 'ui.tick');
+});
+
 test('a page names its own sound, silences a region, and a ladder gives each step its place', () => {
   const p = page();
   const named = p.add(['button', {'data-sound': 'ntf.start'}]);

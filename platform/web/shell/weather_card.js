@@ -60,12 +60,15 @@ export function weatherReadout(document, open) {
 const DULL=new Set(['broken','cloudy','haze','fog']);
 function skyIcon(look,rain,snow){
   if(rain||snow)return snow>rain?'snow':'rain';
-  return DULL.has(look.weather)?'cloud':look.time==='night'?'moon':'sun';
+  return look.mist||DULL.has(look.weather)?'cloud':look.time==='night'?'moon':'sun';
 }
 export function skyReadout(look, title, language) {
   const {visibility,coverage,precipitation:{rain,snow}}=skyConditions(look),sample=lookStation(look);
   const rate=sample?.rain_mm_h||sample?.snow_water_mm_h;
   const clouds=['fair','broken'].includes(look.weather)?' '+Math.round(coverage*100)+'%':'';
-  return {name:title+clouds+(rate?' '+rate+' mm/h':''),icon:skyIcon(look,rain,snow),
+  const mist=look.mist==='fog'?(language==='en'?'Fog':'안개'):look.mist==='haze'?(language==='en'?'Haze':'연무'):'';
+  const storm=look.thunder&&rain&&!snow?(language==='en'?'Storm':'뇌우'):'';
+  const name=storm?title.split(', ')[0]+', '+storm:title+clouds;
+  return {name:name+(rate?' '+rate+' mm/h':'')+(mist?', '+mist:''),icon:skyIcon(look,rain,snow),
     visibility:(language==='en'?'Vis ':'시정 ')+sightWords(visibility)};
 }
