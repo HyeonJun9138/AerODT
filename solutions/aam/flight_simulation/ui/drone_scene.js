@@ -1,3 +1,5 @@
+import {shedSnow} from '/visualization/snow_spray.js';
+import {showSnow} from '/visualization/aircraft_snow.js';
 import {CAMPUS_GROUND_COLOR, mountDroneCampus, runwayPoint} from '/visualization/drone_campus.js';
 import {mountDroneField, northEast} from '/visualization/drone_field.js';
 import {compileShadersInParallel, prelinkEnvironment, prepareShadowTarget, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
@@ -48,6 +50,7 @@ import {TerrainDetail} from '/visualization/terrain_detail.js';
 import {DroneBuildings} from './drone_buildings.js';
 import {DronePropellers, PracticePropellers} from './drone_propellers.js';
 import {RotorObservationPose} from '/visualization/rotor_observation_pose.js';
+import {aircraftWeatherUniforms, withAircraftFinish} from '/visualization/aircraft_finish.js';
 import {airframeUniforms,applyPanelState,bindPaneView,kp2FinishFunction,kp2cFinishFunction,overheadVertexShader,poseHands} from '/visualization/kp2_optics.js';
 import {WindscreenWiper} from '/visualization/airframe_lighting.js';
 import {entityRotorExposure, rotorExposure, rotorExposureFunction, rotorShutterFunction, WIDE_EXPOSURE_UNIFORM, WIDE_ROTOR_CHANNELS,
@@ -78,12 +81,12 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 
 // A practice multirotor whose exterior parks a sweep on every rotor (the VoloCity's eighteen): each rotor is drawn
 // from its own reported speed with the shared rig's shutter, at the exposure its sweeps were drawn for, on its own
-// channel of the wide set. Without that record (the catalogue of a server started before the sweeps were published,
-// 2026-12-16) the blades turn as before, but only with no shader on the model: the small-drone shaft shader reads
-// this exterior's blade tags as its own sweeps and draws no blades at all (selectModel leaves the shader off).
-function sweepOptics(C, optics) {
+// channel of the wide set. Without the record, keep solid blades and the exterior finish:
+// the small-drone shaft shader would read this exterior's blade tags as its own sweeps and hide them.
+function sweepOptics(C, optics, scene) {
   if (!optics?.sweeps?.length || !(optics.blades > 0)) return undefined;
-  return {bladeCount: optics.blades, shader: withSeatGlass(wideRotorExposureShader), airframeUniforms: seatGlassUniforms(C),
+  return {bladeCount: optics.blades, shader: withSeatGlass(withAircraftFinish(wideRotorExposureShader)),
+    airframeUniforms: {...seatGlassUniforms(C), ...aircraftWeatherUniforms(C, scene)},
     exposure: (speed, blades) => rotorExposure(speed, blades, optics.shutter_s),
     wide: {uniform: WIDE_EXPOSURE_UNIFORM, channels: WIDE_ROTOR_CHANNELS}};
 }
@@ -1326,10 +1329,7 @@ export class DroneScene {
     this.surfaces = hinges?.nodes?.length ? new HandFlownSurfaces(C, hinges) : null;
     if (model.gimbal_node) transforms[model.gimbal_node] = {rotation: new C.CallbackProperty(() => C.Quaternion.fromAxisAngle(
       C.Cartesian3.UNIT_X, C.Math.toRadians((this.pose?.pitch_deg ?? 0) - (this.pose?.gimbal_deg ?? -12))), false)};
-    // A practice aircraft listed without its sweeps carries no small-drone shafts either: solid blades, and no shader but the
-    // one that clears the windows from the seat.
-    const plain = model.electric_design || (model.aam_practice && !model.aam_rotors && !model.rotor_optics);
-    this.aircraftShader = (plain ? undefined : this.propellers.shader) ?? (model.cockpit ? this.seatGlass ??= seatGlassShader(C) : undefined);
+    this.aircraftShader = this.propellers.shader ?? (model.cockpit ? this.seatGlass ??= seatGlassShader(C) : undefined);
     this.drone = this.map.entities.add({
       position: new C.CallbackProperty(() => this.dronePosition, false),
       orientation: new C.CallbackProperty(() => this.droneOrientation, false),
@@ -1350,17 +1350,29 @@ export class DroneScene {
   // (동시 접속 비행, peer_aircraft.js) has rotors made the same way as this one's.
   propellersFor(model, getModel, scene = this.map.scene) {
     const C = this.C;
-    const rig = model.aam_rotors
-      ? new PracticePropellers(new RotorObservationPose(C, model.aam_rotors), getModel, scene,
+    if (model.aam_rotors) {
+      const seat = model.cockpit ? {dress: withSeatGlass, uniforms: seatGlassUniforms(C)} : {};
+      return new PracticePropellers(new RotorObservationPose(C, model.aam_rotors), getModel, scene,
         model.id === 'kp2a' ? new WindscreenWiper() : null,
-        model.id === 'kp2a' ? null : entityRotorExposure(C, model.aam_rotors, model.cockpit ? {dress: withSeatGlass, uniforms: seatGlassUniforms(C)} : {}))
-      : new DronePropellers(C, model.propellers, this.vdt || model.id === 'kp2_mini' ? {
+        model.id === 'kp2a' ? null : entityRotorExposure(C, model.aam_rotors, {scene, ...seat}));
+    }
+    const optics = this.vdt || model.id === 'kp2_mini' ? {
       bladeCount: model.rotor_blades, exposure: rotorExposure,
       airframeUniforms:airframeUniforms(C,scene),finishFunction:kp2cFinishFunction,
       shutterFunction:rotorShutterFunction,
       vertexShader: model.rotor_blur === false ? overheadVertexShader : undefined,
       shader: model.rotor_blur === false ? KP2A_SHADER : undefined,
-    } : sweepOptics(C, model.rotor_optics));
+    } : sweepOptics(C, model.rotor_optics, scene);
+    // Untagged practice exteriors keep solid blades. Never read their UVs as drone shaft indices.
+    const solid = model.electric_design || model.aam_practice;
+    const seat = solid && model.cockpit;
+    const rig = new DronePropellers(C, model.propellers, optics, optics ? null : {
+      uniforms: {...aircraftWeatherUniforms(C, scene), ...(seat && seatGlassUniforms(C))},
+      dress(source) {
+        const exterior = withAircraftFinish(solid ? undefined : source, {shell: true, blades: !solid});
+        return seat ? withSeatGlass(exterior) : exterior;
+      },
+    });
     if (rig.optics?.shader === KP2A_SHADER) bindPaneView(rig.shader,scene);
     return rig;
   }
@@ -1704,6 +1716,11 @@ export class DroneScene {
     this.airflow?.reset();
     this.resetSight();
     this.propellers?.reset();
+    if(this.propellers?.snowCover){
+      const previous=this.propellers.snowCover;
+      previous.sheltered=previous.exposed=previous.burst=0;
+      this.propellers.snowCover=null;
+    }
     // A new flight starts parked: its first report sets the struts, not a touchdown.
     this.gearMemory = {};
     this.gearRest = undefined;
@@ -2126,6 +2143,9 @@ export class DroneScene {
     }
     const spinRate = speed > 1 && Number.isFinite(deliveredRate) ? Math.min(deliveredRate, speed) : speed;
     this.propellers.advance(state.rotors_rpm, dt, state.paused, spinRate, state);
+    const coating=showSnow(this.propellers,this.propellers.shader,state.time_s,
+      this.sky?.atmospheres?.[0]?.shown??this.sky?.parameters,state,undefined,this.model?.id);
+    if(coating?.visible)shedSnow(this.C,this.map.scene,this.droneModel(),coating,this.model.id);
     this.surfaces?.update(this.droneModel(), state, this.stick, state.paused ? 0 : Math.min(.25, dt) * spinRate);
     if (this.cockpit) poseHands(this.droneModel(), this.cockpit.fly(state, this.stick, dt, model.id, this.gear?.lamps));
     const air = sceneAir(state, this.wind, time);

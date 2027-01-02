@@ -34,6 +34,7 @@
 // it is.
 
 import {airframeUniforms,bindPaneView,kp2FinishFunction,overheadVertexShader} from './kp2_optics.js';
+import {aircraftWeatherUniforms,plainAircraftShader,withAircraftFinish} from './aircraft_finish.js';
 import {RotorLinkage} from './rotor_linkage.js';
 
 // The fastest the blades are drawn turning, in radians of real time a second.
@@ -245,27 +246,34 @@ export const gltfNodeNames = gltf => new Set((gltf?.nodes ?? []).map(node => nod
 // A flight model gets its shader before Cesium has built anything of it. Given later, once the nodes can be looked
 // up, the shader throws every draw command away and builds it again (218 for a KP-2A), and the programs of the bare
 // materials are linked although nobody ever sees them. `rotors` is the catalogue's record for this file and `names`
-// the nodes the file has: one without sweeps keeps its plain materials, exactly as RotorSpin.attach would leave it.
-export function prepareRotorExposure(C, model, rotors, names, scene = null) {
+// the nodes the file has. A file without sweeps skips rotor exposure and shares only the exterior shader source.
+export function prepareRotorExposure(C, model, rotors, names, scene = null, shell = false) {
   if (!C.CustomShader || !model || !names?.size || early.has(model)) return false;
   const spinning = (rotors?.nodes ?? []).filter(node => node?.name);
   const wide = needsWideSet(spinning), held = wide ? WIDE_ROTOR_CHANNELS : channels.length;
   if (!spinning.some(({name, blur_node: blur, blade_node: blade, exposure_channel: channel}) =>
     blur && blur !== name && names.has(blur) && blade && blade !== name && blade !== blur && names.has(blade) &&
     Number.isInteger(channel) && channel >= 0 && channel < held)) return false;
-  const exposure = attachExposure(C, model, scene, wide, names.has(DETAILED_NODE));
+  const exposure = attachExposure(C, model, scene, wide, names.has(DETAILED_NODE), {shell});
   exposure.prepare();
   early.set(model, exposure);
   return true;
 }
 
+// Warm-up and the live loader must install the same shader before Cesium builds draw commands.
+export function prepareFlightFinish(C, model, rotors, names, scene, shell = false) {
+  if (!prepareRotorExposure(C, model, rotors, names, scene, shell) && !model.customShader && scene && C.CustomShader) {
+    model.customShader = plainAircraftShader(C, scene);
+  }
+}
+
 // The exposure of an aircraft whose shader is given to its entity before there is a model (the flight room). An entity
 // puts its own shader back on its model every frame, so it must be this one. `dress` puts the caller's own look round
 // the rotors' code, with its `uniforms`. `adopt` hands it to the rig of a model the entity draws, before the rig attaches.
-export function entityRotorExposure(C, rotors, {dress = null, uniforms = null} = {}) {
+export function entityRotorExposure(C, rotors, {dress = null, uniforms = null, scene = null} = {}) {
   const spinning = (rotors?.nodes ?? []).filter(node => node?.blur_node && node.blade_node && Number.isInteger(node.exposure_channel));
   if (!C.CustomShader || !spinning.length) return null;
-  const exposure = attachExposure(C, null, null, needsWideSet(spinning), false, {dress, uniforms});
+  const exposure = attachExposure(C, null, scene, needsWideSet(spinning), false, {dress, uniforms});
   exposure.prepare();
   // The shader outlives the models that wear it; only its owner destroys it.
   exposure.adopt = model => {early.set(model, {...exposure, destroy: () => early.delete(model)});};
@@ -283,10 +291,11 @@ function attachExposure(C, model, scene, wide = false, finish = null, own = null
   const prepare = () => {
     if (shader) return;
     const detailed=finish??Boolean(model.getNode?.(DETAILED_NODE));
-    const uniforms=detailed?airframeUniforms(C,scene):{...own?.uniforms};
+    const uniforms=detailed?airframeUniforms(C,scene):{...own?.uniforms,...(scene && aircraftWeatherUniforms(C,scene))};
     uniforms.u_rotorExposure={type:C.UniformType.VEC4,value:weights};
     if (more) uniforms[WIDE_EXPOSURE_UNIFORM]={type:C.UniformType.MAT4,value:more};
-    const text = detailed ? detailedRotorShader : more ? wideRotorExposureShader : rotorExposureShader;
+    let text = detailed ? detailedRotorShader : more ? wideRotorExposureShader : rotorExposureShader;
+    if (scene && !detailed) text = withAircraftFinish(text, {shell: own?.shell});
     shader = new C.CustomShader({uniforms,
       vertexShaderText:detailed?overheadVertexShader:undefined,
       fragmentShaderText:own?.dress?.(text) ?? text});

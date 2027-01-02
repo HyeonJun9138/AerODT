@@ -1,4 +1,6 @@
+import {snowSurface} from './aircraft_snow.js';
 import {stickAngles,leverAngle} from './cockpit_inceptors.js';
+import {aircraftWeatherUniforms,setAircraftWeather} from './aircraft_finish.js';
 import {KP2_WIPER} from './airframe_lighting.js';
 import {kp2PaneFunction} from './windscreen_rain.js';
 export {kp2PaneFunction};
@@ -24,6 +26,7 @@ export function updateAircraftLight(C,scene,parameters,elapsed){
   v.y=saturate(finite(precipitation?.rain,0));
   v.z=saturate(finite(precipitation?.snow,0));
   v.w=finite(elapsed,0);
+  setAircraftWeather(C,scene,v,parameters?.overcast);
 }
 
 // The glass borrows the live opaque texture, just for the translucent
@@ -40,6 +43,7 @@ export function bindPaneView(shader,scene){
 
 export function airframeUniforms(C,scene){
   return {
+    ...aircraftWeatherUniforms(C,scene),
     u_kp2Sky:{type:C.UniformType.VEC4,value:skyVector(C,scene)},
     u_kp2Flow:{type:C.UniformType.VEC4,value:new C.Cartesian4(0,-1,0,1)},
     u_kp2Wipe:{type:C.UniformType.VEC4,value:new C.Cartesian4(1,0,0,0)},
@@ -107,7 +111,8 @@ export function applyPanelState(model,{brightness=1,warning=false,caution=false,
 
 // Close LOD only. Negative UV1 codes are assigned by build_kp2_finish.py.
 // No per-vehicle cube maps, screen copies, ray marches or texture allocations.
-const kp2EnvironmentFunction=`vec3 kp2Environment(vec3 ray,vec3 up,float day) {
+const kp2EnvironmentFunction=`${snowSurface}
+vec3 kp2Environment(vec3 ray,vec3 up,float day) {
     float h=dot(ray,up);
     float sky=smoothstep(-.12,.18,h);
     vec3 ground=mix(vec3(.076,.082,.091),vec3(.25,.274,.272),smoothstep(-.92,-.02,h));
@@ -115,7 +120,9 @@ const kp2EnvironmentFunction=`vec3 kp2Environment(vec3 ray,vec3 up,float day) {
     float horizon=1.-smoothstep(.01,.13,abs(h-.028));
     vec3 zenith=mix(ground,vault,sky)+horizon*vec3(.092,.082,.073);
     float sun=max(0.,dot(ray,czm_lightDirectionEC));
-    vec3 light=vec3(1.,.91,.76)*(pow(sun,22.)*.20+pow(sun,480.)*1.25);
+    float cloud=u_aircraftWeather.w;
+    zenith=mix(zenith,vec3(.42,.46,.50),sky*cloud*.62);
+    vec3 light=vec3(1.,.91,.76)*(pow(sun,22.)*.20+pow(sun,480.)*1.25)*(1.-cloud);
     return mix(vec3(.004,.009,.021)+horizon*vec3(.045,.031,.019),
                zenith+light,day);
 }`;
@@ -166,9 +173,12 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
                     +mix(vec3(.052,.032,.025),vec3(.016,.036,.069),sky)*(1.-day));
         m.emissive+=gloss*(.077+grazing*(.26+.19*rain))*(.37+.63*access);
         m.diffuse*=mix(vec3(.133,.161,.193),vec3(.91,.931,.965),day)*(.48+.52*access);
-        float powder=snow*smoothstep(.70,.99,sky);
+        float powder=settledSnow(fsInput.attributes.positionMC,dot(n,up),u_snowCover);
+        rain=min(1.,rain+u_snowCover.w);
+        m.specular*=1.-.84*powder;
+        m.emissive=mix(m.emissive,irradiance*day*.39,powder);
         m.roughness=clamp(m.roughness-.081*rain+.39*powder,.14,.84);
-        m.diffuse=mix(m.diffuse,vec3(.78,.85,.955)*(.18+.82*day),powder*.36);
+        m.diffuse=mix(m.diffuse,vec3(.78,.85,.955)*(.18+.82*day),powder);
         return;
     }
     // Keep carbon and tyres dark. Catch grazing light on fittings and
@@ -443,7 +453,7 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
     if(id<25.5||abs(id-29.)<.5){
         bool alloy=id>28.5;
         float coat=alloy?.092:(id>24.5?.068:.049);
-        float wet=rain*(.34+.66*sunlit);
+        float wet=min(1.,rain+u_snowCover.w)*(.34+.66*sunlit);
         // Far glints broaden rather than sparkling one pixel on one frame.
         float distant=smoothstep(95.,23000.,dist2);
         m.roughness=clamp(m.roughness-.073*wet+.087*distant,.15,.83);
@@ -459,10 +469,12 @@ void applyKp2Finish(FragmentInput fsInput,inout czm_modelMaterial m,float inside
             vec3 lamp=tag.y>0.?vec3(.014,.88,.35):vec3(1.,.043,.011);
             m.emissive+=lamp*(tag.y*tag.y)*(.56-.49*day)*u_kp2Lamps.x;
         }
-        if(snow>0. && !alloy){
-            float powder=snow*sunlit*smoothstep(.72,.98,sunlit)*.31;
+        float powder=alloy?0.:settledSnow(fsInput.attributes.positionMC,dot(n,up),u_snowCover);
+        if(powder>0.){
+            m.specular*=1.-.84*powder;
+            m.emissive=mix(m.emissive,vec3(.12,.14,.18)*day,powder);
             m.diffuse=mix(m.diffuse,vec3(.77,.84,.9)*probe,powder);
-            m.roughness+=powder*.33;
+            m.roughness=mix(m.roughness,.85,powder);
         }
         return;
     }

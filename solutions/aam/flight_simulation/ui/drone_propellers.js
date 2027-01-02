@@ -72,7 +72,7 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 }`;
 
 export class DronePropellers {
-  constructor(C, propellers, optics) {
+  constructor(C, propellers, optics, finish = null) {
     this.optics = optics;
     // `optics.wide` ({uniform, channels}): the shared rig's wider channel set (rotor_spin.js), channels four and up
     // in one 4x4 matrix, for an exterior with a sweep on more rotors than four (the VoloCity's eighteen).
@@ -86,13 +86,14 @@ export class DronePropellers {
     this.transforms = Object.fromEntries(this.parts.map(part => [part.node, {rotation: new C.CallbackProperty(() =>
       C.Quaternion.fromAxisAngle(part.axis, part.phase, part.rotation), false)}]));
     const uniforms = {
-      ...optics?.airframeUniforms,
+      ...optics?.airframeUniforms, ...finish?.uniforms,
       [UNIFORMS[0]]: {type: C.UniformType.VEC4, value: this.weights[0]},
       [this.uniformNames[1]]: {type: this.wide ? C.UniformType.MAT4 : C.UniformType.VEC2, value: this.weights[1]},
     };
     if (optics?.shader) uniforms.u_cabinLight = {type: C.UniformType.FLOAT, value: 0};
+    const source = optics?.shader ?? shaftShader(optics);
     this.shader = new C.CustomShader({uniforms, vertexShaderText: optics?.vertexShader,
-      fragmentShaderText: optics?.shader ?? shaftShader(optics)});
+      fragmentShaderText: finish ? finish.dress(source) : source});
   }
 
   // Where a channel's exposure is kept: [which uniform, its key there].

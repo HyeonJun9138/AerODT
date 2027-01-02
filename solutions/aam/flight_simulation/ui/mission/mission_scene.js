@@ -6,6 +6,7 @@ import {MissionMap, areaOf} from './mission_map.js';
 import {AREAS} from './maps/areas.js';
 import {HOURS, MissionLand, PALETTES, UP, frameOf, raw} from './mission_land.js';
 import {MissionFlight} from './mission_flight.js';
+import {SCENE_WEATHER} from '/visualization/scene_look.js';
 const {drawnLinks} = await import('/visualization/route_curves.js');
 
 const FRAME_MS = 31, HAND_MS = 95, FLIGHT_MS = 430, FIELD = 30 * Math.PI / 180;
@@ -114,7 +115,8 @@ export class MissionScene extends MissionMap {
     const dull = 1 - (air.dull ?? 0) - (sky.thunder ? .09 : 0), haze = Math.max(air.haze ?? 0, AIRS[sky.mist]?.haze ?? 0);
     this.land3?.paint(theme, sky.hour);
     // What it goes over to in a moment, not at once.
-    this.goalMood = {red: tint[0] * dull, green: tint[1] * dull, blue: tint[2] * (dull + (1 - dull) * .25), haze, cover: sky.cover ?? air.cover ?? 0, white: (air.white ?? 0) * (dark ? .8 : 1),
+    this.goalMood = {red: tint[0] * dull, green: tint[1] * dull, blue: tint[2] * (dull + (1 - dull) * .25), haze, cover: sky.cover ?? air.cover ?? 0,
+      overcast: SCENE_WEATHER[sky.weather]?.overcast ?? 0, white: (air.white ?? 0) * (dark ? .8 : 1),
       rain: air.rain ? sky.much ?? 1 : 0, snow: air.snow ? sky.much ?? 1 : 0, wind: air.rain || air.snow ? 0 : Math.min(1, (sky.wind.speed || 0) / 4)};
     if (!this.mood || this.themed !== theme) this.mood = {...this.goalMood};
     this.themed = theme;
@@ -401,6 +403,12 @@ export class MissionScene extends MissionMap {
     flight.stand(size ? pose : null, size, this.seconds, this.still ? 1000 : passed);
     if (pose) {flight.sunlight.target.position.set(pose.x, pose.y, pose.z); flight.sunlight.position.set(pose.x - 3, pose.y + 6, pose.z + 4);}
     this.blow(passed);
+    // This preview uses its compressed route clock. A held pose is a still.
+    if (pose && flight.rig?.finish) {
+      const airborne = pose.y > pose.floor + .001;
+      flight.rig.finish(this.mood, this.held === null ? passed/1000 : 0,
+        {airborne, tilt:pose.tilt, rpm:airborne ? .85 : 0});
+    }
     // The aircraft and the weather lie over the map, whatever stands in front of them there.
     const {renderer} = this;
     renderer.autoClear = true; renderer.render(this.scene, this.camera); renderer.autoClear = false; renderer.clearDepth(); renderer.render(flight.over, this.camera);

@@ -6,7 +6,9 @@
 import {GearPose} from '/visualization/gear_pose.js';
 import {KP2_WIPER,wiperDemand} from '/visualization/airframe_lighting.js';
 import {kp2PaneFunction} from '/visualization/kp2_optics.js';
-import {skyConditions} from '/visualization/scene_look.js';
+import {cinemaSnow} from '/visualization/snow_spray.js';
+import {aircraftFinish} from '/visualization/aircraft_finish.js';
+import {lookParameters} from '/visualization/scene_look.js';
 import {ControlSurfacePose} from '/visualization/control_surface_pose.js';
 import {RotorLinkage} from '/visualization/rotor_linkage.js';
 import {RIG_MATH,rigModel} from './rig_math.js';
@@ -17,14 +19,15 @@ const DEG=Math.PI/180;
 export const HOP_HEIGHT_M=.9,HOP_RISE_S=.7,HOP_SINK_MPS=.9;
 const ease=t=>t*t*(3-2*t);
 
-const dry={rain:0,snow:0};
-// What falls on the glass at the weather and the amount of the film, worked out again only when one of them changes.
-let falls=dry,fallsFor='';
-function falling({weather,amount}){
-  const key=weather+' '+amount;
-  if(key!==fallsFor){
-    fallsFor=key;
-    falls=weather==='rain'||weather==='snow'?skyConditions({weather,...(amount==null?{}:{amount})}).precipitation:dry;
+const dry={rain:0,snow:0,overcast:0,studio:true};
+// The coating and wiper use the same precipitation sample, including during export.
+let falls=dry,lastWeather,lastAmount,lastCoverage,lastTime;
+function falling({weather,amount,coverage,background,landscape,time}){
+  if(background!=='look'||landscape==='studio'||!weather)return dry;
+  if(weather!==lastWeather||amount!==lastAmount||coverage!==lastCoverage||time!==lastTime){
+    lastWeather=weather;lastAmount=amount;lastCoverage=coverage;lastTime=time;
+    const sky=lookParameters({weather,time,...(amount==null?{}:{amount}),...(coverage==null?{}:{coverage})});
+    falls={...sky.precipitation,overcast:sky.overcast,tones:sky.tones};
   }
   return falls;
 }
@@ -88,8 +91,7 @@ export class Windscreen {
       this.color.needsUpdate=true;changed=true;
     }
     if(!this.blade.length)return changed;
-    const outdoors=settings.background==='look'&&settings.landscape!=='studio';
-    const {rain,snow}=outdoors ? falling(settings) : dry;
+    const {rain,snow}=falling(settings);
     const wet=rain+snow*.32;
     changed||=this.film.x!==wet||wet>0;
     this.film.x=wet;
@@ -125,7 +127,7 @@ export class Windscreen {
 
 export class AirframeMotion{
   // root: the glTF scene inside the stage's holder; scale: drawn metres per model unit (the holder's scale).
-  constructor(root,motion={},scale=1){
+  constructor(root,motion={},scale=1,aircraft=false,particles){
     this.root=root;this.scale=scale>0?scale:1;this.restY=root.position.y;this.hop=null;this.lift=0;this.last='';
     // Called with the sink rate as a set-down ends and the wheels meet the floor (the page's sound: stage_sound.js).
     this.onTouchdown=null;
@@ -144,6 +146,8 @@ export class AirframeMotion{
         }
       });
     }
+    this.finish=aircraft?aircraftFinish(root,particles?.asset):null;
+    if(aircraft&&particles)this.powder=cinemaSnow(particles.THREE,root,particles.asset,particles.compact);
     if(motion.surfaces?.length){
       const surfaces=new ControlSurfacePose(RIG_MATH,{source:'native_actuator_with_visual_yaw',nodes:motion.surfaces});
       if(surfaces.attach(model)>0)this.surfaces=surfaces;
@@ -157,8 +161,15 @@ export class AirframeMotion{
   // Lift the airframe and set it down again, to show the struts take the landing.
   touchdown(){if(this.gear&&!this.hop)this.hop={t:0};}
   // settings: {ground, taxi (m/s), turn (deg/s), light, stick_roll, stick_pitch, stick_yaw (deg)}. True if anything moved.
+  updateWeather(dt,settings){
+    if(!this.finish)return false;
+    const sky=falling(settings);
+    const changed=this.finish(sky,dt,settings);
+    return this.powder?.update(this.finish.cover,sky.studio,sky.tones?.daylight)||changed;
+  }
   update(dt,settings){
     let moved=this.screen?.update(dt,settings)??false;
+    if(this.updateWeather(dt,settings))moved=true;
     if(this.gear){
       let wow=settings.ground!==false,touchdown=false;
       if(this.hop){

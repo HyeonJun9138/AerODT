@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {raw} from './mission_land.js';
+import {aircraftFinish} from '/visualization/aircraft_finish.js';
 
 const LINE = `attribute vec3 prior, next; attribute float side, along; uniform vec2 half_; uniform float wide;
 varying float across, way; varying float far;
@@ -140,12 +141,12 @@ export class MissionFlight {
     if (this.wanted === key) return;
     this.wanted = key;
     let rig = null;
-    try {rig = await (this.loads.get(key) ?? this.loads.set(key, this.read(folder, model)).get(key));} catch {this.loads.delete(key);}
+    try {rig = await (this.loads.get(key) ?? this.loads.set(key, this.read(folder, model, key)).get(key));} catch {this.loads.delete(key);}
     if (this.wanted !== key || rig === this.rig) return;
     this.rig?.root.removeFromParent(); this.rig = rig; this.came = 0;
     if (rig) this.craft.add(rig.root);
   }
-  async read(folder, model) {
+  async read(folder, model, key) {
     let look = null, address = model;
     if (folder) {
       const answer = await fetch(folder + 'asset.json'); look = answer.ok ? (await answer.json()).flight_visual : null;
@@ -167,7 +168,7 @@ export class MissionFlight {
       const {name, axis: own = tilt.axis ?? 'z', sign = tilt.sign ?? 1, offset_deg: offset = 0} = typeof one === 'string' ? {name: one} : one, node = find(name);
       return node && {node, rest: node.quaternion.clone(), axis: axis(own), sign: Number(sign) < 0 ? -1 : 1, offset: offset * Math.PI / 180};
     }).filter(Boolean);
-    return {root, high: size.y * scale, spins, tilts, parent: (tilt?.frame ?? 'parent') === 'parent'};
+    return {root, finish: aircraftFinish(scene, key), high: size.y * scale, spins, tilts, parent: (tilt?.frame ?? 'parent') === 'parent'};
   }
   // pose: {x, y, z, heading, bank, pitch, tilt 0..1, floor}; size: how large it is drawn, in units.
   stand(pose, size, seconds, passed) {

@@ -119,7 +119,7 @@ out vec4 v_near;           // where on the four pictures
 out vec4 v_next;
 flat out vec4 v_cell;      // the first of them, and the shares of the next column and row
 flat out vec4 v_look;      // alpha, bead, clear, radius of the ring (px)
-flat out float v_small;    // 1 where the aircraft is a few pixels wide
+flat out vec2 v_small;     // subpixel boost, settled snow on this aircraft
 flat out vec4 v_ring;
 flat out vec4 v_bead;      // colour, length of the tail (px)
 flat out vec4 v_side;      // port and starboard lamp (px)
@@ -144,7 +144,7 @@ void main(){
   if(glow.x>0.)span=max(span,half_*share+${LAMP_PIXELS.toFixed(1)}*css*u_bead.z);
   if(bead.w>0.)span=max(span,(u_bead.y+4.)*css);
   vec2 spot=corner*span;
-  v_spot=spot;v_small=smoothstep(26.,9.,half_*1.5/css);
+  v_spot=spot;v_small=vec2(smoothstep(26.,9.,half_*1.5/css),roof.w);
   // A picture of something flat, seen from a little beside where it was taken: every point of it is looked up where the
   // plane of the wings carries it. Close to edge on, that plane says nothing, and the picture stays as it was taken.
   vec3 Rb=vec3(dot(R,F),dot(R,L),dot(R,T)),Ub=vec3(dot(U,F),dot(U,L),dot(U,T));
@@ -192,7 +192,7 @@ in vec4 v_near;
 in vec4 v_next;
 flat in vec4 v_cell;
 flat in vec4 v_look;
-flat in float v_small;
+flat in vec2 v_small;
 flat in vec4 v_ring;
 flat in vec4 v_bead;
 flat in vec4 v_side;
@@ -204,6 +204,7 @@ flat in vec4 v_pick;
 uniform sampler2D u_colour;
 uniform sampler2D u_facing;
 uniform vec4 u_sheet;
+uniform vec2 u_airFilm;   // rain and snow, shared by all picture batches
 uniform vec4 u_light;     // direct, from the sky, from the ground, pictures on the sheet
 uniform float u_soft;     // 0: what stands in the depth, 1: what does not, 2: the same laid straight on the picture
 uniform float u_state;
@@ -235,9 +236,14 @@ vec4 airframe(){
   float open=.5+.5*dot(n,v_open.xyz);
   vec3 light=czm_lightColorHdr*u_light.x*max(0.,dot(n,v_sun.xyz))
     +mix(vec3(.96,.94,.88)*u_light.z,vec3(.90,.96,1.04)*u_light.y,open*open);
+  // The existing normal sheet tells which side faces the sky. The navigation lamps
+  // and the flat map's symbols are composed separately and keep their colours.
+  float powder=v_small.y*smoothstep(.71,.97,open);
+  float wet=min(1.,u_airFilm.x+.25*u_airFilm.y)*(1.-powder);
+  bare=mix(bare*(1.-.073*wet),vec3(.78,.84,.90),.87*powder);
   vec3 lit=bare*light;
   // The smallest ones a little brighter, as white paint in the sun outshines the grey of a city.
-  lit*=1.+.38*v_small;
+  lit*=1.+.38*v_small.x;
   float peak=max(lit.r,max(lit.g,lit.b));
   if(peak>.76)lit*=(1.-.24*.24/(peak-.76+.24))/peak;
   // Drawn larger than it was taken, its outline stays an outline and does not melt into the air: pixels to a point of the
@@ -251,7 +257,7 @@ float shadeRound(){
   vec2 cell=v_cell.xy+vec2(0.,u_state*u_sheet.y)+floor(v_cell.zw+.5);
   vec2 q=clamp(v_cell.w<.5?(v_cell.z<.5?v_near.xy:v_near.zw):(v_cell.z<.5?v_next.xy:v_next.zw),-.9,.9);
   float a=textureLod(u_colour,(cell+vec2(.5+.5*q.x,.5-.5*q.y))/vec2(u_sheet.x,u_sheet.y*u_sheet.z),3.4).a;
-  return smoothstep(.02,.34,a)*(.26+.36*v_small);
+  return smoothstep(.02,.34,a)*(.26+.36*v_small.x);
 }
 // A drop of light: a white heart in a colour that melts into the ground, and a tail that narrows and thins to nothing.
 vec4 mapBead(float css){
@@ -284,7 +290,7 @@ void main(){
   // Wings a fraction of a pixel deep would leave next to nothing of a small one: it keeps the weight an eye would give it.
   // Between the two heights the bead comes in over the aircraft and only then is the aircraft taken away from under it:
   // two halves would make a ghost.
-  craft.a=min(1.,craft.a+max(0.,craft.a-.05)*1.9*v_small)*(1.-smoothstep(.5,1.,v_look.y));dot_.a*=smoothstep(0.,.5,v_look.y);
+  craft.a=min(1.,craft.a+max(0.,craft.a-.05)*1.9*v_small.x)*(1.-smoothstep(.5,1.,v_look.y));dot_.a*=smoothstep(0.,.5,v_look.y);
   vec4 mark=over(dot_,craft);
   // One that comes or goes is not in the depth: it would cut a hole into the model it gives way to. Of a drop only the
   // heart is: its rim lies over the path of light under it.
@@ -387,7 +393,7 @@ export class FarAircraft{
     Object.assign(this,{C,scene,onLost,atmosphere,small});
     this.marks=new Set();this.sheets=new Map();this.groups=new Map();this.commands=[];this.closed=false;this.broken=false;this.plan=null;
     this.uploads=[];
-    this.up=new C.Cartesian3();this.light=new C.Cartesian4();this.beadSize=new C.Cartesian3();this.drawnAt=0;
+    this.up=new C.Cartesian3();this.light=new C.Cartesian4();this.film=new C.Cartesian2();this.beadSize=new C.Cartesian3();this.drawnAt=0;
     // Set while a cockpit's camera screen is drawn: it shows and hides marks of its own for that one picture.
     this.lens=false;
     this.bounds=new C.BoundingSphere(new C.Cartesian3(),1);this.point=new C.Cartesian3();this.carto=new C.Cartographic();
@@ -552,7 +558,7 @@ export class FarAircraft{
       v[k]=x;v[k+1]=y;v[k+2]=z;v[k+3]=(record?record.span_m/2:6)*grown;
       if(!this.lens)mark.ahead=20*Math.ceil(1.3*v[k+3]/20);
       v[k+4]=F[0];v[k+5]=F[1];v[k+6]=F[2];v[k+7]=opacity;
-      v[k+8]=T[0];v[k+9]=T[1];v[k+10]=T[2];v[k+11]=state;
+      v[k+8]=T[0];v[k+9]=T[1];v[k+10]=T[2];v[k+11]=flat?0:mark.snowCover?.mean??0;
       v[k+12]=mark.color.red;v[k+13]=mark.color.green;v[k+14]=mark.color.blue;v[k+15]=marked?.95*opacity:0;
       const {hue,tint}=mark;
       hue[0]+=(tint.red-hue[0])*turning;hue[1]+=(tint.green-hue[1])*turning;hue[2]+=(tint.blue-hue[2])*turning;
@@ -570,6 +576,8 @@ export class FarAircraft{
     }
     // The light on the pictures, fitted to the models they stand in for (airframe_lighting.js) from morning to night.
     const day=sky?.tones?.daylight??1;
+    this.film.x=flat?0:sky?.precipitation?.rain??0;
+    this.film.y=flat?0:sky?.precipitation?.snow??0;
     this.light.x=.28*day;this.light.y=.16+.27*day;this.light.z=.08+.41*day;
     C.Cartesian3.clone(eye,this.bounds.center);this.bounds.radius=this.far+200;
     // On the flat map the first coordinate is the height: they lie on the paper, in one of its slices.
@@ -632,7 +640,7 @@ export class FarAircraft{
       u_sheet:()=>{shape.w=layer.css;return shape;},u_heights:()=>heights,u_lamps:()=>sheet?.lamps??[none,none,none,none],
       u_colour:()=>sheet?.textures[0]??context.defaultTexture,u_facing:()=>sheet?.textures[1]??context.defaultTexture,
       u_light:()=>{C.Cartesian4.clone(layer.light,light);light.w=sheet?.textures.length?1:0;return light;},
-      u_skyUp:()=>layer.up,u_state:()=>group.state,u_bead:()=>layer.beadSize};
+      u_airFilm:()=>layer.film,u_skyUp:()=>layer.up,u_state:()=>group.state,u_bead:()=>layer.beadSize};
     const command=soft=>new C.DrawCommand({owner:layer,vertexArray:array,shaderProgram:program,primitiveType:C.PrimitiveType.TRIANGLES,count:6,instanceCount:1,
       pass:soft?C.Pass.TRANSLUCENT:C.Pass.OPAQUE,boundingVolume:layer.bounds,pickId:'v_pick',
       // The lamps lie in the plane of the picture itself: what is just as near is drawn over it.

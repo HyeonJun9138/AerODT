@@ -75,6 +75,7 @@ export const seatGlassUniforms = C => ({[UNIFORM]: {type: C.UniformType.FLOAT, v
 
 // An aircraft whose rotors bring a shader of their own keeps it: the glass is looked at before that shader changes an alpha.
 export const withSeatGlass = shader => `${clearSeatGlass}
+#define AERODT_IN_SEAT (${UNIFORM} > .5)
 ${shader.replaceAll('void fragmentMain(', 'void aircraftFragment(')}
 void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     clearSeatGlass(fsInput, material);

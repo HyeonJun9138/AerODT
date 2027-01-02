@@ -402,3 +402,28 @@ test('a planned flight hands over between its model and its picture at the sizes
   layer.modelFailed=true;layer.syncFlightPoint();
   assert.equal(point.show,true,'the point carries a flight without a model');
 });
+
+test('far airframes share one precipitation sample and leave their existing sheets in place',async()=>{
+  const {C,scene,frame,colour,built,ahead}=engine();
+  const sky={active:true,parameters:{tones:{daylight:.72},precipitation:{rain:.6,snow:.3}}};
+  const layer=new FarAircraft(C,scene,{small:true,atmosphere:()=>sky});
+  await settle();
+  const mark=layer.add('A',{asset:'kp2a',kind:'uam',tint:colour(1,1,1)});
+  mark.position=ahead(1800);mark.show=true;
+  layer.update(frame());await settle();layer.update(frame());layer.update(frame());
+  layer.sheets.get('kp2a').since=-1e9;
+  const first=frame();layer.update(first);
+  const sample=first.commandList.find(c=>c.pass===C.Pass.OPAQUE).uniformMap.u_airFilm();
+  const coat=()=>[...layer.groups.values()].find(group=>group.count).values[11];
+  assert.equal(coat(),0,'current snowfall is not accumulated depth');
+  mark.snowCover={mean:.625};
+  assert.deepEqual([sample.x,sample.y],[.6,.3]);
+  const before={...built};
+  sky.active=false;
+  const next=frame();layer.update(next);
+  assert.equal(next.commandList.find(c=>c.pass===C.Pass.OPAQUE).uniformMap.u_airFilm(),sample);
+  assert.deepEqual([sample.x,sample.y],[0,0]);
+  assert.equal(coat(),.625,'after the shower the distant mark still has its own coating');
+  assert.deepEqual(built,before);
+  layer.destroy();
+});

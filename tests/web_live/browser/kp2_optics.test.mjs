@@ -353,3 +353,34 @@ test('the flight room moves the hands of its own aircraft through the same pose'
   poseHands(model,null);assert.ok(Object.values(grip).every(x=>x===0));
   poseHands({},{pitch:1});poseHands(null,{pitch:1});
 });
+
+test('aircraft weather is shared by exterior, rotor and cockpit rigs in just their own scene',async()=>{
+  const {entityRotorExposure}=await import('../../../visualization/web/rotor_spin.js');
+  const {loadVisualModel}=await import('../../../visualization/web/visual_asset_loader.js');
+  const scene={},other={},cx={...C,Axis:{},CustomShader:class{
+    constructor(options){Object.assign(this,options);}
+    destroy(){this.destroyed=true;}
+  },Model:{fromGltfAsync:async()=>({})}};
+  const asset={uri:'plane.glb',flight:true};
+  const load=(target,chosen=asset)=>loadVisualModel(cx,chosen,'test',null,1000,1,{scene:target});
+  const a=await load(scene),b=await load(scene),c=await load(other),building=await load(scene,{uri:'building.glb'});
+  const rotors={nodes:[{name:'shaft',blade_node:'blade',blur_node:'blur',exposure_channel:0}]};
+  const rig=entityRotorExposure(cx,rotors,{scene});
+  const sky=shader=>shader.uniforms.u_aircraftWeather.value;
+  assert.ok(a.customShader);
+  assert.equal(a.customShader.fragmentShaderText,b.customShader.fragmentShaderText);
+  assert.equal(sky(a.customShader),sky(b.customShader));
+  assert.notEqual(a.customShader.uniforms.u_snowCover.value,b.customShader.uniforms.u_snowCover.value);
+  assert.equal(building.customShader,undefined);
+  assert.notEqual(a.customShader,c.customShader);
+  assert.equal(sky(rig.shader),sky(a.customShader));
+  assert.equal(sky(rig.shader),airframeUniforms(cx,scene).u_aircraftWeather.value);
+  assert.equal(rig.shader.uniforms.u_kp2Sky,undefined,'generic paint still receives the daylight-dependent fill');
+  updateAircraftLight(cx,scene,{tones:{daylight:.47},precipitation:{rain:.68,snow:.17},overcast:.81},3);
+  assert.deepEqual(sky(rig.shader),new Vec4(.47,.68,.17,.81));
+  assert.deepEqual(sky(c.customShader),new Vec4(1,0,0,0));
+  rig.destroy();
+  assert.ok(!a.customShader.destroyed);
+  updateAircraftLight(cx,scene,null,0);
+  assert.deepEqual(sky(a.customShader),new Vec4(1,0,0,0));
+});

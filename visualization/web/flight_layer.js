@@ -13,6 +13,8 @@
 // click on the aircraft answers with the flight it belongs to. Until the model
 // has loaded — or if it fails — the marker point carries it, so the flight is
 // never invisible.
+import {shedSnow} from './snow_spray.js';
+import {showSnow} from './aircraft_snow.js';
 import {showCabin,showDoors,cabinAt,manualCabinAt} from './cabin_passengers.js';
 import {ManualTurnaround} from './manual_turnaround.js';
 import {plannedSkidPose,SkidCarrier} from './skid_carrier.js';
@@ -225,7 +227,7 @@ export class FlightLayer {
     this.flightName=null;this.labelScratch={};
     this.dropFarPicture();
     for (const entity of this.owned) this.entities.remove(entity);
-    this.owned = []; this.vehicle = null; this.sample = null;
+    this.owned = []; this.vehicle = null; this.sample = null; this.snowCover = null;
     this.markerPosition=null;this.markerColor=null;this.pointFollowsModel=false;
     this.lastLabelX=undefined; this.lastLabelY=undefined;
     this.lastLabelShown=undefined; this.labelHasText=undefined;
@@ -472,6 +474,10 @@ export class FlightLayer {
     if (!this.vehicle || !sample?.position) return false;
     const C = this.C;
     this.sample = sample;
+    const air=this.scene?.aerodtAtmosphere;
+    const cover=showSnow(this,this.model?.customShader,sample.time_s,air?.shown??air?.parameters,sample,rateOf(sample),this.plan?.aircraft?.asset_id);
+    if(this.farMark)this.farMark.snowCover=cover;
+    if(cover?.visible)shedSnow(this.C,this.scene,this.model,cover,this.plan?.aircraft?.asset_id);
     this.carrierPose=plannedSkidPose(this.plan,sample);
     const {latitude, longitude, altitude_m: altitude} = sample.position;
     const position=this.markerPosition=C.Cartesian3.fromDegrees(longitude,latitude,altitude);
@@ -526,6 +532,7 @@ export class FlightLayer {
     if(this.far===undefined)this.far=FarAircraft.fits(C,scene)?new FarAircraft(C,scene,{onLost:()=>this.dropFarPicture()}):null;
     if(!this.far?.draws)return;
     this.farMark=this.far.add(this.vehicle.marker,{asset:this.plan.aircraft?.asset_id,kind:'uam',tint:this.color('#ffffff',1)});
+    this.farMark.snowCover=this.snowCover;
     this.farMark.size=Number(this.asset()?.size_m)||0;this.farMark.weight=1.5;
   }
   dropFarPicture(){
@@ -671,6 +678,8 @@ export class FlightLayer {
   }
   // Turn them by however much real time has passed since the last frame.
   spinRotors(sample) {
+    const layer=this.model?.customShader?.uniforms?.u_snowCover?.value;
+    if(layer)this.snowCover?.write(layer);
     if (!this.rotors) this.attachRotors();
     if (!this.rotors?.attached) return false;
     const now = this.clock();

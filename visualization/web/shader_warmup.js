@@ -22,7 +22,7 @@
 // entry that cannot be built is skipped and reported, a scene that never
 // renders settles on a timeout.
 import {prelinkViewport} from './parallel_shader_compile.js';
-import {gltfNodeNames,prepareRotorExposure} from './rotor_spin.js';
+import {gltfNodeNames,prepareFlightFinish} from './rotor_spin.js';
 
 export const WARM_UP_FRAMES = 2;
 // A model's textures are uploaded and its draw commands built over the frames
@@ -192,7 +192,7 @@ export function warmUpShaders({C, scene, appearances = [], appearanceBatch = Inf
       ...(entry.rotors?{gltfCallback:gltf=>{nodes=gltfNodeNames(gltf);}}:{}),
       environmentMapOptions: entry.environmentMapOptions ?? {enabled: false}}))
       .then(async model => {
-        if (nodes) prepareRotorExposure(C, model, entry.rotors, nodes, scene);
+        if (entry.flight || nodes) prepareFlightFinish(C, model, entry.rotors, nodes, scene, entry.distant);
         if (lighting) await lighting;
         if (!pending.has(token)) {model.destroy?.(); return;}
         try {scene.primitives.add(model); objects.push(model); result.models++;} catch {pending.delete(token); result.failed.push(entry.name ?? entry.url); return;}

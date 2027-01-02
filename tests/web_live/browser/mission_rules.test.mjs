@@ -288,7 +288,7 @@ function missionSceneImports() {
   return registerHooks({resolve(id, context, next) {
     if (id === 'three') return next(new URL('build/three.module.js', three).href, context);
     if (id.startsWith('three/addons/')) return next(new URL('examples/jsm/' + id.slice(13), three).href, context);
-    if (id === '/visualization/route_curves.js') return next(new URL('../../../visualization/web/route_curves.js', import.meta.url).href, context);
+    if (id.startsWith('/visualization/')) return next(new URL('../../../visualization/web/' + id.slice(15), import.meta.url).href, context);
     return next(id, context);
   }});
 }

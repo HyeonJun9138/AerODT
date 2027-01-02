@@ -126,7 +126,7 @@ function ending(document,width,height,logo){
 export async function renderJourney(stage,options){
   const {route,sky,shots,width,height,fps,signal,onProgress}=options;
   const {scenery,turntable,pose,rig,model,camera,extra,controls}=stage;
-  const original={settings:stage.settings,pose:{...pose},site:scenery.site,walk:stage.walk,
+  const original={coating:{...extra.finish?.cover},settings:stage.settings,pose:{...pose},site:scenery.site,walk:stage.walk,
     hop:extra.hop,lift:extra.lift,rotation:turntable.rotation.clone(),rootY:extra.root.position.y};
   const logo=new stage.window.Image();
   logo.src='/static/branding/aerodt-on-dark-1520.webp';
@@ -178,7 +178,12 @@ export async function renderJourney(stage,options){
       turntable.rotateOnAxis(right,at.pitch*DEG);
       stage.advanceRotors(1/fps,at.rpm);
       stage.applyRig();
-      extra.update(1/fps,{...stage.settings,ground:at.height<.05,taxi:at.taxi,turn:0,light:at.height<80,
+      // Use the distance travelled in the shot, independent of the camera orbit.
+      const speed=id==='cruise'?Math.min(270,route.cruise.length)/shot.seconds:
+        id==='tilt'?2*t*Math.min(110,route.climb.length)/shot.seconds:
+        id==='landing'?2*(1-clamp(t/.57))*Math.min(110,route.descent.length)/(.57*shot.seconds):at.taxi;
+      extra.update(1/fps,{...stage.settings,rpm:at.rpm,tilt:at.tilt,ground:at.height<.05,
+        speed_mps:speed,heading_deg:at.heading,taxi:at.taxi,turn:0,light:at.height<80,
         stick_roll:at.bank,stick_pitch:at.pitch,stick_yaw:0});
       scenery.frame({...at,facing:stage.facing,time:frame/fps});
       const eye=direction(stage.facing-at.angle*((boarding||leaving)?passengersNow.side:1),at.elevation);
@@ -208,6 +213,7 @@ export async function renderJourney(stage,options){
       Object.assign(pose,original.pose);
       stage.set(original.settings);
       scenery.location(original.site);
+      if(extra.finish)Object.assign(extra.finish.cover,original.coating);
       extra.update(0,original.settings);
       model.updateMatrixWorld(true);
     }

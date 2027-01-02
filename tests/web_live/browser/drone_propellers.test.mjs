@@ -259,3 +259,21 @@ test('only the test aircraft evaluates varnish and grain on its rotating wooden 
   flight.advance([1800],.2,false);
   assert.ok(flight.weights[0].x>0);
 });
+
+test('a shared wet exterior leaves the small drone spool and exposure calculation intact',async()=>{
+  const {aircraftWeatherUniforms,withAircraftFinish}=await import('../../../visualization/web/aircraft_finish.js');
+  class Vec {}
+  const C={Cartesian2:Vec,Cartesian3:Vec,Cartesian4:Vec,Quaternion:Vec,CallbackProperty:Vec,UniformType:{VEC2:2,VEC4:4},
+    CustomShader:class{constructor(spec){Object.assign(this,spec);} setUniform(k,v){this.uniforms[k].value=v;}}};
+  const scene={},parts=[{node:'FL',axis:[0,0,1],turn:-1}];
+  const standard=new DronePropellers(C,parts);
+  const wet=new DronePropellers(C,parts,undefined,{uniforms:aircraftWeatherUniforms(C,scene),
+    dress:source=>withAircraftFinish(source,{shell:true})});
+  assert.equal(wet.shader.uniforms.u_aircraftWeather?.value,aircraftWeatherUniforms(C,scene).u_aircraftWeather.value);
+  assert.match(wet.shader.fragmentShaderText,/aircraftSurface/);
+  for(const rpm of [1800,800,0,undefined]){
+    for(const drive of [standard,wet])drive.advance([rpm],.02,false);
+    assert.deepEqual(wet.parts,standard.parts);
+    assert.deepEqual(wet.weights,standard.weights);
+  }
+});

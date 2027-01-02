@@ -1,3 +1,5 @@
+import {shedSnow} from './snow_spray.js';
+import {showSnow} from './aircraft_snow.js';
 import {displayAssetId} from './visual_variants.js';
 import {SkidCarrier,standsOnSkids} from './skid_carrier.js';
 import {ASSUMED_RADPS} from './rotor_spin.js';
@@ -1578,6 +1580,7 @@ export class EntityScene {
       if(item.model && (item.modelAttachmentDirty || item.modelWasReady!==(item.model.ready!==false)))this.applyVisibility(item,item.selected);
       if(!pointsDue && item.lod!=='model' && !item.selected && !(item.pixels>=1))continue;
       this.refreshPosition(item,now);
+      this.updateCoating(item);
       if(item.point.show)item.point.position=item.position;
       if(item.label)item.label.position=item.position;
       if(item.model && item.lod==='model'){
@@ -1645,6 +1648,20 @@ export class EntityScene {
     if(spin.attach(item.model,{prepareExposure:articulatedFlight(item.entity),scene:this.viewer.scene})){
       spin.resumeAngles(item.rotorAngles);item.rotorAngles=null;item.rotors=spin;
     }
+  }
+  updateCoating(item) {
+    const e=item.entity;
+    if(e.kind!=='uam' && e.kind!=='aircraft')return;
+    const air=this.viewer.scene?.aerodtAtmosphere,weather=air?.shown??air?.parameters;
+    if(!item.snowCover && !(weather?.precipitation?.snow>0))return;
+    const manual=this.manualSample?.(item);
+    const sampled=manual?.time_s??this.samples?.renderTime?.(e.entity_id);
+    const time=Number.isFinite(sampled)?sampled:e.state_time;
+    const assumed=!manual&&e.monitor_replay&&e.source!=='physical_uam'&&!Number.isFinite(e.rotor_radps);
+    const rate=assumed?(GROUND_PHASES.has(e.flight_phase)?0:ASSUMED_RADPS):undefined;
+    const cover=showSnow(item,item.model?.customShader,time,weather,manual??e,rate,item.assetId);
+    if(item.billboard?.layer)item.billboard.snowCover=cover;
+    if(cover?.visible && item.lod==='model')shedSnow(this.C,this.viewer.scene,item.model,cover,item.assetId);
   }
   spinRotors(item,now) {
     if(!item.rotorSpec || !item.model?.ready)return;
@@ -1778,7 +1795,9 @@ export class EntityScene {
       item.previousLod=item.lod;item.selected=item.entity.entity_id===selectedId;
       if(!item.selected&&item.seatWantedUntil!==undefined&&performance.now()>=item.seatWantedUntil)item.seatWantedUntil=undefined;
       // Fresh sampled positions ensure hidden targets can re-enter the view.
-      this.refreshPosition(item,now);item.projection ??= {};
+      this.refreshPosition(item,now);
+      if(item.previousLod==='hidden')this.updateCoating(item);
+      item.projection ??= {};
       let projected;
       if(view.map){
         // One scale for the whole map: every object sits at the view's altitude.

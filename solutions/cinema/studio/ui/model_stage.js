@@ -14,7 +14,7 @@ import {BoardingWalk} from './boarding_walk.js';
 import {rotationRate,rotorExposure} from './rotor_exposure.js';
 import {FlightScenery} from './flight_scenery.js';
 import {openAir} from './film_weather.js';
-import {renderJourney} from './flight_shots.js';
+import {FLIGHT_GROUPS,renderJourney} from './flight_shots.js';
 import {PngStrips} from '../../export/cinema_export.js';
 import {ShotFraming} from './shot_framing.js';
 import {studioSet} from './studio_sets.js';
@@ -213,6 +213,7 @@ export class ModelStage{
     if(changed('fault')||changed('motor')){
       this.motorEffect.select(this.spin,this.settings,this.spinAngle);this.turnRotors(this.spinAngle);
     }
+    if(changed('background')||changed('landscape'))this.extra?.updateWeather?.(0,this.settings);
     const weather=['time','weather','amount','coverage','neon'].some(changed);
     if(['look','background','landscape','time','weather','neon'].some(changed))this.applyLook(weather&&!this.busy);
     else if(weather&&this.scenery.visible)this.scenery.show(this.settings.landscape,this.settings,!this.busy);
@@ -418,7 +419,7 @@ export class ModelStage{
     if(!this.model)return;
     for(const rotor of this.spin)rotor.exposure?.dispose();
     this.mixer?.stopAllAction();this.mixer=null;this.action=null;this.playing=false;this.spin=[];this.rig=null;
-    this.walk?.dispose();this.walk=null;this.extra=null;
+    this.walk?.dispose();this.walk=null;this.extra?.powder?.dispose();this.extra=null;
     if(this.seatView){this.seatView=null;this.controls.enableZoom=true;this.controls.rotateSpeed=.85;this.camera.fov=this.settings.fov;}
     this.turntable.remove(this.model);if(!keep)disposeModel(this.model);this.model=null;
   }
@@ -461,7 +462,9 @@ export class ModelStage{
     this.spinAngle=0;this.spinSpeed=0;
     this.motorEffect.select(this.spin,this.settings,0);
     this.rig=this.buildRig(root,entry.motion);
-    this.extra=new AirframeMotion(root,entry.motion??{},scale);
+    this.extra=new AirframeMotion(root,entry.motion??{},scale,
+      FLIGHT_GROUPS.has(entry.group)||entry.category==='aircraft/military',
+      {THREE,asset:entry.id,compact:this.budget===STAGE_BUDGET.handheld});
     // The page hears the wheels come down (model_gallery_studio.js sets onTouchdown).
     this.extra.onTouchdown=sink=>this.onTouchdown?.(sink);
     this.walk=this.buildWalk(holder,entry,scale,box.min.y);
@@ -822,7 +825,7 @@ export class ModelStage{
     const before={width:this.width,height:this.height,aspect:this.camera.aspect,turn:this.turntable.rotation.y,spin:this.spinAngle,
       speed:this.spinSpeed,effectTime:this.motorEffect.time,enabled:this.controls.enabled,eye:this.camera.position.clone(),target:this.controls.target.clone(),
       quaternion:this.camera.quaternion.clone(),seat:this.seatView,near:this.camera.near,fov:this.camera.fov,
-      minDistance:this.controls.minDistance,screen:this.extra?.screen?.snapshot(),fallTime:this.scenery.fallClock?.value};
+      minDistance:this.controls.minDistance,coating:{...this.extra?.finish?.cover},screen:this.extra?.screen?.snapshot(),fallTime:this.scenery.fallClock?.value};
     this.controls.enabled=false;
     this.setMultisample(0);
     try{return await draw(before);}
@@ -835,6 +838,10 @@ export class ModelStage{
         this.camera.fov=before.fov;this.camera.near=before.near;
         this.seatView=before.seat;this.applyRig();
         if(before.screen)this.extra.screen.restore(before.screen);
+        if(this.extra?.finish){
+          Object.assign(this.extra.finish.cover,before.coating);
+          this.extra.updateWeather(0,this.settings);
+        }
         if(before.fallTime!=null)this.scenery.fallClock.value=before.fallTime;
         this.camera.aspect=before.aspect;this.resize(before.width,before.height);this.setMultisample(this.budget.samples);
         this.camera.clearViewOffset();this.camera.updateProjectionMatrix();
@@ -973,6 +980,7 @@ export class ModelStage{
         for(let frame=0;frame<frames;frame++){
           this.motorEffect.time=before.effectTime+frame/fps;
           this.extra?.screen?.update(1/fps,this.settings);
+          this.extra?.updateWeather?.(1/fps,this.settings);
           if(this.scenery.visible&&this.scenery.fall.visible)this.scenery.fallClock.value=before.fallTime+frame/fps;
           // The floor's shadow of this frame, gathered over the same half frame of turning as the picture.
           this.ground.settle(this,{samples:Math.max(16,samples*2),pose:(index,count)=>{

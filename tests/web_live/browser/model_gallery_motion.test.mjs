@@ -388,3 +388,52 @@ test('cancelling a movie does not wait for another display refresh when the wind
   assert.equal(await Promise.race([wait,new Promise(resolve=>setImmediate(()=>resolve('still waiting')))]),'AbortError');
   assert.equal(pending.size,0);
 });
+
+test('a cached flight rig changes paint and exterior glazing without reworking its cabin, rotor or wiper shader',async()=>{
+  const {aircraftFinish}=await import('../../../visualization/web/aircraft_finish.js');
+  const material=(name,more={})=>({name,isMeshStandardMaterial:true,opacity:1,...more});
+  const body=material('Compact exterior'),pane=material('NASA_Glazing',{transparent:true,opacity:.23});
+  const stay=[material('ck_panel'),material('Joby | Cabin-facing glazing'),material('VoloCity | Carbon rotor blade',{clearcoat:1}),
+    material('Port light'),material('MI_Glass_Windshield_Tinted',{onBeforeCompile(){}})];
+  const saved=stay.map(m=>m.onBeforeCompile);
+  let walks=0;
+  const root={traverse(visit){walks++;visit({isMesh:true,material:[body,pane,...stay]});visit({isMesh:true,material:body});}};
+  const change=aircraftFinish(root);
+  const sample=m=>{
+    const shader={uniforms:{},fragmentShader:'#include <lights_physical_fragment>'};
+    m.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader,/aircraftFilm\(/);
+    return shader.uniforms.u_aircraftWeather.value;
+  };
+  const initial=body.onBeforeCompile,v=sample(body);
+  assert.equal(sample(pane),v);
+  assert.ok(change({rain:.6,snow:.12,overcast:.8}));
+  assert.equal(v.y,.6);assert.equal(v.z,.12);assert.equal(v.w,.8);
+  assert.equal(change({rain:.6,snow:.12,overcast:.8}),false);
+  assert.equal(walks,1);
+  assert.equal(aircraftFinish(root),change);
+  assert.equal(body.onBeforeCompile,initial);assert.equal(pane.opacity,.23);
+  assert.deepEqual(stay.map(m=>m.onBeforeCompile),saved);
+  assert.ok(change({}));assert.equal(v.y+v.z+v.w,0);
+});
+
+test('outdoor Cinema weather dries on entering a studio or capturing a cutout',async()=>{
+  const hook=registerHooks({resolve:(id,ctx,next)=>next(id.startsWith('/visualization/')
+    ?new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href:id,ctx)});
+  const {AirframeMotion}=await import('../../../solutions/cinema/studio/ui/airframe_motion.js').finally(()=>hook.deregister());
+  const material={isMeshStandardMaterial:true,name:'Airliner body'};
+  const root={position:{y:0},traverse:visit=>visit({isMesh:true,material})};
+  const rig=new AirframeMotion(root,{},1,true);
+  const shader={uniforms:{},fragmentShader:'#include <lights_physical_fragment>'};
+  material.onBeforeCompile(shader);
+  const v=shader.uniforms.u_aircraftWeather.value;
+  const rain={background:'look',landscape:'city',weather:'rain'};
+  assert.ok(rig.update(0,rain));assert.ok(v.y>0);
+  assert.equal(rig.update(.1,rain),false);
+  for(const dry of [{landscape:'studio'},{background:'transparent'}]){
+    assert.ok(rig.update(0,{...rain,...dry}));assert.equal(v.y+v.z+v.w,0);
+    assert.ok(rig.update(0,rain));
+  }
+  assert.ok(rig.update(0,{...rain,weather:'snow'}));
+  assert.ok(v.z>0);assert.equal(v.y,0);
+});

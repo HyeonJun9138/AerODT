@@ -1,5 +1,5 @@
 import {displayAssetId} from './visual_variants.js';
-import {gltfNodeNames,prepareRotorExposure} from './rotor_spin.js';
+import {gltfNodeNames,prepareFlightFinish} from './rotor_spin.js';
 // Network asset loading belongs to visualization, never to authoritative state.
 // Only aircraft in the initial snapshot, and of those the files a map draws
 // first: the exterior of every type, then the compact models. The cabin rigs
@@ -19,7 +19,7 @@ export function flightShaderModels(assets,items,scaleOf=()=>1) {
     const visual=visualModelChoice(asset,{flight:true,distant:true,compact});
     if(!visual.uri || seen.has(visual.uri) || models.length>=6)continue;
     seen.add(visual.uri);
-    models.push({name:`flight:${id}`,url:visual.uri,scale:scaleOf(id),flight:true,rotors:visualRotors(asset,visual)});
+    models.push({name:`flight:${id}`,url:visual.uri,scale:scaleOf(id),flight:true,...(visual.distant?{distant:true}:{}),rotors:visualRotors(asset,visual)});
   }
   return models;
 }
@@ -107,7 +107,7 @@ function leaveTransfer(transfer,graceMs) {
 // `signal` ends the wait for a model nobody wants any more. `rotors`, the
 // record of the moving parts of this file (visualRotors), gives a flight model
 // in this `scene` its shader before its first draw (rotor_spin.js
-// prepareRotorExposure).
+// prepareFlightFinish).
 export async function loadVisualModel(C, asset, id, matrix,timeoutMs=20000,scale=1,{signal,rotors,scene}={}) {
   if(signal?.aborted)throw new Error('model no longer wanted');
   let expired=false,timer,stop,nodes=null,graceMs=0;
@@ -131,7 +131,8 @@ export async function loadVisualModel(C, asset, id, matrix,timeoutMs=20000,scale
         // The cockpit temporarily takes over these factors and restores them on exit.
         model.imageBasedLighting.imageBasedLightingFactor=new C.Cartesian2(2.6,1.2);
       }
-      if(nodes)prepareRotorExposure(C,model,rotors,nodes,scene);
+      if(nodes || asset.flight || id?.aerodtFlight || asset.flight_visual)
+        prepareFlightFinish(C,model,rotors,nodes,scene,asset.distant);
       return model;
     });
   if(transfer){const over=()=>endTransfer(transfer);pending.then(over,over);}

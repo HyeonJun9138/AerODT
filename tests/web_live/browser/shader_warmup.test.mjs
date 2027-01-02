@@ -271,7 +271,10 @@ test('an aircraft is warmed with the shader it carries on the map, taken from it
  for(let i=0;i<12;i++){await settle();render();}
  await run;
  assert.ok(made.find(m=>m.url==='/light.glb').customShader?.uniforms.u_rotorExposure);
- assert.equal(made.find(m=>m.url==='/plain.glb').customShader,undefined);
+ const plain=made.find(m=>m.url==='/plain.glb').customShader,rotating=made.find(m=>m.url==='/light.glb').customShader;
+ assert.ok(plain?.uniforms.u_aircraftWeather);
+ assert.equal(plain.uniforms.u_rotorExposure,undefined);
+ assert.equal(plain.uniforms.u_aircraftWeather.value,rotating.uniforms.u_aircraftWeather.value);
 });
 
 test('warm-up spreads synchronous material checks while a real glTF loads and the BRDF program links',async()=>{

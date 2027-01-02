@@ -1498,5 +1498,25 @@
       "It is white air and fine particles instead of tan dust; rain turns it into mist and drops, snow into powder",
       "VoloCity now shows this effect and its own lights in every view, not from the cockpit alone"
     ]
+  },
+  {
+    "ko": [
+      "운항과 직접 조종에서 비와 눈, 구름에 따라 기체 도장과 유리의 반사가 달라집니다. 먼 거리와 다수 운항용 모델에도 날씨가 반영됩니다.",
+      "시네마 실외 촬영과 임무 계획 미리보기에서도 젖은 표면과 윗면에 쌓인 눈을 볼 수 있습니다."
+    ],
+    "en": [
+      "Rain, snow and cloud cover now affect aircraft paint and glazing in operations and manual flight, including distant and fleet models.",
+      "Outdoor Cinema shots and mission previews also show wet surfaces and snow on upward-facing parts."
+    ]
+  },
+  {
+    "ko": [
+      "눈이 내리면 주기 중인 비행체의 동체와 날개 위에 서서히 쌓입니다. 가까이에서는 기체 형상에 맞는 눈층이 보입니다.",
+      "로터가 돌거나 속도가 붙으면 쌓인 눈이 흩날립니다. 기온이 오르거나 비가 오면 녹은 자리에 젖은 흔적이 남습니다."
+    ],
+    "en": [
+      "Snow gradually collects on parked aircraft. Close views show a raised layer shaped to the fuselage and wings.",
+      "Rotor wash and increasing airspeed blow snow off the aircraft. Warming and rain melt it, leaving a wet sheen."
+    ]
   }
 ]

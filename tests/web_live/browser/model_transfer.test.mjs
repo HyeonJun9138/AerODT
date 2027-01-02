@@ -82,12 +82,15 @@ test('a flight model has its rotor shader before its first draw, chosen by the f
     downloads.get(uri).finish(gltf);await flush();return wait;
   };
   const exterior=await load('/light.glb',nodes('r1','r1_blur','r1_blade'),{rotors,scene});
-  assert.deepEqual(Object.keys(exterior.customShader.uniforms),['u_rotorExposure']);
+  assert.deepEqual(Object.keys(exterior.customShader.uniforms),['u_aircraftWeather','u_snowCover','u_rotorExposure']);
   const cabin=await load('/full.glb',nodes('r1','r1_blur','r1_blade','KP2A_cabin_precision_trim'),{rotors,scene});
   assert.ok(cabin.customShader.uniforms.u_kp2Sky,'the detailed finish of the full rig');
   const wide=await load('/eighteen.glb',nodes('r1','r1_blur','r1_blade'),{rotors:{nodes:[sweep('r1',0),sweep('r9',9)]},scene});
   assert.ok(wide.customShader.uniforms.u_rotorExposureWide);
-  assert.equal((await load('/bare.glb',nodes('r1'),{rotors,scene})).customShader,undefined,'no sweeps in the file, plain materials');
+  const shell=await load('/bare.glb',nodes('r1'),{rotors,scene});
+  assert.deepEqual(Object.keys(shell.customShader.uniforms),['u_aircraftWeather','u_snowCover'],'solid blades have no exposure channels');
+  assert.notEqual(shell.customShader.uniforms.u_snowCover.value,cabin.customShader.uniforms.u_snowCover.value);
+  assert.equal(shell.customShader.uniforms.u_aircraftWeather.value,cabin.customShader.uniforms.u_aircraftWeather.value);
   assert.equal((await load('/other.glb',nodes('r1','r1_blur','r1_blade'),{rotors})).customShader,undefined,
     'without its scene the finish would miss the light of the day: attached later, as before');
 });

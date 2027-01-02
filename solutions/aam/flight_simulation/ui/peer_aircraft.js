@@ -7,6 +7,8 @@
 // under it, and on the deck its people, doors, charging lead and KADA carrier (GateScene). Beside them a one-line
 // nameplate (entity_nameplates.js) with the pilot's nickname and what they are doing. A pose is drawn a little behind
 // the newest report, between two known ones, never guessed ahead.
+import {shedSnow} from '/visualization/snow_spray.js';
+import {showSnow} from '/visualization/aircraft_snow.js';
 import {dropPlates, plateLayer, plateOptions, plateRise} from './flight_names.js';
 import {linkOffsets} from '/visualization/rotor_linkage.js';
 import {GearPose, gearInput} from '/visualization/gear_pose.js';
@@ -242,7 +244,7 @@ export class PeerAircraft {
       model: {uri: model.model_url, scale: model.visual_scale ?? 1, nodeTransformations: transforms,
         // The fill is another one after every change of the time of day or the weather (DroneScene.lightModels).
         imageBasedLightingFactor: new C.CallbackProperty(() => view.aircraftFill, false),
-        customShader: model.aam_practice && !model.aam_rotors && !model.rotor_optics ? undefined : peer.propellers.shader,
+        customShader: peer.propellers.shader,
         minimumPixelSize: new C.CallbackProperty(() => model.minimum_pixel_size ?? (view.view === 'ground' ? 0 : 11), false),
         maximumScale: Math.max(3.5, model.visual_scale ?? 1), runAnimations: false, shadows: C.ShadowMode.DISABLED},
     });
@@ -341,6 +343,9 @@ export class PeerAircraft {
         }
       }
       peer.propellers.advance(pose.rpm, dt, false, 1, pose);
+      const coating=showSnow(peer.propellers,peer.propellers.shader,pose.t/1000,
+        this.viewer.scene?.aerodtAtmosphere?.shown??this.view.sky?.parameters,pose,undefined,peer.model.id);
+      if(coating?.visible)shedSnow(C,this.viewer.scene,this.modelOf(peer),coating,peer.model.id);
       const hands = peer.propellers.shader?.uniforms?.u_kp2Hands?.value;
       if (hands) [hands.x, hands.y, hands.z, hands.w] = pose.hands?.length === 4 ? pose.hands : [0, 0, 0, 0];
       if (peer.plate) {

@@ -220,14 +220,16 @@ test('listed without its sweeps, the VoloCity keeps solid blades: the field puts
   // A server started before the sweeps were published (2026-12-16) lists the aircraft without `rotor_optics`, while
   // the exterior it points at already tags its blades for the wide shader. The small-drone shaft shader reads those
   // tags as its own sweeps and discards every blade (seen on the real screen: spinners and no blades at the hover).
-  const scene = readFileSync(new URL('../../../solutions/aam/flight_simulation/ui/drone_scene.js', import.meta.url), 'utf8');
-  assert.match(scene, /const plain = model\.electric_design \|\| \(model\.aam_practice && !model\.aam_rotors && !model\.rotor_optics\);/);
-  assert.match(scene, /this\.aircraftShader = \(plain \? undefined : this\.propellers\.shader\) \?\? /);
-  assert.match(scene, /customShader: this\.aircraftShader,/);
-  // With a seat it gets the shader of the shell instead: it changes something only while somebody sits inside, and drops no blade,
-  // which is lacquered and solid: the back of a pane, and a lamp that shines at its full.
-  const {seatGlassShader} = await import('../../../solutions/aam/flight_simulation/ui/seat_glass.js');
-  const windows = seatGlassShader({CustomShader: class { constructor(options) { Object.assign(this, options); } }, UniformType: {FLOAT: 'float'}});
+  const {registerHooks} = await import('node:module');
+  const hook = registerHooks({resolve:(id,context,next)=>next(id.startsWith('/visualization/')
+    ? new URL('../../../visualization/web/'+id.slice(15),import.meta.url).href : id,context)});
+  const {DroneScene} = await import('../../../solutions/aam/flight_simulation/ui/drone_scene.js').finally(()=>hook.deregister());
+  const model = {id:'volocity',aam_practice:true,cockpit:true,propellers:[]};
+  const windows = DroneScene.prototype.propellersFor.call({C},model,()=>null,{}).shader;
+  assert.ok(windows.uniforms.u_aircraftWeather && windows.uniforms.u_seat);
+  assert.match(windows.fragmentShaderText,/aircraftSurface/);
+  assert.doesNotMatch(windows.fragmentShaderText,/texCoord_1|fiveBlades|applyRotorExposure/);
+  // The seat can still remove the back of the pane and the cabin lamp without hiding any blades.
   const [, body] = windows.fragmentShaderText.match(/clearSeatGlass\([^)]*\) \{\s*([\s\S]*)/);
   assert.ok(body.startsWith('if (u_seat < .5) return;'));
   assert.deepEqual(body.match(/if \(.*\) discard;/g), ['if (material.alpha < .99 && !gl_FrontFacing) discard;',
