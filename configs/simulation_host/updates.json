@@ -1418,5 +1418,15 @@
       "The picture no longer goes missing for a moment when the page changes.",
       "The notice shown during a server update has the same look."
     ]
+  },
+  {
+    "ko": [
+      "시스템의 애니메이션을 끈 컴퓨터와 원격 접속에서도 로그인 화면이 움직입니다.",
+      "로그인, 회원가입, 비밀번호 찾기 사이에서 장면이 그대로 이어지고 양식만 바뀝니다."
+    ],
+    "en": [
+      "The sign-in screen also moves on computers with system animations off and over remote access.",
+      "Between sign-in, sign-up and password recovery the scene stays and only the form changes."
+    ]
   }
 ]

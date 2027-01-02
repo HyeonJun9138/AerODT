@@ -39,14 +39,9 @@ a:hover { background:rgba(255,255,255,.3) }
 <div class="line"></div>
 <div class="now"><h1>서버 업데이트 중</h1><time id="elapsed" data-started="{{started}}" role="timer" aria-label="경과 시간">00:00:00</time></div>
 <a href="/">다시 시도</a>
+<script>{{first}}</script>
 <script>
 const start = Date.now() - {{elapsed}};
-try {
-  // On the clock of the visit, as every scene (shell/scenes/scene.js).
-  const began = Number(sessionStorage.getItem('aerodt.scene.clock.v1')) || Date.now();
-  sessionStorage.setItem('aerodt.scene.clock.v1', String(began));
-  document.querySelector('.scene').style.setProperty('--clock', `${began - Date.now()}ms`);
-} catch {}
 function showTime() {
   const s = Math.max(0, Math.floor((Date.now() - start) / 1000));
   document.querySelector('#elapsed').textContent = [Math.floor(s/3600),Math.floor(s/60)%60,s%60]

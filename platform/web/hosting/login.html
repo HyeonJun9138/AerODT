@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/account/tokens.css">
   <link rel="stylesheet" href="/account/server_notice.css">
   <script type="module" src="/account/server_notice.js"></script>
+  <!-- The first paint is the whole page, its scene awake (shell/scenes/first_scene.js): into half a page no scene travels. -->
+  <link rel="expect" href="#access" blocking="render">
   <link rel="preload" href="/static/shell/scenes/seoul.webp" as="image">
   <link rel="preload" href="/static/shell/scenes/seoul_craft.webp" as="image">
   <link rel="stylesheet" href="/static/shell/scenes/scene.css">
@@ -34,7 +36,7 @@
       <small data-server-version></small></div>
     <!--developer-->
   </header>
-  <main class="access">
+  <main class="access" id="access">
     <h1><!--title--></h1>
     <!--intro-->
     <!--body-->

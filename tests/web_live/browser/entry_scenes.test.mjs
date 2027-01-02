@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {FakeElement, fakeDocument} from './fake_dom.mjs';
+import {installMotion} from '../../../platform/web/design_system/motion.js';
 import {clockScene, glideOver, landScene, leaveScene, moveScene, sceneNode, sceneOf, wakeScene} from '../../../platform/web/shell/scenes/scene.js';
 
 const folder = new URL('../../../platform/web/shell/scenes/', import.meta.url);
@@ -45,6 +46,9 @@ test('the scene written into a page is woken by the same few lines in both first
   const lines = text => text.match(/function wakeFirstScene\(scene\)\{[\s\S]*?\n\}/)[0];
   assert.equal(lines(page), lines(read('shell/scenes/first_scene.js')));
   assert.match(signIn, /<script src="\/static\/shell\/scenes\/first_scene\.js[^"]*"><\/script>/);
+  const head = signIn.slice(0, signIn.indexOf('</head>')), script = signIn.indexOf('first_scene.js"></script>');
+  assert.match(head, /<link rel="expect" href="#access" blocking="render">/, 'the first paint waits for the form');
+  assert.ok(script > 0 && script < signIn.indexOf('id="access"'), 'and the scene is awake before it');
   assert.match(lines(page), /aerodt\.scene\.clock\.v1/);
 });
 
@@ -142,8 +146,38 @@ test('the start waits for the glide from the sign-in, and for nothing else that 
 });
 
 test('the sign-in and the start name the same two parts, so that the browser carries one into the other', () => {
-  const named = text => [...text.matchAll(/view-transition-name:\s*(entry-[a-z]+)/g)].map(found => found[1]).filter(name => name !== 'entry-form').sort();
+  const named = text => [...text.matchAll(/view-transition-name:\s*(entry-[a-z]+)/g)].map(found => found[1]).filter(name => !['entry-form', 'entry-masthead'].includes(name)).sort();
   assert.deepEqual(named(read('loading.css')), ['entry-craft', 'entry-scene']);
   assert.deepEqual(named(read('hosting/account.css')), ['entry-craft', 'entry-scene']);
+  assert.match(read('hosting/account.css'), /:root\[data-carried\] \.entry>\.masthead \{ animation:none; \}/, 'the mark and its button stay where they are');
+  assert.match(read('shell/scenes/first_scene.js'), /pagereveal[^\n]*dataset\.carried/);
   for (const text of [read('loading.css'), read('hosting/account.css')]) assert.match(text, /@view-transition\s*\{\s*navigation:\s*auto;?\s*\}/);
+});
+
+// The first script of a page, asked by a browser whose system says `still` and whose person chose `choice`.
+function firstScript({still, choice = null}) {
+  const [moving, calm] = ['(prefers-reduced-motion:no-preference)', '(max-width:640px) and (prefers-reduced-motion: reduce)'].map(mediaText => ({mediaText}));
+  const window = {}, styles = {}, scene = {querySelectorAll: () => [], style: {setProperty: (name, value) => { styles[name] = value; }}, dataset: {}};
+  const wake = new Function('globalThis', 'document', 'matchMedia', 'localStorage', 'sessionStorage', 'getComputedStyle', `${read('shell/scenes/first_scene.js').match(/function wakeFirstScene\(scene\)\{[\s\S]*?\n\}/)[0]}\nreturn wakeFirstScene;`);
+  wake(window, {styleSheets: [{get cssRules() { throw new Error('another origin'); }}, {cssRules: [{media: moving, cssRules: [{media: calm}]}, {}]}]}, () => ({matches: still}), {getItem: () => choice}, {getItem: () => null, setItem() {}}, () => ({viewTransitionName: 'entry-scene'}))(scene);
+  return {moving, calm, window, styles};
+}
+
+test('the first page moves as the person chose from its first paint, whatever the system says', () => {
+  const {moving, calm, styles} = firstScript({still: true});
+  assert.equal(moving.mediaText, '(min-width:0px)', 'a remote desktop switches the animations of its system off');
+  assert.equal(calm.mediaText, '(max-width:640px) and (not (min-width:0px))');
+  assert.equal(styles['--clock'], '0ms');
+  assert.equal(firstScript({still: true, choice: 'system'}).moving.mediaText, '(prefers-reduced-motion:no-preference)');
+  assert.equal(firstScript({still: false}).moving.mediaText, '(prefers-reduced-motion:no-preference)', 'the browser says so itself');
+  assert.equal(firstScript({still: false, choice: 'reduced'}).moving.mediaText, '(not (min-width:0px))');
+});
+
+test('the motion setting takes over the words the first script found', () => {
+  const {moving, calm, window} = firstScript({still: true}), document = {styleSheets: [{cssRules: [{media: moving}, {media: calm}]}], documentElement: {dataset: {}}};
+  const motion = installMotion({window: Object.assign(window, {matchMedia: () => ({matches: true})}), document, storage: {getItem: () => null, setItem() {}, removeItem() {}}});
+  motion.set('reduced', {remember: false});
+  assert.equal(moving.mediaText, '(not (min-width:0px))');
+  motion.set('system', {remember: false});
+  assert.deepEqual([moving.mediaText, calm.mediaText], ['(prefers-reduced-motion:no-preference)', '(max-width:640px) and (prefers-reduced-motion: reduce)']);
 });

@@ -58,6 +58,10 @@ export function installMotion({window=globalThis.window,document=window?.documen
   const ElementType=window?.Element??null,attach=ElementType?.prototype?.attachShadow??null;
   let motion=resolveMotion(readStoredMotion(storage)),destroyed=false,rewritten=false;
 
+  // What the first script of the page settled before the first paint (shell/scenes/first_scene.js), with the words it
+  // found: another choice later on goes back to those.
+  for(const [list,original] of window?.[Symbol.for('aerodt.screenMotion.first')]??[])seen.set(list,{original,motion});
+
   const follow=list=>{
     if(!list||typeof list.mediaText!=='string')return;
     let entry=seen.get(list);

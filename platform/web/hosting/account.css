@@ -242,6 +242,8 @@ ul { list-style:none; padding:0; margin-top:10px; }
   .entry>.scene { view-transition-name:entry-scene; }
   .entry>.scene .scene__craft { view-transition-name:entry-craft; }
   .entry .access { view-transition-name:entry-form; }
+  .entry>.masthead { view-transition-name:entry-masthead; }
+  :root[data-carried] .entry>.masthead { animation:none; }
   ::view-transition-group(entry-scene),::view-transition-group(entry-craft) { animation-duration:.86s;
     animation-timing-function:cubic-bezier(.5,.02,.14,1); }
 }

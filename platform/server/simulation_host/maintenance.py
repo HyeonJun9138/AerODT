@@ -90,7 +90,8 @@ def _page(started):
             return b""
     page = (WEB / "hosting/maintenance.html").read_text(encoding="utf-8")
     scene = re.sub(r"url\(\./[^)]*\)", "none", read("shell/scenes/scene.css").decode("utf-8"))
-    parts = {"started": started, "tokens": read("design_system/tokens.css").decode("utf-8"), "scene": scene}
+    parts = {"started": started, "tokens": read("design_system/tokens.css").decode("utf-8"), "scene": scene,
+             "first": read("shell/scenes/first_scene.js").decode("utf-8")}
     parts.update((name, "data:image/webp;base64," + b64encode(read(path)).decode("ascii")) for name, path in PICTURES.items())
     for name, text in parts.items():
         page = page.replace("{{" + name + "}}", text)
