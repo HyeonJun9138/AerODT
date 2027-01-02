@@ -11,7 +11,7 @@ export const airIsWhole = air => {
 };
 
 // The still, already over the view, or nothing where none can be taken.
-export function keepStill(viewer, {maxWidth = 1024, fadeMs = 240} = {}) {
+export function keepStill(viewer, {maxWidth = 1024, fadeMs = 240, drawn = false} = {}) {
   const source = viewer.canvas, doc = source?.ownerDocument;
   if (!doc || !source.width || !source.height || !viewer.container) return null;
   const scale = Math.min(1, maxWidth / source.width), still = doc.createElement('canvas');
@@ -19,7 +19,7 @@ export function keepStill(viewer, {maxWidth = 1024, fadeMs = 240} = {}) {
   still.height = Math.max(1, Math.round(source.height * scale));
   try {
     // The drawing buffer holds a picture only within the task that drew it.
-    viewer.scene.render();
+    if (!drawn) viewer.scene.render();
     still.getContext('2d').drawImage(source, 0, 0, still.width, still.height);
   } catch { return null; }
   still.className = 'aerodt-held-picture';

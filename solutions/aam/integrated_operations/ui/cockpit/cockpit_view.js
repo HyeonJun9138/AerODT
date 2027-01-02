@@ -432,6 +432,25 @@ export class CockpitView {
      surface:(this.lastChart=surfaceChart(g.vertiportLayer?.records,{latitude_deg:p.latitude,longitude_deg:p.longitude,stage:s.stage,airborne:s.airborne,manual:s.manual},plan,null,psu)),destination:plan.arrival?.name||plan.arrival?.vertiport,destination_id:plan.arrival?.vertiport,destination_name:g.vertiportLayer?.records?.get(plan.arrival?.vertiport)?.name||plan.arrival?.name,phase:s.stage,route_points:planPoints(plan),flown:s.manual?undefined:this.readFlown?.()??undefined},
    stateTime:s.time_s,epoch:plan,stale:false,nearby:navTraffic(g.items,id)},now);
  }
+ // Prime font fallback, text shaping and the actual instrument layouts once behind
+ // the opening cover. Keep the dock, panel state, audio and camera untouched.
+ prepareInstruments(){
+  const {root,screens}=this.panel;
+  if(this.embedded||this.instrumentsPrepared||!root.hidden||!root.isConnected||this.panel.destroyed)return;
+  const controls=this.hardware.prepare();
+  const hidden=[...Object.values(screens),this.console.root,...controls].filter(node=>node.hidden);
+  const {visibility}=root.style,inert=root.inert;
+  try{
+   root.inert=true;root.style.visibility='hidden';root.hidden=false;
+   for(const node of hidden)node.hidden=false;
+   // One synchronous layout, with no frame in which a control can be drawn or hit.
+   this.instrumentsPrepared=root.getBoundingClientRect().width>0;
+  }finally{
+   root.hidden=true;
+   for(const node of hidden)node.hidden=true;
+   root.style.visibility=visibility;root.inert=inert;
+  }
+ }
  enter(){
   const g=this.globe,item=g.items.get(g.selected),profile=fittedCockpit(g.entityScene.assets.get(item?.assetId)?.cockpit);
   if(!this.usable(item))return this.enterSingle();
@@ -567,6 +586,18 @@ export class CockpitView {
  }
  project(now=performance.now()){
   if(!this.active||!this.matrix){this.stick3d?.hide();this.throttle3d?.hide();return;}
+  if(this.globe.watchActive&&this.revealStart==null&&!this.single&&!this.embedded&&
+     !this.externalCamera?.enabled&&!this.panel.focusScreen&&!this.console?.focused&&!this.manualControls()){
+   // A fast pilot request can commit while the map still shows the old
+   // neighbourhood. Do not draw instruments over that still. Its existing
+   // watch keeps rendering until release, independent of the panel.
+   if(this.globe.heldPicture?.watch)return;
+   // The first fade sample is transparent. Use the next frame's camera
+   // for the expensive layout. An entry cancelled under cover needs none.
+   if(!this.reduceMotion&&this.seatHandoff?.id==='pilot'&&this.seatHandoff.committed){
+    this.revealStart=now;this.globe.viewer.scene.requestRender?.();return;
+   }
+  }
   if(this.externalCamera?.enabled)this.externalCamera.update({matrix:this.matrix,scale:this.scale,profile:this.profile,assetId:this.assetId,entityId:this.entityId,model:this.model,radius:this.model?.boundingSphere?.radius,stale:this.globe.items.get(this.entityId)?.entity?.quality==='stale'},performance.now());
   const g=this.globe,C=g.C,v=g.viewer,cam=v.camera,offset=v.canvas.getBoundingClientRect();
   // On the map the panel layer covers the window; embedded, it is a clipped layer of the host's

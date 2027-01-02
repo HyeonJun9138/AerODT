@@ -12,6 +12,23 @@ const deckBackground = picked => /^vertiport:[^:]+:(deck|platform|base)$/.test(i
 // editor is open. An aircraft in its corridor or on its stand keeps the reach it has anywhere else.
 const seenThrough = picked => Boolean(airspaceBoundaryOf(picked)) || /^(link|trunk|way|hub):/.test(idOf(picked)??'');
 
+// Only a visible centre qualifies. This is not a hit test: terrain,
+// buildings and the solid cores of neighbouring marks still own depth.
+export function overUamBead(C,scene,pointer,entities) {
+  const far=entities?.far,r=far?.beadPickRadius;
+  if(!(r>0)||!far.commands?.length||!entities.layers?.uam?.visible)return false;
+  const project=C.SceneTransforms?.worldToWindowCoordinates;
+  if(!project)return false;
+  const scratch=far.beadPointer??=new C.Cartesian2();
+  for(const item of entities.frameItems){
+    const mark=item.billboard;
+    if(item.entity.kind!=='uam'||item.lod==='hidden'||mark?.layer!==far||!mark.show||!(mark.shown>.98)||!mark.position)continue;
+    const p=project(scene,mark.position,scratch);
+    if(p&&(p.x-pointer.x)**2+(p.y-pointer.y)**2<=r*r)return true;
+  }
+  return false;
+}
+
 // CSS/window coordinates match Cesium mouse events, regardless of render scale.
 // Only visible UAMs gain slack. Do not create invisible pick geometry or drill
 // through buildings: a centre/edge must still win a real depth-tested GPU pick.

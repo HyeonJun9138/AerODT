@@ -96,9 +96,12 @@ export function chance(a,b=0,c=0){
   return ((h^h>>>16)>>>0)/4294967296;
 }
 
+// The destination in places_worker is read on the CPU. A GPU-backed source
+// in createPattern forces a GPU readback for each use when that tile is
+// read, even though the painting runs in a worker. Keep both ends alike.
 // Repeating pictures of wear: darker and lighter, colourless, laid over what is painted.
 function wear(canvas,size,octaves,strength,seed,tint=null){
-  const picture=canvas(size,size),context=picture.getContext('2d'),data=context.createImageData(size,size);
+  const picture=canvas(size,size),context=picture.getContext('2d',{willReadFrequently:true}),data=context.createImageData(size,size);
   const field=new Float32Array(size*size);
   for(const [cells,share] of octaves){
     const grid=new Float32Array(cells*cells).map((_,i)=>chance(i,seed,cells)*2-1);
@@ -119,7 +122,7 @@ function wear(canvas,size,octaves,strength,seed,tint=null){
   return picture;
 }
 function tiled(canvas,cells,pixels,vary,joint,seed){
-  const size=cells*pixels,picture=canvas(size,size),context=picture.getContext('2d');
+  const size=cells*pixels,picture=canvas(size,size),context=picture.getContext('2d',{willReadFrequently:true});
   for(let y=0;y<cells;y++)for(let x=0;x<cells;x++){
     const value=(chance(x,y,seed)*2-1)*vary;
     context.fillStyle=value>0?ink(255,255,255,value):ink(0,0,0,-value);

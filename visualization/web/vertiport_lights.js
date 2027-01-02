@@ -212,6 +212,9 @@ export class VertiportLights{
     if(this.closed||this.broken)return;
     const {passes}=frame;
     if(passes.pick&&!passes.render){
+      // The elevated shaft is an overview overlay. Only when the pointer
+      // is on an aircraft bead can it stand aside for the actual depth test.
+      if(this.scene.aerodtBeadPick)return;
       this.screen.y=1;for(const command of this.commands)frame.commandList.push(command);return;
     }
     if(!passes.render)return;

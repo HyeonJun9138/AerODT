@@ -251,10 +251,12 @@ test('a transplanted cockpit is fitted once, so the cockpit that compares it eve
 test('a far pick on a handheld page is covered by a still until the new place has arrived',()=>{
   const globe=read('visualization/web/globe.js');
   assert.ok(HANDHELD_FRAME.pickHoldMs[0]>=500&&HANDHELD_FRAME.pickHoldMs[1]<=5000&&HANDHELD_FRAME.annotationHz<=15);
-  assert.match(globe,/far=!departure&&this\.cutsTo\(distance\);\s+if\(cuts&&\(far\|\|this\.heldPicture\?\.watch\)\)covered=this\.holdWatchView\(item\);/);
+  assert.match(globe,/far=!departure&&this\.cutsTo\(distance\);/);
+  assert.match(globe,/covered=cuts&&\(far\|\|this\.heldPicture\?\.watch\)&&this\.prepareWatchStill\(item\);/);
+  assert.match(globe,/if\(!this\.holdWatchView\(item,true\)\)/);
   assert.match(globe,/cutsTo\(distance\) \{return distance>\(this\.handheld\?TRAVEL\.handheldMetres:TRAVEL\.metres\);\}/);
   // An aircraft's still waits for its model (needsModel defaults on; only a satellite drawn as a dot skips it).
-  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false,watch=false\}=\{\}\)/);
+  assert.match(globe,/holdPicture\(item,\{bounds=HANDHELD_FRAME\.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false,watch=false,drawn=false\}=\{\}\)/);
   assert.match(globe,/ground=this\.groundStands\(\),near=watch&&this\.nearCityStands\(\),settled=ground&&this\.destinationSettled\(\)/);
   assert.match(globe,/pending=watch\?pendingView\(this\):null,complete=settled&&!pending\|\|near&&ground&&pending==='buildings'[^;]*;\s+const stands=complete\|\|late;/);
   assert.match(globe,/model=!needsModel\|\|!target\|\|aircraftReady\(target\)\|\|target\.failed;/);

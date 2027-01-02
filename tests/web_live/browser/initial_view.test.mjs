@@ -31,6 +31,7 @@ test('an aircraft drawn by its exterior is ready while its cabin rig is on the l
   assert.equal(aircraftReady(item),true);
   item.upgrade={model:null};assert.equal(aircraftReady(item),true,'40 MB may still be on their way');
   item.upgrade.model={};assert.equal(aircraftReady(item),false,'the exchange would be seen');
+  item.upgrade.reserve=true;assert.equal(aircraftReady(item),true,'a cabin kept outside the scene will not replace the exterior');
   item.upgrade={model:null,exterior:true};assert.equal(aircraftReady(item),false,'an exterior is a small file');
   item.upgrade=null;item.loading=true;assert.equal(aircraftReady(item),false);
 });
@@ -227,6 +228,53 @@ test('one late picture neither holds the first view nor takes the photo layer aw
   now=3000;for(let k=0;k<4;k++)await frame();
   await wait;assert.equal(opened,true);assert.equal(hidden.length,5,'the photo stays, its one patch is blurred until it comes');
   stop();
+});
+
+test('the watch rig can overlap the map and never extends its wait twice if the terrain goes away',async t=>{
+  let time=0,ready=false,opened=false;
+  const events=[],frames=new Set(),covers=[];
+  const scene={postRender:{addEventListener(f){frames.add(f);return ()=>frames.delete(f);}},
+    renderError:{addEventListener:()=>()=>{}},requestRender(){}};
+  const map=Object.assign(Object.create(LiveGlobe.prototype),{viewer:{scene},imageryStatus:'ready',
+    groundStands:()=>ready,coverMap:value=>covers.push(value)});
+  t.mock.method(performance,'now',()=>time);
+  const wait=map.waitForInitialView({stableMs:0,openingRig:{pending:true},isVisible:()=>true,now:()=>time,
+    onVisibilityChange:()=>()=>{},onStatus:(_,s)=>events.push(s.pending)}).then(()=>{opened=true;});
+  const frame=async at=>{time=at;for(const f of [...frames])f();await new Promise(done=>setImmediate(done));};
+  await frame(100);ready=true;await frame(4600);
+  assert.equal(events.at(-1),'preparing');
+  ready=false;await frame(6900);ready=true;await frame(7600);assert.equal(opened,false);
+  await frame(7801);await frame(7834);await frame(7867);
+  assert.equal(opened,true);await wait;
+  assert.equal(frames.size,0);assert.deepEqual(covers,[1,-1]);
+});
+
+test('the optional city trial overlaps the opening rig and a second live cover cannot restart it',async t=>{
+  let time=0;
+  t.mock.method(performance,'now',()=>time);
+  for(const [warmPick,rig,limit] of [[true,false,1200],[true,true,3200],[false,false,0]]){
+    time=0;
+    const frames=new Set(),scene={postRender:{addEventListener(f){frames.add(f);return ()=>frames.delete(f);}},
+      renderError:{addEventListener:()=>()=>{}},requestRender(){}};
+    let opened=false,trials=0,ended=false;
+    const cityArrival={preparingBlocks:true,endBlockTrial(){ended=true;}};
+    const map=Object.assign(Object.create(LiveGlobe.prototype),{viewer:{scene},cityArrival,imageryStatus:'ready',
+      groundStands:()=>true,prepareWatchPick:async()=>{trials++;}});
+    const wait=map.waitForInitialView({stableMs:0,openingRig:{pending:rig},warmPick,isVisible:()=>true,now:()=>time,
+      onVisibilityChange:()=>()=>{}}).then(()=>{opened=true;});
+    const frame=async at=>{time=at;for(const f of [...frames])f();await new Promise(done=>setImmediate(done));};
+    await frame(0);
+    if(limit){
+      await frame(limit-50);await frame(limit-1);
+      assert.equal(opened,false);assert.equal(ended,false);
+    }
+    for(let j=0;j<4;j++)await frame(limit+j*33);
+    assert.equal(opened,true);await wait;
+    assert.equal(trials,Number(warmPick));assert.equal(ended,true);
+    assert.equal(frames.size,0);
+    ended=false;map.coverMap(1,true);
+    assert.equal(ended,true);map.coverMap(-1);
+  }
 });
 
 test('boot waits for view readiness before marking globe ready, without timeout-success escape',()=>{

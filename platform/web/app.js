@@ -854,6 +854,8 @@ const mapViews=(()=>{
       notify('flight-view','warning','현재 기체 조종석 열기 불가');
       return false;
     }
+    // A later camera choice wins even while the full cabin is still loading.
+    if(globe.cockpit?.pendingEntry)globe.cockpit.cancelEntry();
     const seated=globe.cockpit?.active,from=currentView();
     // Out of the seat to behind the aircraft the cockpit is heard by itself (cockpit_view.js requestExterior).
     if(from!==id&&(!seated||(id!=='chase'&&id!=='map')))soundCue(...viewCue(from,id));
@@ -881,7 +883,7 @@ const mapViews=(()=>{
     const applied=liveGlobe?.setFollowStyle(way);
     if(!applied)return;
     try{localStorage.setItem(FOLLOW_STYLE_KEY,applied);}catch{}
-    if(currentView()!=='chase')view('chase');
+    if(liveGlobe?.cockpit?.pendingEntry||currentView()!=='chase')view('chase');
   };
   // P, C and V act on whatever flies on the map: a flight by hand, a flight that flies itself or a day, whose console
   // has the same three buttons.
@@ -1676,7 +1678,7 @@ try {
       probe.view(name,globe.viewer,buildings?.tileset,globe.entityScene,globe.pendingTiles);
       probe.frame(name,globe.frameInfo?.raw,samples?.playback?.time,samples?.clockRate,
         globe.viewer.canvas,globe.displayResolution?.mode,globe.pendingTiles,globe.frameInfo?.shown,false,
-        globe.performanceOptions?.preset);
+        globe.performanceOptions?.preset,globe.frameInfo);
     });
     window.addEventListener('pagehide',e=>{if(!e.persisted)off();},{once:false});
   }

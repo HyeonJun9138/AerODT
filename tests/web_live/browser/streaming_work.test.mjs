@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EntityScene,MODEL_PREPARATION_TIMEOUT_MS,MODEL_PROGRAMS_TIMEOUT_MS,RIG_REST_MS} from '../../../visualization/web/entity_scene.js';
+import {EntityScene,MODEL_PREPARATION_HOLD_MS,MODEL_PREPARATION_TIMEOUT_MS,MODEL_PROGRAMS_TIMEOUT_MS,RIG_REST_MS} from '../../../visualization/web/entity_scene.js';
 import {terrainWorkQueue,yieldTerrainWork} from '../../../visualization/web/terrain_work_yield.js';
 
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
@@ -21,6 +21,7 @@ function fixture(t,{load}={}) {
     // Like Cesium's collection: what is removed is destroyed unless its owner takes it back.
     layers:{uam:{visible:true,models:{destroyPrimitives:true,drawn:new Set(),add(m){this.drawn.add(m);return m;},
       remove(m){if(this.drawn.delete(m)&&this.destroyPrimitives)m.destroy();}}}},
+    labelOcclusion:{setCameraFollowing(value){this.following=value;},dispose(){}},
     fadingLabels:new Set(),residentModels:new Set(),pendingModels:0,frameItems:[]});
   t.after(()=>scene.destroy());
   return {scene,calls,models};
@@ -45,6 +46,203 @@ const rigged=id=>[id,{uri:`/${id}.glb`,flight_visual:{uri:`/${id}-full.glb`,dist
 const parked=(assetId,pixels,selected=false)=>({assetId,pixels,selected,lod:'model',entity:{kind:'uam',source:'scenario'}});
 // The view has everything it draws and the camera stands: one look now and one after the rest it takes.
 const rest=(scene,at)=>{scene.settleWarmAssets(at);scene.settleWarmAssets(at+RIG_REST_MS);};
+
+function watchScene(t){
+  const f=fixture(t),{scene}=f;
+  const fleet=['a','a','a','a','b','b','c'].map((id,i)=>{
+    const item=parked(id,0);
+    item.entity.flight_phase=i<4?'parked':'flight';
+    return [i,item];
+  });
+  Object.assign(scene,{items:new Map(fleet),assets:new Map(['a','b','c'].map(rigged)),viewLoaded:()=>false});
+  return f;
+}
+
+test('a covered overview prepares one active type after the catalogue and gives the selected aircraft that same rig',async t=>{
+  const {scene,calls,models}=watchScene(t);
+  let release;
+  scene.prepareFlightAssets(new Promise(done=>{release=done;}));
+  const entry=scene.prepareWatchRig();
+  assert.ok(entry);assert.equal(scene.prepareWatchRig(),undefined);
+  await flush();assert.deepEqual(calls,[]);
+  scene.assets.get('b').flight_visual.uri='/b-full.glb?v=4';
+  release();await flush();
+  assert.deepEqual(calls,['/b-full.glb?v=4']);
+  rest(scene,500);assert.ok(entry.pending,'no nearby models while the overview is showing');
+  models[0].ready=true;models[0].readyEvent.raise();
+  scene.settleWarmAssets(Infinity);await scene.warmQueue;
+  scene.finishWatchRig(entry,true);
+  const file={uri:calls[0],scale:1};
+  assert.equal(scene.takeWarmAsset('b',{...file,distant:true}),null);
+  assert.equal(scene.takeWarmAsset('b',{...file,scale:2}),null);
+  assert.equal(scene.takeWarmAsset('b',file),models[0]);
+  assert.equal(scene.takeWarmAsset('b',file),null);
+  scene.destroy();assert.ok(!models[0].destroyed);
+});
+
+test('a covered rig at its time limit keeps a decoded model but releases a broken or unfinished transfer',async t=>{
+  for(const state of ['decoded','broken','uploading','cancelled']){
+    const {scene,calls,models}=watchScene(t);
+    const entry=scene.prepareWatchRig();await flush();
+    if(state!=='uploading'){models[0].ready=true;models[0].readyEvent.raise();}
+    if(state==='broken')models[0].errorEvent.raise();
+    scene.finishWatchRig(entry,state!=='cancelled');await scene.warmQueue;
+    assert.equal(entry.pending,false);
+    assert.equal(models[0].readyEvent.listeners.size+models[0].errorEvent.listeners.size,0);
+    if(state==='decoded'){
+      assert.equal(scene.takeWarmAsset('b',{uri:calls[0],scale:1}),models[0]);
+    }else{
+      assert.equal(scene.rigs.size,0);
+      assert.equal(models[0].destroyed,true);
+    }
+  }
+});
+
+test('only a sustained follow can borrow a spare detailed slot on a capable handheld',t=>{
+  const {scene}=watchScene(t),requests=[];
+  const item={...parked('a',130,true),model:{ready:true},modelVariant:'distant'};
+  item.entity.entity_id='a1';
+  scene.assets.get('a').cockpit={};
+  const nav={deviceMemory:8,hardwareConcurrency:8,connection:{effectiveType:'4g'}};
+  Object.assign(scene,{frameItems:[item],performance:{fullRigPixels:1e6,watchedRigPixels:700,modelLoads:1,movingModelLoads:0},
+    requestDetailedModel:(...args)=>requests.push(args)});
+  let now=0;
+  const check=(values=nav)=>scene.prepareTrackedSeat(now+=RIG_REST_MS,values);
+  check();check();scene.cameraFollowing=true;
+  for(const limits of [{deviceMemory:4},{hardwareConcurrency:4},{connection:null},{connection:{effectiveType:'3g'}},
+      {connection:{effectiveType:'4g',type:'cellular'}},{connection:{effectiveType:'4g',saveData:true}}]){
+    check({...nav,...limits});check({...nav,...limits});
+  }
+  check();item.selected=false;check();item.selected=true;check();
+  scene.residentModels.add({modelVariant:'full'});check();scene.residentModels.clear();
+  scene.modelsMoving=true;check();scene.modelsMoving=false;
+  scene.pendingModels=1;check();scene.pendingModels=0;
+  scene.modelsMoving=true;scene.performance.movingModelLoads=1;
+  assert.deepEqual(requests,[]);
+  // A second tap around the end of the previous cover must not trigger
+  // a large extra download. Measure the dwell from the new visible view.
+  scene.viewer.scene.aerodtCovered=true;check();
+  scene.viewer.scene.aerodtCovered=false;check();
+  scene.prepareTrackedSeat(now+449,nav);assert.equal(requests.length,0);
+  scene.prepareTrackedSeat(now+=450,nav);assert.deepEqual(requests,[[item,false,{reserve:true}]]);
+  item.seatWantedUntil=now;now+=60000;check();check();
+  assert.equal(requests.length,1,'leaving a cabin never schedules another download for the same follow');
+});
+
+test('an abandoned follow stops uploading, but the same cabin resumes if the camera returns',t=>{
+  for(const next of ['return','timeout','slot','destination','seat','manual','visible','late']){
+    const {scene}=fixture(t),models=scene.layers.uam.models;
+    const add=ready=>models.add({ready,destroy(){this.destroyed=true;}});
+    const exterior=add(true),cabin=add(false);
+    const item={...parked('a',0,true),model:exterior,modelVariant:'distant',modelHeldUntil:5000,
+      upgrade:{model:next==='late'?null:cabin,staging:true,arrivedAt:1}};
+    item.entity.entity_id='a';
+    scene.performance.maxDetailedModels=1;
+    scene.residentModels.add(item);scene.upgradingModels=new Set([item]);
+    scene.promoteDetailedModels(10);
+    item.lod='hidden';item.selected=false;
+    if(next==='seat')item.seatWantedUntil=5000;
+    if(next==='manual')scene.manualDisplay={id:'a'};
+    if(next==='visible')item.lod='model';
+    if(next==='destination')scene.destinationItems=new Set([item]);
+    scene.promoteDetailedModels(100);
+    if(next==='late'){
+      item.upgrade.model=cabin;item.upgrade.arrivedAt=550;scene.promoteDetailedModels(560);
+    }
+    if(['return','timeout','slot','late'].includes(next)){
+      assert.ok(!models.drawn.has(cabin)&&!cabin.destroyed);
+      assert.equal(scene.preparingModels(),0);
+      assert.equal(scene.detailedSlotCount(),1,'the cache still counts against memory');
+      if(next==='timeout'||next==='slot'){
+        if(next==='slot')assert.ok(scene.claimDetailedSlot(parked('b',90,true),true));
+        else scene.promoteDetailedModels(100+MODEL_PREPARATION_HOLD_MS);
+        assert.ok(cabin.destroyed&&!item.upgrade);
+        assert.ok(models.drawn.has(exterior));
+        continue;
+      }
+      item.selected=true;scene.promoteDetailedModels(600);
+      assert.equal(item.upgrade.arrivedAt,next==='late'?600:501);
+    }
+    assert.equal(scene.preparingModels(),1);
+    assert.ok(models.drawn.has(cabin)&&models.drawn.has(exterior));
+    assert.ok(!cabin.destroyed&&!exterior.destroyed);
+  }
+});
+
+test('a reserved seat stays out of the draw list until requested, and changing the aircraft frees it',t=>{
+  for(const board of [false,true]){
+    const {scene}=fixture(t),models=scene.layers.uam.models;
+    const make=()=>models.add({ready:true,destroy(){this.destroyed=true;}});
+    const exterior=make(),cabin=make(),item={...parked('a',130,true),model:exterior,modelVariant:'distant',
+      upgrade:{model:cabin,reserve:true,texturesReady:true,startedAt:1,arrivedAt:1}};
+    item.entity.entity_id='a1';
+    Object.assign(scene,{cameraFollowing:true,seatCandidate:item,performance:{fullRigPixels:1e6,watchedRigPixels:700},
+      upgradingModels:new Set([item]),applyVisibility(){}});
+    scene.residentModels.add(item);
+    scene.promoteDetailedModels(50);
+    assert.equal(item.model,exterior);assert.ok(!models.drawn.has(cabin)&&!cabin.destroyed);
+    scene.promoteDetailedModels(MODEL_PROGRAMS_TIMEOUT_MS*2);
+    assert.equal(item.model,exterior);assert.ok(!cabin.destroyed);
+    if(board)item.seatWantedUntil=Infinity;else item.selected=false;
+    scene.promoteDetailedModels(MODEL_PROGRAMS_TIMEOUT_MS*3);
+    assert.equal(scene.upgradingModels.size,0);
+    assert.equal(item.model,board?cabin:exterior);
+    assert.ok(models.drawn.has(item.model));assert.ok((board?exterior:cabin).destroyed);
+    scene.releaseModel(item);assert.ok(cabin.destroyed&&exterior.destroyed);
+  }
+});
+
+test('a handheld can return to the same seat without a second transfer or a second pose over the first',t=>{
+  for(const why of ['return','expired','changed','model-off','memory','no-cache','never-boarded','free-slot','dispose']){
+    const {scene}=fixture(t),models=scene.layers.uam.models,stats=[];
+    const make=()=>models.add({ready:true,show:true,destroy(){assert.ok(!this.destroyed);this.destroyed=true;}});
+    const cabin=make(),exterior=make(),gear={},surfaces={},angles=[1,2,3];
+    const drive={detach(){assert.ok(!this.detached);this.detached=true;},resumeAngles(a){this.received=a;}};
+    const item={...parked('a',130,true),model:cabin,modelVariant:'full',modelAttached:true,
+      modelTexturesReady:true,seatWantedUntil:why==='never-boarded'?undefined:0,rotors:drive,gear,gearChecked:true,
+      controlSurfaces:surfaces,upgrade:{model:exterior,exterior:true,texturesReady:true,startedAt:1,arrivedAt:1}};
+    item.entity.entity_id='a1';scene.assets.get('a').cockpit={};
+    Object.assign(scene,{cameraFollowing:true,performance:{fullRigPixels:1e6,watchedRigPixels:700,maxDetailedModels:1,
+      modelCacheSeconds:why==='no-cache'?0:6},upgradingModels:new Set([item]),applyVisibility(){},onModelPrepared:ms=>stats.push(ms)});
+    const nav={deviceMemory:why==='memory'?4:8,hardwareConcurrency:8};
+    scene.residentModels.add(item);
+    scene.promoteDetailedModels(100,nav);
+    assert.equal(item.model,exterior);assert.ok(models.drawn.has(exterior)&&!models.drawn.has(cabin));
+    if(['memory','no-cache','never-boarded'].includes(why)){
+      assert.ok(cabin.destroyed&&drive.detached);assert.equal(scene.detailedSlotCount(),0);continue;
+    }
+    assert.equal(scene.detailedSlotCount(),1);
+    assert.ok(!cabin.destroyed&&!drive.detached);
+    scene.promoteDetailedModels(200,nav);
+    if(why==='return'){
+      item.seatWantedUntil=Infinity;item.rotorAngles=angles;
+      scene.promoteDetailedModels(250,nav);
+      assert.equal(item.model,cabin);assert.equal(item.gear,gear);assert.equal(item.controlSurfaces,surfaces);
+      assert.equal(item.rotors,drive);assert.equal(drive.received,angles);
+      assert.ok(exterior.destroyed&&models.drawn.has(cabin));assert.equal(stats.length,1,'parked time is not load time');
+    }else{
+      if(why==='changed'||why==='free-slot')item.selected=false;
+      if(why==='free-slot')assert.ok(scene.claimDetailedSlot(parked('b',140,true),true));
+      if(why==='model-off')scene.layers.uam.showModels=false;
+      if(why==='dispose')scene.releaseModel(item);
+      scene.promoteDetailedModels(why==='expired'?6100:250,nav);
+      assert.ok(cabin.destroyed&&drive.detached,why);
+    }
+    assert.equal(scene.upgradingModels.size,0);
+    scene.releaseModel(item);assert.ok(cabin.destroyed&&exterior.destroyed&&drive.detached);
+  }
+});
+
+test('no speculative full cabin for a lean, hidden, idle or already prepared fleet',async t=>{
+  const {scene,calls}=watchScene(t);
+  scene.performance.fullRigPixels=1e6;assert.equal(scene.prepareWatchRig(),undefined);
+  scene.performance={};scene.layers.uam.visible=false;assert.equal(scene.prepareWatchRig(),undefined);
+  scene.layers.uam.visible=true;scene.residentModels.add({assetId:'b',modelVariant:'full'});
+  assert.equal(scene.prepareWatchRig(),undefined);
+  scene.residentModels.clear();
+  for(const item of scene.items.values())item.entity.flight_phase='parked';
+  assert.equal(scene.prepareWatchRig(),undefined);await flush();assert.deepEqual(calls,[]);
+});
 
 test('a day prepares the file its map draws: the exterior, on a lean page the compact model, never a cabin rig',async t=>{
   for(const [performance,suffix] of [[{},'light'],[{fullRigPixels:1e6},'fleet']]){

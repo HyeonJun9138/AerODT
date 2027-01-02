@@ -350,6 +350,8 @@ export class GroundDetail {
     this.releaseSampler=reserveSamplers(C,viewer.scene.globe,this.material,1+pictures);
   }
 
+  preloadGrain() {this.surface.grain?.preload();}
+
   // The light of the scene's look (scene_look.js lookParameters): where it comes from and how much
   // of it is direct. Under an overcast the lumps keep their hollows but lose their lit sides, and
   // the water mirrors a grey sky with no glitter.

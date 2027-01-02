@@ -2343,6 +2343,79 @@ test('what a camera leaves behind goes one part at a time, the farthest first, a
   city.layer.destroy();
 });
 
+test('returning during a watch cut keeps the actual facade and deck even when the picture has begun to fade', async t=>{
+  let now=300;
+  t.mock.method(performance,'now',()=>now);
+  const city=await pacedCity([0,.1],{pictures:()=>true});
+  const {layer,camera,entities}=city;
+  camera.positionWC.z=600;
+  city.raise();
+  const parts=()=>['platform','deck'].map(id=>byId(entities,'vertiport:port-0:'+id));
+  const [building,deck]=parts();
+  assert.ok(building&&deck);
+  layer.scene.aerodtCovered=true;
+  camera.positionWC.z=1e6;
+  city.tick();
+  layer.scene.aerodtCovered=false;
+  now+=640;city.tick();
+  assert.equal(layer.decksPending,0,'nothing in range is waiting for an old part to leave');
+  now+=230;camera.positionWC.z=600;city.tick();
+  assert.ok(parts()[0]===building,'the same facade is still attached');
+  assert.ok(parts()[1]===deck,'the same deck is still attached');
+  assert.equal(city.built().length,4);
+  now+=20;camera.positionWC.z=1e6;city.tick();
+  assert.equal(city.built().length,3,'an ordinary move after the return has no remaining hold');
+  layer.destroy();
+});
+
+test('a repeated switch cannot renew the hold, block a nearer deck or survive a full loading screen', async t=>{
+  let now=500;
+  t.mock.method(performance,'now',()=>now);
+  const city=await pacedCity([0,-60],{pictures:()=>true});
+  const {layer,camera}=city;
+  camera.positionWC.z=600;
+  city.raise();
+  assert.deepEqual(city.built(),['0 platform','0 deck']);
+  layer.scene.aerodtCovered=true;
+  camera.positionWC.x=67000;
+  city.tick();now+=100;city.tick();
+  assert.equal(city.built().length,4,'the new destination still comes first');
+  for(let j=0;j<10;j++){now+=100;city.tick();}
+  assert.equal(city.built().length,4);
+  now+=101;city.tick();
+  assert.equal(city.built().length,3,'the first deadline still applies');
+  now+=121;city.tick();
+  assert.deepEqual(city.built(),['-60 platform','-60 deck']);
+  now+=1;city.tick();
+  camera.positionWC.x=127000;
+  now+=100;city.tick();
+  assert.equal(city.built().length,3);
+  layer.covered=true;
+  now+=10;city.tick();
+  assert.deepEqual(city.built(),['0 platform','0 deck']);
+  layer.destroy();
+});
+
+test('a short return cannot pin facades on a small device, an unknown phone or beyond the group budget',async t=>{
+  const memory=Object.getOwnPropertyDescriptor(globalThis,'navigator'),media=globalThis.matchMedia;
+  t.after(()=>{
+    if(memory)Object.defineProperty(globalThis,'navigator',memory);else delete globalThis.navigator;
+    if(media)globalThis.matchMedia=media;else delete globalThis.matchMedia;
+  });
+  for(const [deviceMemory,touch,n,held] of [[4,false,1,false],[undefined,true,1,false],[4,true,1,false],[8,true,2,true],[8,true,3,false]]){
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{deviceMemory}});
+    globalThis.matchMedia=query=>({matches:touch&&query==='(pointer: coarse)'});
+    const city=await pacedCity(Array.from({length:n},(_,i)=>i*.1),{pictures:()=>true});
+    const {layer,camera}=city;
+    camera.positionWC.z=600;
+    city.raise();
+    layer.scene.aerodtCovered=true;
+    camera.positionWC.z=1e6;city.tick();
+    assert.equal(city.built().length,held?2*n:2*n-1);
+    layer.destroy();
+  }
+});
+
 test('a building comes up over a few frames where somebody watches, and is the one that is made at once elsewhere',async()=>{
   const city=await pacedCity([0],{platform:{...layout.platform,height_m:30}}),{layer,sites}=city,id=sites[0].id;
   city.camera.positionWC.z=600;

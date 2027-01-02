@@ -81,6 +81,19 @@ test('what stands on a roof comes last, so that it is drawn for near houses only
   const ring = box(0, 0, 10, 8), inner = drawnIn(ring, .5);
   assert.ok(Math.abs(areaOf(inner) - 63) < .01);
 });
+test('photo coverage includes sample centres on shared edges once and keeps catalogue order', () => {
+  const edge = [0, 0, 4.5, 9.5], touching = [4.5, .5, 6.5, 10], out = [11, 0, 12, 10];
+  const hit = coverOf([edge, out, touching, edge], [0, 0, 10, 10]);
+  assert.deepEqual(hit.inside, [edge, touching, edge]);
+  assert.equal(hit.share, .7);
+  assert.equal(hit.sum, [edge, touching, edge].reduce((total, [w, s, e, n]) =>
+    (total * 31 + Math.round((w + 2*s + 4*e + 8*n) * 1e5)) % 2147483647, 3));
+  assert.deepEqual(hit.holes, Uint8Array.from({length: 100}, (_, k) => k % 10 >= 7 ? 1 : 0));
+  const full = coverOf([[.5, .5, 9.5, 9.5]], [0, 0, 10, 10]);
+  assert.equal(full.share, 1);
+  assert.equal(full.holes, null);
+});
+
 test('a hole the photo city leaves gets its houses, and between its tiles only towers rise', () => {
   const low = Array.from({length: 30}, (_, k) => building(box(22 + 13 * (k % 5), 24 + 12 * Math.floor(k / 5), 9, 8), 7, 2)), list = [...low, building(box(100, 0, 30, 14), 96, 33), building(box(-150, 0, 30, 14), 96, 33)], [w, s] = place([-200, -50]), [e, n] = place([-100, 50]);
   const covered = [[w, s, e, n]], open = new Uint8Array(100), [lon, lat] = place([30, 40]);

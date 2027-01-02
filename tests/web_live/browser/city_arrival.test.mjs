@@ -70,8 +70,152 @@ function city({blocks=6,photos=3,version='1.143.0',metres=1500}={}){
     scene.preUpdate=own;
     return ranks;
   };
-  return {arrival,tileset,blocks:list,pass,ready,shown,unloaded,at:()=>now};
+  return {arrival,tileset,scene,C,blocks:list,pass,ready,shown,unloaded,at:()=>now};
 }
+
+function openingCity(){
+  const {arrival,tileset:t,scene,C,pass}=city();
+  let options,model,destroyed=0;
+  const program={},photo={},prepared=[];
+  C.Pass={CESIUM_3D_TILE:5};
+  C.DrawCommand=class {static shallowClone(cmd){return {...cmd};}};
+  C.Resource=class {constructor(options){this.url=options.url;}};
+  C.Cartesian3=class {
+    static multiplyByScalar(direction,scale,point){point.x=direction.x*scale;return point;}
+    static add(point,origin,result){result.x=point.x+origin.x;return result;}
+  };
+  C.BoundingSphere=class {constructor(center){this.center=center;}};
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(gl,shader){prepared.push(shader);return shader===photo||prepared.length===3;}};
+  C.Matrix4={fromTranslation:p=>p};
+  C.Model={fromB3dm:async cfg=>{
+    options=cfg;
+    return model={ready:true,update(frame){
+      for(const material of [photo,program])frame.commandList.push({pass:5,material,shaderProgram:{},derivedCommands:{}});
+    },destroy:()=>destroyed++,isDestroyed:()=>Boolean(destroyed)};
+  }};
+  scene.primitives={add:m=>m,remove:m=>m.destroy()};
+  scene.updateDerivedCommands=draw=>{draw.derivedCommands.logDepth={command:{shaderProgram:draw.material}};};
+  scene.context._gl={getExtension:()=>({})};
+  Object.assign(t,{root:{content:{tileset:t}},clippingPlanes:{owner:t},clippingPolygons:{owner:t,extentsCount:7},
+    imageBasedLighting:{},boundingSphere:{center:[1,2,3]},show:false});
+  const original={};
+  const camera={positionWC:{x:41},directionWC:{x:1}};
+  const tick=(pick=false,trial=false)=>{
+    const frame={camera,passes:{render:true,pick},frameNumber:10,useLogDepth:true,commandList:[original]};
+    model.update(frame);
+    assert.equal(frame.commandList.length,trial?2:1);
+    assert.equal(frame.commandList[0],original);
+    if(trial){
+      const draw=frame.commandList[1];
+      assert.equal(draw.material,photo);
+      assert.equal(draw.boundingVolume.center.x,61);
+      assert.equal(draw.cull||draw.occlude||draw.castShadows||draw.receiveShadows,false);
+      assert.equal(camera.positionWC.x,41);
+    }
+  };
+  return {arrival,t,pass,scene,C,program,photo,prepared,tick,options:()=>options,destroyed:()=>destroyed};
+}
+
+test('one in-memory block prepares both live log-depth materials with a single invisible photo draw',async()=>{
+  const {t,scene,C,arrival,pass,tick,program,photo,prepared,options,destroyed}=openingCity();
+  scene.aerodtCovered=true;
+  arrival.prepareBlocks(C,scene);
+  arrival.prepareBlocks(C,scene);
+  await Promise.resolve();
+  const entry=options(),tile=new DataView(entry.arrayBuffer);
+  assert.equal(tile.getUint32(0,true),0x6d643362);
+  const glb=new Uint8Array(entry.arrayBuffer,28+tile.getUint32(12,true)+tile.getUint32(20,true));
+  assert.match(entry.resource.url,/^data:/);
+  assert.equal(entry.content,t.root.content);
+  assert.equal(entry.customShader,t.customShader);
+  assert.equal(entry.clippingPolygons,t.clippingPolygons);
+  assert.equal(entry.imageBasedLighting,t.imageBasedLighting);
+  const view=new DataView(glb.buffer,glb.byteOffset,glb.byteLength);
+  assert.equal(view.getUint32(0,true),0x46546c67);
+  assert.ok(glb.length-view.getUint32(8,true)<8&&glb.length>=view.getUint32(8,true));
+  const doc=JSON.parse(new TextDecoder().decode(glb.subarray(20,20+view.getUint32(12,true))));
+  assert.deepEqual(doc.meshes[0].primitives[1].attributes,{POSITION:1,COLOR_0:2,TEXCOORD_0:3});
+  assert.deepEqual(doc.meshes[0].primitives[0].attributes,{POSITION:1,TEXCOORD_0:3,_BATCHID:4});
+  assert.match(doc.images[0].uri,/^data:image/);
+  assert.deepEqual([...new Uint16Array(glb.buffer,glb.byteOffset+28+view.getUint32(12,true),3)],[0,0,0]);
+  assert.ok(doc.accessors[1].extensions.WEB3D_quantized_attributes);
+  tick(true);assert.equal(prepared.length,0);
+  tick(false,true);assert.ok(arrival.preparingBlocks);
+  tick();tick();assert.equal(arrival.preparingBlocks,false);
+  assert.equal(prepared.length,3);assert.equal(prepared[0],photo);assert.ok(prepared.slice(1).every(shader=>shader===program));
+  pass(20000);assert.equal(destroyed(),0);
+  t.show=true;pass();assert.equal(destroyed(),0);
+  pass(2300);assert.equal(destroyed(),1);
+  arrival.destroy();assert.equal(destroyed(),1);
+});
+
+test('an uncovered map or a visible tileset cannot draw the material sample',async()=>{
+  for(const covered of [false,true]){
+    const {arrival,scene,t,C,tick}=openingCity();
+    arrival.prepareBlocks(C,scene);
+    await Promise.resolve();
+    scene.aerodtCovered=covered;
+    t.show=covered;
+    tick();tick();
+    assert.equal(arrival.preparingBlocks,false);
+    arrival.destroy();
+  }
+});
+
+test('a delayed photo shader cannot trial-draw again behind a later live cut',async()=>{
+  for(const after of ['uncover','entered','waiting']){
+    const {arrival,scene,t,C,tick,pass}=openingCity();
+    scene.aerodtCovered=true;
+    let ready=false;
+    const budgets=[];
+    C.DrawCommand.prototype.aerodtParallelCompile={warm(gl,program,frame,budget){budgets.push(budget);return ready;}};
+    arrival.prepareBlocks(C,scene);
+    if(after==='waiting')arrival.endBlockTrial();
+    await Promise.resolve();
+    if(after==='entered'){t.show=true;pass();t.show=false;}
+    if(after==='uncover')scene.aerodtCovered=false;
+    tick();
+    assert.ok(arrival.preparingBlocks);
+    scene.aerodtCovered=true;
+    ready=true;tick();
+    assert.equal(arrival.preparingBlocks,false);
+    assert.deepEqual(budgets,[0,0,0,0]);
+    arrival.destroy();
+  }
+});
+
+test('a synchronous optional block failure does not prevent the normal tileset from opening',()=>{
+  const {arrival,scene,C,pass,t}=openingCity();
+  C.Model.fromB3dm=()=>{throw new Error('unsupported sample');};
+  arrival.prepareBlocks(C,scene);pass();
+  assert.equal(arrival.preparingBlocks,false);
+  assert.equal(arrival.wallSample,null);
+  assert.equal(t.clippingPlanes.owner===t,true);
+  arrival.destroy();
+});
+
+test('a failed, late or obsolete block primer releases only its own model',async()=>{
+  for(const action of ['late','new outlines','timeout','driver']){
+    const {arrival,t,scene,C,pass,tick,destroyed}=openingCity();
+    arrival.prepareBlocks(C,scene);
+    if(action==='late')arrival.destroy();
+    await Promise.resolve();
+    if(action==='new outlines'){t.clippingPolygons.extentsCount++;tick();pass();}
+    if(action==='timeout')pass(15010);
+    if(action==='driver'){scene.updateDerivedCommands=()=>{throw new Error('unsupported');};tick();pass();}
+    assert.equal(destroyed(),1,action);
+    assert.ok(t.customShader);assert.equal(t.clippingPlanes.owner===t,true);
+    arrival.finishBlocks();assert.equal(destroyed(),1);
+  }
+});
+
+test('city primer needs the real clipping owner, parallel linking and a distant map',()=>{
+  const {arrival,t,scene,C,options}=openingCity(),gl=scene.context._gl;
+  scene.context._gl=null;arrival.prepareBlocks(C,scene);
+  scene.context._gl=gl;t.show=true;arrival.prepareBlocks(C,scene);
+  t.show=false;t.clippingPolygons.owner=undefined;arrival.prepareBlocks(C,scene);
+  assert.equal(options(),undefined);
+});
 
 test('an empty view asks for its stand-ins first, two at a time and nearest first, ahead of the ground',()=>{
   const {tileset,blocks,pass,ready}=city(),order=[];

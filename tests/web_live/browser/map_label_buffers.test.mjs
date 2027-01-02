@@ -1,6 +1,79 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {keepUsage, mapLabelBuffers} from '../../../visualization/web/map_label_buffers.js';
+import {RouteLayer} from '../../../visualization/web/route_layer.js';
+
+test('a watch opening prepares the actual pad roles and altitude row omitted from the brief name',()=>{
+  const {viewer,clustering}=setup();
+  let slot;
+  Object.assign(clustering,{_labelCollection:labels(),getLabel:()=>slot={},removeLabel:()=>{slot=null;}});
+  viewer.scene={frameState:{frameNumber:1},aerodtCovered:true};
+  viewer.camera={positionWC:{x:0,y:0,z:0}};
+  const buffers=mapLabelBuffers({...engine,createGuid:()=>1,VerticalOrigin:{BOTTOM:1}},viewer);
+  const route=Object.assign(Object.create(RouteLayer.prototype),{
+    visible:true,labelsVisible:true,labelScale:1,segments:{C:'blue'},phaseCodes:false,
+    markers:new Map([[1,{pad:'F1',role:'takeoff',arrival:{}}],[2,{texts:{brief:'여의도',full:'여의도\n1,000 ft (305 m) AGL'}}]]),
+    waitingLabels:new Map([[{label:{text:'여의도'}},{}]]),
+  });
+  buffers.sync();
+  buffers.prepareRoute(route,false);
+  const letters=new Set();
+  for(let i=0;i<10;i++){
+    viewer.scene.frameState.frameNumber++;
+    buffers.sync();
+    if(!slot)break;
+    assert.equal(slot.show,false);
+    assert.ok(slot.text.length<=9);
+    for(const ch of slot.text)letters.add(ch);
+  }
+  assert.equal(slot,null);
+  assert.deepEqual(letters,new Set('F1 이륙착\n1,000 ft (305 m) AGLC여의도'));
+  assert.equal(route.waitingLabels.size,1);
+  buffers.release();
+});
+
+test('a second opening update waits for the atlas to read the first pad and altitude letters',()=>{
+  const {viewer,clustering}=setup();
+  let slot;
+  Object.assign(clustering,{_labelCollection:labels(),getLabel:()=>slot={},removeLabel:()=>{slot=null;}});
+  viewer.scene={frameState:{frameNumber:1},aerodtCovered:true};
+  viewer.camera={positionWC:{x:0,y:0,z:0}};
+  const buffers=mapLabelBuffers({...engine,createGuid:()=>1,VerticalOrigin:{BOTTOM:1}},viewer);
+  const route={visible:true,labelsVisible:true,labelFont:()=>'',waitingLabels:new Map([[{label:{text:'여의도'}},{}]]),
+    *approachLabels(){yield '\n1,0 ft(35m)AGL';}};
+  const tick=()=>{viewer.scene.frameState.frameNumber++;buffers.sync();};
+  buffers.sync();
+  buffers.prepareRoute(route,false);
+  tick();
+  assert.equal(slot.text,'\n1,0 ft(3');
+  slot._rebindAllGlyphs=true;
+  tick();
+  assert.equal(slot.text,'\n1,0 ft(3','the cluster has not drawn yet');
+  slot._rebindAllGlyphs=false;
+  tick();
+  assert.equal(slot.text,'5m)AGL여의도');
+  slot._rebindAllGlyphs=true;
+  tick();
+  assert.ok(slot);
+  tick();
+  assert.equal(slot,null,'a hidden collection cannot keep the temporary label alive');
+  buffers.release();
+});
+
+test('covered regional overview measures nearby lettering before the first city in file order',()=>{
+  let slot;
+  const clustering={_labelCollection:{},getLabel:()=>slot={},removeLabel:()=>{slot=null;}};
+  const viewer={scene:{frameState:{frameNumber:2},aerodtCovered:true},camera:{positionWC:{x:99,y:0,z:0}},
+    dataSourceDisplay:{defaultDataSource:{clustering}}};
+  const buffers=mapLabelBuffers({VERSION:'1.143.0',createGuid:()=>1,VerticalOrigin:{BOTTOM:1}},viewer);
+  const name=(text,x)=>[{label:{text}}, {point:{x,y:0,z:0}}];
+  const waitingLabels=new Map([name('울산북구',-1),name('여의도',101),name('용산',96)]);
+  const route={visible:true,labelsVisible:true,labelFont:()=>'',waitingLabels};
+  buffers.sync();buffers.prepareRoute(route,true);buffers.sync();
+  assert.equal(slot.text,'여의도용산울북구');
+  assert.equal(slot.show,false);assert.equal(waitingLabels.size,3);
+  buffers.release();assert.equal(slot,null);
+});
 
 const engine = {VERSION: '1.143.0'};
 class Batch {

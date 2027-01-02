@@ -221,13 +221,21 @@ export class CockpitFascia {
     for(const {word,a,b,width,height} of this.legends)
       this.place(word,{a:a+k*(up-a),b:b+k*(z-b),width,height});
   }
+  // Build the physical controls without mounting a panel, lighting it or binding a seat.
+  prepare(){
+    if(this.panels)return this.panels;
+    this.build();
+    this.panels=[this.root,this.standby,this.clockGlass,this.lights,this.demister];
+    for(const node of this.panels)node.hidden=true;
+    return this.panels;
+  }
   mount(profile){
     if(this.active&&this.profile===profile)return;
     this.hide();
     this.profile=profile;
     const standby=profile?.cockpit_module?.standby_display;
     if(!standby||!profile.cockpit_module.version?.startsWith('kp2a_'))return;
-    if(!this.root)this.build();
+    this.prepare();
     const version=profile.cockpit_module.version;
     for(const item of panelKeys(version))this.place(this.keys[item.id],item);
     const windows=selectorWindows(version).length>0;

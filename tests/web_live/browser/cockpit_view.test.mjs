@@ -160,7 +160,35 @@ test('dock playback delegates only enabled buttons and does not create a second 
  v.camera.active=false;v.playbackAction('toggle');assert.equal(clicks,1);
 });
 
-test('entering hides the instrument screens until the first projection places them on the glass',()=>{
+test('monitored cockpit starts its fade over the cut and lays out MFDs from the next live camera',()=>{
+ const {v,g}=fixture(),pfd={style:{}},nav={style:{}};
+ v.panel.screens={pfd,nav};
+ v.enter();v.scale=1;
+ g.watchActive=true;
+ v.seatHandoff={id:'pilot',committed:true};
+ let requests=0,reads=0;
+ class Point{constructor(x,y,z){Object.assign(this,{x,y,z});}static subtract(p){return p;}static dot(){return 10;}static cross(p){return p;}}
+ g.C={Cartesian3:Point,Matrix4:{multiplyByPoint:(_m,p)=>p},
+  SceneTransforms:{worldToWindowCoordinates:(_s,p)=>({x:p.x,y:p.y})}};
+ g.viewer={scene:{requestRender(){requests++;}},camera:{positionWC:{},directionWC:{},frustum:{near:.02}},
+  canvas:{getBoundingClientRect(){reads++;return {left:12,top:0};}}};
+ v.profile.screens=[{id:'pfd'},{id:'nav',center:[1,0,0],width:1,height:1}];
+ v.screenCorners=()=>Array(4).fill([5,0,0]);
+ v.screenTransform=points=>[points[0][0]];
+ v.project(1000);v.presentSeat();
+ assert.equal(reads,0);assert.ok(requests);
+ assert.ok(pfd.hidden&&nav.hidden);assert.equal(v.revealStart,1000);
+ v.screenCorners=()=>Array(4).fill([9,0,0]);
+ v.project(1033);
+ assert.equal(pfd.style.transform,'matrix3d(21)');
+ assert.equal(pfd.inert,true);
+ v.project(1300);
+ assert.equal(pfd.style.opacity,'0.5');assert.equal(nav.style.opacity,'0.5');
+ v.project(1600);assert.equal(pfd.inert,false);
+ v.exit();assert.ok(pfd.hidden&&nav.hidden);
+});
+
+function projectedDisplay(){
  class V {constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}
   static subtract(a,b){return new V(a.x-b.x,a.y-b.y,a.z-b.z);}
   static dot(a,b){return a.x*b.x+a.y*b.y+a.z*b.z;}
@@ -175,6 +203,29 @@ test('entering hides the instrument screens until the first projection places th
  v.profile.screens=[{id:'pfd',center:[2,0,0],width:1,height:1}];
  g.C={Cartesian3:V,Matrix4:{multiplyByPoint:(_m,p)=>p},SceneTransforms:{worldToWindowCoordinates:(_s,p)=>({x:200-p.y*100/p.x,y:100-p.z*100/p.x})}};
  g.viewer={scene:{},camera:{positionWC:new V(),directionWC:new V(1,0,0),frustum:{near:.02}},canvas:{getBoundingClientRect:()=>({left:0,top:0})}};
+ return {v,g,node};
+}
+
+test('a pilot request behind a held map never projects displays on that still, including a quick cancellation',()=>{
+ for(const cancel of [true,false]){
+  const {v,g,node:pfd}=projectedDisplay();
+  g.watchActive=true;g.heldPicture={watch:'watch-aircraft'};
+  v.seatHandoff={id:'pilot',committed:true};
+  let reads=0;
+  g.viewer.canvas.getBoundingClientRect=()=>{reads++;return {left:0,top:0};};
+  v.project(1000);v.presentSeat();v.project(1033);v.project(1066);
+  assert.equal(reads,0);assert.equal(v.revealStart,null);
+  assert.equal(pfd.hidden,true);
+  if(cancel)v.exit();
+  g.heldPicture=null;v.project(1100);
+  assert.equal(reads,cancel?0:1);
+  assert.equal(pfd.hidden,cancel);
+  if(!cancel){v.project(1700);assert.equal(pfd.style.opacity,'1');}
+ }
+});
+
+test('entering hides the instrument screens until the first projection places them on the glass',()=>{
+ const {v,node}=projectedDisplay();
  v.project(1000);
  assert.equal(node.hidden,false,'the projection is what shows them');
  assert.equal(node.style.opacity,'0','no opaque first frame at the projected position');

@@ -72,26 +72,38 @@ export function aircraftState(day,row){
     fato:outbound?f.departure_fato:inbound&&!parked?f.arrival_fato:null,stand:inbound?f.stand:outbound?f.departure_stand:null};
 }
 
-function displayEntity(C,craft,time){
+function displayEntity(C,day,row,time,scratch){
+  const craft=aircraftState(day,row);
   const {latitude,longitude,altitude_m:altitude=0}=craft;
-  const position=C.Cartesian3.fromDegrees(longitude,latitude,altitude);
+  const position=scratch.position=C.Cartesian3.fromDegrees(longitude,latitude,altitude,undefined,scratch.position);
   const heading=craft.heading_deg??craft.heading??0;
   const yaw=C.Math.toRadians(heading);
   const speed=craft.speed_mps??0;
   const [north,east,down]=craft.velocity_ned_mps??[speed*Math.cos(yaw),speed*Math.sin(yaw),-(craft.climb_mps??0)];
-  const velocity=C.Matrix4.multiplyByPointAsVector(C.Transforms.eastNorthUpToFixedFrame(position),
-    new C.Cartesian3(east,north,-down),new C.Cartesian3());
+  scratch.frame=C.Transforms.eastNorthUpToFixedFrame(position,undefined,scratch.frame);
+  const local=scratch.local;
+  local.x=east;local.y=north;local.z=-down;
+  const velocity=C.Matrix4.multiplyByPointAsVector(scratch.frame,local,scratch.velocity);
   return {
     ...craft,
-    entity_id:'integrated:'+craft.id,
+    entity_id:'scenario:'+craft.id,
     name:craft.flight_id?craft.id+', '+craft.flight_id:craft.id,
     kind:'uam',source:'scenario',provenance:'simulation',
     state_time:time,observation_time:time,
     position_ecef_m:[position.x,position.y,position.z],
     velocity_ecef_mps:[velocity.x,velocity.y,velocity.z],
     latitude_deg:latitude,longitude_deg:longitude,altitude_m:altitude,
-    heading_deg:heading,orientation_source:craft.airborne?'attitude':'ground_track',
+    heading_deg:heading,orientation_source:craft.airborne&&Number.isFinite(craft.pitch_deg)&&Number.isFinite(craft.roll_deg)
+      ?'attitude':'ground_track',
     flight_phase:craft.phase,visual_asset_id:craft.asset_id,
+    variant_id:flownAs(row.flight),continuity_id:row.flight.id,monitor_replay:true,
+    received_time:time,visual_match:'representative',
+    motion_estimated:craft.airborne?!(Number.isFinite(craft.rotor_radps)&&Number.isFinite(craft.tilt_deg)):
+      row.phase!=='parked'&&!row.pose,
+    tilt_visual_deg:craft.tilt_deg??stageTilt(row,time),
+    carrier_visual:row.ground&&!row.pose?transferVisual(row,time):undefined,
+    charging_connection:chargingAt(craft),
+    derivation:'simulated',quality:'nominal',model_id:'asset_states'
   };
 }
 
@@ -104,19 +116,10 @@ function chargingAt({phase,stand,vertiport,charge_state:state}){
 }
 
 export function watchSnapshot(C,day,traffic,time,speed,epoch,sequence){
-  const entities=traffic.map(row=>{
-    const state=aircraftState(day,row);
-    const entity=displayEntity(C,state,time);
-    return {...entity,entity_id:'scenario:'+state.id,variant_id:flownAs(row.flight),continuity_id:row.flight.id,monitor_replay:true,
-      received_time:time,orientation_source:state.airborne&&Number.isFinite(state.pitch_deg)&&Number.isFinite(state.roll_deg)
-        ?'attitude':'ground_track',visual_match:'representative',
-      motion_estimated:state.airborne?!(Number.isFinite(state.rotor_radps)&&Number.isFinite(state.tilt_deg)):
-        row.phase!=='parked'&&!row.pose,
-      tilt_visual_deg:state.tilt_deg??stageTilt(row,time),
-      carrier_visual:row.ground&&!row.pose?transferVisual(row,time):undefined,
-      charging_connection:chargingAt(state),
-      derivation:'simulated',quality:'nominal',model_id:'asset_states'};
-  });
+  // Only the temporary Cesium coordinates are reused. Each published entity,
+  // its ECEF arrays and the input flight records stay independent.
+  const scratch=traffic.length?{local:new C.Cartesian3(),velocity:new C.Cartesian3()}:null;
+  const entities=traffic.map(row=>displayEntity(C,day,row,time,scratch));
   return {epoch,sequence,state_time:time,clock_rate:speed,entities};
 }
 

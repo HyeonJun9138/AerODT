@@ -9,6 +9,7 @@ import {siteFrame} from './skyline_mesh.js';
 import {DETAIL_MAP_SIZE,DETAIL_MAP_URL} from './detail_map.js';
 import {standsAt} from './wood_stands.js';
 import {GROUND_GRIDS} from './ground_grids.js';
+import {readPlantCells} from './grove_atlas.js';
 
 const SIZE=256,CELL=180/16384,GRID=65,BYTES=GRID*GRID*8;
 let setup=null,canvas=null,brush=null,small=null,smallBrush=null;
@@ -204,6 +205,13 @@ async function plant({id,x,y,detail,soon,first}){
     [centre.buffer,plants.buffer,pieces.buffer,picture.buffer]);
 }
 onmessage=({data})=>{
+  if(data.readCells){
+    const {ticket,kit,blob,limit}=data.readCells;
+    // An unreadable margin costs only transparent fragments. Keep the
+    // full original cell and let the worker continue planting.
+    readPlantCells(kit,blob,limit).then(cells=>postMessage({cellTicket:ticket,cells})).catch(()=>{});
+    return;
+  }
   if(data.leave){under.get(data.leave)?.abort();return;}
   if(data.setup){
     const {setup:s}=data;

@@ -43,6 +43,16 @@ const world = (options = {}, at = {}) => {
 };
 const HOLDS = ['traffic', 'skyline', 'infill', 'groves', 'places', 'buses'];
 
+test('opening prepares tree and river draws without requesting desktop images on a small budget', () => {
+  for(const handheld of [false,true])for(const preload of [false,true]){
+    const logs=[], shade={};
+    const world={handheld, groves:{prepareOverview(s){assert.equal(s,shade);logs.push('tree');}, preloadAtlas(){logs.push('atlas');}},
+      buses:{prepareOverview(){logs.push('river');}}, water:{surface:{preloadGrain(){logs.push('grain');}}}};
+    WorldLayers.prototype.prepareOverview.call(world,shade,preload);
+    assert.deepEqual(logs,['tree','river',...(preload?['atlas']:[]),...(preload&&!handheld?['grain']:[])]);
+  }
+});
+
 test('a scene has the layers of its role and names every one of them', () => {
   for (const [role, names] of Object.entries(ROLES)) {
     const {world: one, made} = world({role});

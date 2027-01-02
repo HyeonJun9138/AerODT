@@ -766,6 +766,42 @@ test('overview delays glyph layout only, honors quiet mode and prepares unchange
  layer.clear();eye.y=60000;layer.prepareLabels();
  assert.equal(remote.label.show,false);
 });
+test('a low view prepares only the text due at its actual reading distance and leaves the route intact',()=>{
+ const scene={primitives:new Primitives(),camera:{positionWC:{x:0,y:0,z:0},positionCartographic:{height:100}}};
+ const layer=new RouteLayer(C,{entities:new Entities(),scene,camera:scene.camera},{fadeIn:true});
+ const put=(x,far)=>layer.add({...layer.label({x,y:0,z:0},String(x),{far}),point:{pixelSize:3}});
+ // Waypoints reach 3300 m here. A link's reach is only 18/25 of that.
+ const lead=put(4299,25000),later=put(4301,25000),link=put(4000,18000),last=put(26001,25000);
+ assert.ok(lead.label.show&&!later.label.show&&!link.label.show&&!last.label.show);
+ assert.equal(link.point.pixelSize,3);assert.ok(link.show);
+ layer.prepareOpeningLabels({inReach:true});
+ assert.equal(layer.openingLabels,0);
+ layer.prepareLabels();
+ assert.equal(layer.waitingLabels.size,3);
+ // Vertical travel changes the reach faster than the eye moves.
+ scene.camera.positionCartographic.height=101;
+ layer.prepareLabels();assert.ok(later.label.show&&!link.label.show);
+ scene.camera.positionCartographic.height=5000;
+ layer.prepareLabels();assert.ok(link.label.show&&!last.label.show);
+ assert.equal(link.label.distanceDisplayCondition.far,18000);
+ scene.camera.positionWC.x=2;layer.prepareLabels();assert.ok(last.label.show);
+ assert.equal(layer.waitingLabels.size,0);
+});
+test('a change of ground with a still camera, and leaving 3D, both wake the remaining name queue',()=>{
+ const mode={SCENE3D:3,SCENE2D:2};
+ const camera={positionWC:{x:0,y:0,z:0},positionCartographic:{height:500}};
+ const globe={tilesLoaded:false,getHeight(){return this.tilesLoaded?0:500;}};
+ const scene={mode:3,primitives:new Primitives(),camera,globe};
+ const layer=new RouteLayer({...C,SceneMode:mode},{entities:new Entities(),scene,camera},{fadeIn:true});
+ const put=x=>layer.add(layer.label({x,y:0,z:0},String(x),{far:25000}));
+ const close=put(6000),far=put(9000);
+ layer.prepareLabels();assert.ok(!close.label.show&&!far.label.show);
+ globe.tilesLoaded=true;
+ layer.prepareLabels();assert.ok(close.label.show&&!far.label.show);
+ scene.mode=2;
+ layer.prepareLabels();assert.ok(far.label.show);
+});
+
 test('large route label arrivals spread glyph work across frames and start at the camera',()=>{
  const {layer,scene}=setup(),eye={x:0,y:0,z:120000};scene.camera={positionWC:eye};
  const names=Array.from({length:96},(_,i)=>layer.add(layer.label({x:95-i,y:0,z:0},'A'+i,{far:18000})));

@@ -5,6 +5,7 @@
 //
 // Seasons come from season_palette.js, the same colours the ground uses for the woods behind the last tree.
 import {CHUNKS,PIECE,ROW,pixelMetres,placePixel} from './grove_planting.js';
+import {cellBounds as atlasBounds,readPlantCells} from './grove_atlas.js';
 import {KINDS,plantReach,PICTURE_VERTEX,PICTURE_FRAGMENT,MESH_VERTEX,MESH_FRAGMENT,PATCH_VERTEX,PATCH_FRAGMENT,CAP_VERTEX,CAP_FRAGMENT} from './groves_shader.js';
 import {LEAF_SHARE,SEASON_PALETTE} from './season_palette.js';
 import {preparePacking,squeeze} from './texture_squeeze.js';
@@ -62,23 +63,7 @@ export function seasonLook(season,kinds){
   return {tints,others};
 }
 
-// How much of its cell in the sheet each kind fills at each elevation, whatever its look and the side it is seen from:
-// [share from side to side, lower end, upper end], the ends from -1 to 1. Most trees are narrower than they are high,
-// from above they are low, and every pixel of an empty margin would be asked for its colour.
-// picture: {data,width} of the sheet, made smaller by whole cells.
-export function cellBounds({data,width},kit){
-  const cell=kit.cell_px*width/kit.size[0],rows=Math.floor(kit.size[1]/kit.cell_px),around=kit.azimuths*cell;
-  return kit.plants.slice(0,KINDS).flatMap(plant=>kit.elevations.map((_,level)=>{
-    let most=0,first=cell,last=-1;
-    for(const look of Object.values(plant.looks)){
-      const row=look.row+level,left=Math.floor(row/rows)*around,top=row%rows*cell;
-      for(let y=0;y<cell;y++)for(let x=0;x<around;x++)
-        if(data[4*((top+y)*width+left+x)+3]>2){most=Math.max(most,Math.abs(x%cell+.5-cell/2)+.5);first=Math.min(first,y);last=Math.max(last,y);}
-    }
-    // The smaller levels of the sheet spread it a little.
-    return most?[Math.min(1,(2*most+1)/cell),Math.max(-1,1-2*(last+2)/cell),Math.min(1,1-2*(first-1)/cell)]:[1,-1,1];
-  }));
-}
+export const cellBounds=(image,kit)=>atlasBounds(image,kit,KINDS);
 // How much snow the crowns carry for how hard it falls (precipitation.snow, 0 to 1): a dust in a flurry, one under the
 // weather as it is, up to two in a heavy fall, when it lies on what leans as well.
 const between=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
@@ -181,12 +166,16 @@ export class Groves{
   }
 
   // ---- the kit --------------------------------------------------------------------------------------------
-  // Prepare the two distant sheets only. Even packed, their mip chains
-  // take about 22 MiB. Meshes and planting still wait for a real descent.
-  preloadAtlas(network=globalThis.navigator?.connection){
+  // Desktop prepares the packed sheets (~22 MiB). A roomy phone on a
+  // fast connection can use its normal half-size sheets (~13.3 MiB
+  // with mipmaps) without asking for the near meshes or desktop textures.
+  preloadAtlas(network=globalThis.navigator?.connection,memory=globalThis.navigator?.deviceMemory){
     const {context,aerodtCovered}=this.scene;
-    if(!aerodtCovered||this.kitAsked||this.closed||this.off||this.handheld||this.grade==='low'||
-       !context.webgl2||!context.s3tc||network?.saveData||/2g|3g/.test(network?.effectiveType)||!this.ground())return;
+    if(!aerodtCovered||this.kitAsked||this.closed||this.off||this.grade==='low'||
+       !context.webgl2||network?.saveData||/2g|3g/.test(network?.effectiveType)||!this.ground())return;
+    if(this.handheld){
+      if(!(memory>=8)||network?.effectiveType!=='4g'||network.type==='cellular'||globalThis.aerodtSoftware)return;
+    }else if(!context.s3tc)return;
     void this.loadKit({preload:true});
   }
   async loadKit({preload=false}={}){
@@ -215,6 +204,7 @@ export class Groves{
       this.leaf=new C.Cartesian3(...ref.map(linear));
       [this.color,this.normal]=pictures;
       this.kit=kit;
+      if(preload&&!this.handheld&&this.scene.aerodtCovered)this.requestMeshes(true);
       this.scene.requestRender();
     }catch(error){
       if(preload){this.kitAsked=false;return;}
@@ -255,6 +245,10 @@ export class Groves{
     let complete=false;
     try{
       for(const [k,source] of sources.entries()){
+        // Decode both in parallel, but don't upload two mip chains back to back
+        // in a visible phone frame. No dependency on a running render loop.
+        if(k&&!pack&&!this.scene.aerodtCovered&&source.width>=512&&!stopped())
+          await new Promise(resolve=>setTimeout(resolve,34));
         if(stopped())return null;
         const plain=new C.Texture({context,source,flipY:false,preMultiplyAlpha:false,skipColorSpaceConversion:true,
           sampler:new C.Sampler({wrapS:wrap,wrapT:wrap,minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
@@ -274,30 +268,47 @@ export class Groves{
   }
   // Cards as wide and as high as their trees, from a small copy of the sheet; until then as wide as its cells.
   async measure(kit,blob){
-    const [width,height]=kit.size.map(v=>v*32/kit.cell_px);
-    const small=await createImageBitmap(blob,{resizeWidth:width,resizeHeight:height,resizeQuality:'medium',colorSpaceConversion:'none'});
-    try{
-      if(this.closed)return;
-      const pen=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
-      pen.drawImage(small,0,0);
-      cellBounds(pen.getImageData(0,0,width,height),kit).forEach((ends,i)=>this.C.Cartesian3.fromElements(...ends,this.cells[i]));
-    }finally{small.close();}
+    if(this.closed||this.off)return;
+    const ticket=this.cellTicket=(this.cellTicket??0)+1;
+    // During a live approach the planting workers already exist. Share
+    // the immutable Blob and return just the bounds per species and elevation. Do not start a
+    // pool on the overview for a single optional read behind the cover.
+    const worker=this.workers?.[0];
+    if(worker){
+      try{worker.postMessage({readCells:{ticket,kit,blob,limit:KINDS}});return;}
+      catch{/* Some WebViews cannot clone this image. Use the local path. */}
+    }
+    this.setCells(ticket,await readPlantCells(kit,blob,KINDS,this));
   }
-  // Four megabytes that only an eye among the trees has any use of: they are fetched once it comes down towards them, and
-  // are there long before the first of them could be drawn (`mid` metres from the eye).
+  setCells(ticket,cells){
+    if(this.closed||this.off||ticket!==this.cellTicket)return;
+    cells.forEach((ends,i)=>this.C.Cartesian3.fromElements(...ends,this.cells[i]));
+    this.scene.requestRender();
+  }
+  // Packing involves a GPU readback even after its fence is signalled. A
+  // covered, capable watch can do this before the first aircraft selection.
+  // Share the same request with a descent during startup.
+  requestMeshes(preload=false){
+    if(this.closed||this.meshesAsked||!this.kit?.meshes)return;
+    this.meshesAsked=true;
+    this.loadMeshes(this.kit,preload).catch(error=>{
+      if(preload){this.meshesAsked=false;return;}
+      console.warn('Tree meshes unavailable',error);
+    });
+  }
   nearGround(camera){
     if(this.meshesAsked||!this.kit?.meshes)return;
     const place=camera.positionCartographic,floor=this.scene.globe?.getHeight?.(place)??0;
     if(!(place.height-floor<MESH_HEIGHT))return;
-    this.meshesAsked=true;
-    this.loadMeshes(this.kit).catch(error=>console.warn('Tree meshes unavailable',error));
+    this.requestMeshes();
   }
   // The two mesh levels. Every plant's own index range starts at its first vertex: joined into one list.
-  async loadMeshes(kit){
+  async loadMeshes(kit,preload=false){
     const read=async name=>{const r=await fetch(this.kitRoot+name,{priority:'low'});if(!r.ok)throw Error('No '+name);return r;};   // the city's photographs first
     // A phone draws all its near trees with the plainer shapes: the finer ones are three megabytes.
     const levels=await Promise.all((this.handheld?['mid']:['near','mid']).map(async name=>{
       const m=kit.meshes[name],bytes=await(await read(m.file)).arrayBuffer();
+      if(this.closed)return;
       const vertices=new Uint8Array(bytes,0,m.vertices*m.stride),own=new Uint16Array(bytes,m.index_offset,m.indices),index=new Uint32Array(m.indices);
       const ranges=new Array(3*KINDS).fill(null);
       this.kinds.forEach((k,i)=>LOOKS.forEach((look,b)=>{
@@ -309,7 +320,7 @@ export class Groves{
       return {vertices,index,ranges,stride:m.stride};
     }));
     if(this.closed)return;
-    const textures=await this.sheets(kit,'foliage_color','foliage_normal','foliage_size');
+    const textures=await this.sheets(kit,'foliage_color','foliage_normal','foliage_size',preload);
     if(!textures)return;
     if(levels.length<2)levels.unshift({ranges:levels[0].ranges.map(()=>null)});
     this.meshes={levels,textures,commands:new Map(),arrays:null};
@@ -401,6 +412,7 @@ export class Groves{
     this.placeCover(eye);
   }
   receive(data){
+    if(data.cellTicket!==undefined){this.setCells(data.cellTicket,data.cells);return;}
     const job=this.jobs.get(data.id);
     this.jobs.delete(data.id);
     if(!job||this.closed)return;
@@ -644,19 +656,33 @@ export class Groves{
   // is 0, so even the first quad exits PICTURE_VERTEX outside the clip volume.
   // No plants, texture downloads or workers are needed for the trial.
   prepareOverview(field){
-    if(this.handheld||this.closed||this.off||this.array||this.plants||!field||!this.scene.aerodtCovered)return;
-    this.build(field);
+    if(this.closed||this.off||this.array||this.plants||!this.scene.aerodtCovered||(!field&&!this.handheld))return;
+    // The handheld sun has no city height field. Exercise the exact ONE_STEP
+    // material it will use at street level, without the desktop edge passes.
+    this.build(this.handheld?null:field);
     const {DrawCommand}=this.C,blank=()=>this.scene.context.defaultTexture;
     const map={...this.uniforms,u_plants:blank,u_color:blank,u_normal:blank,u_kind:()=>this.tints};
-    const commands=[this.pictures,this.fringe,this.overs].map(source=>{
+    if(this.handheld&&!this.patches)this.buildPatches();
+    const sources=this.handheld?[this.pictures,this.patches]:[this.pictures,this.fringe,this.overs];
+    const commands=sources.map(source=>{
       const copy=DrawCommand.shallowClone(source,new DrawCommand());
-      copy.uniformMap=map;
+      copy.uniformMap=source===this.patches?{...map,u_ground:blank}:map;
       copy.boundingVolume=undefined;
       copy.instanceCount=1;
       copy.count=6;
       return copy;
     });
     this.trial={commands,left:32};
+    // The height pass runs offscreen without a log-depth derivative.
+    // Reuse the same zero-filled data as the picture, without allocating
+    // either ring of real tree heights or any additional textures.
+    const compiler=DrawCommand.prototype.aerodtParallelCompile;
+    if(!this.handheld&&compiler?.warm){
+      const cap=DrawCommand.shallowClone(commands[0],new DrawCommand());
+      cap.shaderProgram=this.crownProgram();
+      cap.uniformMap={...map,u_mapEast:()=>this.east,u_mapNorth:()=>this.north,u_mapUp:()=>this.up,u_mapHalf:()=>1};
+      this.trial.cap=cap;
+    }
     this.scene.requestRender();
   }
   prime(frame){
@@ -665,13 +691,22 @@ export class Groves{
       this.trial=null;
       return;
     }
-    if(!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
+    if(!frame.passes.render||frame.passes.pick||frame.mode!==this.C.SceneMode.SCENE3D)return;
     const before=frame.commandList.length;
+    if(trial.cap){
+      const compiler=this.C.DrawCommand.prototype.aerodtParallelCompile,{context}=this.scene;
+      try{
+        if(compiler?.warm(context._gl,trial.cap.shaderProgram,frame.frameNumber,2)){
+          context.draw(trial.cap);
+          trial.cap=null;
+        }
+      }catch{trial.cap=null;}
+    }
     for(const command of trial.commands){
       const draw=frame.useLogDepth?command.derivedCommands?.logDepth?.command:command;
       if(!draw?.shaderProgram?._program)frame.commandList.push(command);
     }
-    if(before===frame.commandList.length)this.trial=null;
+    if(!trial.cap&&before===frame.commandList.length)this.trial=null;
     else{trial.left--;this.scene.requestRender();}
   }
   build(field=this.scene.aerodtShadeField??null){
@@ -906,6 +941,11 @@ export class Groves{
     this.stats.plants=plants;this.stats.pieces=total;this.stats.tiles=this.tiles.size;
     return total;
   }
+  crownProgram(){
+    const {C}=this;
+    return this.capProgram??=C.ShaderProgram.fromCache({context:this.scene.context,attributeLocations:{corner:0,place:1,part:2},
+      vertexShaderSource:new C.ShaderSource({sources:[CAP_VERTEX]}),fragmentShaderSource:new C.ShaderSource({sources:[CAP_FRAGMENT]})});
+  }
   // Every crown inside a square of ground, as one command that writes heights above the square's origin.
   caps(view){
     if(this.closed||!this.kit||!this.plants||!this.shown)return [];
@@ -919,8 +959,7 @@ export class Groves{
         offsetInBytes,strideInBytes:32,instanceDivisor:1});
       set={values,buffer,array:new C.VertexArray({context,indexBuffer:this.quads,attributes:[
         {index:0,vertexBuffer:this.cornerBuffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.BYTE},eight(1,0),eight(2,16)]})};
-      this.capProgram??=C.ShaderProgram.fromCache({context,attributeLocations:{corner:0,place:1,part:2},
-        vertexShaderSource:new C.ShaderSource({sources:[CAP_VERTEX]}),fragmentShaderSource:new C.ShaderSource({sources:[CAP_FRAGMENT]})});
+      this.crownProgram();
       held.set(key,set);
     }
     const a=set.values,most=a.length/8;let n=0;

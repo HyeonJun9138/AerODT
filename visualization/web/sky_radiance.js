@@ -101,7 +101,15 @@ function glow(air,sin){
   };
 }
 // Radiance of the open sky per unit of sunlight. `visit(column,row,slice,rgb)` gets each texel.
-export function skyRadiance({elevation,aerosol,scaleHeight=1400,sharpness=.76,columns,rows,heights},visit){
+// Worker and fallback traverse exactly the same samples in the same order.
+// Only the fallback suspends between rows.
+function finish(rows){
+  let part;
+  do{part=rows.next();}while(!part.done);
+  return part.value;
+}
+export function skyRadiance(options,visit){return finish(radianceRows(options,visit));}
+function* radianceRows({elevation,aerosol,scaleHeight=1400,sharpness=.76,columns,rows,heights},visit){
   const s=Math.sin(elevation*Math.PI/180),sx=Math.sqrt(1-s*s),air=new Air(aerosol,scaleHeight),more=glow(air,s);
   const light=[0,0,0],rgb=[0,0,0],through=[1,1,1],STEPS=22;
   for(let slice=0;slice<heights.length;slice++){
@@ -129,6 +137,7 @@ export function skyRadiance({elevation,aerosol,scaleHeight=1400,sharpness=.76,co
         }
         visit(column,row,slice,rgb);
       }
+      yield;
     }
   }
   return air;
@@ -232,7 +241,19 @@ export function plainTable({horizon,cloudLit,cloudShade,daylight}){
 // Everything the sky pass needs to colour one look: the table, and the light on the clouds.
 // `sunElevation` is where the sun is drawn; a low one is coloured as if it stood lower still.
 // `overcast` is how closed the deck is, `depth` how much darker than a dry one it hangs (0..1).
-export function skyTable({sunElevation,visibility,overcast=0,depth=0}){
+export function skyTable(look){return finish(tableRows(look));}
+export async function skyTableInTurns(look,pause,now=()=>performance.now()){
+  const rows=tableRows(look);
+  for(;;){
+    await pause();
+    const until=now()+2;
+    do{
+      const part=rows.next();
+      if(part.done)return part.value;
+    }while(now()<until);
+  }
+}
+function* tableRows({sunElevation,visibility,overcast=0,depth=0}){
   const low=1-smooth(5,20,sunElevation),aerosol=aerosolOf(visibility),k=ramp(EXPOSURE,sunElevation);
   const extinct=RAYLEIGH.map((v,n)=>v+aerosol*TINT[n]),clear=1-smooth(2.2e-5,1.6e-4,aerosol),
     tint=extinct.map((v,n)=>v/lum(extinct)*mix(1,[.90,1.03,.95][n],clear));   // on brown winter hills the exact blue turns violet
@@ -244,7 +265,7 @@ export function skyTable({sunElevation,visibility,overcast=0,depth=0}){
   const mean=[0,0,0],colour=[0,0,0],golden=[0,0,0];let weight=0;
   const dim=1-.30*depth;
   const rim=ladder(DECK_LIGHT,sunElevation,1).map(v=>v*dim),crown=ladder(DECK_LIGHT,sunElevation,2).map(v=>v*dim);
-  const air=skyRadiance({elevation:sunElevation-2.6*low,aerosol:mix(aerosol,Math.min(aerosol,9e-5),closed),columns:SKY_COLUMNS,rows:SKY_ROWS,heights:SKY_HEIGHTS},(column,row,slice,rgb)=>{
+  const air=yield* radianceRows({elevation:sunElevation-2.6*low,aerosol:mix(aerosol,Math.min(aerosol,9e-5),closed),columns:SKY_COLUMNS,rows:SKY_ROWS,heights:SKY_HEIGHTS},(column,row,slice,rgb)=>{
     const up=(row/(SKY_ROWS-1))**2;
     if(slice===0){
       const w=(row+.4)*up;

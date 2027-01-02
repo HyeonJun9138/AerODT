@@ -185,11 +185,13 @@ const SCRIPT = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}\.m?js$/;
 const shared = (from,to,start,end) => Math.max(0,Math.min(to,end)-Math.max(from,start));
 export class LongestFrame {
   constructor(origin){this.origin=origin;this.offered=false;this.reset();}
-  reset(){this.longest=null;this.entries=[];}
+  reset(){this.longest=null;this.entries=[];this.gaps100=0;}
   // `since` is the end of the picture before. Style and layout of a frame follow its picture, so they count for the next.
-  picture(since,start,end,tiles){
+  picture(since,start,end,tiles,detail){
     const total=end-since;
-    if(total>50 && !(total<=this.longest?.total))this.longest={since,start,end,total,tiles};
+    if(detail&&total>100)this.gaps100++;
+    if(total>50 && !(total<=this.longest?.total))this.longest={since,start,end,total,tiles,
+      phases:!!detail,pre:detail?.preRender,tag:detail?.drawTag,weatherAt:detail?.weatherAt};
   }
   // Entries come after their frame, and a frame may pass without a picture: kept until the report is made.
   observe(entry){
@@ -206,9 +208,17 @@ export class LongestFrame {
   }
   take(){
     const f=this.longest;
-    this.longest=null;
+    const gaps=this.gaps100;
+    this.longest=null;this.gaps100=0;
     if(!f)return;
     const out={long_ms:round(Math.min(60000,f.total)),long_draw:round(Math.min(60000,f.end-f.start)),long_tiles:f.tiles};
+    if(f.phases){
+      out.gaps100=gaps;
+      if(finite(f.pre)&&f.pre>=f.start&&f.pre<=f.end)out.long_setup=round(Math.min(60000,f.pre-f.start));
+      if(finite(f.tag?.gpuMs)&&f.tag.gpuMs>0)out.long_gpu=round(Math.min(60000,f.tag.gpuMs));
+      const age=f.end-f.weatherAt;
+      if(age>=0&&age<=5000)out.long_weather_age=round(age);
+    }
     if(!this.offered)return out;
     let script=0,style=0,most=5;
     for(const entry of this.entries){
@@ -315,7 +325,7 @@ export function installFrameProbe(win, initial='home') {
       observer.observe({type:'resource',buffered:true});
     } catch { observer?.disconnect();observer=null; }
   }
-  let longFrames, reportLongest=false;
+  let longFrames, reportLongest=false, reportPhases=false;
   if (longest && win.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
     try {
       longFrames=new win.PerformanceObserver(list=>{
@@ -389,6 +399,7 @@ export function installFrameProbe(win, initial='home') {
       // An older host rejects unknown fields. Negotiate on the existing report.
       if (assets) assets.reportCity=response.headers?.get?.('X-AeroDT-City-Stats')==='1';
       reportLongest=response.headers?.get?.('X-AeroDT-Longest-Frame')==='1';
+      reportPhases=reportLongest&&response.headers?.get?.('X-AeroDT-Frame-Phases')==='1';
       rtt = Math.min(60000,round(now()-started));
       acknowledged=sent;
       while(steps.length && steps[0].number<=sent) steps.shift();
@@ -442,7 +453,7 @@ export function installFrameProbe(win, initial='home') {
         width=height=undefined;
       }
     },
-    frame(name, start, shown, rate, canvas, mode, pending, stamp, resting, preset) {
+    frame(name, start, shown, rate, canvas, mode, pending, stamp, resting, preset, detail) {
       if (hidden || stopped) return;
       switchView(name);
       const end=now(),before=sample.lastEnd,rested=resting||sample.lastResting;
@@ -457,7 +468,7 @@ export function installFrameProbe(win, initial='home') {
         step.render_width=width;step.render_height=height;
       }
       tiles=finite(pending)?Math.min(1000000,Math.max(0,Math.round(pending))):undefined;
-      if (before!==null && !rested && finite(start) && start<=end) longest?.picture(before,start,end,tiles);
+      if (before!==null && !rested && finite(start) && start<=end) longest?.picture(before,start,end,tiles,reportPhases?detail:null);
     },
   };
 }

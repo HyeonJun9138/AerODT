@@ -46,6 +46,29 @@ export function installClippingMemos(C){
     ||!C.Rectangle?.clone||!C.Matrix4?.multiply||!C.Plane?.transform||!C.Intersect)return null;
   if(planes.aerodtClippingMemo)return planes.aerodtClippingMemo;
   const {Rectangle,Matrix4,Plane,Cartesian3}=C,{OUTSIDE,INSIDE,INTERSECTING}=C.Intersect;
+  // Cesium 1.143 converts the very same six camera planes from Cartesian4
+  // for every single ground tile, draw and shadow caster. Keep only the
+  // converted values per frustum. Never cache a visibility result: the
+  // aircraft and its bounding volume can move between calls in one frame.
+  const frustum=C.VERSION==='1.143.0'?C.CullingVolume?.prototype:null;
+  const visibility=frustum?.computeVisibility,converted=new WeakMap();
+  function visible(volume){
+    const sides=this.planes;
+    let stored=converted.get(this),crossing=false;
+    if(!stored){stored=[];converted.set(this,stored);}
+    for(let i=0;i<sides.length;i++){
+      const side=sides[i];
+      let plane=stored[i];
+      const n=plane?.normal;
+      if(!n||n.x!==side.x||n.y!==side.y||n.z!==side.z||plane.distance!==side.w)
+        stored[i]=plane=Plane.fromCartesian4(side,plane);
+      const result=volume.intersectPlane(plane);
+      if(result===OUTSIDE)return OUTSIDE;
+      if(result===INTERSECTING)crossing=true;
+    }
+    return crossing?INTERSECTING:INSIDE;
+  }
+  if(typeof visibility==='function'&&typeof Plane.fromCartesian4==='function')frustum.computeVisibility=visible;
   const stats={rectangleHits:0,planeHits:0,planeTransforms:0,keptClipped:0,keptPolygonClipped:0,polygonHits:0,polygonAnswers:0,unseen:0};
   // A marked collection: wholly inside still counts as clipped (see above).
   const reported=(collection,value)=>{
@@ -155,7 +178,13 @@ export function installClippingMemos(C){
     }
     if(same)stats.planeHits++;
     else{
-      memo.planes=list.map((plane,i)=>Plane.transform(plane,model,memo.planes[i]??new Plane(new Cartesian3(1,0,0),0)));
+      // A map callback capturing model and memo forced a new lexical
+      // environment even for unchanged tiles. Keep the work on a miss.
+      const transformed=memo.planes;
+      transformed.length=list.length;
+      for(let i=0;i<list.length;i++){
+        transformed[i]=Plane.transform(list[i],model,transformed[i]??new Plane(new Cartesian3(1,0,0),0));
+      }
       stats.planeTransforms++;
     }
     // Cesium's own loop, over the planes it would have transformed.
@@ -179,6 +208,7 @@ export function installClippingMemos(C){
     return cut.call(this,resources,model,frame);
   };
   const memo={stats:()=>({...stats}),release(){
+    if(frustum?.computeVisibility===visible)frustum.computeVisibility=visibility;
     if(typeof cut==='function')stage.process=cut;
     if(polygon.computeRectangle!==computeRectangle)polygon.computeRectangle=computeRectangle;
     if(planes.computeIntersectionWithBoundingVolume!==intersect)planes.computeIntersectionWithBoundingVolume=intersect;

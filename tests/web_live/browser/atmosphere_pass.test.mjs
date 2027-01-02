@@ -708,6 +708,43 @@ test('the city air pass links off the draw path and no later look or grade asks 
   assert.deepEqual(new Set(releases),new Set(shaders));assert.equal(stages.length,0);
 });
 
+test('slow city programs stop polling every frame only while an existing sky can draw',()=>{
+  const {air,scene,advance}=fixture();
+  let polls=0,linked=false;
+  const installed=[];
+  air.install=p=>installed.push(p);
+  air.stage={};
+  const program=air.pendingProgram={key:'city',warm:()=>{polls++;return linked;}};
+  air.chooseProgram(180);advance(1400);air.chooseProgram(180);
+  for(let i=0;i<3;i++){advance(30);air.chooseProgram(180);}
+  assert.equal(polls,2);assert.equal(installed.length,0);
+  advance(10);air.chooseProgram(180);
+  assert.equal(polls,3);
+  scene.aerodtCovered=true;
+  air.chooseProgram(180);assert.equal(polls,4);
+  scene.aerodtCovered=false;air.chooseProgram(180);
+  linked=true;
+  air.stage=null;air.chooseProgram(180);
+  assert.equal(installed[0],program);
+  assert.equal(air.pendingProgram,null);
+});
+
+test('pressing again does not flood the driver while an enabled plain sky stands in for a cold city',()=>{
+  const {air,scene,advance}=fixture();
+  let polls=0,ready=false,installed;
+  air.install=p=>installed=p;
+  air.stage={enabled:true};
+  air.stageKey='sky';air.plain={ready:true,key:'sky'};
+  const city=air.pendingProgram={key:'city',warm(){polls++;return ready;}};
+  air.chooseProgram(110);advance(2500);air.chooseProgram(110);
+  for(let i=0;i<10;i++){scene.aerodtCovered=i%2===0;advance(30);air.chooseProgram(110);}
+  assert.equal(polls,2);
+  advance(20);air.chooseProgram(110);assert.equal(polls,3);
+  scene.aerodtCovered=true;
+  air.stage.enabled=false;ready=true;air.chooseProgram(110);
+  assert.equal(installed,city,'no working sky remains, use the linked program immediately');
+});
+
 test('a map opens with a plain air while a computer works on the whole one, and dissolves into it',async()=>{
   const {air,C,scene,ticks,stages,advance}=fixture();
   air.streets={stageUniforms:()=>({})};

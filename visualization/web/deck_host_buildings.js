@@ -137,21 +137,29 @@ const segmentDistance = (px, py, ax, ay, bx, by) => {
 // corner of each against every side of the other.
 function outlineGap(a, b) {
   let gap = Infinity;
-  for (const [from, to] of [[a, b], [b, a]]) {
-    for (const [px, py] of from) {
+  // Avoid constructing iterators for every edge pair during a city survey.
+  for (let side = 0; side < 2; side++) {
+    const from = side ? b : a, to = side ? a : b;
+    for (let j = 0; j < from.length; j++) {
+      const p = from[j];
       for (let index = 0; index < to.length; index++) {
-        const [ax, ay] = to[index], [bx, by] = to[(index + 1) % to.length];
-        gap = Math.min(gap, segmentDistance(px, py, ax, ay, bx, by));
+        const start = to[index], end = to[(index + 1) % to.length];
+        gap = Math.min(gap, segmentDistance(p[0], p[1], start[0], start[1], end[0], end[1]));
       }
     }
   }
   return gap;
 }
+function openLocalRing(outer, local) {
+  const points = new Array(outer.length - 1);
+  for (let i = 0; i < points.length; i++) points[i] = local(outer[i][0], outer[i][1]);
+  return points;
+}
 function footprintArea(points) {
   let sum = 0;
   for (let index = 0; index < points.length; index++) {
-    const [x, y] = points[index], [nx, ny] = points[(index + 1) % points.length];
-    sum += x * ny - nx * y;
+    const point = points[index], next = points[(index + 1) % points.length];
+    sum += point[0] * next[1] - next[0] * point[1];
   }
   return Math.abs(sum) / 2;
 }
@@ -207,9 +215,10 @@ function* reachSteps(deck, buildings, {overlaps, limit = HOST_REACH_M, cells} = 
             Math.abs((point[1] - middle[1]) * north) <= span) {near = true; break;}
       }
       if (!near) continue;
-      const points = outer.slice(0, -1).map(([longitude, latitude]) => local(longitude, latitude));
       if (overlaps([deck], outer)) {hosted = true; continue;}
-      if (!(Number(building.height_m) > NEIGHBOUR_MIN_HEIGHT_M) || !(footprintArea(points) >= NEIGHBOUR_MIN_M2)) continue;
+      if (!(Number(building.height_m) > NEIGHBOUR_MIN_HEIGHT_M)) continue;
+      const points = openLocalRing(outer, local);
+      if (!(footprintArea(points) >= NEIGHBOUR_MIN_M2)) continue;
       nearest = Math.min(nearest, outlineGap(points, ring));
     }
   }
@@ -234,10 +243,14 @@ function* besideSteps(deck, buildings, {overlaps, metres = PLOT_M, cells} = {}) 
       const outer = part?.outer;
       if (!Array.isArray(outer) || outer.length < 4) continue;
       let west = Infinity, south = Infinity, most = -Infinity, top = -Infinity;
-      for (const [x, y] of outer) {west = Math.min(west, x); most = Math.max(most, x); south = Math.min(south, y); top = Math.max(top, y);}
-      const [a, b] = local(west, south), [c, d] = local(most, top);
-      if (a > high[0] || c < low[0] || b > high[1] || d < low[1]) continue;
-      const points = outer.slice(0, -1).map(([longitude, latitude]) => local(longitude, latitude));
+      for (let i = 0; i < outer.length; i++) {
+        const point = outer[i];
+        west = Math.min(west, point[0]); most = Math.max(most, point[0]);
+        south = Math.min(south, point[1]); top = Math.max(top, point[1]);
+      }
+      if ((west - middle[0]) * east > high[0] || (most - middle[0]) * east < low[0] ||
+          (south - middle[1]) * north > high[1] || (top - middle[1]) * north < low[1]) continue;
+      const points = openLocalRing(outer, local);
       if (footprintArea(points) < SHED_MIN_M2 || outlineGap(points, ring) >= metres || overlaps([deck], outer)) continue;
       found.push(outer.slice(0, -1).map(([x, y]) => [x, y]));
     }

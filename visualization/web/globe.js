@@ -27,7 +27,7 @@ import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
 import {compileShadersInParallel,direct3D11,prelinkEnvironment,prepareShadowTarget,prepareTranslucency,rehearseEnvironment} from './parallel_shader_compile.js';
 import {retainGlobeTiles} from './globe_tile_retention.js';
 import {keepLocalGeometryWhole} from './local_geometry.js';
-import {budgetTileProcessing,paceMapUploads} from './tile_processing_budget.js';
+import {budgetTileProcessing,focusUploadBudget,paceMapUploads} from './tile_processing_budget.js';
 import {releaseBatchMaterials} from './material_release.js';
 import {shareGeometryWorkers} from './geometry_workers.js';
 import {installClippingMemos} from './clipping_memo.js';
@@ -54,7 +54,7 @@ import {flightShaderModels} from './visual_asset_loader.js';
 import {distanceMetres} from './route_layer.js';
 import {PairLayer} from './pair_layer.js';
 import {AirspaceLayer,PICK_SLACK_PX,airspaceBoundaryOf,pickThroughAirspace} from './airspace_layer.js';
-import {pickNearbyUam,UAM_PICK_RADIUS_PX} from './uam_picking.js';
+import {overUamBead,pickNearbyUam,UAM_PICK_RADIUS_PX} from './uam_picking.js';
 import {pickNearbySatellite} from './satellite_picking.js';
 import {SATELLITE_CUT,satelliteGlideMs,satellitePitch,satelliteRange,travelHeading} from './satellite_framing.js';
 import {FlightLayer} from './flight_layer.js';
@@ -274,7 +274,7 @@ export class LiveGlobe {
     // not a 50-1000 ms Direct3D link wait in the middle of a zoom or an edit.
     firstCornerSpeaks(v.scene);
     prepareTranslucency(C,v.scene);
-    prepareShadowTarget(C,v.scene);
+    this.canPrimeSun=prepareShadowTarget(C,v.scene);
     compactShaderKeys(C,v.scene);
     // A phone or tablet browser closes a page that keeps what a desktop page keeps (memory_class.js): there
     // the map keeps less of everything, and lets go of what it holds while something covers it (setResting).
@@ -297,6 +297,7 @@ export class LiveGlobe {
     // and its per-feature style, and Cesium OSM Buildings hands over several
     // at once as the camera crosses a city.
     this.tileBudget=budgetTileProcessing(C);
+    this.limitFocusUploads=focusUploadBudget(C,v.scene,this.handheld);
     releaseBatchMaterials(C);
     // A vertiport is built round its own middle: not cut in two at a date line it never comes near.
     keepLocalGeometryWhole(C);
@@ -469,8 +470,12 @@ export class LiveGlobe {
     this.vertiportLayer=this.vertiports.layer;this.routeLayer=this.vertiports.routes;
     this.onVertiportPlaced=null;
     this.entityScene.surfaceOffset=(reference,position)=>this.vertiportLayer.surfaceOffset(reference,position);
-    // Cabin rigs are made ready only behind an open map that has everything it draws (entity_scene.js prepareRigs).
+    // Ordinary background rigs wait for the map. stageOpening can prepare a single watch rig sooner.
     this.entityScene.viewLoaded=()=>!(this.covers>0)&&v.scene.globe.tilesLoaded&&!pendingView(this,{includeFleet:true});
+    // Once its replacement model is here the cover waits for that model
+    // too (aircraftReady), even when the last tile is already on screen.
+    this.entityScene.busySelection=upgrade=>Boolean(this.heldPicture?.watch&&this.covers===1&&
+      (this.pendingTiles>48||upgrade?.model));
     this.entityScene.deferAnchors=()=>this.watchActive&&this.covers>0;
     this.scenarioPassengers.deckTop=id=>this.vertiportLayer.deckTop(id);
     // The terminal draws its own people from the same catalogue the day's
@@ -543,6 +548,15 @@ export class LiveGlobe {
       const raw=this.frameClock?.raw,end=performance.now(),info=this.frameInfo;
       if(Number.isFinite(raw))info.cpuMs=end-raw;
       this.timing.complete(raw,info.preRender,end,info.periodMs,this.pendingTiles);
+      if(this.beadWarm)this.primeWatchBead(end);
+      // Allocate only on a covered, realistic desktop watch with actual
+      // traffic. Use a finished frame's camera without adding a shadow pass.
+      if(this.canPrimeSun&&this.watchActive&&this.covers>0&&this.items?.size&&
+         this.sceneAtmosphere?.active&&!this.handheld&&!this.leanBudget&&!littleMemory()&&
+         this.performanceOptions?.preset!=='fleet'&&!this.is2D()){
+        this.canPrimeSun=false;
+        this.cockpitEnvironment?.prepareExterior();
+      }
       // Not in the middle of a drag, nor beside an aircraft the camera turns about: nothing is taken hold of there.
       this.pointerDepth?.ask(this.pointerDragged||this.tracking||this.flightAnchor?undefined:this.pointerClientX,this.pointerClientY);
     });
@@ -791,15 +805,71 @@ export class LiveGlobe {
     const {globe}=this.viewer.scene;
     return (globe.tilesLoaded||onlyLatePictures(this.C,globe))&&!this.globeTileRetention?.late?.();
   }
+  // Warm the ID pass for a real visible marker. A pick is itself a render:
+  // never start one inside a postRender callback or wait on the readback.
+  async prepareWatchPick(signal) {
+    await Promise.resolve();
+    const {viewer:v,C}=this;
+    if(signal?.aborted||!this.watchActive||!this.covers||v.isDestroyed?.()||!v.scene?.pickAsync||
+      !v.scene.context?.webgl2||!C.DrawCommand?.prototype.aerodtParallelCompile)return;
+    const {clientWidth:w,clientHeight:h}=v.canvas;
+    for(const item of this.entityScene.items.values()){
+      if(item.entity.kind!=='uam'||item.entity.source!=='scenario'||!item.position||item.lod==='hidden')continue;
+      const at=C.SceneTransforms.worldToWindowCoordinates(v.scene,item.position);
+      if(!at||!(at.x>=0&&at.x<w&&at.y>=0&&at.y<h))continue;
+      // The route and port IDs are present under the cover. The beads
+      // appear later with the routes' fade, so their ID draw is still absent.
+      const draw=this.entityScene.far?.prepareBeadDraw?.();
+      if(draw)this.beadWarm={signal,draw,until:performance.now()+3600};
+      await v.scene.pickAsync(at,PICK_SLACK_PX,PICK_SLACK_PX);
+      return;
+    }
+  }
+  // Use the real bead draw, including Cesium's log-depth variant. All
+  // batches share the same shader. No extra pick render or GPU readback.
+  primeWatchBead(now) {
+    const state=this.beadWarm,scene=this.viewer.scene;
+    if(state.signal?.aborted||!this.watchActive||(!this.covers&&!this.freeWatchMap())||now>=state.until){
+      this.beadWarm=null;return;
+    }
+    const {draw}=state,frame=scene.frameState;
+    const actual=frame.useLogDepth?draw.derivedCommands?.logDepth?.command??draw:draw;
+    const shader=actual.derivedCommands?.picking?.pickCommand?.shaderProgram;
+    const compiler=this.C.DrawCommand?.prototype.aerodtParallelCompile;
+    try{
+      if(shader&&!shader.isDestroyed?.()&&compiler?.warm?.(scene.context._gl,shader,frame.frameNumber)===false)return;
+    }catch{/* An optional warm-up must never interrupt the frame. */}
+    this.beadWarm=null;
+  }
   // `inView`: somebody looks at the map while it is waited for, no cover stands over it.
-  waitForInitialView({inView=false,...options}={}) {
+  waitForInitialView({inView=false,openingRig,warmPick=false,...options}={}) {
     if(options.includeFleet&&!options.follow)this.routeLayer?.prepareOpeningLabels?.({handheld:this.handheld,inReach:this.watchActive});
     const firstTile=this.buildingStreamingDiagnostics?.loaded??0;
+    let rigDeadline,cityDeadline;
+    const openingCity=warmPick?this.cityArrival:null;
     if(!inView)this.coverMap(1);
     return waitForInitialView({scene:this.viewer.scene,...options,read:()=>{
       const stands=this.groundStands();
       if(!stands&&!this.spaceScene?.active)this.vworldImagery?.deferStalledTiles();
-      const pending=pendingView(this,options);
+      let pending=pendingView(this,options);
+      if(warmPick&&stands&&!pending&&!this.sceneAtmosphere?.bare){
+        warmPick=false;
+        // Optional work. A lost context or an unsupported readback leaves
+        // the same on-demand path available to the actual click.
+        this.prepareWatchPick(options.signal).catch(()=>{});
+      }
+      if(stands&&!pending&&!this.sceneAtmosphere?.bare){
+        const now=performance.now();
+        if(openingRig?.pending){
+          rigDeadline??=now+3200;
+          if(now<rigDeadline)pending='preparing';
+        }
+        if(openingCity?.preparingBlocks){
+          // This wait overlaps the rig, and never holds an interactive cut.
+          cityDeadline??=now+1200;
+          if(now<cityDeadline)pending='preparing';
+        }
+      }
       return {
         imagery:this.imageryStatus,
         terrain:!this.terrain?'ready':this.terrain.tileError?'error':this.terrain.ready?'ready':this.terrain.lastStatus || 'loading',
@@ -811,12 +881,21 @@ export class LiveGlobe {
   }
   // Mostly a cover stands over the map while a view is waited for: nobody sees a long frame, and the cover lifts the sooner
   // the more each frame gets done. Counted, because one wait may begin before another has ended.
-  coverMap(change) {
+  coverMap(change,watch=false) {
     this.covers=Math.max(0,(this.covers??0)+change);
     const covered=this.covers>0;
-    this.vertiports?.cover(covered);
+    // A held still hides the destination but another press must still get
+    // through. Only a full loading screen can spend the opening tile budget.
+    const interactive=this.covers===1&&(watch||this.heldPicture?.covers);
+    if(!covered||interactive){
+      this.cityArrival?.endBlockTrial?.();
+      this.globeTileRetention?.finishOverview?.();
+    }
+    // The opening screen can paint several decks synchronously. On a live
+    // switch keep the worker, nearest-first staging and gradual retirement.
+    this.vertiports?.cover(covered&&!interactive);
     if(this.viewer?.scene)this.viewer.scene.aerodtCovered=covered;   // aircraft then appear without small turns (stageAirframe)
-    this.tileBudget?.allow(covered?COVERED_TILE_MS:undefined);
+    this.tileBudget?.allow(covered&&!interactive?COVERED_TILE_MS:undefined);
   }
   // A live camera keeps following the aircraft. Do not reset the stability
   // window on tracking motion or let an optional map layer strand a pilot.
@@ -912,6 +991,7 @@ export class LiveGlobe {
   // `tier` settles a quality of 'auto'. Presentation only; the clock and the flights are untouched.
   // style 'space' is the whole-Earth look of the satellite view (space_scene.js).
   setSceneLook(look,tier) {
+    const previous=this.sceneAtmosphere?.parameters?.look;
     // What the sky shows is what the place sounds like (birds by day, insects at night): the
     // sound sample reads it from here.
     this.soundLook={time:look?.time,weather:look?.weather};
@@ -924,6 +1004,9 @@ export class LiveGlobe {
     // The water has a switch of its own here (setTerrainWater).
     // Under a cover the look is there at once. A sky that turns from noon to night would still be turning when it lifts.
     const parameters=this.world.setLook(space?{...look,style:'classic'}:look,tier,{efficient:row.lean,cut:this.covers>0,water:false});
+    if(previous&&parameters?.look&&this.frameInfo&&
+       ['time','weather','amount','coverage','ceiling'].some(key=>previous[key]!==parameters.look[key]))
+      this.frameInfo.weatherAt=performance.now();
     if(space)this.spaceScene?.enter({tier});
     else if(!this.sceneAtmosphere.active)setSunLighting(this.viewer.scene,this.sunEnabled);
     this.lastSurface=0;this.viewer.scene.requestRender();
@@ -1226,15 +1309,28 @@ export class LiveGlobe {
     else if(this.selected || this.detailId)this.refreshDetails();
     if(this.entityScene.hoveredId && !this.items.has(this.entityScene.hoveredId))this.clearHover();
   }
-  pickInteraction(position,picked=pickThroughAirspace(this.viewer.scene,position)) {
+  // Cesium submits both kinds of pick synchronously. Only delivery of
+  // pickAsync's readback is deferred. Restore normal picking before that.
+  surfacePick(position,asyncRead=false) {
+    const {scene}=this.viewer;
+    const core=this.watchActive&&!this.groundPick&&!this.scrap&&!this.flightPortPicker&&
+      !this.routeEditor&&!this.demandEditor&&!this.vertiportEditor&&overUamBead(this.C,scene,position,this.entityScene);
+    const saved=scene.aerodtBeadPick;
+    if(core)scene.aerodtBeadPick=this.entityScene.far;
+    try{
+      return asyncRead?scene.pickAsync(position,PICK_SLACK_PX,PICK_SLACK_PX):scene.pick(position,PICK_SLACK_PX,PICK_SLACK_PX);
+    }finally{if(core)scene.aerodtBeadPick=saved;}
+  }
+  pickInteraction(position,picked=this.surfacePick(position)) {
+    if(airspaceBoundaryOf(picked))picked=pickThroughAirspace(this.viewer.scene,position,picked);
     if(this.scrap||this.groundPick||this.routeEditor||this.demandEditor||this.vertiportEditor)return picked;
     // A satellite dot within reach of the pointer is the one it means, for the hover
     // and for the click alike (satellite_picking.js).
     const near=pickNearbyUam(this.C,this.viewer.scene,position,picked,this.entityScene,this.flightLayer);
     return pickNearbySatellite(this.viewer.scene,position,near,this.entityScene);
   }
-  pickEntity(position,picked=pickThroughAirspace(this.viewer.scene,position),resolved=false) {
-    if(!resolved)picked=this.pickInteraction(position,picked??null);
+  pickEntity(position,picked,resolved=false) {
+    if(!resolved)picked=this.pickInteraction(position,picked);
     const id=picked?.id,item=this.items.get(id);
     return typeof id==='string' && item && item.lod!=='hidden' && this.entityScene.layers[item.entity.kind].visible?id:null;
   }
@@ -1320,11 +1416,16 @@ export class LiveGlobe {
     this.watchActive=active;
     this.labelBuffers?.prepareRoute?.(active ? this.routeLayer : null, this.handheld);
     if(active&&this.covers>0&&this.sceneAtmosphere?.active){
-      const trees=this.world?.groves;
-      trees?.prepareOverview?.(this.sceneAtmosphere.sunShade?.shared);
-      if(!this.leanBudget&&!littleMemory())trees?.preloadAtlas?.();
+      const preload=!this.leanBudget&&!littleMemory();
+      this.world?.prepareOverview?.(this.sceneAtmosphere.sunShade?.shared,preload);
+      if(preload&&!globalThis.aerodtSoftware&&this.buildingProvider==='vworld_3d'){
+        this.cityArrival?.prepareBlocks?.(this.C,this.viewer.scene);
+        // Not every GPU can overlap additional terrain links with the
+        // aircraft's. Leave modest CPUs on just the two common layouts.
+        if(!this.handheld&&globalThis.navigator?.hardwareConcurrency>=16)this.globeTileRetention?.prepareOverview?.();
+      }
     }
-    if(!active)this.endWatchView();
+    if(!active){this.globeTileRetention?.finishOverview?.();this.cityArrival?.finishBlocks?.();this.endWatchView();}
     const ctrl=this.viewer.scene.screenSpaceCameraController;
     this.cameraGlide?.reset();this.pendingWheelPixels=0;this.cameraDrag=null;
     if(active){
@@ -1625,6 +1726,7 @@ export class LiveGlobe {
   // A stop nobody asked for still restores that pose: there is then nothing
   // left to look at where the camera is standing.
   stopTracking(keepPose=false) {
+    this.approach?.cancelStill?.();
     this.watchDetail=null;
     this.watchView?.end();
     this.carrierTarget?.standIn?.destroy();
@@ -1703,11 +1805,10 @@ export class LiveGlobe {
     // centre; anchoring on the first frame would swing it there at once.
     // On the map the same path is a pan and zoom: centre and width.
     this.entityScene.refreshPosition(item,now);
-    let covered=false,far=false;
+    let far;
     if(map){
       const centre=camera.positionCartographic,width0=this.range();
       far=!departure&&width0>1200;
-      if(cuts&&(far||this.heldPicture?.watch))covered=this.holdWatchView(item);
       // On the map the same rule is about width: already tighter than the
       // framing means keep the width and only pan to it.
       const width1=mapWidthForRange(held(width0/2));
@@ -1717,11 +1818,9 @@ export class LiveGlobe {
     } else {
       const start=localOffset(C,item.position,camera.positionWC,new C.Cartesian3());
       const distance=C.Cartesian3.magnitude(start);
+      far=!departure&&this.cutsTo(distance);
       if(operationsAircraft&&!departure&&distance>600)
         this.placeDocuments?.prepare(item.entity.longitude_deg,item.entity.latitude_deg,now);
-      // Capture before installing the approach: taking a still can render a frame.
-      far=!departure&&this.cutsTo(distance);
-      if(cuts&&(far||this.heldPicture?.watch))covered=this.holdWatchView(item);
       const orbit=track && !departure && operationsAircraft && item.entity.source==='scenario'
         ? aircraftOrbit(size,item.entity.heading_deg,this.touchCanvas) : null;
       const close=orbit && distance>orbit.range?orbit:null;
@@ -1747,6 +1846,7 @@ export class LiveGlobe {
     // From far off a still of the present picture stays up while the camera, already at the aircraft behind it, takes in
     // the new place (its ground, its buildings, its model), and dissolves when that has arrived or after a bound. Flown
     // into, the tiles and buildings dropped in one by one (2026-12-17 on a phone, 2027-01-01 on a computer).
+    const covered=cuts&&(far||this.heldPicture?.watch)&&this.prepareWatchStill(item);
     if(covered){
       Object.assign(this.approach,{cut:true,direct:true,waitModel:false,duration:650,travel:0});
     }else if(cuts&&far){
@@ -1822,7 +1922,7 @@ export class LiveGlobe {
     const going=Boolean(this.approach&&!this.approach.cut||this.exteriorPullback?.ride||camera._currentFlight)&&Boolean(scene.preloadFlightCullingVolume)&&this.sendsAhead();
     if(!here&&!going||this.cockpit?.active){this.viewAhead?.rest(now);return;}
     (this.viewAhead??=new ViewAhead(scene,{city:()=>this.vworld3d?.tileset?.show?this.vworld3d.tileset:null,requests:this.C.RequestScheduler,gate:this.portRequests})).step(now,
-      {error:this.detail?.value??2,here,waiting:here||this.waitsAhead(),kept:this.keptGround});
+      {error:this.detail?.value??2,here,waiting:here||this.waitsAhead(),kept:this.keptGround,cpuMs:this.frameInfo?.cpuMs});
   }
   // Whether a move from near by has yet to set out: what is wanted is its end, and the picture itself asks for next to nothing.
   waitsAhead() {const move=this.approach;return Boolean(move&&(move.ahead&&move.prepareUntil||move.pose&&move.commit));}
@@ -1939,6 +2039,7 @@ export class LiveGlobe {
   // have left them wherever they happened to be looking beforehand.
   finishApproach(now=this.motion.now()) {
     const approach=this.approach;if(!approach)return false;
+    approach.cancelStill?.();
     // The 250 ms model hold has nothing left to wait for here: the seat is only
     // asked for once the model is ready.
     approach.prepareUntil=0;approach.direct=true;approach.clock=now;
@@ -1977,7 +2078,7 @@ export class LiveGlobe {
   // A pressed satellite (focusSatellite) gives its own bounds, a longer fade, the full picture on a desktop, no
   // loading card, and waits for a model only when one is drawn. A change of the look (holdLook) says itself when the
   // view behind is whole.
-  holdPicture(item,{bounds=HANDHELD_FRAME.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false,watch=false}={}) {
+  holdPicture(item,{bounds=HANDHELD_FRAME.pickHoldMs,fadeMs=240,report=true,maxWidth=1024,needsModel=true,arrived=null,region=false,watch=false,drawn=false}={}) {
     // A change of the look and another reason at the same time, or one region after another: the picture that is up
     // stays, because there is nothing to see behind it yet, and it waits for both. Any other picture gives way to the next.
     const up=this.heldPicture,kept=up&&(arrived||up.look||region&&up.region||watch&&up.watch)?up:null;
@@ -1985,7 +2086,7 @@ export class LiveGlobe {
     const v=this.viewer;
     let {still,names}=kept??{};
     if(!still){
-      still=keepStill(v,{maxWidth,fadeMs});
+      still=keepStill(v,{maxWidth,fadeMs,drawn});
       if(!still)return false;
       // The names laid over the map at the screen's resolution are not in the drawing buffer: the still carries
       // a copy of them as they stood (the day's aircraft, a planned flight's own), which goes with it.
@@ -2029,7 +2130,7 @@ export class LiveGlobe {
     const held=this.heldPicture={still,names,reasons,fadeMs:kept?.watch?kept.fadeMs:fadeMs,report:report||kept?.report===true,
       lookInput:kept?.lookInput,
       // Under it nobody sees a long picture, and it lifts the sooner the more each gets done.
-      covers:Boolean(kept?.covers||watch&&(this.coverMap(1),true)),
+      covers:Boolean(kept?.covers||watch&&(this.coverMap(1,true),true)),
       watch:watch||kept?.watch,region:region||(!watch&&kept?.region),look:Boolean(arrived||kept?.look),stop:v.scene.postRender.addEventListener(()=>{
       const now=performance.now();
       if(reasons.every(reason=>now>=reason.until||reason.met()))this.releasePicture();
@@ -2070,11 +2171,31 @@ export class LiveGlobe {
     const timer=setTimeout(()=>{this.cancelOverlap=null;},fade+80);
     this.cancelOverlap=()=>{clearTimeout(timer);animation?.cancel();remove();this.cancelOverlap=null;};
   }
-  holdWatchView(item=null) {
+  // The first regular postRender still has the old camera's complete drawing
+  // buffer. Use it for the dissolve instead of drawing an extra map inside
+  // the click. The aircraft can start loading while that frame is in flight.
+  prepareWatchStill(item) {
+    const {scene}=this.viewer,approach=this.approach;
+    if(this.heldPicture||!scene.postRender?.addEventListener)return this.holdWatchView(item);
+    const stop=scene.postRender.addEventListener(()=>{
+      if(!approach.cancelStill)return;
+      approach.cancelStill();
+      if(this.approach!==approach||(item&&this.selected!==approach.id))return;
+      if(!this.holdWatchView(item,true)){
+        approach.direct=false;
+        this.beginWatchCut(item?'watch-aircraft':'watch-map');
+      }else if(approach.commit)approach.direct=true;
+      scene.requestRender?.();
+    });
+    approach.cancelStill=()=>{stop?.();approach.cancelStill=null;};
+    scene.requestRender?.();
+    return true;
+  }
+  holdWatchView(item=null,drawn=false) {
     this.watchDetail=null;
     this.cancelOverlap?.();
     this.watchOpenedAt=performance.now();
-    const held=this.holdPicture(item,{bounds:WATCH_VIEW.bounds,fadeMs:WATCH_VIEW.fadeMs,report:false,
+    const held=this.holdPicture(item,{bounds:WATCH_VIEW.bounds,fadeMs:WATCH_VIEW.fadeMs,report:false,drawn,
       maxWidth:this.handheld?960:1920,needsModel:Boolean(item&&!this.is2D()&&(item.model||item.loading||this.entityScene.assets?.has(item.assetId))),region:!item,
       watch:item?'watch-aircraft':'watch-map'});
     if(held)this.watchOpenedAt=Infinity;
@@ -2110,6 +2231,9 @@ export class LiveGlobe {
     }
   }
   endWatchView() {
+    this.beadWarm=null;
+    this.approach?.cancelStill?.();
+    if(this.approach?.commit)this.approach=null;
     this.watchDetail=null;
     if(this.heldPicture?.watch)this.releasePicture(true);
     this.cancelOverlap?.();
@@ -2163,6 +2287,13 @@ export class LiveGlobe {
   }
   queueWatchView(commit) {
     this.motion.cancel();this.stopTracking();this.viewer.camera.cancelFlight();
+    // A port read can finish mid-frame. Keep its camera move outside the
+    // scene traversal and take the last view from the next normal draw.
+    if(!this.heldPicture&&this.viewer.scene.postRender?.addEventListener){
+      this.approach={cut:true,commit,startedAt:this.motion.now()};
+      this.prepareWatchStill(null);
+      return;
+    }
     if(this.holdWatchView()){commit();this.viewer.scene.requestRender?.();return;}
     this.approach={cut:true,commit,startedAt:this.motion.now()};
     this.beginWatchCut('watch-map');
@@ -2170,10 +2301,16 @@ export class LiveGlobe {
   stepApproach(now,{maxStep=Infinity}={}) {
     const approach=this.approach;if(!approach)return false;
     const age=now-approach.startedAt;
+    if(approach.cancelStill){
+      if(age<150){this.viewer.scene.requestRender?.();return true;}
+      approach.cancelStill();approach.direct=false;
+      this.beginWatchCut(approach.commit?'watch-map':'watch-aircraft');
+    }
     if(approach.commit){
       const {pose}=approach;
       if(pose){this.rideAlong(approach,now);this.preloadDestination(pose);}
-      if(pose?now<approach.until&&!this.viewAhead?.stands:age<150)this.viewer.scene.requestRender?.();
+      const waiting=pose?now<approach.until&&!this.viewAhead?.stands:!approach.direct&&age<150;
+      if(waiting)this.viewer.scene.requestRender?.();
       else{
         this.approach=null;this.clearPreload();approach.commit();
       }
@@ -2600,7 +2737,26 @@ export class LiveGlobe {
     await nextFrame();
     this.reset(true);
     if(show&&!this.is2D())this.opening.stage();
-    if(requireReady)return this.waitForInitialView({signal,includeFleet:true,stableMs:200,timeoutMs:30000,onStatus});
+    if(requireReady){
+      const watch=this.watchActive&&this.covers>0&&!this.is2D()&&!signal?.aborted;
+      if(watch&&this.entityScene.items.size){
+        this.cockpit?.prepareInstruments?.();
+        this.entityScene.prepareWatchPictures?.(signal);
+      }
+      const openingRig=watch&&!this.leanBudget&&!littleMemory()&&!window.aerodtSoftware
+        ? this.entityScene.prepareWatchRig():undefined;
+      const finishCrew=watch&&!this.leanBudget&&!littleMemory()&&!window.aerodtSoftware
+        ? this.scenarioPassengers?.prepareWatchCrew?.():undefined;
+      let opened=false;
+      try{
+        await this.waitForInitialView({signal,includeFleet:true,stableMs:200,timeoutMs:30000,onStatus,openingRig,warmPick:watch});
+        opened=this.watchActive&&!signal?.aborted;
+      }finally{
+        finishCrew?.();
+        if(openingRig)this.entityScene.finishWatchRig(openingRig,opened);
+      }
+      return;
+    }
     // What is only late is not waited for long. Ground that is missing is.
     for(const timeoutMs of [2500,8000]){
       try{await this.waitForInitialView({signal,includeFleet:true,stableMs:120,timeoutMs,onStatus});return;}
@@ -2639,11 +2795,19 @@ export class LiveGlobe {
   // not come yet.
   reset(immediate = false) {
     if(this.transitioning)return;
+    if(!immediate&&this.watchActive&&!this.is2D()&&this.viewer.scene.postRender?.addEventListener){
+      this.opening?.stop();
+      this.queueWatchView(()=>this.placeOverview());
+      return;
+    }
     this.motion.cancel();this.stopTracking();this.opening?.stop();
     if(!immediate){
       this.viewer.camera.cancelFlight?.();
       this.holdView();
     }
+    this.placeOverview();
+  }
+  placeOverview() {
     // Do not let a saved input pose or a wheel still owed turn the cut into a flight.
     this.pendingWheelPixels=0;
     this.cameraGlide?.reset();
@@ -2864,7 +3028,7 @@ export class LiveGlobe {
   askHover(now) {
     const v=this.viewer,pointer=this.hoverPointer;
     const asked=this.hoverAsk={x:pointer.x,y:pointer.y,at:now,mode:`${this.sceneMode}:${this.modeToken}`};
-    Promise.resolve(v.scene.pickAsync(pointer,PICK_SLACK_PX,PICK_SLACK_PX)).then(topPick=>{
+    Promise.resolve(this.surfacePick(pointer,true)).then(topPick=>{
       if(this.hoverAsk!==asked)return;
       this.hoverAsk=null;
       if(v.isDestroyed?.())return;
@@ -3001,7 +3165,13 @@ export class LiveGlobe {
     const city=this.vworld3d?.tileset?.statistics;
     const loading=(this.pendingTiles??0)+(city?.numberOfPendingRequests??0)+(city?.numberOfTilesProcessing??0);
     const graphics=this.graphicsTime?.take()??null,timed=this.graphicsTime?.answered===true;
+    // The result belongs to the marked draw, usually several pictures ago.
+    // Share that existing measurement without another query or a GPU wait.
+    if(graphics?.mark)graphics.mark.gpuMs=graphics.ms;
     const paceMs=(v.cesiumWidget??v).aerodtPace?.pace?.interval;
+    // The camera moves to the next city behind a still. Loading that city
+    // must not start a buffer resize trial or set the long-term quality.
+    const handover=!!this.heldPicture?.watch;
     const scale=this.renderBudget?.update(v.camera,{now,frameMs:this.timing.recentMs??this.timing.summary().p50Ms,
       displayMs:info.periodMs,cpuMs:info.cpuMs,graphics,timed,samples:v.scene.msaaSamples,paceMs,spare:this.displayResolution?.spare===true,
       // The last frame alone, the pixels it had and what had arrived by then: whether fewer pixels help is tried out.
@@ -3013,8 +3183,8 @@ export class LiveGlobe {
       // The cockpit keeps its pixels: this display is main-thread bound, so
       // the cut bought nothing, and each step of the ladder reallocated every
       // framebuffer -- a hitch on the way down and six coming back, per turn.
-      holdResolution:Boolean(this.cockpit?.active||this.cockpit?.pendingEntry),
-      changingSeat:Boolean(this.cockpit?.pendingEntry||this.cockpit?.seatHandoff),
+      holdResolution:Boolean(handover||this.cockpit?.active||this.cockpit?.pendingEntry),
+      changingSeat:Boolean(handover||this.cockpit?.pendingEntry||this.cockpit?.seatHandoff),
       // The camera coming to rest over a map that has just opened is no hand's movement: resizing the drawing buffer
       // for it both stalls its frames and can leave the first view with fewer pixels than it has room for.
       enabled:!this.transitioning&&!this.recorder&&!this.entryActive&&!this.opening?.settling});
@@ -3023,7 +3193,11 @@ export class LiveGlobe {
     const moving=this.renderBudget?.moving===true||this.cameraGlide?.gliding===true;
     // At rest: no hand on the view, no flight, and what it is anchored to stands still as well.
     const resting=this.eyeRest?.observe(v.camera,now)===true&&!moving&&!this.travelling&&!this.entryActive&&!this.transitioning;
-    this.groundPace?.update(now,{resting,covered:this.covers>0||!!this.heldPicture?.watch,cpuMs:info.cpuMs});
+    const focusing=handover||now<(this.focusPriorityUntil??0)||now<(this.portFocusUntil??0);
+    const interactive=(!this.covers||handover&&this.covers===1)&&!this.recorder;
+    const upgrade=interactive&&this.handheld&&this.watchActive&&this.selected?this.items.get(this.selected)?.upgrade:null;
+    this.limitFocusUploads?.(interactive&&focusing,upgrade,now);
+    this.groundPace?.update(now,{resting,covered:this.covers>0&&!interactive,handover,cpuMs:info.cpuMs});
     // Run before the surface pass (200 ms): the next frame can already
     // contain a batch of new building buffers from the phone's HTTP cache.
     if(this.handheld)paceMapUploads(this.vworld3d?.tileset,moving&&!this.recorder&&!this.entryActive&&!this.transitioning,
@@ -3039,14 +3213,14 @@ export class LiveGlobe {
       paceMs,cpuMs:this.renderBudget?.recentCpuMs,wholeMs:this.renderBudget?.wholeMs,
       lastMs:this.timing.lastMs,arrived:this.renderBudget?.arrived,
       loading,
-      moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder)});
+      moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder||handover)});
     // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
     const efficient=Boolean(this.displayResolution?.lean);
     if((efficient!==(this.leanBudget??false)||(this.displayResolution?.eased||0)!==(this.easedBudget??0))&&this.performanceOptions)
       this.setPerformanceOptions(this.performanceOptions);
     if(this.displayResolution)this.displayResolution.applyMotion(scale??1);
     else if(Number.isFinite(scale)&&v.resolutionScale!==scale)v.resolutionScale=scale;
-    if(this.graphicsTime)this.graphicsTime.mark={budget:this.renderBudget?.mark,display:this.displayResolution?.mark};
+    if(this.graphicsTime)info.drawTag=this.graphicsTime.mark={budget:this.renderBudget?.mark,display:this.displayResolution?.mark};
     // The arrival owns the camera. Do not scan thousands of live points, initiate
     // live GLB/building loads, pick objects, or terrain-clamp this camera path.
     // Data ingestion continues; the latest samples are displayed on handover.
@@ -3159,7 +3333,7 @@ export class LiveGlobe {
       // What is under the pointer is read from the GPU. An ordinary hover asks without waiting (Scene.pickAsync,
       // CesiumJS 1.136 and later) and is shown at the next frame (askHover): the blocking read stalled each frame
       // that asked, 7-20 ms every 400 ms under a still pointer while following. Editors keep this frame's answer.
-      if(needsEditorPick || typeof v.scene.pickAsync!=='function')this.showHover(v.scene.pick(this.hoverPointer,PICK_SLACK_PX,PICK_SLACK_PX));
+      if(needsEditorPick || typeof v.scene.pickAsync!=='function')this.showHover(this.surfacePick(this.hoverPointer));
       else if(!this.hoverAsk || now-this.hoverAsk.at>1000)this.askHover(now);
     }
     // Cesium owns the camera while the scene morphs: the objects keep moving,
@@ -4022,10 +4196,28 @@ export class LiveGlobe {
     // not there any more: the aircraft that is being gone to was let go of by a second, impatient tap.
     if(this.heldPicture?.report)return;
     if(since===null&&act==='handleClick'&&this.pressedTwice(at))return;
+    // Region plates are DOM hit targets. Do not render the city underneath
+    // them just to discard the result or wait for its picking shaders.
+    const ordinary=act==='handleClick'&&!this.cockpit?.active&&!this.orbitPress?.dragged&&
+      !this.groundPick&&!this.routeEditor&&!this.vertiportEditor&&!this.demandEditor&&!this.scrap&&!this.flightPortPicker;
     const compiler=this.C.DrawCommand?.prototype.aerodtParallelCompile,gl=scene.context?._gl;
     if(compiler&&now-(since??now)<PRESS_WAITS_MS&&!this.groundPick&&!this.cockpit?.active&&!this.orbitPress?.dragged){
+      const retry=()=>{this.waitingPress={at,act,since:since??now};scene.requestRender?.();};
+      if(ordinary){
+        if(this.pickWatchOverlay?.(clientPoint(this.viewer.canvas,at)))return;
+        // Resolve the actual footprint once, including the existing near
+        // aircraft probes and deck occlusion. A wider preliminary pick was
+        // forcing a second readback even for a direct hit.
+        const before=compiler.deferred(gl),hit=this.surfacePick(at);
+        // While a shader is missing, empty pixels are inconclusive. Do not
+        // probe every nearby aircraft again on each incomplete frame.
+        if(compiler.deferred(gl)!==before&&!this.items.has(hit?.id))return retry();
+        const picked=this.pickInteraction(at,pickThroughAirspace(scene,at,hit??null)??null)??null;
+        if(compiler.deferred(gl)!==before&&!this.pickEntity(at,picked,true))return retry();
+        return this.handleClick(at,picked);
+      }
       const before=compiler.deferred(gl),found=scene.pick(at,reach,reach),left=compiler.deferred(gl)!==before;
-      if(left&&!(this.items.has(found?.id)&&this.pickEntity(at))){this.waitingPress={at,act,since:since??now};scene.requestRender?.();return;}
+      if(left&&!(this.items.has(found?.id)&&this.pickEntity(at)))return retry();
     }
     this[act](at);
   }
@@ -4047,10 +4239,10 @@ export class LiveGlobe {
     this.select(first.id,{focus:true,asked:down});
     return true;
   }
-  handleClick(position) {
+  handleClick(position,resolved) {
     if(this.cockpit?.active)return;
     if(this.orbitPress?.dragged){this.orbitPress=null;return;}
-    if(this.pickWatchOverlay?.(clientPoint(this.viewer.canvas,position)))return;
+    if(resolved===undefined&&this.pickWatchOverlay?.(clientPoint(this.viewer.canvas,position)))return;
     // Picking endpoints or a service area uses the same projected marker.
     // A single-flight pick leaves pan and zoom available between clicks.
     const portPick=this.flightPortPicker??this.scrap;
@@ -4092,7 +4284,7 @@ export class LiveGlobe {
     }
     // A planned aircraft is a thing on the map like any other: clicking it
     // says which flight it is and where it is in it.
-    const picked=this.pickInteraction(position);
+    const picked=resolved===undefined?this.pickInteraction(position):resolved;
     const flight=this.flightLayer?.pick(picked);
     if(flight){this.cue('ui.pick',{variant:'aircraft'},position);this.onFlightPick(flight,{x:position.x,y:position.y});return;}
     const entity=this.pickEntity(position,picked??null,true);
@@ -4126,9 +4318,12 @@ export class LiveGlobe {
       const hit=this.editedPortAt(position,pickThroughAirspace(this.viewer.scene,position));
       if(hit){this.vertiportEditor.onContextMenu({id:hit.id,screen:clientPoint(this.viewer.canvas,position)});return;}
     }
-    const flight=this.flightLayer?.pick(this.pickInteraction(position));
+    // Without recorded flights the entity picker owns the only hit test.
+    const checkFlight=Boolean(this.flightLayer);
+    const picked=checkFlight?this.pickInteraction(position):undefined;
+    const flight=this.flightLayer?.pick(picked);
     if(flight){this.onFlightPick(flight,{x:position.x,y:position.y},{detailsOnly:true});return;}
-    const id=this.pickEntity(position) || ((this.tracking || this.approaching)?this.selected:null);
+    const id=this.pickEntity(position,picked,checkFlight) || ((this.tracking || this.approaching)?this.selected:null);
     if(!id || !this.items.has(id))return;
     // Inspection is independent of the selected camera anchor. Never call
     // select/focus here: re-picking a tracked target would toggle tracking off.
@@ -4283,6 +4478,7 @@ export class LiveGlobe {
     if(pressed&&far<=PRESSED_PORT_STAYS_M){this.viewer.scene.requestRender?.();return;}
     // Whatever is selected now has been pressed after the vertiport, whose press has let go of everything.
     if(pressed&&this.selected)return;
+    this.portFocusUntil=performance.now()+2500;
     const riding=instant?null:this.ridesWith();
     this.motion.cancel();this.stopTracking();this.select(null);
     if(!instant&&this.cutsTo(far)){
@@ -4422,6 +4618,7 @@ export class LiveGlobe {
     this.portRequests?.release();
     this.releaseGeometryWorkers?.();
     this.labelBuffers?.release();
+    this.limitFocusUploads?.(false);
     this.globeTileRetention?.release();
     this.releasePhotoCity();
     this.airflow?.destroy();

@@ -256,6 +256,18 @@ export class PrecipitationVolume {
     this.focus=rig;
     this.decks=rig?decks:null;
   }
+  // Submit only the seed buffer and the shared rain/snow program. No weather
+  // draw or camera history until the first actual wet picture.
+  prepare(){
+    const {C,scene}=this;
+    if(this.primitive||!scene.aerodtCovered||!scene.primitives?.add||
+      !C.Buffer?.createVertexBuffer||!C.ShaderProgram?.fromCache||
+      !C.DrawCommand?.prototype?.aerodtParallelCompile?.warm)return;
+    this.create();
+    this.primitive.show=false;
+    this.primitive.preparing=true;
+    scene.requestRender?.();
+  }
   create(){
     const C=this.C,scene=this.scene;
     const own={
@@ -297,7 +309,7 @@ export class PrecipitationVolume {
     this.primitive=scene.primitives.add({
       show:true,aerodtName:'Precipitation',
       update(frame){
-        if(!this.show||!frame.passes.render||frame.mode!==C.SceneMode.SCENE3D)return;
+        if(!this.show&&!(this.preparing&&scene.aerodtCovered)||!frame.passes.render||frame.mode!==C.SceneMode.SCENE3D)return;
         if(command&&logDepth!==Boolean(frame.useLogDepth))drop();
         if(!command)make(frame);
         // Translated in the background; the first drops fall when the program is there, and no frame waits for it.
@@ -306,7 +318,8 @@ export class PrecipitationVolume {
           linked=!compiler?.warm||compiler.warm(gl,command.shaderProgram,frame.frameNumber);
           if(!linked){scene.requestRender?.();return;}
         }
-        frame.commandList.push(command);
+        this.preparing=false;
+        if(this.show)frame.commandList.push(command);
       },
       isDestroyed:()=>false,
       destroy:drop,

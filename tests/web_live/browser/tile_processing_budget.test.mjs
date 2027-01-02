@@ -1,7 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS, RESTING_TILE_MS, paceMapUploads} from '../../../visualization/web/tile_processing_budget.js';
+import {budgetTileProcessing, DEFAULT_TILE_PROCESS_BUDGET_MS, RESTING_TILE_MS, paceMapUploads, focusUploadBudget} from '../../../visualization/web/tile_processing_budget.js';
+
+test('a camera jump borrows no time from other viewers and releases the original model upload ceiling',()=>{
+  const C={VERSION:'1.143.0'},make=()=>({frameState:{jobScheduler:{_totalBudget:50,_totalUsedThisFrame:0,get totalBudget(){return this._totalBudget;}}}});
+  const phone=make(),pc=make(),a=focusUploadBudget(C,phone,true),b=focusUploadBudget(C,pc,false);
+  const limit=v=>v.frameState.jobScheduler.totalBudget;
+  a(true);a(true);assert.equal(limit(phone),3);assert.equal(limit(pc),50);
+  b(true);assert.equal(limit(pc),5);
+  a(false);assert.equal(limit(phone),50);
+  const cabin={arrivedAt:3500,model:{ready:false},texturesReady:false};
+  a(false,{model:null},3400);assert.equal(limit(phone),50,'waiting for a download is free');
+  a(false,cabin,3500);assert.equal(limit(phone),3,'the cabin arrived after the camera settled');
+  cabin.model.ready=true;
+  a(false,cabin,3600);assert.equal(limit(phone),3,'textures still loading');
+  a(false,{...cabin,texturesReady:true},3700);assert.equal(limit(phone),50);
+  a(false,{...cabin,exterior:true},3800);assert.equal(limit(phone),50);
+  a(false,{...cabin,error:true},3900);assert.equal(limit(phone),50);
+  a(false,cabin,4100);a(false,null,4110);assert.equal(limit(phone),50,'selection changed');
+  a(false,cabin,5000);a(false,cabin,9500);assert.equal(limit(phone),50,'stalled texture');
+  b(false,cabin,4000);assert.equal(limit(pc),50,'mobile only');
+  b(true);
+  pc.frameState.jobScheduler._totalBudget=2;
+  b(false);assert.equal(limit(pc),2);
+  assert.equal(focusUploadBudget(C,pc,true),null);
+  assert.equal(focusUploadBudget({},phone,true),null);
+  assert.equal(focusUploadBudget(C,{}),null);
+});
 
 test('a slow handheld map turn paces uploads briefly without changing the view, recording or other scenes',()=>{
   const t={aerodtTileWindow:24,show:true,maximumScreenSpaceError:24};

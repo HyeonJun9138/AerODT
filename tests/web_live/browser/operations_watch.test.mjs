@@ -381,6 +381,32 @@ test('ground monitor distinguishes an aircraft taxiing in from an occupied or cl
   assert.equal(watchDeck(daily,'B',611,[]).standing.length,0);
 });
 
+test('watch projects the whole fleet with shared scratch space and independent snapshot values',()=>{
+  let conversions=0;
+  class Cartesian3{
+    static fromDegrees(x,y,z,ellipsoid,result=new Cartesian3()){return Object.assign(result,{x,y,z});}
+  }
+  const C={Cartesian3,Math:{toRadians:d=>d*Math.PI/180},
+    Transforms:{eastNorthUpToFixedFrame(p,e,result){
+      if(!result)conversions++;
+      return Object.assign(result??{},{x:p.x});
+    }},
+    Matrix4:{multiplyByPointAsVector:(frame,v,out)=>Object.assign(out,{x:frame.x+v.x,y:v.y,z:v.z})}};
+  const rows=[0,1,2].map(k=>Object.freeze({lat:37,lon:127+k,alt:140+k,phase:'cruise',ground:false,
+    pose:Object.freeze({velocity_ned_mps:[k,5,-2]}),flight:{...flight,aircraft:'UAM'+k}}));
+  const first=watchSnapshot(C,day,rows,441,1,1,1).entities;
+  assert.equal(conversions,1);
+  watchSnapshot(C,day,[...rows].reverse(),442,1,1,2);
+  assert.equal(conversions,2);
+  for(const [k,state] of first.entries()){
+    assert.equal(state.entity_id,'scenario:UAM'+k);
+    assert.deepEqual(state.position_ecef_m,[127+k,37,140+k]);
+    assert.deepEqual(state.velocity_ecef_mps,[132+k,k,2]);
+    assert.equal(state.state_time,441);
+  }
+  assert.deepEqual(watchSnapshot({},day,[],0,1,1,0).entities,[]);
+});
+
 test('watch uses shared scenario identifiers and the simulator flight track format',()=>{
   class Cartesian3 {
     constructor(x,y,z){Object.assign(this,{x,y,z});}

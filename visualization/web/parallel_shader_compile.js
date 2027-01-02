@@ -224,6 +224,16 @@ function materialLinks(gl, processors) {
 // already stands in their place they come a few at a time; a tile with nothing under it does not wait for its turn.
 const MAX_GROUND_LINKS = 3;
 const groundLinks = processors => processors > 0 ? Math.max(1, Math.min(MAX_GROUND_LINKS, processors >> 3)) : 2;
+// D3D11 can wait for the city's fragment translation on the GPU thread when
+// compile and link arrive together. Even an unrelated KHR query then waits
+// behind it. Submit the two sources first, and link on a later warm pass.
+// The sky and the first geometry use their ordinary immediate submission.
+const CITY_SOURCE_HEAD_START_MS=160;
+function submitLink(gl,entry){
+  gl.linkProgram(entry.program);
+  gl.deleteShader(entry.vertex);gl.deleteShader(entry.fragment);
+  entry.linkAt=undefined;
+}
 // Several hundred tiles can use one program. Asking ANGLE about it at each
 // draw costs a driver round-trip and can reveal just the last tiles of a row.
 // A new frame gets a fresh answer. Standalone preheating can retry before
@@ -288,13 +298,19 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       gl.attachShader(program, vertex); gl.attachShader(program, fragment);
       const locations = shader._attributeLocations;
       if (locations) for (const name in locations) if (Object.hasOwn(locations, name)) gl.bindAttribLocation(program, locations[name], name);
-      gl.linkProgram(program);
-      gl.deleteShader(vertex); gl.deleteShader(fragment);
       entry = {program, vertex, fragment, vs, fs, layout:{...locations}, started: now()};
+      if(!drawing&&!material&&!ground&&fs.includes('#define CITY_NIGHT')&&direct3D11(gl)){
+        entry.linkAt=entry.started+CITY_SOURCE_HEAD_START_MS;
+        gl.flush();
+      }else submitLink(gl,entry);
       state.pending.set(shader, entry);
       if (material) state.materials.add(entry);
       if (ground) state.grounds.add(entry);
       stats.started++;
+      return false;
+    }
+    if(entry.linkAt!==undefined){
+      if(now()>=entry.linkAt)submitLink(gl,entry);
       return false;
     }
     if (!linkReady(gl,state,entry,frame,drawing)) return false;
@@ -363,7 +379,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       const last = held.get(owner);
       return last !== undefined && frame - last <= 1;
     },
-    // One link a frame, or as many as fit into `spendMs`: where a person waits for the aircraft and nothing moves.
+    // One reflection a frame, or as many as fit into the context's shared time budget.
     // `covered`: a loading screen stands in front, no stop can be seen. `patient`: something else is shown until then.
     warm(gl,shader,frame,spendMs=0,covered=spendMs>0,patient=false){
       if(!shader||shader._program)return true;
@@ -407,7 +423,10 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
           // deleting that program stalls the GPU command queue until the link
           // finishes, even if deleteProgram itself returns immediately. Retain
           // only the native handle, never the shader or the discarded tile.
-          if (entry.finished) gl.deleteProgram(entry.program);
+          if(entry.linkAt!==undefined){
+            gl.deleteShader(entry.vertex);gl.deleteShader(entry.fragment);
+            gl.deleteProgram(entry.program);
+          }else if (entry.finished) gl.deleteProgram(entry.program);
           else state.retired.add(entry.program);
           dropped++;
         }
@@ -702,12 +721,28 @@ function primeDepth(C,list,start,primed){
 // a cockpit changes quality or the camera pulls back. Let the same frame's
 // ordinary draw carry its normal pose and uniforms until *all* receivers
 // can change together. The shadow map and other primitives are untouched.
-function deferSun(C,frame,start,primed){
+function deferSun(C,frame,start,primed,unlit){
   const receivers=[],casters=[];
   const list=frame.commandList;
   for(let i=start;i<list.length;i++){
     const draw=list[i];
     if(draw.pass!==C.Pass.OPAQUE&&draw.pass!==C.Pass.TRANSLUCENT)continue;
+    // Toggling flags on a live command invalidates its pick, depth and OIT
+    // variants twice per frame. Keep one unlit command during the wait.
+    // Only command metadata is copied. The pose, geometry and uniforms are
+    // the model's, and Cesium derives each pass in the actual frame.
+    if(unlit&&draw instanceof C.DrawCommand&&typeof draw.dirty==='boolean'&&
+       (draw.receiveShadows||draw.castShadows)){
+      let copy=unlit.get(draw);
+      if(!copy||draw.dirty){
+        copy=C.DrawCommand.shallowClone(draw,copy);
+        copy.receiveShadows=false;
+        unlit.set(draw,copy);
+      }
+      copy.castShadows=Boolean(draw.castShadows&&primed?.has(casterProgram(draw)));
+      list[i]=copy;
+      continue;
+    }
     if(draw.receiveShadows){receivers.push(draw);draw.receiveShadows=false;}
     if(draw.castShadows&&!primed?.has(casterProgram(draw))){casters.push(draw);draw.castShadows=false;}
   }
@@ -730,27 +765,78 @@ function collectParts(model,update,frame,transparentParts){
   }
 }
 
+// The overview has no ground shadows. A first close-up would spend an entire
+// frame expanding GLSL for the same airframe's cast, receive and glass passes.
+// Derive those sources once per material in the opening rig's existing batches.
+// Cesium caches them on the real base program. No draw or light is installed.
+function openingShadowVariants(C,scene){
+  const light=scene.shadowMap;
+  if(!C.VERSION?.startsWith?.('1.143.')||!C.DrawCommand?.shallowClone||!scene.aerodtCovered||
+     !light||light.enabled||!scene._frameState?.shadowState||!scene._view)return;
+  const seen=new Map(),sun=Object.create(light,{softShadows:{value:true}});
+  const frame=Object.create(scene._frameState);
+  const view=Object.create(scene,{_frameState:{value:frame}});
+  const maps=[sun];
+  let failed=false;
+  return draw=>{
+    if(failed||!scene.aerodtCovered||light.enabled||!draw.shaderProgram||!draw.receiveShadows&&!draw.castShadows)return;
+    const kind=1<<((draw.pass===C.Pass.TRANSLUCENT?4:0)+(draw.castShadows?2:0)+(draw.receiveShadows?1:0));
+    const mask=seen.get(draw.shaderProgram)??0;
+    if(mask&kind)return;
+    seen.set(draw.shaderProgram,mask|kind);
+    try{
+      frame.shadowState={...scene._frameState.shadowState,shadowsEnabled:true,lightShadowsEnabled:true,
+        shadowMaps:maps,lightShadowMaps:maps};
+      const copy=C.DrawCommand.shallowClone(draw);
+      scene.updateDerivedCommands.call(view,copy);
+    }catch{failed=true;} // An unsupported derivative is built normally on selection.
+  };
+}
+
 // Stage the whole airframe in the main context. The low-detail exterior or glyph
 // remains visible until all material programs for this view can draw together.
-export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs,aside=false,onMaterials}={}){
+export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),transparentParts,reflectionWaitMs,spendMs,aside=false,onMaterials,busySelection,prepareSun=false,temporaryExterior,seatBudget}={}){
   const compiler=C?.DrawCommand?.prototype.aerodtParallelCompile,gl=scene?.context?._gl;
   if(!compiler?.warm||!gl?.getExtension?.('KHR_parallel_shader_compile')||typeof model.update!=='function')return false;
   const update=model.update,programs=new Set();
+  const prepareLight=prepareSun&&openingShadowVariants(C,scene);
+  let unlit;
   // Not where a person waits for it in front of a loading screen: nothing moves there, and it lifts the sooner. Nobody waits
   // for an aircraft that is only kept ready (`aside`).
   const trial=!(spendMs>0)&&C.VERSION?.startsWith?.('1.143.')&&gl.fenceSync&&direct3D11(gl)?firstDraws(C,gl,now):null;
-  let firstFrame,through=0,visible=false,receivers=false,primed,lastReady,lastTotal;
+  let firstFrame,lastVisit,through=0,visible=false,receivers=false,primed,lastReady,lastTotal;
   model.update=function(frame){
     const list=frame.commandList,start=list.length;
     const staging=frame.passes.render&&!frame.passes.pick&&this.ready&&
       (!visible||frame.shadowState?.lightShadowsEnabled);
     collectParts(this,update,frame,staging?transparentParts:null);
-    if(frame.passes.pick){if(!visible)list.length=start;return;}
+    if(frame.passes.pick){unlit=undefined;if(!visible)list.length=start;return;}
     if(!frame.passes.render||list.length===start||!this.ready)return;
     const at=now();
     firstFrame??=at;
+    // A return to a resident model can invalidate every derived command
+    // (new shadow map, new eye). An unfinished lighting pass must reacquire
+    // its budget after the gap instead of replaying the whole old prefix.
+    if(visible&&frame.frameNumber-lastVisit>1){
+      unlit=undefined;
+      if(scene.aerodtCovered)through=0;
+    }
+    lastVisit=frame.frameNumber;
     const sunlight=frame.shadowState?.lightShadowsEnabled;
+    const covered=scene.aerodtCovered===true;
+    const loadingCut=covered&&at-firstFrame<1100;
+    const dual=C.VERSION?.startsWith?.('1.143.')&&Array.isArray(frame.afterRender);
+    // The interim body already draws. A quick second pick can discard it
+    // before any of its many shadow programs have been used. Let the final
+    // model go first, but never postpone a pass we have already started.
+    if(visible&&sunlight&&dual&&covered&&!through&&at-firstFrame<3000&&temporaryExterior?.()){
+      if(C.DrawCommand.shallowClone)unlit??=new WeakMap();
+      deferSun(C,frame,start,primed,unlit);
+      scene.requestRender();
+      return;
+    }
     if(visible&&!sunlight){
+      unlit=undefined;
       // Cesium updates shadowState *after* collecting primitives. On
       // sunrise the light can already be on while this flag is stale.
       if(scene.shadowMap?.enabled&&frame.afterRender)deferSun(C,frame,start);
@@ -761,7 +847,6 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     }
     // Deriving pick, depth, lit and transparent variants also does significant
     // JS work. Keep warming previous batches while building the next one.
-    const dual=C.VERSION?.startsWith?.('1.143.')&&Array.isArray(frame.afterRender);
     if(dual&&!visible){
       for(let i=start;!receivers&&i<list.length;i++){
         const d=list[i];
@@ -770,8 +855,12 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       if(sunlight||scene.shadowMap?.enabled)deferSun(C,frame,start);
     }
     programs.clear();
-    const covered=scene.aerodtCovered===true;
-    const buildMs=covered&&!visible&&!aside?9:5;
+    // A ready cabin still has to derive the pick, shadow and OIT variants
+    // at the actual eye. Share the first second with the new neighbourhood.
+    // Resume ordinary staging on takeover, on a warm map or at the deadline.
+    const share=loadingCut&&!visible&&busySelection?.();
+    const buildMs=share?2:covered&&!visible&&!aside?9:5;
+    const batch=share?8:32;
     let next=false,admitted=0;
     for(let i=start;i<list.length;i++){
       let draw=list[i];
@@ -779,11 +868,15 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       // Revisit the whole prefix on every pass. Model commands may be
       // replaced when the light or camera changes, even mid-load.
       if(i-start>=through){
-        if(admitted&&(admitted>=32||now()-at>=buildMs)){next=true;break;}
+        if(admitted&&(admitted>=batch||now()-at>=buildMs)){next=true;break;}
         through=i-start+1;
         admitted++;
       }
+      // Cesium clears dirty inside updateDerivedCommands. Invalidate the
+      // unlit copy before losing a replaced material, transform or buffer.
+      if(unlit&&draw.dirty)unlit.delete(draw);
       scene.updateDerivedCommands(draw);
+      if(prepareLight)prepareLight(draw);
       if(sunlight&&draw.castShadows){
         const casts=draw.derivedCommands?.shadows?.castCommands;
         if(casts)for(const cast of casts)if(cast?.shaderProgram)programs.add(cast.shaderProgram);
@@ -810,9 +903,12 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
     // Share a short reflection budget across the context while a loading
     // cover hides the first pose. Restore normal pacing as soon as it lifts,
     // including for a late shadow pass or an aircraft staged in reserve.
-    const budget=spendMs??(covered&&!visible&&!aside?6:0);
+    const budget=spendMs??(share?2:covered&&!visible&&!aside?6:0);
+    // A followed cabin can reflect several *completed* programs without
+    // increasing concurrent link slots or bypassing the normal ready check.
+    const spend=!budget&&!covered&&!visible&&seatBudget?seatBudget():budget;
     let readyCount=0;
-    for(const program of programs)if(compiler.warm(gl,program,frame.frameNumber,budget,budget>0||covered))readyCount++;
+    for(const program of programs)if(compiler.warm(gl,program,frame.frameNumber,spend,budget>0||covered))readyCount++;
     let ready=!next&&readyCount===programs.size;
     // During discovery the count is real but its denominator is not
     // known yet. Batch those updates while keeping the bar at this step.
@@ -828,7 +924,10 @@ export function stageAirframe(C,scene,model,complete,{now=()=>performance.now(),
       ready=primeDepth(C,list,start,primed);
     }
     if(!ready){
-      if(visible)deferSun(C,frame,start,primed);
+      if(visible){
+        if(dual&&C.DrawCommand.shallowClone)unlit??=new WeakMap();
+        deferSun(C,frame,start,primed,unlit);
+      }
       else withholdGeometry(C,list,start);
       if(tries)trial.draw(frame,tries);
       scene.requestRender();return;

@@ -55,6 +55,21 @@ const SKY_KEYS=['perFragmentAtmosphere','saturationShift','brightnessShift','atm
 const SHADOW_KEYS=['enabled','size','maximumDistance','softShadows','darkness'];
 export class CockpitEnvironment {
  constructor(C,scene){this.C=C;this.scene=scene;this.active=false;this.stage=null;this.cabin=new CabinLight(C);}
+ // Only the verified Cesium/D3D path calls this. Reuse the scene's own
+ // 4-cascade target. Checking completeness can block the first close view.
+ // Never enable the light, change resolution or touch the current depth range.
+ prepareExterior(){
+  const {shadowMap:shadow,frameState:frame,context}=this.scene;
+  if(LEAN||!this.scene.aerodtCovered||!frame?.camera||!frame.shadowState||
+    !shadow||shadow.enabled||shadow.size!==SHADOW_LIMIT||shadow._passes?.length!==4||
+    shadow._passes[0].framebuffer||!shadow._usesDepthTexture||
+    context?._gl?.isContextLost?.())return;
+  try{
+   shadow.update({...frame,shadowState:{...frame.shadowState,nearPlane:1,farPlane:126}});
+  }catch{
+   // Optional warming. Normal shadow setup remains in charge on entry.
+  }
+ }
  // Only the followed or selected aircraft needs self-shadowing and a
  // silhouette on the pad. The wide map keeps its own light budget. Save
  // one original state across outside/pilot transitions and restore it on exit.

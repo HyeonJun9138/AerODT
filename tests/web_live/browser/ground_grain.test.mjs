@@ -74,3 +74,91 @@ test('pixels gathered from the sheet are handed over as they are', async () => {
   assert.equal(made[0].source.arrayBufferView, pixels);
   assert.equal(made[0].flipY, false);
 });
+
+test('a desktop opens the ground sheet under cover once and honours slow and metered connections', async () => {
+  const {C, made} = engine(), view = scene(), calls = [];
+  const grain = new GroundGrain(C, view, {read: async url => {calls.push(url); return image(GROUND_GRAIN_SIZE);}});
+  grain.preload({});
+  view.aerodtCovered = true;
+  for (const opt of [{saveData: true}, {effectiveType: 'slow-2g'}, {effectiveType: '3g'}]) grain.preload(opt);
+  assert.equal(calls.length, 0);
+  grain.preload({effectiveType: '4g'});
+  assert.equal(calls.length, 1);
+  grain.preload({}); grain.load(); await settled();
+  assert.equal(calls.length, 1);
+  assert.equal(made.length, 1);
+  grain.clear();
+});
+
+test('a failed early sheet leaves one ordinary attempt for the whole drawing context', async () => {
+  for (const missing of [true, false]) {
+    const {C, made} = engine(), view = scene();
+    view.aerodtCovered = true;
+    let tries = 0;
+    const read = async () => {
+      if (++tries === 1) throw new Error('offline during overview');
+      return missing ? null : image(GROUND_GRAIN_SIZE);
+    };
+    const a = new GroundGrain(C, view, {read}), b = new GroundGrain(C, view, {read});
+    a.preload({}); b.preload({}); await settled();
+    a.preload({}); b.preload({}); assert.equal(tries, 1);
+    view.aerodtCovered = false;
+    for (let i = 0; i < 3; i++) {a.load(); b.load(); await settled();}
+    assert.equal(tries, 2);
+    assert.equal(made.length, Number(!missing));
+    assert.equal(a.texture, b.texture);
+    b.clear();
+    if (!missing) assert.equal(a.texture.gone, false);
+    a.clear();
+    if (!missing) assert.equal(made[0].gone, true);
+  }
+});
+
+test('one decode serves four unscaled crops and closes the source on an interrupted read', async t => {
+  const {C, made} = engine(), size = GROUND_GRAIN_SIZE;
+  const saved = ['fetch','document','createImageBitmap'].map(key => [key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  t.after(() => {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+    }
+  });
+  let crops, closes, bitmaps, failed;
+  const data = new Uint8ClampedArray(size * size * 4);
+  globalThis.fetch = async () => ({ok: true, blob: async () => 'webp'});
+  globalThis.createImageBitmap = async (...args) => {
+    bitmaps.push(args);
+    return {close() {closes++;}};
+  };
+  globalThis.document = {createElement: () => ({getContext: () => ({
+    drawImage(source,...args) {crops.push(args);},
+    getImageData() {
+      if (failed) throw new Error('context gone');
+      data[0] = crops.length;
+      return {data};
+    }
+  })})};
+  for (failed of [false, true]) {
+    crops = []; closes = 0; bitmaps = [];
+    const grain = new GroundGrain(C, scene());
+    const image = await grain.read(GROUND_GRAIN_URL).catch(() => null);
+    assert.deepEqual(bitmaps, [['webp',{colorSpaceConversion:'none'}]]);
+    assert.equal(closes, 1);
+    if (failed) assert.equal(image, null);
+    else {
+      assert.deepEqual(crops, [0,1,2,3].map(k => [k % 2 * size, (k >> 1) * size, size, size, 0, 0, size, size]));
+      assert.deepEqual([...image.pixels.slice(0,4)], [1,2,3,4]);
+    }
+  }
+  assert.equal(made.length, 0);
+});
+
+test('an interrupted mip chain releases the unbound texture and the source', async () => {
+  const {C, made} = engine(), sheet = image(GROUND_GRAIN_SIZE);
+  C.Texture.prototype.generateMipmap = () => {throw new Error('context gone');};
+  const grain = new GroundGrain(C, scene(), {read: async () => sheet});
+  grain.load(); await settled();
+  assert.equal(grain.texture, null);
+  assert.equal(made[0].gone, true);
+  assert.equal(sheet.closed, true);
+  grain.clear();
+});

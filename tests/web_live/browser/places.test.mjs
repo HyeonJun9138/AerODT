@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir,stat} from 'node:fs/promises';
-import {SHAPE,THING,bleed,coverAt,decodePlaces,ink,metresAt,offsetLine,squareBounds,unveiled} from '../../../visualization/web/places_paint.js';
+import {SHAPE,THING,bleed,coverAt,decodePlaces,ink,makeStamps,metresAt,offsetLine,squareBounds,unveiled} from '../../../visualization/web/places_paint.js';
 import {GROUPS,MATERIAL,PHONE_GROUPS,REACH,SHAPE_OF,STRIDE,fixed,gather,unitShape} from '../../../visualization/web/places_parts.js';
 import {PLACES_FRAGMENT,PLACES_VERTEX} from '../../../visualization/web/places_shader.js';
 import {followPath,matchPhotograph,photographOf} from '../../../visualization/web/places_photo.js';
@@ -15,6 +15,20 @@ const open=async name=>{const raw=await readFile(new URL(name+'.bin',data));retu
 const sites=JSON.parse(await readFile(new URL('places_sites.json',tools),'utf8'));
 const squareOf=(longitude,latitude,zoom)=>[Math.floor((longitude+180)/360*2**zoom),
   Math.floor((1-Math.asinh(Math.tan(latitude*Math.PI/180))/Math.PI)/2*2**zoom)];
+
+test('repeat patterns for the readback canvas use the same CPU-friendly backing at full size',()=>{
+  const stamps=makeStamps((width,height)=>({
+    width,height,
+    getContext(kind,options){
+      assert.equal(kind,'2d');
+      assert.equal(options?.willReadFrequently,true);
+      return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},fillRect(){}};
+    },
+  }));
+  assert.deepEqual(Object.fromEntries(Object.entries(stamps).map(([key,p])=>[key,p.width])),
+    {stain:256,grain:256,grass:256,straw:256,slabs:160,joints:256,blocks:160});
+  assert.ok(Object.values(stamps).every(p=>p.height===p.width));
+});
 
 test('the page and the tool that cuts the tiles number shapes and things alike',async()=>{
   const source=await readFile(new URL('build_places.py',tools),'utf8');

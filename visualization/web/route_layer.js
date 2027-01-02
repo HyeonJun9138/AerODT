@@ -15,7 +15,7 @@ import {padTube, TOP_HALF_M, TOP_RISE_M, wayTube} from './terminal_tubes.js';
 import {terminalPartM} from './route_curves.js';
 import {groundMarkerPixels} from './render_policy.js';
 import {corridorAppearance, corridorFadeBegin, setCorridorReach, tubesReady} from './corridor_appearance.js';
-import {GEOMETRY_REACH} from './overlay_reach.js';
+import {GEOMETRY_REACH,GroundHeight,reachFor,nameReachShare,geometryReachShare} from './overlay_reach.js';
 import {RouteLight} from './route_light.js';
 import {roadFlows} from './route_light_paths.js';
 import {RouteTraffic, SeenTraffic} from './route_traffic.js';
@@ -160,6 +160,9 @@ export class RouteLayer {
     // showing at a place, from loaded tiles and without a request.
     this.groundHeights = groundHeights; this.heightAt = heightAt; this.deckTop = deckTop;
     this.fadeIn = fadeIn;
+    // Only scenes that fade the network by its height use the reduced reach.
+    const ground = fadeIn ? new GroundHeight(C) : null;
+    this.readLabelHeight = ground ? () => ground.read(viewer) : () => Infinity;
     this.network = null; this.segments = {...SEGMENT_COLORS};
     this.owned = []; this.primitive = null; this.previousPrimitive = null; this.placed = new Map();
     // What each drawn thing is, so hover and selection can restyle it in place.
@@ -474,7 +477,7 @@ export class RouteLayer {
       // A distance-hidden label still lays out and rasterizes all its glyphs.
       // Only delay initial layout of fixed 3D labels, never their point or line.
       const eye = this.eye3D(), point = description.position, far = description.label.distanceDisplayCondition?.far;
-      if (eye && point && Number.isFinite(far) && Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z) > far + 1000) {
+      if (eye && point && Number.isFinite(far) && Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z) > reachFor(far,this.readLabelHeight()) + 1000) {
         this.waitingLabels.set(entity, {point, far});
         this.labelEye = null;
       }
@@ -495,9 +498,9 @@ export class RouteLayer {
     // They share one small warm-up. Most names are well outside their
     // distance limits and can use the normal camera-driven queue.
     if(!this.visible||!this.labelsVisible||this.openingNames||!this.waitingLabels.size)return;
-    const eye=this.eye3D(),ranked=[];
+    const eye=this.eye3D(),ranked=[],height=inReach&&eye?this.readLabelHeight():Infinity;
     for(const [entity,{point,far}] of this.waitingLabels){
-      const gap=eye?Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z)-far:0;
+      const gap=eye?Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z)-reachFor(far,height):0;
       // A regional overview uses city plates. Names beyond the ordinary
       // 1 km lead distance stay in the camera-driven queue until zoom.
       if(inReach && gap>1000)continue;
@@ -523,16 +526,22 @@ export class RouteLayer {
       this.scene.requestRender?.();return;
     }
     const eye = this.eye3D(), last = this.labelEye;
-    // Until the nearest out-of-range name could be reached there is no
-    // reason to walk the network again. On a map projection change Cesium
-    // resumes managing all distances itself.
-    if (eye && last && Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z) < last.margin) return;
-    let margin = Infinity;
+    // Match InfrastructureLabelFade. From a low cockpit the full design
+    // distance would allocate several thousand invisible glyphs at once.
+    // Keep the kilometre of lead, including on a fast climb or when a
+    // terrain tile changes under a still camera. Only the unlaid text waits.
+    const height=eye?this.readLabelHeight():Infinity;
+    const names=nameReachShare(height),shapes=geometryReachShare(height);
+    if (eye && last) {
+      const growth=Math.max(0,names-last.names,shapes-last.shapes)*last.longest;
+      if (Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z)+growth < last.margin) return;
+    }
+    let margin = Infinity, longest = 0;
     const due=[];
     for (const [entity,{point,far}] of this.waitingLabels) {
       const distance = eye ? Math.hypot(point.x-eye.x,point.y-eye.y,point.z-eye.z) : 0;
-      const gap = distance - far - 1000;
-      if (gap > 0) {margin = Math.min(margin, gap); continue;}
+      const gap = distance - reachFor(far,height) - 1000;
+      if (gap > 0) {margin = Math.min(margin, gap); longest=Math.max(longest,far); continue;}
       due.push({entity,distance});
     }
     // A teleport or a 2D switch can cross hundreds of distance gates at
@@ -542,7 +551,7 @@ export class RouteLayer {
       this.waitingLabels.delete(entity);
       entity.label.show = true;
     }
-    this.labelEye = eye && {x:eye.x,y:eye.y,z:eye.z,margin};
+    this.labelEye = eye && {x:eye.x,y:eye.y,z:eye.z,margin,names,shapes,longest};
     if (due.length) this.scene.requestRender?.();
   }
   setLabelsVisible(value) {this.labelsWanted = Boolean(value); return this.applyLabels();}
@@ -743,6 +752,17 @@ export class RouteLayer {
   padName(pad, role) {
     const [action, code] = role === 'takeoff' ? ['이륙','B'] : role === 'landing' ? ['착륙','J'] : ['이착륙','B/J'];
     return this.phaseCodes ? `${pad} ${action} ${code}` : `${pad}  ${action}`;
+  }
+  // Brief names on the overview omit the altitude row. The pad captions
+  // and link letters also come into view together on the first descent.
+  *approachLabels() {
+    for (const {pad,role,arrival,texts} of this.markers.values()) {
+      if (pad) {
+        yield this.padName(pad,role);
+        if (arrival) yield this.padName(pad,'landing');
+      } else if (texts?.full) yield texts.full.slice(texts.brief?.length??0);
+    }
+    yield* Object.keys(this.segments);
   }
   setPhaseCodes(enabled) {
     this.setEditing(enabled);

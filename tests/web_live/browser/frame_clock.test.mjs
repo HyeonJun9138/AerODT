@@ -122,7 +122,8 @@ test('only gaps between two frame stamps under PERIOD_LONGEST_MS count',()=>{
 
 test('the map tells the render budget the display period and the last frame\'s main-thread time',async()=>{
   const source=await readFile(new URL('../../../visualization/web/globe.js',import.meta.url),'utf8');
-  const post=source.match(/v\.scene\.postRender\.addEventListener\(\(\)=>\{([^{}]*frameClock[^{}]*)\}\);/)?.[1]??'';
+  // The same callback can contain guarded work after the timing sample.
+  const post=source.match(/v\.scene\.postRender\.addEventListener\(\(\)=>\{(\s*const raw=this\.frameClock[\s\S]*?)^    \}\);/m)?.[1]??'';
   assert.match(post,/raw=this\.frameClock\?\.raw,end=performance\.now\(\),info=this\.frameInfo;/);
   assert.match(post,/if\(Number\.isFinite\(raw\)\)info\.cpuMs=end-raw;/,'render budget measures only the active draw');
   assert.match(post,/this\.timing\.complete\(raw,info\.preRender,end,info\.periodMs,this\.pendingTiles\);/);

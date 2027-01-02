@@ -111,6 +111,111 @@ test('lighting changes share one input watch until the last concurrent hold is r
   }
 });
 
+test('the covered watch map primes one visible ID without handling a click or blocking the render',async()=>{
+  const {globe:g}=map({covers:1}),seen=[],viewer=g.viewer,controller=new AbortController();
+  g.C.SceneTransforms={worldToWindowCoordinates:(_,point)=>point};
+  g.watchActive=true;
+  Object.assign(viewer.canvas,{clientWidth:800,clientHeight:600});
+  Object.assign(viewer.scene,{context:{webgl2:true},pickAsync:async(at,w,h)=>seen.push([at.x,w,h])});
+  g.entityScene={items:new Map([-1,10,12].map(x=>[x,{entity:{kind:'uam',source:'scenario'},position:{x,y:30}}]))};
+  const run=g.prepareWatchPick(controller.signal);
+  assert.equal(seen.length,0);
+  await run;
+  assert.deepEqual(seen,[[10,15,15]]);
+  const cancelled=g.prepareWatchPick(controller.signal);
+  controller.abort();
+  await cancelled;
+  g.covers=0;
+  await g.prepareWatchPick();
+  assert.equal(seen.length,1);
+});
+
+test('warm the actual map ID program before unveiling without another pick',()=>{
+  const {globe:g}=map(),seen=[];
+  g.watchActive=true;
+  const shader={},derived=id=>({picking:{pickCommand:{shaderProgram:id}}});
+  g.C.DrawCommand.prototype.aerodtParallelCompile.warm=(_,program,frame)=>{
+    seen.push([program===shader,frame]);return seen.length===2;
+  };
+  g.viewer.scene.frameState={useLogDepth:true,frameNumber:9};
+  const draw={derivedCommands:derived({})};
+  draw.derivedCommands.logDepth={command:{derivedCommands:derived(shader)}};
+  g.beadWarm={draw,until:2000};
+  g.primeWatchBead(160);g.viewer.scene.frameState.frameNumber++;g.primeWatchBead(193);
+  assert.deepEqual(seen,[[true,9],[true,10]]);
+  assert.equal(g.beadWarm,null);
+  g.beadWarm={signal:{aborted:true}};g.primeWatchBead(200);
+  assert.equal(g.beadWarm,null);
+  g.beadWarm={until:150};g.primeWatchBead(200);
+  assert.equal(g.beadWarm,null);
+  g.beadWarm={until:2000};g.tracking=true;g.primeWatchBead(200);
+  assert.equal(g.beadWarm,null);
+  assert.equal(seen.length,2);
+});
+
+test('returning to a region during monitoring reuses the draw and a new port can supersede it',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe,views=[];
+  g.viewer.scene.render=()=>assert.fail('extra render during a region change');
+  g.viewer.camera={cancelFlight(){}};
+  Object.assign(g,{C:{SceneMode:{MORPHING:0}},motion:{cancel(){},now:()=>100},watchActive:true,is2D:()=>false,placeOverview:()=>views.push('region'),
+    clearPreload(){},stopTracking(){this.approach?.cancelStill?.();this.approach=null;}});
+  g.reset();assert.ok(!g.heldPicture);
+  p.frame();g.stepApproach(130);
+  assert.deepEqual(views,['region']);
+  g.endWatchView();g.reset();
+  g.queueWatchView(()=>views.push('port'));
+  p.frame();g.stepApproach(145);
+  assert.deepEqual(views,['region','port']);
+  g.endWatchView();assert.equal(p.watchers(),0);
+});
+
+test('switching ports during an aircraft handoff reuses a normal frame and commits just the last camera',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const p=page(),g=p.globe,seen=[];
+  g.viewer.scene.render=()=>assert.fail('nested render');
+  g.viewer.camera={cancelFlight(){}};
+  Object.assign(g,{motion:{cancel(){},now:()=>100},clearPreload(){},stopTracking(){this.approach?.cancelStill?.();this.approach=null;}});
+  g.queueWatchView(()=>seen.push(1));
+  g.queueWatchView(()=>seen.push(2));
+  assert.equal(p.watchers(),1);
+  g.stepApproach(108);assert.deepEqual(seen,[]);
+  p.frame();assert.deepEqual(seen,[]);
+  g.stepApproach(142);assert.deepEqual(seen,[2]);
+  assert.equal(g.heldPicture.watch,'watch-map');
+  g.endWatchView();assert.equal(p.watchers(),0);
+  g.queueWatchView(()=>seen.push(3));
+  g.stepApproach(290);assert.deepEqual(seen,[2,3]);
+  p.frame();assert.equal(p.watchers(),0);
+  g.queueWatchView(()=>seen.push(4));
+  g.endWatchView();p.frame();
+  assert.equal(g.approach,null);
+  assert.deepEqual(seen,[2,3]);
+  assert.equal(p.watchers(),0);
+});
+
+test('a watch selection takes the next ordinary drawing and cancels obsolete captures',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const handheld of [false,true]){
+    const p=page(),g=p.globe,plane={entity:{entity_id:'a'},loading:true};
+    let extra=0;
+    g.viewer.scene.render=()=>extra++;
+    Object.assign(g,{handheld,selected:'a',is2D:()=>false,approach:{id:'a',startedAt:10}});
+    g.items.set('a',plane);
+    g.prepareWatchStill(plane);
+    assert.equal(g.stepApproach(15),true);
+    assert.equal(p.parts.length,0);
+    g.endWatchView();p.frame();
+    assert.equal(p.watchers(),0);
+    g.prepareWatchStill(plane);
+    p.frame();
+    assert.equal(p.parts.length,3);
+    assert.equal(extra,0);
+    assert.equal(g.approach.cancelStill,null);
+    g.endWatchView();assert.equal(p.watchers(),0);assert.equal(p.parts.length,0);
+  }
+});
+
 test('a monitor pick waits for its model and surroundings, then dissolves and brings back the sound', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   let now=100;
@@ -214,12 +319,19 @@ test('a cut over a city that comes in without end opens once the ground and the 
   now+=33;p.frame();assert.equal(g.heldPicture,null,'those far off may follow');
 });
 
-test('under the still of a cut the map loads as under a loading cover, and one cover is taken and given back once', t => {
+test('a still is a cover but only an opening page can take the large tile budget', t => {
   t.mock.timers.enable({apis:['setTimeout']});
   const p=page(),g=p.globe;g.is2D=()=>false;
+  const slices=[],bulk=[];g.tileBudget={allow:ms=>slices.push(ms)};
+  g.vertiports={cover:on=>bulk.push(on)};
   g.holdWatchView({entity:{entity_id:'a'}});assert.equal(g.covers,1);assert.equal(g.viewer.scene.aerodtCovered,true);
+  assert.deepEqual(slices,[undefined],'keep the map responsive to a second press');
+  g.coverMap(1);assert.ok(slices.at(-1)>0,'an opening page');
+  g.coverMap(-1);assert.equal(slices.at(-1),undefined,'still waiting for the destination');
+  assert.deepEqual(bulk,[false,true,false],'only the opening page may stage whole groups of decks');
   g.holdWatchView();assert.equal(g.covers,1,'the next pick stays under the same still');
   g.takeOver();assert.equal(g.covers,0);assert.equal(g.viewer.scene.aerodtCovered,false);
+  assert.deepEqual(bulk,[false,true,false,false]);
   g.holdWatchView();t.mock.timers.tick(4500);assert.equal(g.covers,0,'its bound gives it back as well');
   g.holdPicture(null,{bounds:[0,4000],report:false,arrived:()=>false});assert.equal(g.covers,0,'a change of the look is no such cover');
 });

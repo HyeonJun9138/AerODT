@@ -141,6 +141,76 @@ test('a compact key lives until the last program using that source is actually d
  assert.notEqual(cache.getShaderProgram(input).keyword,paint.keyword,'reviving an evicted pair gets new source IDs');
 });
 
+test('repeated large sources can skip joining a key without aliasing equal lengths or edited options',async()=>{
+  let joins=0;
+  const api={VERSION:'1.143.0',ShaderSource:class TracedSource extends shaderApi.ShaderSource{
+    clone(){return new api.ShaderSource(this);}
+    getCacheKey(){joins++;return [this.defines.slice().sort(),this.includeBuiltIns,this.pickColorQualifier,this.sources.join('\n')].join(':');}
+  }};
+  const cache=new WithSources();
+  await install(cache,api);
+  const text='a'.repeat(4096),v=new api.ShaderSource({sources:[text],defines:['A']});
+  const get=()=>cache.getShaderProgram({vertexShaderSource:v,fragmentShaderSource:'void main(){}'});
+  const first=get(),at=joins;
+  assert.equal(get(),first);
+  assert.equal(joins,at+1,'only the short fragment asks to join another cache key');
+  v.defines[0]='B';assert.notEqual(get(),first);
+  v.defines[0]='A';assert.equal(get(),first);
+  v.includeBuiltIns=false;assert.notEqual(get(),first);
+  v.includeBuiltIns=undefined;v.pickColorQualifier='in';assert.notEqual(get(),first);
+  v.pickColorQualifier=undefined;
+  v.sources[0]=text.slice(1)+'x';assert.notEqual(get(),first);
+  v.sources[0]=text;assert.equal(get(),first);
+  v.getCacheKey=()=>'override:'+text;assert.notEqual(get(),first);
+  delete v.getCacheKey;
+  assert.equal(get(),first);
+});
+
+test('depth and pick can reuse a shader expansion only from the same unchanged input and context',async()=>{
+ let builds=0;
+ class Source extends shaderApi.ShaderSource{
+  build(side,gl){
+   builds++;
+   if(gl.fail)throw new Error('assembly');
+   return 'x'.repeat(1024)+JSON.stringify([side,this.sources,this.defines,this.pickColorQualifier,this.includeBuiltIns,
+     gl.webgl2,gl.textureFloatLinear,gl.floatingPointTexture]);
+  }
+  createCombinedVertexShader(gl){return this.build('v',gl);}
+  createCombinedFragmentShader(gl){return this.build('f',gl);}
+ }
+ const proto=Source.prototype.createCombinedVertexShader;
+ const cache=new WithSources(),other=new WithSources(),scene=sceneWith(cache),second=sceneWith(other);
+ const draw=function(base,kind,{vertexShaderSource:v,fragmentShaderSource:f}){
+   const ctx=this===cache?scene.context:second.context;
+   return [v.createCombinedVertexShader(ctx),f.createCombinedFragmentShader(ctx)];
+ };
+ cache.createDerivedShaderProgram=other.createDerivedShaderProgram=draw;
+ const {compactShaderKeys}=await import('../../../visualization/web/shader_retention.js');
+ for(const own of [scene,second])assert.ok(compactShaderKeys({VERSION:'1.143.0',ShaderSource:Source},own));
+ const source=new Source({sources:['retained','second'],defines:['A','B']});
+ const assemble=(v=source,f=source,c=cache)=>c.createDerivedShaderProgram({},'pick',{vertexShaderSource:v,fragmentShaderSource:f});
+ const first=assemble();assert.equal(builds,2);assert.notEqual(first[0],first[1]);
+ assert.deepEqual(assemble(),first);assert.equal(builds,2);
+ assert.deepEqual(assemble(source,source,other),first);assert.equal(builds,4);
+ let previous=first;
+ for(const change of [()=>source.sources[1]='second!',()=>source.sources[1]='SECOND!',()=>source.defines.reverse(),
+     ()=>source.includeBuiltIns=true,()=>source.pickColorQualifier='in',()=>scene.context.webgl2=true,
+     ()=>scene.context.textureFloatLinear=true,()=>scene.context.floatingPointTexture=true]){
+   change();const before=builds,next=assemble();assert.notDeepEqual(next,previous);
+   assert.deepEqual(assemble(),next);assert.equal(builds,before+2);previous=next;
+ }
+ const snapshot=Object.freeze(new Source(source)),before=builds;
+ assemble(snapshot,snapshot);assemble(snapshot,snapshot);assert.equal(builds,before+4);
+ const custom=new Source(source);
+ custom.createCombinedFragmentShader=()=>'custom';assert.equal(assemble(source,custom)[1],'custom');
+ scene.context.fail=true;source.sources.push('new');
+ assert.throws(()=>assemble(),/assembly/);
+ assert.equal(Object.hasOwn(source,'createCombinedVertexShader'),false);
+ assert.equal(Object.hasOwn(source,'createCombinedFragmentShader'),false);
+ assert.equal(Source.prototype.createCombinedVertexShader,proto);
+ scene.context.fail=false;assert.notDeepEqual(assemble(),previous);
+});
+
 test('shader keys are left alone for unsupported engines and caches',async()=>{
  for(const v of [{...shaderApi,VERSION:'1.144.0'},{VERSION:'1.143.0'}])assert.equal(await install(new WithSources(),v),false);
  assert.equal(await install(Object.freeze(new WithSources())),false);

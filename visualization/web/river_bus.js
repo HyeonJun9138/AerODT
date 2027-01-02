@@ -214,8 +214,36 @@ export class RiverBuses{
       wake.strength=ship.shown*this.shown*smooth(.4,4.5,ship.pose.speed);
     }
   }
-  build(context){
-    const C=this.C,data=this.data,far=farMesh(data);
+  // Exercise the driver's first indexed draw before a flight over the Han.
+  // This does not load the fleet, advance its clock or touch the wake field.
+  prepareOverview(){
+    if(this.closed||this.failed||this.program||!this.scene.aerodtCovered)return;
+    try{
+      const {make,command}=this.drawing(this.scene.context,1);
+      this.trialArray=make(new Uint8Array(16),new Uint16Array(3));
+      const blank=command(this.trialArray,3,0);
+      // Slot zero with an empty visibility range is outside the clip volume.
+      blank.draw.x=0;blank.part.y=0;
+      blank.command.boundingVolume=undefined;blank.command.cull=false;
+      this.trial={command:blank.command,left:32};
+      this.scene.requestRender();
+    }catch{this.endTrial();}
+  }
+  endTrial(){
+    this.trialArray?.destroy();this.trialArray=null;this.trial=null;
+  }
+  prime(frame){
+    if(!this.scene.aerodtCovered||this.active||this.failed||!this.trial.left){this.endTrial();return;}
+    if(!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
+    const {command}=this.trial;
+    const draw=frame.useLogDepth?command.derivedCommands?.logDepth?.command:command;
+    if(draw?.shaderProgram?._program){this.endTrial();return;}
+    this.trial.left--;
+    frame.commandList.push(command);
+    this.scene.requestRender();
+  }
+  drawing(context,unit){
+    const C=this.C;
     const make=(vertices,indices)=>{
       const vertexBuffer=C.Buffer.createVertexBuffer({context,typedArray:vertices,usage:C.BufferUsage.STATIC_DRAW});
       const indexBuffer=C.Buffer.createIndexBuffer({context,typedArray:indices,usage:C.BufferUsage.STATIC_DRAW,indexDatatype:C.IndexDatatype.UNSIGNED_SHORT});
@@ -225,16 +253,21 @@ export class RiverBuses{
         {index:1,vertexBuffer,componentsPerAttribute:4,componentDatatype:BYTE,normalize:true,offsetInBytes:8,strideInBytes:16},
         {index:2,vertexBuffer,componentsPerAttribute:4,componentDatatype:UNSIGNED_BYTE,normalize:true,offsetInBytes:12,strideInBytes:16}]});
     };
-    this.program=C.ShaderProgram.fromCache({context,attributeLocations:Object.fromEntries(RIVER_BUS_ATTRIBUTES.map((key,i)=>[key,i])),
+    this.program??=C.ShaderProgram.fromCache({context,attributeLocations:Object.fromEntries(RIVER_BUS_ATTRIBUTES.map((key,i)=>[key,i])),
       vertexShaderSource:new C.ShaderSource({sources:[RIVER_BUS_VERTEX]}),fragmentShaderSource:new C.ShaderSource({sources:[RIVER_BUS_FRAGMENT]})});
     const command=(array,count,offset,state={depthTest:{enabled:true},depthMask:true})=>{
-      const batch={draw:new C.Cartesian4(-1,0,0,data.unit),part:new C.Cartesian3(0,1,0)};
+      const batch={draw:new C.Cartesian4(-1,0,0,unit),part:new C.Cartesian3(0,1,0)};
       batch.command=new C.DrawCommand({owner:this,vertexArray:array,shaderProgram:this.program,primitiveType:C.PrimitiveType.TRIANGLES,count,offset,
         pass:C.Pass.OPAQUE,boundingVolume:new C.BoundingSphere(new C.Cartesian3(),1),cull:true,occlude:false,
         renderState:C.RenderState.fromCache(state),
         uniformMap:{u_place:()=>this.places,u_ahead:()=>this.aheads,u_rise:()=>this.rises,u_draw:()=>batch.draw,u_part:()=>batch.part}});
       return batch;
     };
+    return {make,command};
+  }
+  build(context){
+    const C=this.C,data=this.data,far=farMesh(data);
+    const {make,command}=this.drawing(context,data.unit);
     this.far=command(make(far.vertices,far.indices),far.count,0);
     // The same once more, upside down in the water; not on a phone, whose river mirrors nothing.
     if(!this.handheld){this.mirror=command(this.far.command.vertexArray,far.count,far.count+far.plain,{depthTest:{enabled:true},depthMask:false});this.mirror.part.z=1;}
@@ -262,6 +295,7 @@ export class RiverBuses{
   }
   slotOf(thing){return thing.ship?thing.index:SHIPS+thing.index;}
   draw(frame){
+    if(this.trial)this.prime(frame);
     if(this.closed||this.failed||!this.active||!this.data||!frame.passes.render||frame.mode!==this.C.SceneMode.SCENE3D)return;
     try{if(!this.far)this.build(frame.context);}
     catch(error){this.failed=true;console.warn('river buses',error?.message);return;}
@@ -299,6 +333,7 @@ export class RiverBuses{
   release(){
     if(this.closed)return;
     this.closed=true;
+    this.endTrial();
     this.program?.destroy();
     this.far?.command.vertexArray.destroy();this.array?.destroy();
     this.batches.clear();

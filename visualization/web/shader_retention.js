@@ -16,6 +16,58 @@
 // Display only: what is drawn never changes, only when it is compiled.
 export const DEFAULT_RETAINED_PROGRAMS = 512;
 
+// A depth or pick command often gets the very same ShaderSource that was
+// just expanded for logarithmic depth. Cesium builds the GLSL again before
+// looking at the driver. Keep the text for that source in this context only.
+// No program, WebGL object or reference to the source is kept alive here.
+function shareDerivedText(Source,cache,context){
+  const create=cache.createDerivedShaderProgram,proto=Source.prototype;
+  const vertex='createCombinedVertexShader',fragment='createCombinedFragmentShader';
+  if(typeof create!=='function'||![vertex,fragment].every(key=>typeof proto[key]==='function'&&
+     Object.getOwnPropertyDescriptor(proto,key)?.writable))return;
+  function same(a,b){
+    if(a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+    return true;
+  }
+  const reuse=make=>{
+    const records=new WeakMap();
+    return function(gl){
+      if(gl!==context)return make.apply(this,arguments);
+      const {sources,defines,includeBuiltIns,pickColorQualifier}=this;
+      const hit=records.get(this);
+      if(hit&&hit.includeBuiltIns===includeBuiltIns&&hit.pickColorQualifier===pickColorQualifier&&
+         hit.webgl2===gl.webgl2&&hit.floatLinear===gl.textureFloatLinear&&hit.float===gl.floatingPointTexture&&
+         same(hit.defines,defines)&&same(hit.sources,sources))return hit.text;
+      const text=make.apply(this,arguments);
+      if(typeof text==='string'&&text.length>=1024)records.set(this,{text,includeBuiltIns,pickColorQualifier,
+        webgl2:gl.webgl2,floatLinear:gl.textureFloatLinear,float:gl.floatingPointTexture,
+        defines:defines.slice(),sources:sources.slice()});
+      else records.delete(this);
+      return text;
+    };
+  };
+  const originalV=proto[vertex],originalF=proto[fragment],vs=reuse(originalV),fs=reuse(originalF);
+  const allowed=(source,key,method)=>source instanceof Source&&source.constructor===Source&&
+    Object.isExtensible(source)&&!Object.hasOwn(source,key)&&source[key]===method&&Array.isArray(source.sources)&&
+    Array.isArray(source.defines)&&source.sources.every(s=>typeof s==='string')&&source.defines.every(d=>typeof d==='string');
+  cache.createDerivedShaderProgram=function(base,kind,options){
+    if(this!==cache)return create.apply(this,arguments);
+    const v=options?.vertexShaderSource,f=options?.fragmentShaderSource;
+    const useV=allowed(v,vertex,originalV),useF=allowed(f,fragment,originalF);
+    // Only the synchronous expansion sees our methods. Never change a Cesium
+    // prototype or the methods the program sees after this call returns.
+    try{
+      if(useV)v[vertex]=vs;
+      if(useF)f[fragment]=fs;
+      return create.apply(this,arguments);
+    }finally{
+      if(useV)delete v[vertex];
+      if(useF)delete f[fragment];
+    }
+  };
+}
+
 // In Cesium 1.143 each log-depth, pick, solar and OIT key contains the
 // whole base pair, including tens of kB of identical GLSL. Intern exact
 // ShaderSource keys in *this* cache. Shader text, defines, attribute layout
@@ -29,19 +81,49 @@ export function compactShaderKeys(C,scene){
      typeof cache.getShaderProgram!=='function'||typeof cache.destroyReleasedShaderPrograms!=='function'||
      !Object.isExtensible(cache))return false;
   const acquire=cache.getShaderProgram, purge=cache.destroyReleasedShaderPrograms;
-  const texts=new Map(),owners=new WeakMap();
+  const texts=new Map(),owners=new WeakMap(),recent=new Map();
+  const originalKey=Source.prototype.getCacheKey;
   let sequence=0;
+  // 1.143 builds the key by appending sources.join('\n') to the sorted
+  // defines, pick qualifier and built-in flag. A model often asks for the
+  // same single 40 kB source for every part. A length only locates a likely
+  // hit. Compare all inputs including the full text before using its slot.
+  function match(source,text){
+    const hint=recent.get(text.length);
+    if(!hint||hint.builtins!==source.includeBuiltIns||hint.pick!==source.pickColorQualifier||
+       hint.defines.length!==source.defines.length)return;
+    for(let i=0;i<hint.defines.length;i++)if(hint.defines[i]!==source.defines[i])return;
+    if(hint.text===text)return hint.slot;
+  }
+  function drop(slot){
+    texts.delete(slot.key);
+    if(recent.get(slot.width)?.slot===slot)recent.delete(slot.width);
+  }
   function identify(input){
     const source=typeof input==='string'?new Source({sources:[input]}):input;
     if(!(source instanceof Source)||source.constructor!==Source)return null;
-    const key=source.getCacheKey();
+    const single=source.getCacheKey===originalKey&&Array.isArray(source.defines)&&
+      Array.isArray(source.sources)&&source.sources.length===1&&source.sources[0];
+    const fast=typeof single==='string'&&single.length>=1024;
+    let slot=fast&&match(source,single);
+    const key=slot?slot.key:source.getCacheKey();
     if(typeof key!=='string'||key.length<1024)return null;
     const copy=source.clone();
     if(copy===source||!Object.isExtensible(copy))return null;
-    let slot=texts.get(key);
     if(!slot){
-      slot={key,name:'\x00adt'+(++sequence),users:0};
-      texts.set(key,slot);
+      slot=texts.get(key);
+      if(!slot){
+        slot={key,name:'\x00adt'+(++sequence),users:0};
+        texts.set(key,slot);
+      }
+      if(fast&&(!slot.width||slot.width===single.length)&&source.defines.every(d=>typeof d==='string')){
+        // Refer to the existing key's suffix. Never retain the caller's mutable source.
+        const text=slot.key.slice(-single.length);
+        if(text===single){
+          slot.width=text.length;
+          recent.set(text.length,{slot,text,defines:source.defines.slice(),builtins:source.includeBuiltIns,pick:source.pickColorQualifier});
+        }
+      }
     }
     // Only the synchronous cache lookup sees this method. Cesium's copy
     // keeps the real GLSL and its usual methods when making derivatives.
@@ -66,7 +148,7 @@ export function compactShaderKeys(C,scene){
     }finally{
       for(const part of [v,f])if(part){
         delete part.copy.getCacheKey;
-        if(!part.slot.users)texts.delete(part.slot.key);
+        if(!part.slot.users)drop(part.slot);
       }
     }
   };
@@ -77,11 +159,12 @@ export function compactShaderKeys(C,scene){
     for(const {shaderProgram:program} of dropped){
       const pair=owners.get(program);
       if(!pair)continue;
-      for(const slot of pair)if(--slot.users===0)texts.delete(slot.key);
+      for(const slot of pair)if(--slot.users===0)drop(slot);
       owners.delete(program);
     }
     return answer;
   };
+  shareDerivedText(Source,cache,scene.context);
   cache.aerodtSourceKeys=true;
   return true;
 }

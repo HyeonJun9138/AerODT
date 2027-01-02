@@ -1,7 +1,7 @@
 // Blocks, lawn, trodden earth and asphalt from right above, as light and dark alone (attribution.md beside the picture
 // says whose photographs they are): what the ground's stage lays over the aerial photograph where the eye is so close
-// that the photograph is a smear. A computer's page fetches it (914 KB) the first time the eye comes that
-// close. Made by tools/visual_assets/build_near_ground.py: a sheet with one of the four in each quarter, since a
+// that the photograph is a smear. Desktops fetch it (914 KB) when approaching the ground or while opening
+// the traffic map. Made by tools/visual_assets/build_near_ground.py: a sheet with one of the four in each quarter, since a
 // picture of colours would mix them.
 //
 //   u_grainMap.r  interlocking blocks, some 22 cm long at a repeat of 1.6 m
@@ -31,12 +31,16 @@ async function picture(url) {
   if (!response.ok) return null;
   const sheet = await response.blob(), size = GROUND_GRAIN_SIZE, pixels = new Uint8Array(size * size * 4);
   const board = Object.assign(document.createElement('canvas'), {width: size, height: size}).getContext('2d', {willReadFrequently: true});
-  for (let k = 0; k < 4; k++) {
-    const part = await createImageBitmap(sheet, k % 2 * size, (k >> 1) * size, size, size, {colorSpaceConversion: 'none'});
-    board.drawImage(part, 0, 0); part.close?.();
-    gather(board.getImageData(0, 0, size, size).data, pixels, k);
-    await pause();
-  }
+  if (!board) return null;
+  // Cropping the Blob in createImageBitmap decodes the whole WebP four times.
+  const bitmap = await createImageBitmap(sheet, {colorSpaceConversion: 'none'});
+  try {
+    for (let k = 0; k < 4; k++) {
+      board.drawImage(bitmap, k % 2 * size, (k >> 1) * size, size, size, 0, 0, size, size);
+      gather(board.getImageData(0, 0, size, size).data, pixels, k);
+      await pause();
+    }
+  } finally {bitmap.close?.();}
   return {width: size, height: size, pixels};
 }
 
@@ -49,22 +53,35 @@ export class GroundGrain {
     this.uniforms = {u_grainMap: () => this.texture ?? scene.context?.defaultTexture};
   }
   get texture() {return this.held?.texture ?? null;}
-  load() {
-    if (this.held || !this.C.Texture || !this.scene.context) return;
+  preload(network = globalThis.navigator?.connection) {
+    if (!this.scene.aerodtCovered || network?.saveData || /2g|3g/.test(network?.effectiveType)) return;
+    this.load(true);
+  }
+  load(preview = false) {
+    if (this.held && (preview || !this.held.retry)) return;
+    if (!this.C.Texture || !this.scene.context) return;
     let entry = shared.get(this.scene.context);
+    const fetchNow = !entry || (entry.retry && !preview);
     if (!entry) {
-      entry = {users: 0, texture: null, gone: false};
+      entry = {users: 0, texture: null, gone: false, retry: false};
       shared.set(this.scene.context, entry);
-      this.read(GROUND_GRAIN_URL).then(image => {
-        if (!entry.gone && image?.width === GROUND_GRAIN_SIZE && image.height === GROUND_GRAIN_SIZE) {
-          entry.texture = this.upload(image);
-          this.scene.requestRender?.();
-        }
-        image?.close?.();
-      }).catch(() => {});   // without it the ground is the photograph and its own noise
     }
-    entry.users++;
-    this.held = entry;
+    if (!this.held) {entry.users++; this.held = entry;}
+    if (!fetchNow) return;
+    // A failed overview must not consume the one normal close-up request.
+    // Consume that retry before starting it so two cameras cannot race it.
+    entry.retry = false;
+    const failed = () => {entry.retry = preview && !entry.gone && !entry.texture;};
+    try {
+      this.read(GROUND_GRAIN_URL).then(image => {
+        try {
+          if (!entry.gone && image?.width === GROUND_GRAIN_SIZE && image.height === GROUND_GRAIN_SIZE) {
+            entry.texture = this.upload(image);
+            this.scene.requestRender?.();
+          } else failed();
+        } finally {image?.close?.();}
+      }).catch(failed);
+    } catch {failed();}
   }
   upload(image) {
     const {C} = this, repeat = C.TextureWrap.REPEAT;
@@ -72,7 +89,8 @@ export class GroundGrain {
       flipY: false, preMultiplyAlpha: false, source: image.pixels ? {width: image.width, height: image.height, arrayBufferView: image.pixels} : image,
       sampler: new C.Sampler({wrapS: repeat, wrapT: repeat, minificationFilter: C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,
         magnificationFilter: C.TextureMagnificationFilter.LINEAR, maximumAnisotropy: 8})});
-    texture.generateMipmap();
+    try {texture.generateMipmap();}
+    catch (error) {texture.destroy(); throw error;}
     return texture;
   }
   clear() {

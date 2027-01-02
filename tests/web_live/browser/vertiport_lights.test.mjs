@@ -1,8 +1,17 @@
 // The vertiports seen from high up: their lights and their names (vertiport_lights.js, vertiport_names.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BEAM_METRES,beamMetres,lightSize,movedPorts,presenceMap} from '../../../visualization/web/vertiport_lights.js';
+import {BEAM_METRES,VertiportLights,beamMetres,lightSize,movedPorts,presenceMap} from '../../../visualization/web/vertiport_lights.js';
 import {arrangeNames,beyondTheEdge,besideRing,SIDES} from '../../../visualization/web/vertiport_names.js';
+
+test('only the aircraft-centre pick ignores the shaft of a port light',()=>{
+  const scene={},port=Object.assign(Object.create(VertiportLights.prototype),{scene,screen:{},commands:['shaft']});
+  const frame={passes:{pick:true},commandList:[]};
+  scene.aerodtBeadPick={};port.update(frame);
+  assert.equal(frame.commandList.length,0);
+  scene.aerodtBeadPick=undefined;port.update(frame);
+  assert.deepEqual(frame.commandList,['shaft']);
+});
 
 test('a beam is a kilometre or two high from far and shorter as one comes near',()=>{
   const [low,high]=BEAM_METRES.heights;

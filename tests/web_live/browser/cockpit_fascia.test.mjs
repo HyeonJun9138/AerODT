@@ -3,9 +3,47 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fakeDocument as doc} from './fake_dom.mjs';
 import {CockpitPanel} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_panel.js';
+import {CockpitView} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_view.js';
 import {fittedCockpit} from '../../../platform/web/flight_instruments.js';
 import {CockpitFascia,annunciation} from '../../../solutions/aam/integrated_operations/ui/cockpit/cockpit_fascia.js';
 const profile=JSON.parse(readFileSync(new URL('../../../models/visual_assets/aircraft/civilian/kp2a/asset.json',import.meta.url),'utf8')).cockpit;
+
+test('the first instrument layout is inert and invisible, prepares once and never occupies the seat',()=>{
+ const panel=new CockpitPanel({document:doc}),root=panel.root;
+ const lights=[],hardware=new CockpitFascia(panel,{},x=>lights.push(x)),consoleRoot=doc.createElement('div');
+ consoleRoot.hidden=true;root.isConnected=true;root.inert=false;root.style.visibility='';
+ const view=Object.assign(Object.create(CockpitView.prototype),{panel,hardware,console:{root:consoleRoot}});
+ let reads=0;
+ root.getBoundingClientRect=()=>{
+  reads++;assert.ok(root.inert&&!root.hidden);assert.equal(root.style.visibility,'hidden');
+  assert.equal(panel.active,false);assert.equal(hardware.active,false);
+  assert.ok(!consoleRoot.hidden&&hardware.panels.every(n=>!n.hidden));
+  return {width:1280};
+ };
+ view.prepareInstruments();view.prepareInstruments();
+ assert.equal(reads,1);assert.equal(root.hidden,true);assert.equal(root.inert,false);
+ assert.equal(root.style.visibility,'');assert.equal(consoleRoot.hidden,true);
+ assert.deepEqual(lights,[]);assert.deepEqual(hardware.surfaces,[]);
+ const fascia=hardware.root;
+ hardware.mount({screens:profile.screens});
+ assert.ok(hardware.panels.every(n=>n.hidden),'a cabin without these controls does not inherit them');
+ hardware.mount(profile);
+ assert.equal(hardware.surfaces.find(x=>x.id==='fascia').node,fascia);
+});
+
+test('a disconnected or embedded panel is skipped and a failed layout restores every hidden control',()=>{
+ const panel=new CockpitPanel({document:doc}),root=panel.root;
+ const hardware=new CockpitFascia(panel,{},()=>{}),consoleRoot=doc.createElement('div');
+ const view=Object.assign(Object.create(CockpitView.prototype),{panel,hardware,console:{root:consoleRoot}});
+ root.isConnected=false;view.prepareInstruments();
+ root.isConnected=true;view.embedded=true;view.prepareInstruments();
+ assert.equal(hardware.root,undefined);
+ view.embedded=false;root.inert=true;root.style.visibility='collapse';consoleRoot.hidden=true;
+ root.getBoundingClientRect=()=>{throw Error('layout unavailable');};
+ assert.throws(()=>view.prepareInstruments(),/layout unavailable/);
+ assert.ok(root.hidden&&root.inert&&consoleRoot.hidden&&hardware.panels.every(n=>n.hidden));
+ assert.equal(root.style.visibility,'collapse');
+});
 
 test('transplanted keys follow the offset NAV station without floating roof switches',()=>{
  for(const id of ['joby_s4','projectairsim_airtaxi','amvlab_evtol']){

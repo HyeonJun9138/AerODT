@@ -10,6 +10,22 @@ function fixture(){
  const C={PostProcessStage:class{constructor(o){Object.assign(this,o);this.enabled=true;}}};
  return {scene,stages,view:new CockpitEnvironment(C,scene)};
 }
+test('covered watch primes only an unused exterior shadow buffer with a private depth interval',()=>{
+ const {view,scene}=fixture(),shadow=scene.shadowMap,calls=[];
+ scene.frameState={camera:{},shadowState:{nearPlane:20,farPlane:8000}};
+ Object.assign(shadow,{_usesDepthTexture:true,_passes:[{},{},{},{}],update(frame){
+  calls.push(frame);this._passes[0].framebuffer={};
+ }});
+ view.prepareExterior();assert.equal(calls.length,0);
+ scene.aerodtCovered=true;
+ shadow.enabled=true;view.prepareExterior();assert.equal(calls.length,0);
+ shadow.enabled=false;view.prepareExterior();view.prepareExterior();
+ assert.equal(calls.length,1);
+ assert.deepEqual(calls[0].shadowState,{nearPlane:1,farPlane:126});
+ assert.deepEqual(scene.frameState.shadowState,{nearPlane:20,farPlane:8000});
+ assert.equal(shadow.enabled,false);
+ assert.equal(shadow.size,2048);
+});
 test('enter/exit restores the exact operator sky and shadow settings, including repeated entry',()=>{
  const {view,scene,stages}=fixture(),sky={...scene.skyAtmosphere},shadow={...scene.shadowMap};
  for(let i=0;i<3;i++){

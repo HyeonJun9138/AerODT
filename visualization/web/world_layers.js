@@ -376,6 +376,14 @@ export class WorldLayers {
   // No aircraft is in view: no trail of one, no clearing in the clouds for one.
   rest(now = this.at) { this.fly(now); }
 
+  prepareOverview(shade, preload) {
+    this.groves?.prepareOverview?.(shade);
+    this.buses?.prepareOverview?.();
+    if (!preload) return;
+    this.groves?.preloadAtlas?.();
+    if (!this.handheld && !globalThis.aerodtSoftware) this.water?.surface?.preloadGrain?.();
+  }
+
   // Everything that goes by where the eye is, for the camera as it stands: a second picture of the same scene from another
   // eye (shared_view_camera.js) is drawn with the scene's listeners silenced, and asks for this before and after.
   bindView() {

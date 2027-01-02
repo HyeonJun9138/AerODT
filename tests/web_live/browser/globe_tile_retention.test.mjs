@@ -148,6 +148,10 @@ test('an overview can prelink the matching packed terrain without a draw or a ch
   const original=f.provider.endUpdate;
   f.provider.endUpdate=function(frame){frame.useLogDepth=true;return original.call(this,frame);};
   const control=retainGlobeTiles(f.scene,f.parallel,{C});
+  source.defines.push('GROUND_ATMOSPHERE');
+  assert.equal(f.frame([f.root]).commandList[0].shaderProgram,f.root.shader);
+  assert.equal(acquired.length,0,'do not spend the close camera slot on an overview-only material');
+  source.defines.pop();
   for(let i=0;i<4;i++){
     const frame=f.frame([f.root]);
     assert.equal(frame.commandList.length,1);
@@ -165,6 +169,91 @@ test('an overview can prelink the matching packed terrain without a draw or a ch
   assert.equal(f.frame([f.root]).commandList[0].shaderProgram,f.root.shader);
   control.release();
   assert.equal(released.length,1);
+});
+
+function photoOverview(){
+  const f=fixture(),images=[],linked=[],held=[],released=[];
+  const C={VERSION:'1.143.0',DrawCommand:{shallowClone:d=>({...d})},ShaderProgram:{
+    fromCache(o){
+      images.push(o);
+      const shader={index:images.length,packed:o.vertexShaderSource.defines[1]!=='',destroy(){released.push(this.index);}};
+      return shader;
+    },
+  }};
+  const vs={defines:['APPLY_MATERIAL','','INCLUDE_WEB_MERCATOR_Y'],clone(){return {...this,defines:this.defines.slice()};}};
+  const fs={defines:['APPLY_MATERIAL','TEXTURE_UNITS 2','APPLY_SATURATION'],
+    sources:['original','color = sampleAndBlend(u_dayTextures[0],v[0]);color = sampleAndBlend(u_dayTextures[1],v[1]);return color;'],
+    clone(){return {...this,defines:this.defines.slice(),sources:this.sources.slice()};}};
+  const before=JSON.stringify([vs,fs]);
+  Object.assign(f.root.shader,{vertexShaderSource:vs,fragmentShaderSource:fs,
+    _attributeLocations:{position3DAndHeight:0,textureCoordAndEncodedNormals:1,geodeticSurfaceNormal:2}});
+  f.scene.camera={positionCartographic:{height:16000}};f.scene.aerodtCovered=true;
+  f.scene.updateDerivedCommands=cmd=>{if(cmd.shaderProgram.index)
+    cmd.derivedCommands={logDepth:{command:{shaderProgram:{log:cmd.shaderProgram}}}};};
+  const original=f.provider.endUpdate;
+  f.provider.endUpdate=function(frame){frame.useLogDepth=true;frame.frameNumber=f.tick;return original.call(this,frame);};
+  let blocked=false;
+  f.parallel.warm=(gl,program,frame,...args)=>{
+    held.push([program.log.index,frame,...args]);
+    if(!blocked)linked.push(program.log.index);
+    return !blocked;
+  };
+  const api=retainGlobeTiles(f.scene,f.parallel,{C});
+  const show=n=>{f.tick=n;const {commandList}=f.frame([f.root]);
+    assert.equal(commandList.length,1);
+    assert.equal(commandList[0].shaderProgram,f.root.shader);
+  };
+  return {api,C,fs,vs,images,held,linked,released,show,before,block:value=>{blocked=value;},scene:f.scene};
+}
+
+test('only opening a watch primes upcoming blends, at most one per frame, without replacing live tiles',()=>{
+  const f=photoOverview();
+  f.show(1);assert.equal(f.images.length,1);assert.equal(f.held.length,0);
+  f.api.prepareOverview();
+  f.scene.aerodtCovered=false;f.show(2);assert.equal(f.images.length,1);
+  f.scene.aerodtCovered=true;
+  f.show(3);f.show(3);assert.equal(f.images.length,2);
+  for(let n=4;n<22;n++)f.show(n);
+  assert.equal(f.images.length,12);
+  assert.equal(f.held.length,11);
+  assert.deepEqual(f.linked,[2,3,4,5,6,7,8,9,10,11,12]);
+  assert.equal(JSON.stringify([f.vs,f.fs]),f.before);
+  for(const [idx,opts] of f.images.slice(1).entries()){
+    const count=[4,6,1,4,5,6,7,8,9,10,11][idx];
+    assert.equal(opts.vertexShaderSource.defines[1],idx<2?'':'QUANTIZATION_BITS12');
+    assert.equal(opts.fragmentShaderSource.defines[1],'TEXTURE_UNITS '+count);
+    assert.equal(opts.fragmentShaderSource.sources.at(-1),Array.from({length:count},(_,i)=>
+      'color = sampleAndBlend(u_dayTextures['+i+'],v['+i+']);').join('')+'return color;');
+  }
+  f.api.prepareOverview();f.show(23);assert.equal(f.images.length,12);
+  f.api.release();assert.equal(f.released.length,12);
+});
+
+test('a busy linker caps pending photo programs and a live view never resumes the loading queue',()=>{
+  const f=photoOverview();f.block(true);f.api.prepareOverview();
+  for(let n=1;n<18;n++)f.show(n);
+  assert.equal(f.images.length,3);
+  const count=f.held.length;
+  f.api.finishOverview();f.block(false);f.api.prepareOverview();f.show(19);
+  assert.equal(f.held.length,count);
+  assert.equal(f.images.length,3);
+  f.api.release();assert.equal(f.released.length,3);
+});
+
+test('unsupported or shared photo sources never change the program on the screen',()=>{
+  for(const alter of [
+    f=>{f.fs.sources[1]=f.fs.sources[1].replace('v[1]','v[0]');},
+    f=>{f.fs.clone=()=>({...f.fs});},
+    f=>{f.fs.sources[1]=f.fs.sources[1].replace('return','extra();return');},
+    f=>{f.C.VERSION='1.143.1';},
+    f=>{f.fs.defines.pop();},
+  ]){
+    const f=photoOverview();alter(f);const text=JSON.stringify([f.vs,f.fs]);
+    f.api.prepareOverview();f.show(0);f.show(1);
+    assert.equal(f.images.length,1);
+    assert.equal(JSON.stringify([f.vs,f.fs]),text);
+    f.api.release();
+  }
 });
 
 test('auxiliary camera render does not replace the main map tile history', () => {

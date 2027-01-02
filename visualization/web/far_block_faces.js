@@ -256,7 +256,28 @@ export function dressFarBlocks(buffer,tint=null){
   return pack(tile,out,count,outward);
 }
 
-function pack({doc,center,indices,positions,feature},{at,told},count,outward){
+// One untextured and one photographic wall in a single in-memory tile.
+// The three indices all address the first corner. Even a real first draw
+// of the photo material cannot paint a pixel or write depth.
+export function blockSample(){
+  const doc={asset:{version:'2.0'},extensionsUsed:['KHR_materials_unlit','CESIUM_RTC'],
+    scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{material:0,mode:4}]}],
+    materials:[{pbrMetallicRoughness:{metallicFactor:0},extensions:{KHR_materials_unlit:{}}}]};
+  const feature=new TextEncoder().encode('{"BATCH_LENGTH":1}  ');
+  return pack({doc,feature,center:[0,0,0],positions:[0,0,0,1,0,0,0,1,0],indices:new Uint16Array(3)},
+    {told:new Uint16Array(12),at:new Uint16Array(6)},3,true,gltf=>{
+      // An embedded 1x1 pixel. The texture and the feature ID both take
+      // part in Cesium's program key. ID zero reuses the empty colour bytes.
+      gltf.images=[{uri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}];
+      gltf.textures=[{source:0}];
+      gltf.materials.push({...gltf.materials[0],pbrMetallicRoughness:{metallicFactor:0,baseColorTexture:{index:0}}});
+      gltf.accessors.push({bufferView:2,componentType:5123,count:3,type:'SCALAR'});
+      gltf.meshes[0].primitives.unshift({indices:0,material:1,mode:4,attributes:{POSITION:1,TEXCOORD_0:3,_BATCHID:4}});
+      return new TextEncoder().encode('{"id":[0]}'.padEnd(16));
+    });
+}
+
+function pack({doc,center,indices,positions,feature},{at,told},count,outward,extra){
   const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<positions.length;i++){const k=i%3,v=positions[i];if(v<low[k])low[k]=v;if(v>high[k])high[k]=v;}
   const span=low.map((v,k)=>Math.max(1e-3,high[k]-v)),points=new Uint16Array(count*4);
@@ -265,7 +286,7 @@ function pack({doc,center,indices,positions,feature},{at,told},count,outward){
   let length=0;
   for(const part of parts){views.push({buffer:0,byteOffset:length,byteLength:part.byteLength,target:part===indices?34963:34962});length=align4(length+part.byteLength);}
   views[1].byteStride=8;
-  const text=new TextEncoder().encode(JSON.stringify({asset:doc.asset,extensionsUsed:[...doc.extensionsUsed,'WEB3D_quantized_attributes'],
+  const gltf={asset:doc.asset,extensionsUsed:[...doc.extensionsUsed,'WEB3D_quantized_attributes'],
     extensions:{CESIUM_RTC:{center}},scene:0,scenes:doc.scenes,nodes:doc.nodes,materials:doc.materials.map(m=>({...m,doubleSided:!outward})),
     meshes:[{primitives:[{...doc.meshes[0].primitives[0],attributes:{POSITION:1,COLOR_0:2,TEXCOORD_0:3},indices:0}]}],
     buffers:[{byteLength:length}],bufferViews:views,accessors:[
@@ -273,12 +294,14 @@ function pack({doc,center,indices,positions,feature},{at,told},count,outward){
       {bufferView:1,componentType:5123,normalized:true,count,type:'VEC3',min:[0,0,0],max:[65535,65535,65535],
         extensions:{WEB3D_quantized_attributes:{decodeMatrix:[span[0],0,0,0,0,span[1],0,0,0,0,span[2],0,low[0],low[1],low[2],1],
           decodedMin:low,decodedMax:high}}},
-      {bufferView:2,componentType:5123,normalized:true,count,type:'VEC4'},{bufferView:3,componentType:5123,normalized:true,count,type:'VEC2'}]}));
+      {bufferView:2,componentType:5123,normalized:true,count,type:'VEC4'},{bufferView:3,componentType:5123,normalized:true,count,type:'VEC2'}]};
+  const batch=extra?.(gltf),text=new TextEncoder().encode(JSON.stringify(gltf));
   // The engine wants the file's inner parts on multiples of eight, as the relay writes them.
-  const head=28+feature.length,json=(text.length+7)&~7,size_=head+20+json+8+length,bytes=new Uint8Array((size_+7)&~7),view=new DataView(bytes.buffer);
+  const head=28+feature.length+(batch?.length??0),json=(text.length+7)&~7,size_=head+20+json+8+length,bytes=new Uint8Array((size_+7)&~7),view=new DataView(bytes.buffer);
   const jsonLength=align4(json);
   view.setUint32(0,MAGIC,true);view.setUint32(4,1,true);view.setUint32(8,bytes.length,true);view.setUint32(12,feature.length,true);
   bytes.set(feature,28);
+  if(batch){view.setUint32(20,batch.length,true);bytes.set(batch,28+feature.length);}
   view.setUint32(head,GLB,true);view.setUint32(head+4,2,true);view.setUint32(head+8,20+jsonLength+8+length,true);
   view.setUint32(head+12,jsonLength,true);view.setUint32(head+16,JSON_CHUNK,true);
   bytes.fill(32,head+20,head+20+jsonLength);bytes.set(text,head+20);

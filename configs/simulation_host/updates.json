@@ -1332,5 +1332,67 @@
       "KP-2A automatic flights with wheels or skids now support calm conditions or a base wind speed up to 12 m/s.",
       "Choose steady wind, gusts or veering gusts with vertical drafts as in manual flight. The direction menu can also randomize the base direction at each departure."
     ]
+  },
+  {
+    "ko": [
+      "실시간 운항 지도를 여는 동안 조종석 계기와 조작부를 미리 배치해 첫 시점 전환을 준비합니다.",
+      "여유가 있는 PC에서는 비행 중인 기체 중 가장 많은 기종 한 대의 상세 모델을 미리 준비해 처음 선택할 때 재사용합니다."
+    ],
+    "en": [
+      "Live monitoring prepares the cockpit instruments and controls as the map opens for a smoother first switch to the cockpit.",
+      "On capable PCs, the map prepares one detailed model of the most common airborne type for reuse when you first select that type."
+    ]
+  },
+  {
+    "ko": [
+      "운항 지도에서 기체를 선택할 때 전환용 지도를 다시 그리는 작업을 줄였습니다. 여유 있는 PC에서는 가까운 나무와 기체 그림자도 미리 준비합니다.",
+      "기기 여건에 따라 하늘과 구름을 병렬로 준비하며 비와 눈으로 바꿀 때 필요한 그래픽 작업을 나눴습니다.",
+      "모바일에서 여유가 있을 때 추적 중인 한 대의 조종석을 미리 준비합니다. 준비 도중 다른 시점을 선택하면 마지막 선택을 유지합니다.",
+      "성능 모니터링에 100ms를 넘긴 횟수와 최장 프레임의 준비 시간, 측정 가능한 GPU 시간, 날씨·시간 변경 후 경과 시간을 추가했습니다."
+    ],
+    "en": [
+      "Selecting an aircraft reuses a map frame for the transition. Capable PCs also prepare nearby trees and aircraft shadows as the map opens.",
+      "Clouds and sky lighting can load in parallel on supported devices. Rain and snow effects prepare in smaller steps.",
+      "Capable mobile devices prepare the cabin of the aircraft being followed. Selecting another view cancels a pending cockpit entry.",
+      "Monitoring now shows gaps over 100 ms and adds preparation time, available GPU time and time since a weather or lighting change to the longest frame."
+    ]
+  },
+  {
+    "ko": [
+      "운항 지도를 여는 동안 주변 항로 표지와 자주 보이는 기체의 원거리 이미지를 기기와 네트워크 여건에 맞춰 미리 준비합니다.",
+      "기체와 버티포트를 연달아 선택할 때 화면을 다시 그리는 횟수를 줄이고, 모델과 이미지 전송 작업을 여러 프레임에 나눴습니다."
+    ],
+    "en": [
+      "As the operations map opens, nearby route labels and distant images of common aircraft are prepared according to device and network capacity.",
+      "Switching between aircraft and vertiports uses fewer redraws and spreads model and texture uploads over multiple frames."
+    ]
+  },
+  {
+    "ko": [
+      "운항 지도에서 기체를 선택할 때 여러 버티포트의 주기장 그림과 지형을 나눠 불러오고, 이착륙 표기와 고도 단위를 미리 준비합니다.",
+      "다른 기체를 보다가 돌아올 때 그림자와 조명 처리가 한꺼번에 몰리는 현상을 줄였습니다."
+    ],
+    "en": [
+      "The operations map stages apron textures and terrain across frames when you select an aircraft. It also prepares pad labels and altitude units in advance.",
+      "Returning to an aircraft after viewing another spreads shadow and lighting work across frames."
+    ]
+  },
+  {
+    "ko": [
+      "실시간 운항 지도에서 서로 가까운 기체를 누를 때 주변 불빛에 가려 엉뚱한 기체가 선택되는 현상을 줄였습니다.",
+      "지도를 여는 동안 건물과 나무, 수상버스, 지상 인력의 첫 표시에 필요한 작업을 미리 처리합니다.",
+      "기체와 버티포트를 연이어 선택할 때 화면 밖의 기체와 지명, 지형을 반복해서 준비하는 일을 줄였습니다.",
+      "여유가 있는 모바일 기기는 추적 중인 기체의 조종석을 여러 프레임에 나눠 준비하고, 같은 조종석에 곧바로 다시 들어갈 때 모델을 재사용합니다.",
+      "기체를 선택한 직후 조종석으로 전환할 때 이전 지도 위에 계기판만 먼저 나타나는 현상을 고쳤습니다.",
+      "메모리에 여유가 있으면 다른 곳을 잠깐 보고 돌아올 때 방금 보던 버티포트의 외벽과 주기장을 다시 사용합니다."
+    ],
+    "en": [
+      "Selecting aircraft close together on the live operations map is more reliable when their lights overlap.",
+      "The map prepares buildings, trees, river buses and ground crew for their first appearance while it opens.",
+      "Switching between aircraft and vertiports repeats less work on offscreen aircraft, place names and terrain.",
+      "Capable mobile devices prepare the cockpit across several frames during tracking and reuse it when you return to the same seat shortly after leaving.",
+      "Switching to the cockpit just after selecting an aircraft no longer shows flight instruments over the previous map.",
+      "When memory permits, returning quickly to a vertiport reuses its facades and apron."
+    ]
   }
 ]

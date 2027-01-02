@@ -110,46 +110,103 @@ function coveredWorld(tile) {
   }
 }
 
-// On 1.143 a high overview uses floating-point terrain, while the same
-// photographs near the airport use 12-bit terrain. Ask the shader cache for
-// the two usual close views while the overview is displayed. Only the vertex
-// layout changes. No extra tile, texture, draw or synchronous link.
+// The overview and the first low-altitude photographs use the same material,
+// with different vertex layouts and day texture counts. Reuse only the exact
+// unrolled blend emitted by Cesium 1.143 for this scene. Never change a live
+// shader: if its structure differs, let Cesium build all variants as usual.
+function imageryLayers(fs,count,next) {
+  const src=fs.sources?.at(-1), sample='color = sampleAndBlend(';
+  if(!src||!fs.clone||!fs.defines.includes('APPLY_SATURATION'))return;
+  const start=src.indexOf(sample),second=src.indexOf(sample,start+sample.length);
+  if(start<0||second<=start)return;
+  const row=src.slice(start,second),stop=start+count*row.length;
+  const rows=n=>Array.from({length:n},(_,i)=>row.replaceAll('[0]','['+i+']')).join('');
+  if(!row.includes('u_dayTextures[0]')||!src.startsWith(rows(count),start)||
+     !src.startsWith('return color;',stop))return;
+  const layers=fs.clone();
+  if(layers.defines===fs.defines||layers.sources===fs.sources)return;
+  layers.defines[1]='TEXTURE_UNITS '+next;
+  layers.sources[layers.sources.length-1]=src.slice(0,start)+rows(next)+src.slice(stop);
+  return layers;
+}
+
 function prepareTerrain(C, scene, parallel, gl) {
   if(!C?.VERSION?.startsWith?.('1.143.')||!C.ShaderProgram?.fromCache||
       !C.DrawCommand?.shallowClone||!scene.updateDerivedCommands)return null;
-  const held=new Set(), remaining=new Set(['TEXTURE_UNITS 2','TEXTURE_UNITS 3']);
+  const held=[], remaining=new Set(['TEXTURE_UNITS 2','TEXTURE_UNITS 3']);
+  const pending=[];
+  let variants,attempted=false,lastFrame;
+  function variant(command,frame,vs,fs,packed){
+    let layout=command.shaderProgram._attributeLocations;
+    if(packed){
+      const source=vs.clone();
+      if(source.defines===vs.defines)return;
+      source.defines[1]='QUANTIZATION_BITS12';
+      vs=source;
+      layout={compressed0:0,compressed1:1,geodeticSurfaceNormal:2};
+    }
+    const shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:vs,
+      fragmentShaderSource:fs,attributeLocations:layout});
+    if(!shader)return;
+    held.push(shader);
+    let copy=C.DrawCommand.shallowClone(command);
+    copy.shaderProgram=shader;
+    copy.receiveShadows=copy.castShadows=false;
+    scene.updateDerivedCommands(copy);
+    if(frame.useLogDepth)copy=copy.derivedCommands?.logDepth?.command??copy;
+    if(scene._hdr)copy=copy.derivedCommands?.hdr?.command??copy;
+    return copy.shaderProgram;
+  }
+  function finishOverview(){variants=null;pending.length=0;}
   return {
+    prepareOverview(){
+      if(attempted||!parallel.warm||C.VERSION!=='1.143.0')return;
+      attempted=true;
+      // Two uncompressed parents then the compressed photo tiles seen on
+      // the descent. Sizes 2 and 3 already have priority on every overview.
+      variants=[[4,false],[6,false],...[1,4,5,6,7,8,9,10,11].map(n=>[n,true])];
+    },
+    finishOverview,
     offer(command,frame){
-      if(!remaining.size||!(scene.camera?.positionCartographic?.height>5000))return;
+      if((!remaining.size&&!variants)||!(scene.camera?.positionCartographic?.height>5000))return;
       const base=command.shaderProgram,vs=base?.vertexShaderSource,fs=base?.fragmentShaderSource;
-      const count=fs?.defines?.[1], layout=base?._attributeLocations;
-      if(!remaining.has(count)||vs?.defines?.[0]!=='APPLY_MATERIAL'||vs.defines[1]!==''||
-          !vs.clone||layout?.position3DAndHeight!==0||layout.textureCoordAndEncodedNormals!==1||
+      const key=fs?.defines?.[1],layout=base?._attributeLocations;
+      // The orbital atmosphere drops out before the first close-up. Keep
+      // the warm-up slots for the versions actually used on the way down.
+      if((key!=='TEXTURE_UNITS 2'&&key!=='TEXTURE_UNITS 3')||vs?.defines?.[0]!=='APPLY_MATERIAL'||
+          vs.defines[1]!==''||vs.defines.includes('GROUND_ATMOSPHERE')||!vs.clone||
+          layout?.position3DAndHeight!==0||layout.textureCoordAndEncodedNormals!==1||
           layout.geodeticSurfaceNormal!==2)return;
-      remaining.delete(count);
       try{
-        const packed=vs.clone();
-        if(packed.defines===vs.defines)return;
-        packed.defines[1]='QUANTIZATION_BITS12';
-        const shader=C.ShaderProgram.fromCache({context:scene.context,vertexShaderSource:packed,
-          fragmentShaderSource:fs,attributeLocations:{compressed0:0,compressed1:1,geodeticSurfaceNormal:2}});
-        if(!shader)return;
-        held.add(shader);
-        let copy=C.DrawCommand.shallowClone(command);
-        copy.shaderProgram=shader;
-        copy.receiveShadows=copy.castShadows=false;
-        scene.updateDerivedCommands(copy);
-        if(frame.useLogDepth)copy=copy.derivedCommands?.logDepth?.command??copy;
-        if(scene._hdr)copy=copy.derivedCommands?.hdr?.command??copy;
-        parallel.prepare(gl,copy.shaderProgram,frame.frameNumber);
+        if(remaining.delete(key)){
+          const program=variant(command,frame,vs,fs,true);
+          if(program)parallel.prepare(gl,program,frame.frameNumber);
+        }
+        // Only while the initial loading screen is up. At most one new
+        // source per frame, two in flight, sharing the global ground limit.
+        if(!variants||!scene.aerodtCovered||lastFrame===frame.frameNumber)return;
+        lastFrame=frame.frameNumber;
+        if(variants.length&&pending.length<2){
+          const [units,packed]=variants.shift();
+          const layers=imageryLayers(fs,key==='TEXTURE_UNITS 2'?2:3,units);
+          const program=layers&&variant(command,frame,vs,layers,packed);
+          if(!program){finishOverview();return;}
+          pending.push(program);
+        }
+        for(let i=0;i<pending.length;){
+          if(parallel.warm(gl,pending[i],lastFrame))pending.splice(i,1);
+          else i++;
+        }
+        if(!variants.length&&!pending.length)finishOverview();
       }catch{
-        // An optional warm-up must not interrupt the real surface pass.
-        remaining.clear();
+        // Optional preparation cannot interrupt the real surface pass.
+        remaining.clear();finishOverview();
       }
     },
     release(){
+      finishOverview();
       for(const shader of held)if(!shader.isDestroyed?.())shader.destroy();
-      held.clear();
+      held.length=0;
     }
   };
 }
@@ -451,6 +508,8 @@ export function retainGlobeTiles(scene, parallelCompile, {maxFallbacks = 32, max
 
   const handle = {
     stats: () => ({...counters}),
+    prepareOverview: () => terrain?.prepareOverview(),
+    finishOverview: () => terrain?.finishOverview(),
     lastDecision: () => lastDecision,
     late: () => late,
     bare: () => bare,

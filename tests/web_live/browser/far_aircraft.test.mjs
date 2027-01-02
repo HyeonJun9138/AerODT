@@ -132,6 +132,75 @@ function engine({broken=false,listing=plan}={}){
 }
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 
+test('a covered map can prime the real bead batch without emitting geometry or registering false picks',async()=>{
+  const {C,scene,frame,built,released,ids}=engine(),far=new FarAircraft(C,scene);
+  await far.listing;
+  const drawn=frame();let actual;
+  scene.context=drawn.context;scene.frameState=drawn;
+  scene.updateDerivedCommands=draw=>{actual=draw;};
+  const primed=far.prepareBeadDraw();
+  assert.ok(primed&&primed===actual&&primed===far.prepareBeadDraw());
+  assert.equal(built.programs,1);
+  far.update(drawn);
+  assert.equal(ids.length,0);assert.equal(drawn.commandList.length,0);
+  const bead=far.group('bead',null,0);
+  assert.equal(bead.count,0);
+  assert.ok(bead.batch.commands[0]===primed);
+  far.destroy();
+  assert.equal(released.filter(x=>x==='program').length,1);
+  assert.equal(far.prepareBeadDraw(),undefined);
+});
+
+test('a covered watch ranks only airborne types, shares the normal uploads and lets pick passes pass',async()=>{
+  const {C,scene,frame,built,released}=engine();scene.aerodtCovered=true;
+  const far=new FarAircraft(C,scene,{small:true});await far.listing;
+  const fleet=Object.assign(Object.create(EntityScene.prototype),{layers:{uam:{visible:true}},far,items:new Map()});
+  for(const [j,assetId] of ['volocity','kp2a','kp2a','joby_s4','joby_s4','amvlab_evtol'].entries())
+    fleet.items.set(j,{assetId,entity:{kind:'uam',source:'scenario',flight_phase:j===5?'gate_in':'cruise'}});
+  await fleet.prepareWatchPictures(null,{connection:{saveData:true}});
+  assert.equal(far.uploads.length,0);
+  await fleet.prepareWatchPictures(null,{});await settle();
+  assert.equal(far.uploads.length,2);
+  assert.equal(far.ready('kp2a'),false);
+  const draw={...frame(),frameNumber:1};
+  far.update({...draw,passes:{pick:true}});
+  assert.equal(built.textures,0);
+  far.update(draw);far.update({...draw});
+  assert.equal(built.textures,1);
+  assert.equal(far.ready('kp2a'),false);
+  far.update({...draw,frameNumber:2});
+  assert.equal(built.textures,2);
+  assert.equal(far.ready('kp2a'),true);
+  assert.equal(far.sheets.get('volocity').state,'idle');
+  far.update({...draw,frameNumber:3});
+  far.destroy();
+  assert.equal(released.filter(x=>x==='texture').length,3);
+  assert.equal(far.uploads.length,0);
+});
+
+test('partial, failed and cancelled sheet loads release both bitmaps and any allocated texture',async()=>{
+  for(const mode of ['cancel','late','mip','fetch']){
+    const {C,scene,frame,built,released}=engine();
+    let closed=0,finish;
+    C.Resource.fetchImage=async({url})=>{
+      if(url.includes('_normal')){
+        if(mode==='fetch')throw Error('normal unavailable');
+        if(mode==='late')await new Promise(resolve=>{finish=resolve;});
+      }
+      return {close(){closed++;}};
+    };
+    if(mode==='mip')C.Texture.prototype.generateMipmap=()=>{throw Error('no space');};
+    const far=new FarAircraft(C,scene);await far.listing;
+    far.ready('kp2a');await settle();
+    far.update(frame());
+    if(mode==='mip'||mode==='fetch')assert.equal(far.pictures('kp2a'),false);
+    far.destroy();finish?.();await settle();
+    assert.equal(released.filter(x=>x==='texture').length,built.textures);
+    assert.equal(closed,mode==='fetch'?1:2);
+    assert.equal(far.uploads.length,0);
+  }
+});
+
 test('all aircraft of a type are one draw, and every mark answers a pick with its own aircraft',async()=>{
   const {C,scene,frame,colour,built,ids,ahead}=engine();
   assert.ok(FarAircraft.fits(C,scene));
@@ -143,7 +212,8 @@ test('all aircraft of a type are one draw, and every mark answers a pick with it
   });
   let drawn=frame();layer.update(drawn);                       // asks for the sheet; until it is there, round beads
   assert.equal(drawn.commandList.length>0&&built.textures,0);
-  await settle();await settle();
+  await settle();
+  layer.update(frame());layer.update(frame());
   layer.sheets.get('kp2a').since=-1e9;
   drawn=frame();layer.update(drawn);
   assert.equal(built.textures,2,'one pair of sheets for them all');
@@ -156,6 +226,12 @@ test('all aircraft of a type are one draw, and every mark answers a pick with it
   const asked={...frame(),passes:{pick:true}},group=layer.groups.get('kp2a up');
   layer.update(asked);
   assert.equal(asked.commandList.length,drawn.commandList.length);
+  scene.aerodtBeadPick=layer;
+  const core={...frame(),passes:{pick:true}};
+  layer.update(core);
+  assert.equal(core.commandList.length,opaque.length,'overlapping glow and trails have no vote on a centre press');
+  assert.ok(core.commandList.every((draw,index)=>draw===opaque[index]));
+  scene.aerodtBeadPick=undefined;
   assert.deepEqual([...group.batch.picks.subarray(4,8)],[2,0,0,0]);
   marks[1].show=false;layer.update({...frame(),passes:{pick:true}});
   assert.equal(group.batch.pickBuffer.last[7],255);
@@ -177,7 +253,8 @@ test('on a display drawing half of its pixels a far one takes up more of the pic
     const {C,scene,frame,colour,ahead}=engine();scene.drawingBufferHeight=drawn;scene.drawingBufferWidth=Math.round(drawn*16/9);
     const layer=new FarAircraft(C,scene,{atmosphere:()=>null});await settle();
     const mark=layer.add('UAM-1',{asset:'kp2a',kind:'uam',tint:colour(1,1,1)});mark.position=ahead(9000);mark.show=true;
-    layer.update(frame());await settle();await settle();layer.sheets.get('kp2a').since=-1e9;layer.update(frame());
+    layer.update(frame());await settle();layer.update(frame());layer.update(frame());
+    layer.sheets.get('kp2a').since=-1e9;layer.update(frame());
     const values=layer.groups.get('kp2a up').values;layer.destroy();return 2*values[3]/values[23];
   };
   const fine=await width(900),coarse=await width(459);

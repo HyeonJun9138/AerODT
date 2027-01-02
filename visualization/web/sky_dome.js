@@ -17,7 +17,8 @@
 import {CLOUD_FIELD_M,CLOUD_NOISE,CLOUD_NOISE_SMALL} from './cloud_noise.js';
 import {HEAPS_PAINT_GLSL,SHEET_PAINT_GLSL,discHeight} from './cloud_shader.js';
 import {HEAP_TABLE,dropField,fieldName,holdField,skinShift} from './cloud_field.js';
-import {SKY_COLUMNS,SKY_ROWS,SKY_HEIGHTS,plainTable,skyTable} from './sky_radiance.js';
+import {SKY_COLUMNS,SKY_ROWS,SKY_HEIGHTS,plainTable,skyTableInTurns} from './sky_radiance.js';
+import {yieldTerrainWork} from './terrain_work_yield.js';
 import {prelinkViewport} from './parallel_shader_compile.js';
 import {EARTH_RADIUS_M} from './scene_look.js';
 import {handheld} from './memory_class.js';
@@ -77,24 +78,34 @@ const PAINT_M=2*CLOUD_FIELD_M;
 const wrap=value=>((value%PAINT_M)+PAINT_M)%PAINT_M;
 const smooth=t=>{const x=Math.max(0,Math.min(1,t));return x*x*(3-2*x);};
 
-// ---- one worker for the page: the noise once, a table for every new look ------------------------
-let worker=null,failed=false,serial=0;
-const waiting=new Map();
+// Keep a new lighting table independent of the much longer one-off noise
+// calculation when the device has spare cores. Retire that worker on reply.
+const lane=()=>({waiting:new Map(),worker:null,failed:false});
+const lighting=lane(),noiseLane=lane();
+let serial=0;
 function ask(message){
+  const nav=globalThis.navigator;
+  const queue=message.noise&&nav?.hardwareConcurrency>=6&&(nav.deviceMemory??8)>=4?noiseLane:lighting;
+  const {waiting}=queue;
   return new Promise((resolve,reject)=>{
-    if(failed||typeof Worker!=='function'){reject(new Error('no worker'));return;}
-    if(!worker){
-      try{worker=new Worker(new URL('./cloud_noise_worker.js',import.meta.url),{type:'module'});}
-      catch(error){failed=true;reject(error);return;}
-      worker.onmessage=({data})=>{waiting.get(data.id)?.resolve(data);waiting.delete(data.id);};
-      worker.onerror=()=>{
-        failed=true;worker?.terminate();worker=null;
+    if(queue.failed||typeof Worker!=='function'){reject(new Error('no worker'));return;}
+    const retire=()=>{queue.worker?.terminate();queue.worker=null;};
+    if(!queue.worker){
+      try{queue.worker=new Worker(new URL('./cloud_noise_worker.js',import.meta.url),{type:'module'});}
+      catch(error){queue.failed=true;reject(error);return;}
+      queue.worker.onmessage=({data})=>{
+        waiting.get(data.id)?.resolve(data);waiting.delete(data.id);
+        if(queue===noiseLane&&!waiting.size)retire();
+      };
+      queue.worker.onerror=queue.worker.onmessageerror=()=>{
+        queue.failed=true;retire();
         for(const {reject:give} of waiting.values())give(new Error('worker failed'));
         waiting.clear();
       };
     }
     const id=++serial;waiting.set(id,{resolve,reject});
-    worker.postMessage({id,...message});
+    try{queue.worker.postMessage({id,...message});}
+    catch(error){waiting.delete(id);if(!waiting.size)retire();reject(error);}
   });
 }
 const noises=new Map();
@@ -109,7 +120,7 @@ function loadTable(look){
   if(!tables.has(key)){
     if(tables.size>24)tables.delete(tables.keys().next().value);
     // Without a worker the table costs this page some 50 ms, once a look. Clouds are left out then.
-    tables.set(key,ask({table:look}).catch(()=>skyTable(look)));
+    tables.set(key,ask({table:look}).catch(()=>skyTableInTurns(look,yieldTerrainWork)));
   }
   return tables.get(key);
 }

@@ -644,7 +644,23 @@ export class SceneAtmosphere {
   // Which of the two draws this frame. The first time the whole one is there near the ground, the picture with the plain air
   // dissolves into it, where the page says how (globe.js, drone_sky.js); higher up nobody can tell them apart.
   chooseProgram(height){
-    const {plain,pendingProgram:pending}=this,ready=program=>Boolean(program&&(program.ready||=program.warm()));
+    const {plain,pendingProgram:pending}=this;
+    const ready=program=>{
+      if(!program||program.ready)return Boolean(program);
+      const now=this.now();
+      // Even COMPLETION_STATUS_KHR can wait behind an upload on ANGLE.
+      // A cold city link can take tens of seconds. Once the plain sky
+      // is drawing, short camera cuts must not restart per-frame polling.
+      // The first usable sky and a replacement depth mode keep priority.
+      program.firstTry??=now;
+      const elapsed=now-program.firstTry;
+      const coldCity=elapsed>=2500&&this.preparingCity;
+      const canWait=this.stage&&program===pending&&(coldCity||!this.scene.aerodtCovered);
+      if(canWait&&now<program.retryAt)return false;
+      if(program.warm()){program.ready=true;return true;}
+      program.retryAt=canWait&&elapsed>350?now+(coldCity?320:elapsed>1200?100:64):now;
+      return false;
+    };
     const high=this.high=Boolean(plain)&&height>PLAIN_ABOVE_M[this.high?0:1];
     // On D3D11 a cold city program can keep frame destruction waiting for 30 s,
     // even with parallel compilation. An overview uses only the sky and haze.
@@ -743,6 +759,7 @@ export class SceneAtmosphere {
     v.weather.y-=p.precipitation.wind[1]*elapsed;
     v.view.w=fade;
     this.seeFrom(threeD?place.height:0);
+    if(threeD&&scene.aerodtCovered)this.precipitation.prepare();
     this.precipitation.update(p,v,place.height,fade>0);
     if(fade>0&&place.height<12000)this.detail?.load();
     if(threeD&&place.height<9000)this.sunShade?.update(p,v.east,v.north);

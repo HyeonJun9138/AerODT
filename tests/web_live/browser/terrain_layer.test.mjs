@@ -234,6 +234,14 @@ test('behind a cover the ground queue takes the warm share, and another owner\'s
   assert.equal(surface._loadQueueTimeSlice,6,'nobody sees a long picture there');
   pace.update(66,{covered:true,resting:true,cpuMs:10});
   assert.equal(surface._loadQueueTimeSlice,6);
+  pace.update(70,{covered:true,handover:true});
+  assert.equal(surface._loadQueueTimeSlice,6);
+  pace.update(80,{handover:true});
+  assert.equal(surface._loadQueueTimeSlice,3,'an interactive selection keeps time for the next click');
+  pace.update(90,{covered:true});
+  assert.equal(surface._loadQueueTimeSlice,6);
+  pace.update(95,{handover:true});
+  assert.equal(surface._loadQueueTimeSlice,3);
   pace.update(99,{resting:false});
   assert.equal(surface._loadQueueTimeSlice,1,'the cover lifts on a moving view');
   // A stricter number, or an engine without the field.
@@ -281,7 +289,8 @@ test('the map tells the ground queue, the detail and the request window when its
   const at=text=>{const index=frame.indexOf(text);assert.ok(index>0,text);return index;};
   assert.match(frame,/const resting=this\.eyeRest\?\.observe\(v\.camera,now\)===true&&!moving&&!this\.travelling&&!this\.entryActive&&!this\.transitioning;/);
   // Before the arrival's early return: the number of a resting view must not stay behind in a flight.
-  assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0||!!this.heldPicture?.watch,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
+  assert.ok(at('const handover=!!this.heldPicture?.watch;')<at('this.groundPace?.update(now,'));
+  assert.ok(at('this.groundPace?.update(now,{resting,covered:this.covers>0&&!interactive,handover,cpuMs:info.cpuMs});')<at('if(this.entryActive){'));
   assert.match(frame,/this\.detail\.observe\(this\.pendingTiles \?\? 0,this\.viewHeight\(\),now,\s*\{resting,onTime:/);
   // A covered cut and a view that waits for the end of its way can use the spare queue. The live chase and
   // its non-blocking watchDetail must give it back. Never queue over a pilot.

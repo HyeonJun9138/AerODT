@@ -17,8 +17,9 @@ test('covered overview primes just the empty tree passes, then gives the buffers
   const blank={},field={uniforms:{}};
   const grove=Object.assign(Object.create(Groves.prototype),{
     C:{DrawCommand,SceneMode:{SCENE3D:3}},scene:{aerodtCovered:true,context:{defaultTexture:blank},requestRender(){}},
+    buildPatches(){this.patches={...this.pictures,shaderProgram:{},pass:12};},
     tints:[],build(city){
-      assert.equal(city,field);
+      assert.equal(city,this.handheld?null:field);
       this.array={};
       this.pictures={count:192,boundingVolume:{},shaderProgram:{}};
       this.fringe={...this.pictures,shaderProgram:{}};
@@ -47,18 +48,68 @@ test('covered overview primes just the empty tree passes, then gives the buffers
   assert.ok(grove.array);
   grove.prepareOverview(field);
   assert.ok(!grove.trial);
-  for(const skip of [{closed:true},{handheld:true},{off:true},{plants:{}}]){
+  for(const skip of [{closed:true},{off:true},{plants:{}}]){
     Object.assign(grove,{closed:false,handheld:false,off:false,array:null,plants:null},skip);
     grove.prepareOverview(field);
     assert.ok(!grove.trial);
   }
   grove.plants=null;
+  grove.handheld=true;
+  grove.prepareOverview(field);
+  grove.update(frame);
+  assert.equal(frame.commandList.length,2,'ONE_STEP and the shadow on bare ground, without the desktop passes');
+  assert.equal(frame.commandList[1].shaderProgram,grove.patches.shaderProgram);
+  assert.equal(frame.commandList[1].pass,12);
+  assert.equal(frame.commandList[1].uniformMap.u_ground(),blank);
+  assert.equal(frame.commandList[0].shaderProgram,grove.pictures.shaderProgram);
+  assert.equal(frame.commandList[0].instanceCount,1);
+  assert.equal(frame.commandList[0].count,6);
+  assert.equal(grove.kitAsked,undefined);
+  grove.scene.aerodtCovered=false;
+  frame.commandList=[];
+  grove.update(frame);
+  assert.ok(!grove.trial);
+  Object.assign(grove,{array:null,handheld:false});
+  grove.scene.aerodtCovered=true;
   grove.prepareOverview(field);
   assert.ok(grove.trial);
   grove.scene.aerodtCovered=false;
   grove.update(frame);
   assert.ok(!grove.trial);
   assert.equal(frame.commandList.length,0);
+});
+
+test('the crown material runs once without logarithmic depth, only once its program is ready under the opening cover',()=>{
+  class DrawCommand {static shallowClone(from,to){return Object.assign(to,from,{derivedCommands:{}});}}
+  const cap={},sent=[],calls=[];
+  DrawCommand.prototype.aerodtParallelCompile={warm(gl,p,n){
+    calls.push([p,n]);return n>7;
+  }};
+  const blank={},field={uniforms:{}};
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    C:{DrawCommand,SceneMode:{SCENE3D:3}},scene:{aerodtCovered:true,context:{defaultTexture:blank,draw:d=>sent.push(d)},requestRender(){}},
+    crownProgram:()=>cap,build(){
+      this.array={};this.pictures={shaderProgram:{}};
+      this.fringe={shaderProgram:{}};this.overs={shaderProgram:{}};
+    }
+  });
+  const frame={frameNumber:6,passes:{render:true,pick:true},useLogDepth:true,mode:3,commandList:[]};
+  grove.prepareOverview(field);
+  grove.update(frame);
+  assert.equal(calls.length,0);assert.equal(frame.commandList.length,0);
+  frame.passes.pick=false;frame.frameNumber=7;
+  grove.update(frame);
+  assert.equal(sent.length,0);
+  for(const cmd of frame.commandList)cmd.derivedCommands.logDepth={command:{shaderProgram:{_program:{}}}};
+  frame.commandList.length=0;frame.frameNumber++;
+  grove.update(frame);grove.update(frame);
+  assert.equal(sent.length,1);assert.equal(calls.length,2);
+  assert.equal(sent[0].shaderProgram,cap);assert.equal(sent[0].uniformMap.u_plants(),blank);
+  assert.equal(sent[0].count,6);assert.equal(sent[0].instanceCount,1);
+  assert.equal(frame.commandList.length,0);assert.ok(!grove.trial);
+  grove.array=null;grove.prepareOverview(field);
+  grove.scene.aerodtCovered=false;grove.update(frame);
+  assert.ok(!grove.trial);assert.equal(sent.length,1);
 });
 
 test('the watch atlas needs room for compression and an unmetered fast connection', () => {
@@ -74,6 +125,96 @@ test('the watch atlas needs room for compression and an unmetered fast connectio
   assert.equal(grove.asked,undefined);
   grove.scene.aerodtCovered=true;grove.preloadAtlas({effectiveType:'4g'});
   assert.equal(grove.asked,1);
+});
+
+test('tree margins use the existing planter, ignore old replies and never consume a terrain job',async()=>{
+  const sent=[],cells=[{}],kit={plants:[]},blob=new Blob(['image']);let paints=0;
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    cells,workers:[{postMessage:m=>sent.push(m.readCells)}],
+    jobs:new Map([[undefined,{key:'region'}]]),scene:{requestRender(){paints++;}},
+    C:{Cartesian3:{fromElements:(x,y,z,out)=>Object.assign(out,{x,y,z})}},
+  });
+  await grove.measure(kit,blob);await grove.measure(kit,blob);
+  assert.equal(sent.length,2);assert.equal(sent[0].blob,blob);assert.equal(sent[1].limit,KINDS);
+  const reply=i=>grove.receive({cellTicket:sent[i].ticket,cells:[[i,0,1]]});
+  reply(0);assert.deepEqual(cells,[{}]);
+  reply(1);assert.deepEqual(cells,[{x:1,y:0,z:1}]);assert.equal(grove.jobs.size,1);
+  grove.closed=true;reply(1);await grove.measure(kit,blob);
+  assert.equal(sent.length,2);assert.equal(paints,1);
+});
+
+test('unavailable worker transfer falls back once, releasing the thumbnail even on teardown',async()=>{
+  const before=Object.fromEntries(['createImageBitmap','OffscreenCanvas'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  let released=0,painted=0,drawn=0;
+  try{
+    globalThis.createImageBitmap=async()=>({close(){released++;}});
+    globalThis.OffscreenCanvas=class{
+      getContext(){return {drawImage(){drawn++;},getImageData(){return {width:32,data:new Uint8Array(32*32*4)};}};}
+    };
+    const grove=Object.assign(Object.create(Groves.prototype),{
+      workers:[{postMessage(){throw Error('clone unavailable');}}],cells:[{}],
+      C:{Cartesian3:{fromElements:(x,y,z,out)=>Object.assign(out,{x,y,z})}},
+      scene:{requestRender(){painted++;}},
+    });
+    const kit={size:[32,32],cell_px:32,azimuths:1,elevations:[0],plants:[{looks:{leaf:{row:0}}}]};
+    await grove.measure(kit,{});
+    assert.deepEqual(grove.cells,[{x:1,y:-1,z:1}]);
+    grove.workers=null;const closing=grove.measure(kit,{});grove.closed=true;await closing;
+    assert.deepEqual([released,painted,drawn],[2,1,1]);
+  }finally{
+    for(const k of ['createImageBitmap','OffscreenCanvas']){
+      if(before[k])Object.defineProperty(globalThis,k,before[k]);else delete globalThis[k];
+    }
+  }
+});
+
+test('a phone may prepare only its own sheets and only with room, a fast link and a cover',async t=>{
+  const asks=[],close={effectiveType:'4g'};
+  const kit={plants:[],size:[2048,4096],cell_px:128,elevations:[0,1,2],meshes:{}};
+  const C={Cartesian3:class{},Cartesian4:class{}};
+  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>kit}));
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    C,handheld:true,grade:'handheld',ground:()=>({}),scene:{aerodtCovered:true,context:{webgl2:true},requestRender(){}},
+    async sheets(...args){asks.push(args);return [1,2];},
+    requestMeshes(){asks.push('mesh');},
+    loadKit(options){return this.loading=Groves.prototype.loadKit.call(this,options);},
+  });
+  for(const link of [{},{effectiveType:'3g'},{...close,saveData:true},{...close,type:'cellular'}])grove.preloadAtlas(link,8);
+  grove.preloadAtlas(close,4);grove.preloadAtlas(close,null);
+  grove.scene.aerodtCovered=false;grove.preloadAtlas(close,8);
+  assert.equal(grove.loading,undefined);
+  grove.scene.aerodtCovered=true;grove.preloadAtlas(close,8);
+  await grove.loading;
+  assert.deepEqual(asks,[[kit,'color','normal','size',true]]);
+  assert.equal(grove.kit,kit);
+  await grove.loadKit();
+  assert.equal(asks.length,1);
+  grove.nearGround({positionCartographic:{height:20}});
+  assert.equal(asks[1],'mesh');
+});
+
+test('a covered near kit is shared with descent, with one retry on a speculative failure',async()=>{
+  const requests=[];
+  let reject;
+  const grove=Object.assign(Object.create(Groves.prototype),{
+    scene:{},kit:{meshes:{}},
+    loadMeshes(kit,preload){
+      requests.push(preload);
+      return new Promise((_,fail)=>{reject=fail;});
+    },
+  });
+  const camera={positionCartographic:{height:25}};
+  grove.requestMeshes(true);
+  grove.nearGround(camera);
+  assert.deepEqual(requests,[true]);
+  reject(Error('offline'));
+  await Promise.resolve();
+  grove.nearGround(camera);
+  grove.nearGround(camera);
+  assert.deepEqual(requests,[true,false]);
+  grove.closed=true;grove.meshesAsked=false;
+  grove.requestMeshes(true);
+  assert.equal(requests.length,2);
 });
 
 test('a failed atlas preview can retry on the first real descent',async t=>{

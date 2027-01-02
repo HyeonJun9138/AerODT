@@ -70,6 +70,74 @@ function globe({picked = {id: {id: 'link:rl-1'}}, floor = 'vp-1', mode = 3, ...o
   return {g, asked};
 }
 
+test('a watch bead under a beacon and another aircraft tail keeps its GPU-tested centre for hover and press',async()=>{
+  const {g}=globe({watchActive:true}),{scene}=g.viewer;
+  const far=g.entityScene.far={beadPickRadius:4,commands:[{}]};
+  const point={x:218.2,y:156.2},item={entity:{kind:'uam',entity_id:'UAM10'},lod:'billboard',
+    billboard:{position:point,show:true,shown:1,layer:far}};
+  g.C.Cartesian2=class {};
+  g.C.SceneTransforms={worldToWindowCoordinates:(_,p)=>p};
+  const plane={id:'UAM10',primitive:item.billboard},port={id:'vertiport:VP001:light'};
+  g.entityScene.frameItems=[item];g.items.set('UAM10',item);
+  const reads=[];
+  scene.pick=(p,w,h)=>{reads.push([scene.aerodtBeadPick===far,w,h]);return scene.aerodtBeadPick===far?plane:port;};
+  scene.pickAsync=async(...args)=>scene.pick(...args);
+  const hover=g.surfacePick(point,true);
+  assert.equal(scene.aerodtBeadPick,undefined);
+  assert.equal(await hover,plane);
+  assert.equal(g.surfacePick({x:218.2,y:161.92}),port);
+  assert.equal(g.surfacePick(point),plane);
+  assert.deepEqual(reads,[[true,15,15],[false,15,15],[true,15,15]]);
+  g.flightLayer={pick:()=>null};g.refreshDetails=()=>{};
+  g.handleRightClick(point);
+  assert.equal(g.detailId,'UAM10');
+  assert.equal(reads.length,4,'flight and details share the same pick');
+  assert.equal(g.pickEntity(point),'UAM10');
+  g.flightPortPicker={};assert.equal(g.surfacePick(point),port);g.flightPortPicker=null;
+  item.lod='hidden';assert.equal(g.surfacePick(point),port);item.lod='billboard';
+  item.billboard.shown=.3;assert.equal(g.surfacePick(point),port);item.billboard.shown=1;
+  const building={primitive:new Tileset()};
+  scene.pick=()=>building;
+  assert.equal(g.pickInteraction(point),building,'a projection cannot select through a building');
+  scene.pick=()=>{throw Error('context lost');};
+  assert.throws(()=>g.surfacePick(point),/context lost/);
+  assert.equal(scene.aerodtBeadPick,undefined);
+});
+
+test('an incomplete first pass does not run nearby probes until the hit is usable',async()=>{
+  const {g}=globe({motion:{now:()=>0}});
+  let deferred=0,reads=0,nearby=0;
+  g.C.DrawCommand=class {};
+  g.C.DrawCommand.prototype.aerodtParallelCompile={deferred:()=>deferred};
+  g.viewer.scene.pick=()=>{if(++reads<4)deferred++;};
+  g.items.set('UAM1',{entity:{kind:'uam'},lod:'model'});
+  g.pickInteraction=()=>{nearby++;return {id:'UAM1'};};
+  g.press({x:10,y:10});
+  for(let j=0;j<3;j++){
+    assert.equal(nearby,0);
+    g.stepPress();await null;
+  }
+  assert.equal(reads,4);assert.equal(nearby,1);
+  assert.deepEqual(g.pressed,[['select','UAM1']]);
+});
+
+test('an ordinary direct press uses a single depth-tested read and a DOM plate needs none',()=>{
+  for(const [target,expected] of [[{id:'UAM1'},['select','UAM1']],[{id:{id:'vertiport:VP001:deck'}},['port','VP001']]]){
+    const {g}=globe({picked:target,motion:{now:()=>0}});
+    g.items.set('UAM1',{entity:{kind:'uam'},lod:'model'});
+    g.C.DrawCommand=class {};
+    g.C.DrawCommand.prototype.aerodtParallelCompile={deferred:()=>0};
+    const reads=[];
+    g.viewer.scene.pick=(_,w,h)=>{reads.push([w,h]);return target;};
+    g.press({x:200,y:140});
+    assert.deepEqual(g.pressed.at(-1),expected);
+    assert.deepEqual(reads,[[15,15]]);
+    g.pickWatchOverlay=()=>true;
+    g.press({x:420,y:240});
+    assert.equal(reads.length,1);
+  }
+});
+
 test('the first tap waits until nothing is left out of the picture it is looked up in, and is answered once', async t => {
   let clock = 1000; t.mock.method(performance, 'now', () => clock);
   // The programs of the picking picture are linked when they are first asked for: 3, 2, 1 of its draws are left out.

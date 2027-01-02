@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {onTrack,readRiverBus,sailed,shipAt} from '../../../visualization/web/river_bus_track.js';
-import {RIVER_BUS_DETAIL,farMesh} from '../../../visualization/web/river_bus.js';
+import {RiverBuses,RIVER_BUS_DETAIL,farMesh} from '../../../visualization/web/river_bus.js';
 import {AFLOAT,MIRRORED,PLAIN,RIVER_BUS_FRAGMENT,RIVER_BUS_SLOTS,RIVER_BUS_VERTEX} from '../../../visualization/web/river_bus_shader.js';
 
 const file=readFileSync(new URL('../../../models/visual_assets/environment/river_bus/river_bus.bin',import.meta.url));
@@ -121,6 +121,39 @@ test('the far picture of all is one mesh with a slot for each',()=>{
   assert.ok(far.vertices.length/16<65536);
   assert.equal(far.indices.length,2*far.count+far.plain);
   assert.ok(far.indices.every(i=>i<far.vertices.length/16));
+});
+
+test('the covered map primes a clipped bus triangle and retires just its scratch array',()=>{
+  for(const end of ['linked','opened','arrived','limit','release']){
+    let retired=0,released=0;
+    const scene={aerodtCovered:false,requestRender(){}};
+    const fleet=Object.assign(Object.create(RiverBuses.prototype),{
+      scene,C:{SceneMode:{SCENE3D:3}},batches:new Map(),drawing(){
+        this.program={destroy(){released++;}};
+        return {
+          make:(v,i)=>{assert.equal(v.byteLength,16);assert.deepEqual([...i],[0,0,0]);return {destroy(){retired++;}};},
+          command:()=>({command:{},draw:{},part:{}}),
+        };
+      },
+    });
+    const frame={passes:{render:true},mode:3,commandList:[],useLogDepth:true};
+    fleet.prepareOverview();assert.equal(fleet.program,undefined);
+    scene.aerodtCovered=true;fleet.prepareOverview();fleet.prepareOverview();
+    fleet.draw(frame);
+    assert.equal(frame.commandList.length,1);
+    assert.equal(fleet.starting,undefined);
+    assert.equal(fleet.clock,undefined);
+    if(end==='linked')frame.commandList[0].derivedCommands={logDepth:{command:{shaderProgram:{_program:{}}}}};
+    if(end==='opened')scene.aerodtCovered=false;
+    if(end==='arrived')fleet.active=true;
+    if(end==='limit')for(let i=1;i<32;i++)fleet.draw(frame);
+    if(end==='release')fleet.release();
+    fleet.draw(frame);
+    assert.equal(frame.commandList.length,end==='limit'?32:1);
+    assert.equal(retired,1);assert.equal(released,end==='release'?1:0);
+    fleet.release();fleet.release();
+    assert.equal(retired,1);assert.equal(released,1);
+  }
 });
 
 test('what floats is told to the air pass by an opacity it holds for solid',()=>{

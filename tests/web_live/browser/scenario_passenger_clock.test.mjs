@@ -21,6 +21,73 @@ test('an empty view schedules no bodies and visible model loading spans updates'
  assert.equal(calls.length,12);assert.equal(new Set(layer.slots.map(s=>s.index)).size,12);
 });
 
+test('a watch stand loads crew first, then the original cast for an approaching party without duplicating anyone',async()=>{
+ const Matrix4=class {static IDENTITY={clone:()=>new Matrix4()};};
+ const loads=[],cesium={...C,Matrix4,Axis:{Y:1,Z:2},PrimitiveCollection:class{add(item){return item;}},
+   Model:{fromGltfAsync:async options=>{loads.push(options.id.aerodtScenarioPassenger.index);return {};}}};
+ const layer=new ScenarioPassengerLayer(cesium,scene,{assets:()=>({uri:'/person.glb'}),now:()=>0});
+ layer.watchStations={};
+ const cast=layer.bodyOrder.map(({index,role})=>[index,role]);
+ async function fill(people){
+   for(let j=0;j<layer.budget;j++){
+     const before=loads.length;
+     layer.prepareBodies(people);
+     for(let n=0;n<4;n++)await Promise.resolve();
+     assert.ok(loads.length-before<=2);
+     if(loads.length===before)return;
+   }
+ }
+ await fill([{crew:{role:'charger'}}]);
+ assert.deepEqual(layer.slots.map(x=>x.index),cast.filter(([,r])=>r==='crew').map(([i])=>i));
+ const crew=layer.slots[0];
+ await fill([{person:{},schedule:{count:1}}]);
+ for(const role of ['crew','passenger','child','pilot']){
+   assert.deepEqual(layer.slots.filter(s=>s.role===role).map(s=>s.index),cast.filter(([,r])=>r===role).map(([i])=>i));
+ }
+ assert.equal(layer.slots[0],crew);
+ layer.watchStations=null;
+ await fill([{person:{}}]);
+ assert.equal(new Set(loads).size,layer.budget);
+ assert.equal(loads.length,layer.budget);
+ layer.hideAll();
+ assert.equal(layer.models.show,false);
+});
+
+test('the overview borrows one crew slot, releases a late request and never fails a real walk',async()=>{
+  const Matrix4=class {static IDENTITY={clone:()=>new Matrix4()};};
+  class DrawCommand{}
+  DrawCommand.prototype.aerodtParallelCompile={warm:()=>true};
+  let resolve,requests=0;
+  const cesium={...C,DrawCommand,Matrix4,Axis:{Y:1,Z:2},PrimitiveCollection:class{add(model){return model;}},
+    Model:{fromGltfAsync(){requests++;return new Promise(r=>{resolve=r;});}}};
+  const covered={...scene,aerodtCovered:true,context:{_gl:{getExtension:()=>({})}}};
+  const layer=new ScenarioPassengerLayer(cesium,covered,{assets:asset_id=>({asset_id,uri:'/crew.glb'}),budget:44});
+  layer.setWatchStations([]);layer.setShown(true);
+  for(const network of [{saveData:true},{effectiveType:'2g'}])assert.equal(layer.prepareWatchCrew(network),undefined);
+  assert.equal(requests,0);
+  const finish=layer.prepareWatchCrew({});
+  const update=()=>{},model={update,show:false};
+  resolve(model);await Promise.resolve();
+  assert.equal(layer.slots.length,1);assert.equal(layer.slots[0].role,'crew');
+  assert.notEqual(model.update,update);
+  finish();finish();
+  assert.equal(model.update,update);assert.equal(model.show,false);
+  assert.equal(layer.models.show,false);
+  layer.prepareWatchCrew({});assert.equal(requests,1);
+  assert.equal(layer.slots[0].model,model);
+  const second=new ScenarioPassengerLayer(cesium,covered,{assets:layer.assets,budget:44});
+  second.setWatchStations([]);second.setShown(true);
+  const close=second.prepareWatchCrew({});close();
+  const late={update,show:false};
+  resolve(late);await Promise.resolve();
+  assert.equal(late.update,update);assert.equal(late.show,false);
+  assert.equal(second.slots.length,1);
+  const retry=new ScenarioPassengerLayer({...cesium,Model:{fromGltfAsync:async()=>{throw Error('offline');}}},covered,{assets:layer.assets});
+  retry.setWatchStations([]);retry.setShown(true);retry.prepareWatchCrew({});
+  await Promise.resolve();
+  assert.equal(retry.failed,false);assert.equal(retry.loading,false);
+});
+
 test('charger crew uses display time and passenger endpoint follows door sill',async()=>{
  const w=walk(50);w.walk.path_height_offsets_m=[0,2];
  const l=new ScenarioPassengerLayer(C,scene,{load:async()=>({state_time:100,time_s:10,aircraft:[w],cabins:[{aircraft_id:'A',on_board:2}],crew:[{role:'charger',action:'walk',path:[[0,0],[20,0]],elapsed_s:5,walk_s:20,deck_m:0}]}),displayAnchor:()=>({time:100,epoch:1})});

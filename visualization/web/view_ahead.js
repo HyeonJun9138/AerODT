@@ -18,6 +18,7 @@ const FAILED = 0, UNLOADED = 0, LOADING = 1, PROCESSING = 2;   // TerrainState.F
 export const AHEAD = Object.freeze({
   waitingMs: 4, goingMs: 2,          // how long the ground's queue works in one pass, before and during the move,
   betweenMs: 5,                      // and in one between two pictures,
+  extraHere: 2,                      // the normal render already visits this camera's ground
   pictureMs: 1000 / 30, spareMs: 9,  // of which one is due this often, and this much before it the last pass has begun
   cityFirst: 4,                      // requests of the city that go before those of the ground while the view waits
   goingEveryMs: 60, thereEveryMs: 220, // how often there is one during it, while ground is missing and after that
@@ -85,14 +86,14 @@ export class ViewAhead {
   get stands() {return this.on && this.looks > 1 && (!this.missing || this.off) && (!this.set || this.quiet >= AHEAD.still);}
   // Once a picture, while Cesium's second camera stands at the end of a move. `waiting`: the move has not set out yet.
   // `here`: the picture's own camera is there already, under a still, and only its ground is to come sooner.
-  step(now, {error, waiting = false, here = false, kept = null} = {}) {
+  step(now, {error, waiting = false, here = false, kept = null, cpuMs} = {}) {
     const {scene} = this, {globe} = scene;
     if (!this.on || here !== this.look?.here) {
       if (this.on) this.leaveCity();
       Object.assign(this, {on: true, quiet: 0, looks: 0, missing: Infinity, groundAt: -Infinity});this.wanted.clear();
       if (!here && !this.room && globe?.tileCacheSize > 0) this.room = {was: globe.tileCacheSize, set: globe.tileCacheSize = globe.tileCacheSize + AHEAD.room};
     }
-    Object.assign(this, {restAt: null, pictureAt: this.clock(), look: {here, error, kept, waiting}});
+    Object.assign(this, {restAt: null, pictureAt: this.clock(), look: {here, error, kept, waiting, extra: 0}});
     if (!here) {
       this.takeCity(this.city(), waiting);
       // The second camera looked at the city just before this, for the picture that is about to be drawn: what it asked for
@@ -101,10 +102,14 @@ export class ViewAhead {
     }
     this.rank(waiting ? here ? this.city() : this.set : null);
     this.looks++;
+    // Under a still the regular pass already advances *this* camera's ground.
+    // Leave the city priority intact but don't walk the same terrain twice
+    // on every late frame. A separate destination camera always gets a turn.
+    const busy=this.look.busy=here && waiting && cpuMs>AHEAD.pictureMs-AHEAD.spareMs;
     if (this.off || now < this.groundAt) return;
     this.sparing(() => this.ground(waiting ? AHEAD.waitingMs : AHEAD.goingMs));
-    this.groundAt = now + (waiting ? 0 : this.missing ? AHEAD.goingEveryMs : AHEAD.thereEveryMs);
-    if (waiting) this.between();
+    this.groundAt = now + (busy ? AHEAD.pictureMs*3 : waiting ? 0 : this.missing ? AHEAD.goingEveryMs : AHEAD.thereEveryMs);
+    if (waiting && !busy) this.between();
   }
   ground(ms) {
     const {scene, look} = this;
@@ -117,9 +122,15 @@ export class ViewAhead {
     this.asked = true;
     this.later(() => {
       this.asked = false;
-      if (!this.on || !this.look?.waiting || !this.look.here && !this.scene.preloadFlightCullingVolume ||
+      if (!this.on || !this.look?.waiting || this.look.busy || !this.look.here && !this.scene.preloadFlightCullingVolume ||
           this.clock() - this.pictureAt > AHEAD.pictureMs - AHEAD.spareMs) return;
+      // The network or a worker may still have the same pieces. Repeating
+      // a quadtree traversal up to eight times before the next draw then
+      // just competes with the next press. Keep the first head start and
+      // the full allowance for a different, as yet unseen destination.
+      const before = this.missing;
       this.sparing(() => {this.requests?.update?.();this.ground(AHEAD.betweenMs);});
+      if (this.look.here && (++this.look.extra >= AHEAD.extraHere || this.missing === before)) return;
       this.between();
     });
   }

@@ -34,6 +34,7 @@ NUMBERS = {
     "commands": 1000000, "rested": 36000,
     # What the longest frame of the report was made of (frame_probe.js LongestFrame).
     "long_ms": 60000, "long_draw": 60000, "long_script": 60000, "long_style": 60000, "long_tiles": 1000000,
+    "long_setup": 60000, "long_gpu": 60000, "long_weather_age": 5000, "gaps100": 1000000,
 }
 ASSETS = {"model", "imagery", "terrain", "city", "texture"}
 TIMINGS = {"count": 1000000, "bytes": 2**40, "cached": 1000000, "errors": 1000000,
@@ -257,7 +258,8 @@ class PerformanceMonitor:
             visit.pages[page] = (identity, now, sample["active"])
             await asyncio.to_thread(self.history.record, identity, visit.id,
                                     {**visit.environment, "ip": peer(conn)}, sample)
-        return Response(status_code=204, headers={**PRIVATE, "X-AeroDT-City-Stats": "1", "X-AeroDT-Longest-Frame": "1"})
+        return Response(status_code=204, headers={**PRIVATE, "X-AeroDT-City-Stats": "1",
+                                                 "X-AeroDT-Longest-Frame": "1", "X-AeroDT-Frame-Phases": "1"})
 
     async def route(self, conn, receive, session, network):
         path = conn.scope["path"]

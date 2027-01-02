@@ -44,6 +44,36 @@ function fixture(options={}){
 }
 // The first frame asks for the grain; a moment later it is there.
 const start=async(f,weather)=>{f.look(weather);f.frame();f.give();await flush();};
+
+test('the one-off noise worker frees its slot and never delays light on a capable device',async t=>{
+  for(const name of ['Worker','navigator']){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,name);
+    t.after(()=>{if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];});
+  }
+  const workers=[];
+  class Worker{
+    constructor(){workers.push(this);this.jobs=[];}
+    postMessage(job){this.jobs.push(job);}
+    terminate(){this.closed=true;}
+    answer(job){this.onmessage({data:job});}
+  }
+  Object.defineProperty(globalThis,'Worker',{configurable:true,value:Worker});
+  for(const cores of [8,2]){
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{hardwareConcurrency:cores,deviceMemory:8}});
+    const {SkyDome:Fresh}=await import('../../../visualization/web/sky_dome.js?test='+cores);
+    const {C,scene}=engine(),dome=new Fresh(C,scene);
+    const noise=dome.readNoise(false);
+    const light=dome.readTable({sunElevation:12});
+    assert.equal(workers.length,cores===8?2:1);
+    const background=workers[0],lighting=workers.at(-1);
+    lighting.answer(lighting.jobs.at(-1));await light;
+    background.answer(background.jobs[0]);await noise;
+    assert.equal(!!background.closed,cores===8);
+    assert.ok(!lighting.closed);
+    assert.equal(dome.readTable({sunElevation:12}),light);
+    workers.length=0;
+  }
+});
 const weights=dome=>[dome.values.wayA.w,dome.values.wayB.w];
 
 test('two pictures, two shadows, two small skies and the table lie side by side in one texture',()=>{

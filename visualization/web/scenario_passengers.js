@@ -18,12 +18,15 @@ import {applyAssistance,clearAssistance,applyBoardingPose,releasePose,luggageHan
 import {walkersAt,movingLift,passageMatrix,BoardingSteps,stepsOpen,stepsUnfold,crewAt,stairHold} from './passenger_boarding.js';
 import {castAsset,nativeHeight,figureScale,playClip,walkSeconds,sampleInteractionClip,ambientSeconds,FIGURE_LIGHT} from './people_cast.js';
 import {carryPlacement,partyOf,TravellerProps} from './traveller_kit.js';
+import {stageAirframe} from './parallel_shader_compile.js';
 
 // How near a deck has to be before its people are worth drawing at all, and how
 // many bodies may be on screen across every deck put together. A person is a
 // small mesh, but a hundred of them on eighteen decks is a hundred draw calls
 // for figures a few pixels tall.
 export const PASSENGER_VISIBLE_M = 900;
+const bodyRole=item=>item.figure===PILOT_FIGURE?'pilot':item.figure===LOUNGE_AGENT?'staff':
+  item.crew?'crew':!item.figure&&item.party?.role==='child'?'child':'passenger';
 /**
  * Which body each person is drawn as: `walking` nearest first, as many as there are bodies. A person keeps the body
  * they had last frame (`held`, owner -> slot, kept up to date here), so nobody turns into somebody else as the people
@@ -34,10 +37,9 @@ export function assignBodies(slots, walking, held=new Map()) {
   const given = new Map(), taken = new Set();
   const available=new Map();
   for(const slot of slots)available.set(slot.role,(available.get(slot.role)??0)+1);
-  const role = item => item.figure===PILOT_FIGURE?'pilot':item.figure===LOUNGE_AGENT?'staff':item.crew ? 'crew' : !item.figure && item.party?.role === 'child' ? 'child' : 'passenger';
   const waiting = [];
   for (const item of walking) {
-    const want=role(item), remaining=available.get(want);
+    const want=bodyRole(item), remaining=available.get(want);
     if(!remaining)continue;
     available.set(want,remaining-1);
     const slot = item.owner === undefined ? undefined : held.get(item.owner);
@@ -49,7 +51,7 @@ export function assignBodies(slots, walking, held=new Map()) {
   const heldBy = new Map([...held].map(([owner, slot]) => [slot, owner]));
   const free = slots.filter(slot => !taken.has(slot)).sort((a, b) => (heldBy.has(a) ? 1 : 0) - (heldBy.has(b) ? 1 : 0));
   for (const item of waiting) {
-    const want = role(item);
+    const want = bodyRole(item);
     const slot = (item.figure ? free.find(s=>s.role===want&&s.figure===item.figure) : null) ?? free.find(s => s.role === want);
     if (!slot) continue;
     free.splice(free.indexOf(slot), 1);
@@ -265,6 +267,7 @@ export class ScenarioPassengerLayer {
     const crewStart = budget - Math.min(CREW_BODIES, Math.floor(budget / 3));
     const childStart = Math.max(0, crewStart - CHILD_BODIES);
     this.bodyOrder = [];
+    this.wantedRoles=new Set();
     this.agents = budget>=AGENT_FROM_BUDGET;
     // Retain each figure's cast index while introducing all roles in the first few frames.
     const pilotStart=childStart-Math.min(2,Math.floor(childStart/5));
@@ -300,15 +303,40 @@ export class ScenarioPassengerLayer {
     this.drawn = 0;
   }
 
+  // The first crew member uses three driver executables (solid, colour and
+  // alpha). Exercise them under the map cover on a body from the real pool.
+  // It stays available to the schedule, even if the cover ends mid-link.
+  prepareWatchCrew(connection=globalThis.navigator?.connection){
+    if(!this.shown||!this.watchStations||!this.scene.aerodtCovered||this.slots.length||
+       this.disposed||this.failed||this.loading||connection?.saveData||/^(slow-2g|2g|3g)$/.test(connection?.effectiveType))return;
+    const asset=this.assets?.(this.crewAsset);
+    if(!asset?.uri)return;
+    const opening=this.opening={};
+    void this.fill(asset,new Set(['crew']),opening);
+    return ()=>{if(this.opening===opening)this.finishWatchCrew();};
+  }
+  finishWatchCrew(){
+    const opening=this.opening;
+    if(!opening)return;
+    this.opening=null;
+    if(opening.model){
+      opening.model.update=opening.update;
+      opening.model.show=false;
+      this.models.show=this.drawn>0;
+    }
+  }
   // The pool is built once and then reused: a body is a body, whichever deck it
   // is standing on, so nothing is loaded again when the busy deck changes.
-  async fill(asset) {
+  async fill(asset,roles,opening) {
     if (this.loading || this.failed || this.disposed || this.slots.length >= this.budget) return;
     if (!asset?.uri) return;    // the catalogue may still be loading
     this.loading = true;
     try {
-      const batch = this.bodyOrder.slice(this.slots.length, this.slots.length + BODIES_PER_UPDATE);
-      for (const {index, role} of batch) {
+      // A resting station has a ground team even with no flight at the gate.
+      // Keep cast indices and role order stable when boarding starts later.
+      const batch=this.bodyOrder.filter(body=>!body.filled&&(!roles||roles.has(body.role))).slice(0,opening?1:BODIES_PER_UPDATE);
+      for (const body of batch) {
+        const {index,role}=body;
         // Not everybody is the same height: each body in the pool is a
         // little taller or shorter than the 1.75 m the schedule names
         // (1.62-1.82 m), so a queue reads as people rather than as copies.
@@ -322,9 +350,18 @@ export class ScenarioPassengerLayer {
         if (this.disposed) {model.destroy(); return;}
         this.slots.push({model: this.models.add(model), matrix: new this.C.Matrix4(),
           animated: false, elapsed: 0, role, native: nativeHeight(figure), figure:figure.asset_id, scale, index});
+        body.filled=true;
+        if(opening&&opening===this.opening&&this.scene.aerodtCovered){
+          const update=model.update;
+          if(stageAirframe(this.C,this.scene,model,()=>{this.finishWatchCrew();return false;},{aside:true})){
+            Object.assign(opening,{model,update});
+            this.models.show=model.show=true;
+          }
+        }
       }
       this.scene.requestRender?.();
     } catch {
+      if(opening)return; // an optional preload failure must not suppress later walks
       this.failed = true;
       this.warning('탑승객 모델 불러오기 실패, 탑승과 하기 시간표는 그대로 진행');
     } finally {this.loading = false;}
@@ -396,6 +433,8 @@ export class ScenarioPassengerLayer {
   }
 
   hideAll() {
+    this.finishWatchCrew();
+    this.models.show=false;
     this.lifts.length=0;
     for (const slot of this.slots) slot.model.show = false;
     this.props.begin();this.props.end();
@@ -622,6 +661,21 @@ export class ScenarioPassengerLayer {
     for(const [id,unit] of parkedCarriers)if(!wanted.has(id)){unit.destroy();parkedCarriers.delete(id);}
   }
 
+  prepareBodies(walking){
+    if(this.loading||this.failed)return;
+    const roles=this.watchStations?this.wantedRoles:null;
+    if(roles){
+      roles.clear();
+      for(const person of walking){
+        roles.add(bodyRole(person));
+        // Prepare the whole party together, before the last travellers emerge.
+        if(person.schedule){roles.add('passenger');roles.add('child');roles.add('pilot');}
+      }
+      if(!this.bodyOrder.some(body=>!body.filled&&roles.has(body.role)))return;
+    }
+    const asset=this.assets?.(this.walks[0]?.walk?.asset_id??this.crewAsset??this.crew[0]?.asset_id);
+    if(asset)void this.fill(asset,roles);
+  }
   update() {
     if (this.disposed || !this.shown) return false;
     if (!this.watchStations && this.now() - this.fetchedAt >= REFRESH_MS) {
@@ -637,9 +691,9 @@ export class ScenarioPassengerLayer {
     // replay use the same one without this layer knowing which it is.
     const stairs=[];
     const walking = this.people(this.scene.camera.positionWC,stairs);
+    if(this.opening&&(walking.length||!this.scene.aerodtCovered))this.finishWatchCrew();
     if (walking.length && this.slots.length < this.budget) {
-      const asset = this.assets?.(this.walks[0]?.walk?.asset_id ?? this.crewAsset ?? this.crew[0]?.asset_id);
-      if (asset) void this.fill(asset);
+      this.prepareBodies(walking);
     }
     stairs.sort((a,b)=>a.distance-b.distance);
     const visible=stairs.slice(0,8);
@@ -669,7 +723,7 @@ export class ScenarioPassengerLayer {
     for (const slot of this.slots) {
       const item = given.get(slot);
       clearAssistance(slot);
-      if (!item) {slot.model.show = false;luggageHand(this.C,slot,null);releasePose(slot);chargerGrip(this.C,slot,null);continue;}
+      if (!item) {slot.model.show = slot.model===this.opening?.model;luggageHand(this.C,slot,null);releasePose(slot);chargerGrip(this.C,slot,null);continue;}
       used += 1;
       slot.model.show = true;
       // Match the fixed seated mesh on both sides of the handover.
@@ -700,6 +754,7 @@ export class ScenarioPassengerLayer {
     }
     this.props.end();
     const changed = used !== this.drawn;
+    this.models.show=used>0||Boolean(this.opening?.model);
     this.drawn = used;
     return changed || used > 0 || stairsChanged;
   }

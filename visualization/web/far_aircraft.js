@@ -340,22 +340,42 @@ class Sheet{
   async load(){
     if(this.state!=='idle')return;
     this.state='loading';
-    const {C,scene}=this.layer,context=scene.context;
+    const {C,scene}=this.layer;
+    // Decode together. Keep ownership of each bitmap even if its mate fails
+    // or the view closes before both have reached the GPU.
+    const images=this.images=[];
     try{
-      const images=await Promise.all([this.record.colour,this.record.normal].map(file=>C.Resource.fetchImage({
-        url:`${FAR_PICTURES_URL}${file}?v=${this.record.version}`,preferImageBitmap:true,flipY:false,skipColorSpaceConversion:true})));
-      if(this.layer.closed)return;
-      this.textures=images.map((source,i)=>{
-        const texture=new C.Texture({context,source,flipY:false,preMultiplyAlpha:false,pixelFormat:i?C.PixelFormat.RG:C.PixelFormat.RGBA,
-          sampler:new C.Sampler({wrapS:C.TextureWrap.CLAMP_TO_EDGE,wrapT:C.TextureWrap.CLAMP_TO_EDGE,
-            minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
-        texture.generateMipmap();source.close?.();return texture;
-      });
-      this.since=performance.now();this.state='ready';scene.requestRender?.();
-    }catch{this.state='failed';}
+      await Promise.all([this.record.colour,this.record.normal].map(async(file,i)=>{
+        const image=await C.Resource.fetchImage({
+          url:`${FAR_PICTURES_URL}${file}?v=${this.record.version}`,preferImageBitmap:true,flipY:false,skipColorSpaceConversion:true});
+        if(!image)throw new Error('missing aircraft sheet');
+        if(this.images!==images)image.close?.();else images[i]=image;
+      }));
+      if(this.images!==images)return;
+      this.layer.uploads.push(this);
+      scene.requestRender?.();
+    }catch{this.release();}
+  }
+  uploadNext(){
+    const {C,scene}=this.layer,i=this.textures.length,source=this.images[i];
+    try{
+      const texture=new C.Texture({context:scene.context,source,flipY:false,preMultiplyAlpha:false,pixelFormat:i?C.PixelFormat.RG:C.PixelFormat.RGBA,
+        sampler:new C.Sampler({wrapS:C.TextureWrap.CLAMP_TO_EDGE,wrapT:C.TextureWrap.CLAMP_TO_EDGE,
+          minificationFilter:C.TextureMinificationFilter.LINEAR_MIPMAP_LINEAR,magnificationFilter:C.TextureMagnificationFilter.LINEAR})});
+      this.textures.push(texture);
+      texture.generateMipmap();
+      this.images[i]=null;source.close?.();
+      if(i===1){this.images=null;this.since=performance.now();this.state='ready';}
+    }catch{this.release();}
   }
   arrival(now){return this.state==='ready'?smooth(0,ARRIVAL_MS,now-this.since):0;}
-  release(){for(const texture of this.textures)if(!texture.isDestroyed?.())texture.destroy();this.textures=[];}
+  release(){
+    this.state='failed';
+    for(const image of this.images??[])image?.close?.();
+    this.images=null;
+    for(const texture of this.textures)if(!texture.isDestroyed?.())texture.destroy();
+    this.textures=[];
+  }
 }
 
 export class FarAircraft{
@@ -366,6 +386,7 @@ export class FarAircraft{
   constructor(C,scene,{onLost=()=>{},atmosphere=()=>scene.aerodtAtmosphere,small=handheld()}={}){
     Object.assign(this,{C,scene,onLost,atmosphere,small});
     this.marks=new Set();this.sheets=new Map();this.groups=new Map();this.commands=[];this.closed=false;this.broken=false;this.plan=null;
+    this.uploads=[];
     this.up=new C.Cartesian3();this.light=new C.Cartesian4();this.beadSize=new C.Cartesian3();this.drawnAt=0;
     // Set while a cockpit's camera screen is drawn: it shows and hides marks of its own for that one picture.
     this.lens=false;
@@ -387,6 +408,16 @@ export class FarAircraft{
   pictures(asset){const sheet=this.draws?this.sheets.get(asset):null;return Boolean(sheet)&&sheet.state!=='failed';}
   // Whether that picture is here. Asking for it sends for it.
   ready(asset){const sheet=this.draws?this.sheets.get(asset):null;sheet?.load();return sheet?.state==='ready';}
+  // A distant jump used to submit all colour/normal pairs from network
+  // callbacks in the very same turn. Only a real render spends a slot.
+  uploadSheet(frame){
+    if(!this.uploads.length||this.lens||this.uploadedFrame===(frame.frameNumber??frame))return;
+    this.uploadedFrame=frame.frameNumber??frame;
+    const sheet=this.uploads[0];
+    sheet.uploadNext();
+    if(sheet.state!=='loading')this.uploads.shift();
+    this.scene.requestRender?.();
+  }
   // Whether this machine can draw them at all.
   get draws(){return !this.closed&&!this.broken;}
   add(id,options){
@@ -401,6 +432,16 @@ export class FarAircraft{
     if(!group)this.groups.set(key,group={sheet,state,count:0,soft:false,values:new Float32Array(STRIDE*FIRST_ROOM),view:null,batch:null});
     return group;
   }
+  // While the routes are still fading in the batch contains no instances.
+  // Derive its real pick program without putting an empty draw in the scene.
+  prepareBeadDraw(){
+    if(!this.draws||!this.scene.updateDerivedCommands||!this.scene.frameState)return;
+    const group=this.group('bead',null,0);
+    const batch=group.batch??=this.createBatch(this.scene.context,group);
+    const draw=batch.commands[0];
+    this.scene.updateDerivedCommands(draw);
+    return draw;
+  }
   reserve(group){
     if(group.count*STRIDE>=group.values.length){
       const larger=new Float32Array(group.values.length*2);larger.set(group.values);
@@ -411,12 +452,25 @@ export class FarAircraft{
   update(frame){
     if(this.closed||this.broken)return;
     const {passes}=frame;
-    if(passes.pick&&!passes.render){this.passHidden();for(const command of this.commands)frame.commandList.push(command);return;}
+    if(passes.pick&&!passes.render){
+      this.passHidden();
+      // A press on the core of a map bead belongs to the solid depth-tested
+      // mark. Another mark's glow or tail can extend well over that core.
+      const core=this.scene.aerodtBeadPick===this;
+      for(const command of this.commands)if(!core||command.pass!==this.C.Pass.TRANSLUCENT)frame.commandList.push(command);
+      return;
+    }
     if(!passes.render)return;
+    this.uploadSheet(frame);
     this.commands.length=0;this.trail=null;
     if(!this.marks.size)return;
     try{this.collect(frame);this.upload(frame);}
-    catch{this.broken=true;this.commands.length=0;this.trail=null;this.onLost();}
+    catch{
+      this.broken=true;this.commands.length=0;this.trail=null;
+      this.uploads.length=0;
+      for(const sheet of this.sheets.values())sheet.release();
+      this.onLost();
+    }
     if(this.trail)frame.commandList.push(this.trail);
     for(const command of this.commands)frame.commandList.push(command);
   }
@@ -435,6 +489,7 @@ export class FarAircraft{
     // A phone is held close and its points are fine: the lamps are a little larger there.
     // From so high that the whole network is a small thing the drops are smaller, as its paths are finer (route_light.js).
     C.Cartesian3.fromElements(radius*(1-.26*clamp((height-14000)/30000,0,1)),tail*(1-.6*trailing),this.small?1.3:1,this.beadSize);
+    if(!this.lens)this.beadPickRadius=!flat&&bead===1?this.beadSize.x:0;
     const lamps=lampLevel(sky?.tones?.daylight??1,sky?.overcast??0);
     const {drawingBufferHeight,drawingBufferWidth,canvas}=this.scene;
     const css=this.css=Math.max(.5,drawingBufferHeight/(canvas?.clientHeight||drawingBufferHeight));
@@ -589,6 +644,7 @@ export class FarAircraft{
   release(){
     if(this.closed)return;
     this.closed=true;this.commands.length=0;this.trail=null;this.trails.release();
+    this.uploads.length=0;
     for(const group of this.groups.values())group.batch?.release();
     this.groups.clear();
     for(const sheet of this.sheets.values())sheet.release();

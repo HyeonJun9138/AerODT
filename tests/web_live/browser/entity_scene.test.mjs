@@ -96,6 +96,72 @@ test('detailed rig budget stays independent of the lightweight 3D fleet budget',
  scene.destroy();
 });
 
+test('a newly picked cabin beside a busy ground pass yields without hiding its current exterior',async()=>{
+ const budgets=[],draws=Array.from({length:24},(_,i)=>({pass:1,shaderProgram:'p'+i}));
+ const engine={...C,DrawCommand:class {},Pass:{OPAQUE:1,TRANSLUCENT:2},Axis:{X:0,Y:1},
+   Model:{fromGltfAsync:async option=>({url:option.url,ready:true,show:false,destroy(){},
+     errorEvent:{addEventListener(){return()=>{};}},update(frame){frame.commandList.push(...draws);}})}};
+ const globe={primitives:new Collection(),requestRender(){},aerodtCovered:true,context:{_gl:{getExtension:()=>({})}},updateDerivedCommands(){}};
+ const scene=new EntityScene(engine,{scene:globe});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',flight_visual:{
+  uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb'}}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam',source:'scenario'}]});
+ const item=scene.items.get('a');item.lod='model';item.pixels=80;
+ await scene.loadModel(item);
+ assert.equal(item.modelVariant,'distant');
+ const outside=item.model;
+ engine.DrawCommand.prototype.aerodtParallelCompile={warm(_,program,frame,ms){budgets.push(ms);return true;}};
+ let busy=true;
+ scene.busySelection=()=>busy;
+ item.selected=true;
+ await scene.requestDetailedModel(item);
+ const step=frameNumber=>{
+   budgets.length=0;
+   const frame={frameNumber,passes:{render:true},commandList:[],afterRender:[]};
+   item.upgrade.model.update(frame);
+   assert.equal(frame.commandList.length,0);
+ };
+ step(1);
+ assert.equal(budgets.length,8);assert.ok(budgets.every(ms=>ms===2));
+ scene.promoteDetailedModels();
+ assert.equal(item.model===outside,true);assert.equal(item.modelVariant,'distant');
+ busy=false;step(2);assert.equal(budgets.length,24);
+ scene.promoteDetailedModels();
+ assert.equal(item.modelVariant,'full');assert.equal(item.model.show,true);
+});
+
+test('a selected exterior can defer relighting only while a replacement is on its way behind a busy cut',async()=>{
+ const programs=[],draw={pass:1,shaderProgram:'body',receiveShadows:true,
+  derivedCommands:{shadows:{receiveCommand:{shaderProgram:'sun'}}}};
+ const engine={...C,VERSION:'1.143.0',DrawCommand:class {},Pass:{OPAQUE:1,TRANSLUCENT:2},Axis:{X:0,Y:1},
+   Model:{fromGltfAsync:async option=>({url:option.url,ready:true,show:false,destroy(){},
+     errorEvent:{addEventListener(){return()=>{};}},update(frame){frame.commandList.push(draw);}})}};
+ engine.DrawCommand.prototype.aerodtParallelCompile={warm(_,program){programs.push(program);return true;}};
+ const globe={primitives:new Collection(),requestRender(){},aerodtCovered:true,context:{_gl:{getExtension:()=>({})}},updateDerivedCommands(){}};
+ const scene=new EntityScene(engine,{scene:globe});
+ scene.matrix=()=>({});scene.warmAsset=()=>{};scene.busySelection=()=>true;
+ scene.setAssets({assets:[{asset_id:'plane',uri:'/visual-assets/base.glb',flight_visual:{
+  uri:'/visual-assets/full.glb',distant_uri:'/visual-assets/light.glb'}}]});
+ scene.replace({sequence:1,state_time:1,entities:[{...entity,kind:'uam',source:'scenario'}]});
+ const item=scene.items.get('a');item.lod='model';item.pixels=240;item.selected=true;
+ await scene.loadModel(item,true);
+ assert.equal(item.modelVariant,'distant');
+ const step=frameNumber=>{
+   const frame={frameNumber,shadowState:{lightShadowsEnabled:true},passes:{render:true},commandList:[],afterRender:[]};
+   item.model.update(frame);
+   assert.equal(frame.commandList.length,1);
+   for(const restore of frame.afterRender)restore();
+ };
+ step(1);
+ assert.equal(item.modelPartsPending,false);
+ await scene.requestDetailedModel(item);
+ step(2);assert.deepEqual(programs,['body']);
+ scene.discardDetailedUpgrade(item,true);
+ step(3);assert.deepEqual(programs,['body','sun']);
+ assert.equal(item.modelVariant,'distant');
+});
+
 test('an articulated exterior uses only its shaft and nacelle rig until promotion',async()=>{
  const engine={...C,Axis:{X:0,Y:1},Model:{fromGltfAsync:async option=>({url:option.url,ready:true,show:false,
    destroy(){},errorEvent:{addEventListener(){return()=>{}}}})}};

@@ -100,6 +100,34 @@ test('an operations cockpit returns along one centred orbit, can be interrupted,
  assert.ok(Math.abs(magnitude(camera.position)-20)<1e-10,'the body fits even when the anchor is below it');
 });
 
+test('optional terrain blends start only on a capable covered watch map and stop at the first live transition',()=>{
+ const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ try{
+  for(const [cores,gb,handheld,lean,covered,expect] of [
+    [16,8,false,false,true,1],[8,8,false,false,true,0],[16,4,false,false,true,0],
+    [16,8,true,false,true,0],[32,8,false,true,true,0],[32,8,false,false,false,0]
+  ]){
+   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{hardwareConcurrency:cores,deviceMemory:gb}});
+   const {globe}=cameraHarness({tracking:false,selected:null});
+   let began=0,finished=0;
+   globe.viewer.scene.screenSpaceCameraController={};
+   Object.assign(globe,{handheld,leanBudget:lean,covers:covered?1:0,sceneAtmosphere:{active:true},
+    buildingProvider:'vworld_3d',globeTileRetention:{prepareOverview(){began++;},finishOverview(){finished++;}}});
+   globe.setWatchNavigation(true);
+   globe.setWatchNavigation(true);
+   assert.equal(began,expect);
+   globe.coverMap(-1);
+   assert.equal(finished,1);
+   globe.coverMap(1,true);
+   assert.equal(finished,2);
+   assert.equal(began,expect);
+  }
+ }finally{
+  if(saved)Object.defineProperty(globalThis,'navigator',saved);
+  else delete globalThis.navigator;
+ }
+});
+
 test('the unselected watch map leaves zoom to the map, keeps a mouse one-to-one, gives a finger its flick and restores other modes',()=>{
  const {globe}=cameraHarness({tracking:false,selected:null});
  const ctrl={enableZoom:false,zoomEventTypes:[3],inertiaZoom:.7,inertiaSpin:.9,inertiaTranslate:.8,enableInputs:true};

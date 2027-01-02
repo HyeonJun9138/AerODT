@@ -69,9 +69,20 @@ export function mapLabelBuffers(C, viewer) {
     const number = viewer.scene?.frameState?.frameNumber;
     if (number != null && number === warm.frame) return;
     warm.frame = number;
-    if (!warm.route.visible || !warm.route.labelsVisible || warm.at >= warm.chars.length || labels.isDestroyed?.()) return stop();
-    const text = warm.chars.slice(warm.at, warm.at + warm.batch).join('');
-    warm.at += warm.batch;
+    if (!warm.route.visible || !warm.route.labelsVisible || labels.isDestroyed?.()) return stop();
+    // A frame number can advance before the cluster processes its queue
+    // during opening. Give unread text one more draw before replacing it.
+    // Never wait for texture uploads or block on a hidden collection.
+    if (!warm.retried && warm.label?._rebindAllGlyphs === true) {
+      warm.retried = true;
+      viewer.scene?.requestRender?.();
+      return;
+    }
+    warm.retried = false;
+    if (warm.at >= warm.chars.length) return stop();
+    const batch = viewer.scene?.aerodtCovered ? 9 : warm.batch;
+    const text = warm.chars.slice(warm.at, warm.at + batch).join('');
+    warm.at += batch;
     if (!warm.label) {
       warm.label = warm.cluster.getLabel(warm.owner);
       warm.label.show = false;
@@ -97,8 +108,30 @@ export function mapLabelBuffers(C, viewer) {
       if (!route?.visible || !route.labelsVisible || !route.waitingLabels?.size || !labels) return;
       const cluster = viewer.dataSourceDisplay?.defaultDataSource?.clustering;
       if (cluster?._labelCollection !== labels || !cluster.getLabel || !cluster.removeLabel || !C.createGuid) return;
-      const chars = new Set(), limit = handheld ? 80 : 192;
-      for (const entity of route.waitingLabels.keys()) {
+      const eye = viewer.scene?.aerodtCovered && viewer.camera?.positionWC;
+      // Route-file order can put the entire other city in front of the
+      // region being opened. Sort only the small opening list, never frames.
+      const chars = new Set(), limit = handheld ? (eye ? 128 : 80) : 192;
+      // Include the actual near-only text (even the space and line break).
+      // Share the existing atlas and bound its share of the opening list.
+      if (eye && route.approachLabels) {
+        for (const text of route.approachLabels()) {
+          for (const ch of text) {
+            chars.add(ch);
+            if (chars.size >= 32) break;
+          }
+          if (chars.size >= 32) break;
+        }
+      }
+      const ranked = [];
+      if (eye) {
+        for (const [entity,{point}] of route.waitingLabels) {
+          const d2 = point ? (point.x-eye.x)**2 + (point.y-eye.y)**2 + (point.z-eye.z)**2 : Infinity;
+          ranked.push({entity,d2});
+        }
+        ranked.sort((a,b)=>a.d2-b.d2);
+      }
+      for (const entity of eye ? ranked.map(row=>row.entity) : route.waitingLabels.keys()) {
         const property = entity.label?.text;
         if (!property || property.isConstant === false) continue;
         const text = property.getValue?.() ?? property;

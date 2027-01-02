@@ -180,6 +180,20 @@ test('a city survey tests footprint vertices only near their own decks, even if 
   assert.deepEqual(again,result);
 });
 
+test('a thin shed still limits paving while a taller neighbour determines the mesh cut', () => {
+  const deck = deckAt(0, 0, 30);
+  const through = building('occupied', 25, 0, 12);
+  const shed = building('shed', 34, 0, 2, 5, 1);
+  const east = building('e', 49, 2, 10);
+  const west = building('w', -46, 2, 10);
+  const buildings = [through, shed, east, west];
+  const original = structuredClone(buildings);
+  const reach = hostReach(deck, buildings, tests);
+  assert.ok(Math.abs(reach - (6 - NEIGHBOUR_GAP_M)) < .11);
+  assert.deepEqual(plotNeighbours(deck, buildings, tests), [shed.rings[0].outer.slice(0, -1)]);
+  assert.deepEqual(buildings, original);
+});
+
 test('a neighbour on the plot is told to the forecourt; one in the deck or further off is not', () => {
   const deck = deckAt(0, 0, 30);
   const beside = building('beside', 42, 0, 10), through = building('through', 30, 0, 10), away = building('away', 0, 60, 10), hut = building('hut', -32, 0, 1);

@@ -94,6 +94,48 @@ test('under the still of a cut it is the ground of the picture itself, and the c
   ahead.rest(66);assert.equal(g.frameState.camera.name, 'own');
 });
 
+test('a cut stops repeated idle work when the same ground is waiting and revisits it next frame', () => {
+  const turns=[];let left=8,passes=0;
+  const g=ground(()=>{passes++;return Array.from({length:left},()=>({loaded:false}));});
+  const ahead=new ViewAhead(g.scene,{clock:()=>0,later:f=>turns.push(f)});
+  const here={error:2,here:true,waiting:true};
+  ahead.step(0,here);
+  turns.shift()();
+  assert.equal(passes,2);assert.equal(turns.length,0);
+  ahead.step(34,here);
+  for(let j=0;j<AHEAD.extraHere;j++){left--;turns.shift()();}
+  assert.equal(turns.length,0);assert.equal(ahead.missing,left);
+  ahead.step(68,here);
+  assert.equal(turns.length,1);
+  ahead.rest(69);turns.shift()();
+  assert.equal(passes,4+AHEAD.extraHere);
+});
+
+test('a busy handover limits duplicate ground passes but keeps the next destination and city priority', () => {
+  const seen=[],later=[],city={cacheBytes:1},g=ground(camera=>{seen.push(camera.name);return [{loaded:false}];});
+  const ahead=new ViewAhead(g.scene,{clock:()=>0,city:()=>city,later:fn=>later.push(fn)});
+  const here={error:2,waiting:true,here:true,cpuMs:46};
+  for(const t of [0,36,80])ahead.step(t,here);
+  assert.deepEqual(seen,['own']);
+  assert.equal(later.length,0);
+  assert.equal(city.aerodtFirst,AHEAD.cityFirst);
+  ahead.step(105,here);
+  assert.deepEqual(seen,['own','own'],'normal terrain pass still has a bounded head start');
+  ahead.step(110,{...here,cpuMs:12});
+  ahead.step(111,{...here,here:false});
+  ahead.step(115,here);
+  later.shift()();
+  assert.equal(later.length,0,'an already posted task cannot add work to the next busy frame');
+  assert.deepEqual(seen,['own','own','ahead','own']);
+  ahead.step(118,{...here,here:false});
+  assert.equal(seen.at(-1),'ahead');
+  assert.equal(later.length,1);
+  ahead.rest(120);
+  later.shift()();
+  assert.equal(city.aerodtFirst,0);
+  assert.equal(seen.length,5);
+});
+
 test('the view leaves one aircraft as gently as it comes to the other', () => {
   assert.equal(parting(0), 1);assert.equal(parting(.45), 0);assert.equal(parting(1), 0);
   for (let k = 1; k <= 45; k += 1) assert.ok(parting(k / 100) <= parting((k - 1) / 100));

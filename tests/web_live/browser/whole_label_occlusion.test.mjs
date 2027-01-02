@@ -6,7 +6,11 @@ function fixture(n=1){
  const scene={mode:3,pickPositionSupported:true,pickPosition:()=>({x:0,y:0,z:50})};
  const viewer={scene,camera:{positionWC:{x:0,y:0,z:0},directionWC:{x:0,y:0,z:1}},canvas:{clientWidth:500,clientHeight:500}};
  const items=new Map(Array.from({length:n},(_,i)=>[i,{entity:{kind:'uam'},lod:'model',position:{x:0,y:0,z:100},labelRect:{width:50,height:24},label:{show:true,text:'UAM',pixelOffset:{x:10,y:-10}}}]));
- return {C,scene,viewer,items,item:items.get(0),check:new WholeLabelOcclusion(C,viewer,items)};
+ const check=new WholeLabelOcclusion(C,viewer,items);
+ // Each update below is one completed observation. A descheduled test process
+ // must not count as a slow GPU read (covered in whole_label_occlusion_budget).
+ check.clock=()=>0;
+ return {C,scene,viewer,items,item:items.get(0),check};
 }
 test('building hides entire name and two clear observations restore it',()=>{
  const {scene,item,check}=fixture();check.update(0);assert.equal(item.label.show,false);

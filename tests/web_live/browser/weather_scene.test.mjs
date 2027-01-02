@@ -104,6 +104,33 @@ function scene(){
   return {C,host,list,made,gone,v};
 }
 
+test('the cover prepares one hidden rain and snow program, reused across clear weather',()=>{
+  const {C,host,list,made,gone,v}=scene(),rain=new PrecipitationVolume(C,host,640);
+  const frame={passes:{render:true},mode:3,context:host.context,useLogDepth:true,frameNumber:1,commandList:[]};
+  let calls=0;
+  C.DrawCommand.prototype.aerodtParallelCompile={warm:()=>++calls>=2};
+  rain.prepare();
+  assert.equal(list.length,0);
+  host.aerodtCovered=true;
+  rain.prepare();rain.prepare();
+  assert.equal(list.length,1);
+  rain.update(look('clear'),v,200,true);
+  list[0].update(frame);list[0].update(frame);
+  assert.equal(calls,2);
+  assert.equal(frame.commandList.length,0);
+  assert.equal(rain.lastTime,null);
+  host.aerodtCovered=false;
+  for(const weather of ['rain','clear','snow']){
+    rain.update(look(weather),v,200,true);
+    list[0].update(frame);
+  }
+  assert.equal(calls,2);
+  assert.equal(frame.commandList.length,2);
+  assert.equal(frame.commandList[0],frame.commandList[1]);
+  assert.deepEqual(made,['array','program']);
+  rain.destroy();assert.deepEqual(gone,made);
+});
+
 test('rain is one draw after the air pass, only in the picture itself, and waits for its program',()=>{
   const {C,host,list,made,gone,v}=scene(),rain=new PrecipitationVolume(C,host,640);
   rain.update(look('rain'),v,200,true);

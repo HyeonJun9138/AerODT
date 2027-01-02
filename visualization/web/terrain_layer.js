@@ -152,11 +152,18 @@ export class GroundQueuePace {
   }
   // `cpuMs`: the main thread's time for the last picture, the queue's own included. `covered`: a loading cover stands
   // over the map, nobody sees a long picture.
-  update(now,{resting=false,covered=false,cpuMs}={}) {
+  update(now,{resting=false,covered=false,handover=false,cpuMs}={}) {
     const {settings}=this,passed=Math.max(0,Math.min(250,now-(this.at??now)));
     this.at=now;
-    if(covered){
-      if(!this.uncover){this.set(settings.usualMs);this.uncover=warmTerrainQueue(this.globe,{slowFrames:true});}
+    // A still during a selection keeps accepting input. Use the smaller
+    // warm slice there, reserving the largest slice for the opening screen.
+    if(covered||handover){
+      if(this.uncover&&this.opening!==covered){this.uncover();this.uncover=null;}
+      if(!this.uncover){
+        this.set(settings.usualMs);
+        this.opening=covered;
+        this.uncover=warmTerrainQueue(this.globe,{slowFrames:covered});
+      }
       return;
     }
     if(this.uncover){this.uncover();this.uncover=null;}

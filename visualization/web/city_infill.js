@@ -131,15 +131,31 @@ function walkCity({open,out,box:[west,south,east,north]},until=Infinity){
 }
 // The boxes that reach into a cell, a number that changes when they do, the share of the cell they take, and the holes they
 // leave in it: of its hundred squares those where four bare ones lie together (some four hectares), and the bare ones beside them.
-const sumOf=boxes=>{let sum=boxes.length;for(const [w,s,e,n] of boxes)sum=(sum*31+Math.round((w+2*s+4*e+8*n)*1e5))%2147483647;return sum;};
+function sumOf(boxes){
+  let sum=boxes.length;
+  for(let i=0;i<boxes.length;i++){
+    const b=boxes[i];
+    sum=(sum*31+Math.round((b[0]+2*b[1]+4*b[2]+8*b[3])*1e5))%2147483647;
+  }
+  return sum;
+}
 export function coverOf(boxes,[west,south,east,north]){
   const inside=[];
-  for(const b of boxes)if(b[0]<east+FOOTPRINT_MARGIN&&b[2]>west-FOOTPRINT_MARGIN&&
-    b[1]<north+FOOTPRINT_MARGIN&&b[3]>south-FOOTPRINT_MARGIN)inside.push(b);
+  for(let i=0;i<boxes.length;i++){
+    const b=boxes[i];
+    if(b[0]<east+FOOTPRINT_MARGIN&&b[2]>west-FOOTPRINT_MARGIN&&
+      b[1]<north+FOOTPRINT_MARGIN&&b[3]>south-FOOTPRINT_MARGIN)inside.push(b);
+  }
   const sum=sumOf(inside),bare=new Uint8Array(100);let taken=0,holes=null;
   for(let k=0;k<100;k++){
     const x=west+(east-west)*(k%10+.5)/10,y=south+(north-south)*(Math.floor(k/10)+.5)/10;
-    if(inside.some(([w,s,e,n])=>x>=w&&x<=e&&y>=s&&y<=n))taken++;else bare[k]=1;
+    // Avoid a capturing callback and a rectangle iterator at every sample.
+    let hit=false;
+    for(let j=0;j<inside.length;j++){
+      const b=inside[j];
+      if(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]){hit=true;break;}
+    }
+    if(hit)taken++;else bare[k]=1;
   }
   for(let r=0;r<9;r++)for(let q=0;q<9;q++){
     const k=r*10+q;

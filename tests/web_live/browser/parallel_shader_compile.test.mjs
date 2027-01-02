@@ -100,6 +100,37 @@ test('the river mask shares the hull link, while regular terrain classification 
   handle.release();
 });
 
+test('D3D compiles city sources before linking, without stalling the sky, inspecting an unlinked program or orphaning it',()=>{
+ for(const mode of ['ready','cancel','other','plain','direct']){
+  const {C}=cesium(),gl=glWith(),ext=gl.getExtension;
+  let now=0,asked=0,deleted=0;
+  gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:1}:ext(name);
+  gl.getParameter=()=>mode==='other'?'OpenGL':'ANGLE (Direct3D11)';
+  gl.flush=()=>{};gl.deleteShader=()=>{deleted++;};
+  const check=gl.getProgramParameter;gl.getProgramParameter=(...args)=>{asked++;return check(...args);};
+  const handle=compileShadersInParallel(C,{now:()=>now});
+  const shader=shaderProgram(),links=()=>gl.calls.filter(v=>v[0]==='link');
+  shader._fragmentShaderText=mode==='plain'?'#define FROM_ABOVE':'#define CITY_NIGHT\n';
+  const run=step=>mode==='direct'?handle.prepare(gl,shader,step):handle.warm(gl,shader,step);
+  assert.equal(run(1),false);
+  assert.equal(gl.calls.filter(c=>c==='compile').length,2);
+  if(['other','plain','direct'].includes(mode)){assert.equal(links().length,1);continue;}
+  now=55;assert.equal(run(2),false);
+  assert.equal(links().length,0);assert.equal(asked,0);
+  if(mode==='cancel'){
+    shader.isDestroyed=()=>true;
+    assert.equal(handle.sweep(gl),1);assert.equal(handle.sweep(gl),0);
+    assert.equal(asked,0);assert.equal(links().length,0);assert.equal(deleted,2);
+    assert.equal(gl.calls.filter(v=>v[0]==='delete').length,1);
+    continue;
+  }
+  now=255;assert.equal(run(3),false);assert.equal(links().length,1);
+  assert.equal(asked,0);assert.equal(deleted,2);
+  gl.done.add(links()[0][1]);assert.equal(run(4),true);
+  assert.equal(links().length,1);assert.equal(asked,1);
+ }
+});
+
 test('a program whose owner is destroyed mid-compile is dropped by the sweep', () => {
   const {C} = cesium(), gl = glWith(), context = {_gl: gl};
   const handle = compileShadersInParallel(C);
@@ -735,6 +766,79 @@ for(const firstSun of [true,false])test('KP-2 keeps the cabin and shell intact a
   assert.equal(complete,1);
 });
 
+test('a covered watch prepares sun derivatives once per material without touching the live light, geometry or pick state',()=>{
+  for(const mode of ['warm','ordinary','visible','unsupported','failure']){
+    const {C}=cesium(),gl=glWith(),draws=[],variants=[],asked=[];
+    C.VERSION=mode==='unsupported'?'1.144.0':'1.143.0';
+    C.DrawCommand.shallowClone=d=>({...d,derivedCommands:{}});
+    C.DrawCommand.prototype.aerodtParallelCompile={warm(gl,program){asked.push(program);return true;}};
+    const light={enabled:false,softShadows:false};
+    const shadowState={shadowsEnabled:false,lightShadowsEnabled:false,shadowMaps:[],lightShadowMaps:[]};
+    const frame={passes:{render:true},frameNumber:1,commandList:[],afterRender:[],shadowState};
+    const scene={context:{_gl:gl},shadowMap:light,aerodtCovered:mode!=='visible',_frameState:frame,_view:{},
+      updateDerivedCommands(draw){
+        const state=this._frameState.shadowState;
+        if(state.lightShadowsEnabled){
+          variants.push([draw.pass,draw.castShadows,state.lightShadowMaps[0].softShadows,draws.includes(draw)]);
+          if(mode==='failure')throw Error('unavailable');
+          draw.derivedCommands.shadowOnly=true;
+        }
+      },requestRender(){}};
+    for(const [pass,cast]of [[8,true],[8,true],[8,false],[9,true]])draws.push({pass,castShadows:cast,receiveShadows:true,
+      shaderProgram:'same',derivedCommands:{}});
+    let shown=0;
+    const model={ready:true,update(frame){frame.commandList.push(...draws);}};
+    stageAirframe(C,scene,model,()=>{shown++;return false;},{prepareSun:mode!=='ordinary'});
+    model.update(frame);
+    assert.equal(shown,1);assert.equal(frame.commandList.length,0);
+    assert.deepEqual(variants,mode==='warm'?[[8,true,true,false],[8,false,true,false],[9,true,true,false]]:
+      mode==='failure'?[[8,true,true,false]]:[]);
+    assert.deepEqual(asked,['same']);
+    assert.deepEqual(light,{enabled:false,softShadows:false});assert.equal(frame.shadowState,shadowState);
+    assert.deepEqual(shadowState,{shadowsEnabled:false,lightShadowsEnabled:false,shadowMaps:[],lightShadowMaps:[]});
+    assert.ok(draws.every(d=>!d.derivedCommands.shadowOnly));
+  }
+});
+
+test('sunlight waiting keeps the unlit draw stable and respects a replaced pose, a pick and the final switch',()=>{
+  const {C}=cesium(),gl=glWith();
+  C.VERSION='1.143.0';
+  let ready=false,num=0;
+  C.DrawCommand.shallowClone=(draw,to=new C.DrawCommand({}))=>Object.assign(to,draw,{dirty:true,derivedCommands:{}});
+  C.DrawCommand.prototype.aerodtParallelCompile={warm:(_,program)=>ready||program==='paint'};
+  const body=new C.DrawCommand({pass:8,dirty:true,castShadows:true,receiveShadows:true,shaderProgram:'paint',modelMatrix:[1]});
+  const scene={context:{_gl:gl},shadowMap:{enabled:false},requestRender(){},updateDerivedCommands(draw){
+    draw.dirty=false;
+    draw.derivedCommands={shadows:{castCommands:[{shaderProgram:'depth'}],receiveCommand:{shaderProgram:'sun'}}};
+  }};
+  const update=frame=>frame.commandList.push(body);
+  const model={ready:true,update};
+  stageAirframe(C,scene,model,()=>{});
+  function turn(pick=false){
+    const frame={commandList:[],passes:{render:!pick,pick},frameNumber:++num,afterRender:[],
+      shadowState:{lightShadowsEnabled:scene.shadowMap.enabled}};
+    model.update(frame);
+    const [d]=frame.commandList;
+    frame.afterRender.forEach(f=>f());
+    return d;
+  }
+  assert.equal(turn(),body);scene.shadowMap.enabled=true;
+  const interim=turn();
+  assert.notEqual(interim,body);
+  assert.equal(interim.castShadows,false);assert.equal(interim.receiveShadows,false);
+  assert.equal(body.castShadows,true);assert.equal(body.receiveShadows,true);
+  assert.notEqual(interim.derivedCommands,body.derivedCommands);
+  interim.dirty=false;
+  assert.equal(turn(),interim);assert.equal(interim.dirty,false);
+  body.modelMatrix[0]=2;assert.equal(turn().modelMatrix[0],2);
+  body.modelMatrix=[3];body.dirty=true;
+  assert.equal(turn().modelMatrix,body.modelMatrix);
+  assert.equal(turn(true),body);
+  body.modelMatrix=[4];
+  assert.equal(turn().modelMatrix,body.modelMatrix);
+  ready=true;assert.equal(turn(),body);assert.equal(model.update,update);
+});
+
 test('the first bright frame still has the previous night shadow state, and the parked shutter is staged with its body',()=>{
  const {C}=cesium(),gl=glWith(),done=new Set(),asked=new Set();
  C.VERSION='1.143.0';
@@ -1083,6 +1187,118 @@ test('other drivers draw as before, and so does an aircraft behind the loading s
   // Nobody sees a long frame there, and it lifts the sooner.
   const behind=firstDrawScene(),first=behind.airframe();behind.scene.aerodtCovered=true;
   assert.equal(first.frame().whole,9);assert.equal(first.complete(),1);
+});
+
+test('a followed cabin can share a small reflection budget without opening covered-screen linking slots',()=>{
+ const {C}=cesium(),gl=glWith(),calls=[];
+ C.VERSION='1.143.0';
+ C.DrawCommand.prototype.aerodtParallelCompile={warm(_,p,n,ms,covered){calls.push([ms,covered]);return false;}};
+ const model={ready:true,update(f){f.commandList.push({pass:C.Pass.OPAQUE,shaderProgram:'cabin'});}};
+ const scene={aerodtCovered:false,context:{_gl:gl},requestRender(){},updateDerivedCommands(){}};
+ let allowed=1;
+ stageAirframe(C,scene,model,()=>assert.fail(),{now:()=>0,seatBudget:()=>allowed});
+ const step=frameNumber=>model.update({frameNumber,passes:{render:true},commandList:[],afterRender:[]});
+ step(1);allowed=1.5;step(2);allowed=0;step(3);
+ assert.deepEqual(calls,[[1,false],[1.5,false],[0,false]]);
+});
+
+test('a busy warm selection stages smaller batches without a partial airframe or a persistent limit',()=>{
+ for(const finish of ['time','input','tiles']){
+  const {C}=cesium(),gl=glWith(),draws=[],budgets=[];
+  C.VERSION='1.143.0';
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(_,program,frame,ms){budgets.push(ms);return true;}};
+  for(let i=0;i<30;i++)draws.push({pass:C.Pass.OPAQUE,shaderProgram:'surface'+i});
+  const model={ready:true,update(frame){frame.commandList.push(...draws);}};
+  const scene={aerodtCovered:true,context:{_gl:gl},requestRender(){},updateDerivedCommands(){}};
+  let time=0,busy=true,shown=0;
+  stageAirframe(C,scene,model,()=>{shown++;},{now:()=>time,busySelection:()=>busy});
+  const step=frameNumber=>{
+   budgets.length=0;
+   const frame={frameNumber,passes:{render:true},commandList:[],afterRender:[]};
+   model.update(frame);
+   return frame.commandList;
+  };
+  assert.deepEqual(step(1),[]);
+  assert.equal(budgets.length,8);
+  assert.ok(budgets.every(ms=>ms===2));
+  assert.deepEqual(step(2),[]);
+  assert.equal(budgets.length,16);
+  assert.equal(shown,0);
+  if(finish==='time')time=1101;
+  if(finish==='input')scene.aerodtCovered=false;
+  if(finish==='tiles')busy=false;
+  assert.deepEqual(step(3),draws);
+  assert.equal(shown,1);
+ }
+});
+
+test('a live cut can skip the temporary exterior lighting, never its body or the definitive lighting',()=>{
+ for(const why of ['timeout','uncover','quiet','no replacement']){
+  const {C}=cesium(),gl=glWith();
+  let time=0,waiting=why!=='no replacement',bodies=0;
+  const programs=[];
+  C.VERSION='1.143.0';
+  C.DrawCommand.prototype.aerodtParallelCompile={warm(_,p){programs.push(p);return true;}};
+  const skin={pass:C.Pass.OPAQUE,shaderProgram:'paint',castShadows:true,receiveShadows:true,
+    derivedCommands:{shadows:{castCommands:[{shaderProgram:'cast'}],receiveCommand:{shaderProgram:'receive'}}}};
+  const model={ready:true,update(frame){frame.commandList.push(skin);}};
+  const update=model.update;
+  const scene={aerodtCovered:true,context:{_gl:gl},requestRender(){},updateDerivedCommands(){}};
+  stageAirframe(C,scene,model,()=>{bodies++;},{now:()=>time,temporaryExterior:()=>waiting});
+  const step=j=>{
+   const frame={frameNumber:j,passes:{render:true},commandList:[],afterRender:[],shadowState:{lightShadowsEnabled:true}};
+   model.update(frame);
+   assert.equal(frame.commandList.length,1);
+   const lit=frame.commandList[0].receiveShadows;
+   for(const restore of frame.afterRender)restore();
+   assert.ok(skin.receiveShadows&&skin.castShadows);
+   return lit;
+  };
+  assert.equal(step(1),false);
+  assert.deepEqual(programs,['paint']);assert.equal(bodies,1);
+  if(waiting){
+   time=650;
+   assert.equal(step(2),false,why);
+   assert.deepEqual(programs,['paint']);
+   time=1101;
+   assert.equal(step(3),false,why);
+   if(why==='timeout')time=3001;
+   if(why==='uncover')scene.aerodtCovered=false;
+   if(why==='quiet')waiting=false;
+  }
+  assert.equal(step(4),true,why);
+  assert.ok(programs.includes('cast')&&programs.includes('receive'));
+  assert.equal(model.update,update);assert.equal(bodies,1);
+ }
+});
+
+test('a return to a resident aircraft budgets the stale shadow prefix again and completes it',()=>{
+ const {C}=cesium(),gl=glWith();
+ let warmed=true,derived=0,whole=0;
+ C.VERSION='1.143.0';
+ C.DrawCommand.prototype.aerodtParallelCompile={warm(){return warmed;}};
+ const draws=Array.from({length:70},(_,i)=>({pass:C.Pass.OPAQUE,shaderProgram:'body'+i,receiveShadows:true}));
+ const model={ready:true,update(frame){frame.commandList.push(...draws);}};
+ const scene={aerodtCovered:true,context:{_gl:gl},requestRender(){},updateDerivedCommands(){derived++;}};
+ const original=model.update;
+ stageAirframe(C,scene,model,()=>{whole++;},{now:()=>0});
+ const step=(frameNumber,lit=true)=>{
+  derived=0;
+  const frame={frameNumber,shadowState:{lightShadowsEnabled:lit},passes:{render:true},commandList:[],afterRender:[]};
+  model.update(frame);
+  for(const restore of frame.afterRender)restore();
+  if(whole)assert.equal(frame.commandList.length,70);
+  return derived;
+ };
+ for(let n=1;n<=3;n++)step(n,false);
+ assert.equal(whole,1);
+ warmed=false;
+ assert.deepEqual([step(4),step(5),step(6)],[32,64,70]);
+ warmed=true;
+ assert.deepEqual([step(108),step(109),step(110)],[32,64,70]);
+ assert.ok(draws.every(draw=>draw.receiveShadows));
+ assert.equal(model.update,original);
+ assert.equal(whole,1);
 });
 
 test('stage the pick shader for the active view and follow a depth change during loading',()=>{

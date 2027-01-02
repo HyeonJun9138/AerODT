@@ -217,6 +217,19 @@ test('without entries of the browser only the drawing and the tiles are told',()
   const f=new LongestFrame('https://portal.example');f.picture(0,60,90,2);
   assert.deepEqual(f.take(),{long_ms:90,long_draw:30,long_tiles:2});
 });
+test('only matching delayed GPU samples reach the longest picture, with a bounded weather age',()=>{
+  const f=new LongestFrame('https://portal.example'),tag={},info={preRender:1025,drawTag:tag,weatherAt:800};
+  f.picture(1000,1020,1150,0,info);
+  info.drawTag={gpuMs:98};info.preRender=1190;info.weatherAt=1175;
+  f.picture(1150,1160,1251,2,info);
+  tag.gpuMs=31.6;
+  assert.deepEqual(f.take(),{long_ms:150,long_draw:130,long_tiles:0,long_setup:5,long_gpu:31.6,long_weather_age:350,gaps100:2});
+  f.picture(8000,8060,8100,1,{weatherAt:2000});
+  assert.deepEqual(f.take(),{long_ms:100,long_draw:40,long_tiles:1,gaps100:0});
+  f.picture(8100,8200,8250,2,info);
+  f.reset();
+  assert.equal(f.take(),undefined);
+});
 test('what made the longest frame goes only to a host that asks for it, and not across a change of view',async()=>{
   const {win,requests,advance,tick}=fixture(),post=win.fetch,observers=[];
   let asks=null;
@@ -243,6 +256,7 @@ test('what made the longest frame goes only to a host that asks for it, and not 
   await tick();
   const told=requests.at(-1)[1];
   assert.deepEqual([told.long_ms,told.long_draw,told.long_script,told.long_file,told.long_tiles],[90,20,50,'app.js',4]);
+  assert.equal(told.gaps100,undefined);
   assert.doesNotMatch(JSON.stringify(told),/portal|private|token/);
   paint(3000,20,'drone');paint(40,5,'drone');paint(400,5,'drone',true);paint(400,5,'drone');await tick();
   assert.equal(requests.at(-1)[1].long_ms,undefined,'the wait for another view and pictures held back on purpose are no stutter');

@@ -46,6 +46,9 @@ const COVERED_STAGING_MS = 24;
 // How soon after one part the next one out of range is let go while somebody is watching, and how soon while something
 // nearer is still to be put up.
 const RELEASE_MS = 120, RELEASE_BUSY_MS = 1500;
+// A second press can restore the previous camera before its picture fades.
+// Reuse the parts already present, never a copy of the facility or its paint.
+const SWITCH_GRACE_MS = 1200;
 const BASE_WAIT_FRAMES=6;
 const NAME_BILLBOARD_FROM = 350;
 // How far the slab reaches below its deck, so a slope shows no gap under it.
@@ -481,6 +484,11 @@ export class VertiportLayer {
     this.deckDetails=new Map();
     this.removeDeckCheck=this.scene?.preUpdate?.addEventListener?.(()=>this.prepareDecks());
     this.paced=Boolean(paced&&this.removeDeckCheck);
+    // These are live structure/deck groups, not just cache keys. Do not
+    // extend their lifetime on a low-memory page or an unclassified phone.
+    const phone=handheld(),memory=globalThis.navigator?.deviceMemory??(phone?0:8);
+    this.cutReuseLimit=memory<8?0:(phone?4:24);
+    this.releaseAfter=undefined;
     // Under a cover nobody sees a long frame, and the sooner everything stands the sooner the cover lifts.
     this.covered=false;
     // How many vertiports in range still wait for parts of theirs.
@@ -1232,14 +1240,19 @@ export class VertiportLayer {
   // 2026-12-28). Watched, the farthest goes first, one at a time and not while something nearer is still to be put up.
   // Answers whether anything went.
   releaseLeft(leaving,busy){
-    if(!leaving.length)return false;
+    if(!leaving.length){this.releaseAfter=undefined;return false;}
     // As for a part that is put up: a fault must not leave the engine's own frame, nor come again in the next one.
     const letGo=({id,entry,group})=>{
       try{this.releaseParts(id,entry,group);}
       catch(error){entry[group]=null;console.warn('Vertiport part not let go cleanly',id,group,error);}
     };
-    if(!this.paced||this.covered){leaving.forEach(letGo);return true;}
+    if(!this.paced||this.covered){this.releaseAfter=undefined;leaving.forEach(letGo);return true;}
     const now=performance.now();
+    // Interactive cuts use the live budget (covered=false) while the scene
+    // holds the last picture. Measure from the first part out of range.
+    // Keep the original deadline if another cut arrives or the picture fades.
+    if(this.scene.aerodtCovered)this.releaseAfter??=now+SWITCH_GRACE_MS;
+    if(leaving.length<=this.cutReuseLimit&&now<(this.releaseAfter??-Infinity))return false;
     if(now-(this.lastRelease??-Infinity)<(busy?RELEASE_BUSY_MS:RELEASE_MS))return false;
     this.lastRelease=now;
     letGo(leaving.reduce((a,b)=>b.metres>a.metres?b:a));

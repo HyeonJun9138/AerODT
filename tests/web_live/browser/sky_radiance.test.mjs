@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LUMA,goldenSky,SKY_COLUMNS,SKY_HEIGHTS,SKY_ROWS,plainTable,skyTable} from '../../../visualization/web/sky_radiance.js';
 import {SCENE_TIMES,SCENE_WEATHER,lookParameters} from '../../../visualization/web/scene_look.js';
+import {skyTableInTurns} from '../../../visualization/web/sky_radiance.js';
+
+test('the fallback yields to input between table rows without changing pixels or lighting',async()=>{
+  for(const sunElevation of [44,2,-18]){
+    const look={sunElevation,visibility:15500,overcast:.42,depth:.3};
+    let turns=0,now=0;
+    const made=await skyTableInTurns(look,async()=>{turns++;},()=>++now);
+    assert.deepEqual(made,skyTable(look));
+    if(sunElevation>0)assert.ok(turns>1);
+  }
+});
 
 const luma=c=>c[0]*LUMA[0]+c[1]*LUMA[1]+c[2]*LUMA[2],made=new Map();
 const table=(time,weather)=>{

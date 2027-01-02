@@ -53,6 +53,31 @@ export function paceMapUploads(tileset, moving, now, recentMs, frameInfo) {
 
 const anySide = value => value > 0;
 
+// A tileset's tile.process limit does not cover a model's asynchronous
+// texture and vertex jobs. Cesium 1.143 shares a 50 ms total between all
+// three job kinds. In particular a texture can borrow unused buffer time.
+// Change the ceiling on this scene only. The scheduler still owns job order,
+// retries, and the per-frame reset. Never raise a stricter host limit.
+export function focusUploadBudget(C, scene, handheld) {
+  const jobs = scene?.frameState?.jobScheduler;
+  const ceiling = handheld ? 3 : 5;
+  if (C?.VERSION !== '1.143.0' || !jobs || !(jobs.totalBudget > ceiling) ||
+      jobs._totalBudget !== jobs.totalBudget || !Number.isFinite(jobs._totalUsedThisFrame)) return null;
+  const usual = jobs.totalBudget;
+  let reduced = false;
+  return (active, upgrade, now) => {
+    // A phone can show the exterior well before the selected cabin arrives.
+    // Its GPU jobs often begin *after* the camera has stopped. Limit just
+    // the upload, never the network wait or the lifetime of a parked rig.
+    if (handheld && upgrade?.model && !upgrade.exterior && !upgrade.error &&
+        now - upgrade.arrivedAt < 6000 && (!upgrade.model.ready || !upgrade.texturesReady)) active = true;
+    if (active === reduced) return;
+    if (jobs._totalBudget !== (reduced ? ceiling : usual)) return;
+    jobs._totalBudget = active ? ceiling : usual;
+    reduced = active;
+  };
+}
+
 export function budgetTileProcessing(C, {budgetMs = DEFAULT_TILE_PROCESS_BUDGET_MS, clock = () => performance.now()} = {}) {
   const proto = C?.Cesium3DTile?.prototype;
   if (!proto || typeof proto.process !== 'function') return null;

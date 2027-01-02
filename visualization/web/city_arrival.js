@@ -22,6 +22,7 @@
 // Display only. It leans on names inside Cesium 1.143 and is not installed where one of them is missing.
 import {RING_KIND,ringKind} from './far_building_ring.js';
 import {GroundLead} from './camera_motion.js';
+import {blockSample} from './far_block_faces.js';
 
 export const CITY_ARRIVAL=Object.freeze({
   atOnce:2,          // stand-ins on their way at a time, of the relay's six connections
@@ -98,9 +99,94 @@ export class CityArrival{
     });
   }
   destroy(){
+    this.finishBlocks();
     this.stop?.();this.stop=null;
     if(this.tileset.aerodtArrival===this)this.tileset.aerodtArrival=null;
     this.records.clear();this.there.clear();this.empty.clear();this.papers.clear();
+  }
+  // The overview shows no walls. The first street view on D3D11 could have a
+  // mesh in milliseconds and still wait six seconds for its material. Derive
+  // both materials with this city's lights, depth mode and actual deck boundaries.
+  // No traversal, camera move, network fetch or picking.
+  prepareBlocks(C,scene){
+    const t=this.tileset,content=t.root?.content,planes=t.clippingPlanes,cuts=t.clippingPolygons;
+    const gl=scene.context?._gl,compiler=C.DrawCommand?.prototype?.aerodtParallelCompile;
+    if(!this.usable||this.wallSample||t.show||content?.tileset!==t||!t.customShader||
+        planes?.owner!==t||cuts?.owner!==t||!cuts.extentsCount||!C.Model?.fromB3dm||!C.Resource||!C.DrawCommand?.shallowClone||
+        !compiler?.warm||!gl?.getExtension?.('KHR_parallel_shader_compile'))return;
+    const sample=this.wallSample={scene,until:this.clock()+15000,opening:true};
+    const shader=t.customShader,regions=cuts.extentsCount;
+    const current=()=>this.wallSample===sample&&!t.isDestroyed?.()&&planes===t.clippingPlanes&&
+      cuts===t.clippingPolygons&&regions===cuts.extentsCount&&shader===t.customShader;
+    const fail=()=>{sample.failed=true;};
+    const install=model=>{
+      if(!current()){model.destroy();fail();return;}
+      const update=model.update;
+      const arrival=this;
+      model.update=function(frame){
+        if(sample.ready||sample.failed||!frame.passes.render||frame.passes.pick||arrival.elsewhere())return;
+        if(!current()){fail();return;}
+        const list=frame.commandList,start=list.length;
+        try{
+          if(!sample.probes){
+            try{
+              update.call(model,frame);
+              if(!model.ready)return;
+              sample.probes=[];
+              for(let i=start;i<list.length;i++){
+                const draw=list[i];
+                if(draw.pass!==C.Pass.CESIUM_3D_TILE||!draw.shaderProgram)continue;
+                scene.updateDerivedCommands(draw);
+                const active=frame.useLogDepth?draw.derivedCommands?.logDepth?.command:draw;
+                if(active?.shaderProgram)sample.probes.push({draw,program:active.shaderProgram});
+              }
+              if(!sample.probes.length){fail();return;}
+            }finally{list.length=start;}
+          }
+          // The same cover flag also hides quick live camera cuts. Once
+          // the first cover is gone, only ordinary background polls remain.
+          if(!scene.aerodtCovered||t.show)sample.opening=false;
+          for(const probe of sample.probes){
+            if(probe.ready||!compiler.warm(gl,probe.program,frame.frameNumber,sample.opening?2:0))continue;
+            probe.ready=true;
+            // ANGLE can spend a further frame on the first indexed draw of a
+            // texture. Exercise it once behind the loading screen and never
+            // on a camera that has already approached the city.
+            if(sample.opening&&probe===sample.probes[0]){
+              const trial=C.DrawCommand.shallowClone(probe.draw);
+              const {positionWC,directionWC}=frame.camera;
+              const centre=C.Cartesian3.multiplyByScalar(directionWC,20,new C.Cartesian3());
+              C.Cartesian3.add(centre,positionWC,centre);
+              trial.boundingVolume=new C.BoundingSphere(centre,1);
+              trial.cull=trial.occlude=trial.castShadows=trial.receiveShadows=false;
+              list.push(trial);
+            }
+          }
+          sample.ready=sample.probes.every(probe=>probe.ready);
+        }catch{list.length=start;fail();}
+      };
+      model.errorEvent?.addEventListener(fail);
+      try{sample.model=scene.primitives.add(model);}catch{model.destroy();fail();}
+    };
+    try{
+      C.Model.fromB3dm({arrayBuffer:blockSample(),resource:new C.Resource({url:'data:application/octet-stream,'}),
+        byteOffset:0,incrementallyLoadTextures:false,content,cull:false,opaquePass:C.Pass.CESIUM_3D_TILE,
+        modelMatrix:C.Matrix4.fromTranslation(t.boundingSphere.center),releaseGltfJson:true,
+        clippingPlanes:planes,clippingPolygons:cuts,customShader:shader,shadows:t.shadows,
+        imageBasedLighting:t.imageBasedLighting}).then(install).catch(fail);
+    }catch{fail();}
+  }
+  endBlockTrial(){
+    if(this.wallSample)this.wallSample.opening=false;
+  }
+  get preparingBlocks(){
+    const sample=this.wallSample;
+    return Boolean(sample&&!sample.failed&&!sample.ready);
+  }
+  finishBlocks(){
+    const sample=this.wallSample;
+    this.wallSample=null;
+    if(sample?.model&&!sample.model.isDestroyed())sample.scene.primitives.remove(sample.model);
   }
   // Only where the photo city is drawn solid and by the ring's rules, and never into the last quarter of the memory.
   // `bytes`: what the picture holds. The whole of it is no measure: places seen before stay loaded until their room
@@ -274,6 +360,14 @@ export class CityArrival{
   // Before each frame, when no traversal is under way.
   settle(){
     const now=this.clock();
+    const sample=this.wallSample;
+    if(sample){
+      // Keep the cache reference through the first real draw. No resource
+      // survives leaving the watch, even if the model is still being built.
+      if(this.tileset.show){sample.entered??=now;sample.opening=false;}
+      if(sample.failed||(!sample.ready&&now>=sample.until)||
+        (sample.ready&&sample.entered!==undefined&&now-sample.entered>2200))this.finishBlocks();
+    }
     if(this.arriving&&now-this.emptyAt>CITY_ARRIVAL.quietMs)this.arriving=false;
     // A hybrid view draws the meshes alone.
     if(this.records.size&&!this.tileset.aerodtPhotoCircle)for(const record of this.records.values())this.forget(record,now);

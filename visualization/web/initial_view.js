@@ -16,10 +16,11 @@ export function groundProgress(map) {
 // A parsed GLB may still be detached or compiling the rotor/tilt materials.
 // A cabin rig whose file is still on the line is not waited for: its aircraft
 // is drawn by the exterior until then. Once the file is here the exchange is
-// moments away, and a view that opens before it would show it.
+// moments away, and a view that opens before it would show it. A seat in
+// reserve never replaces the exterior until someone actually takes it.
 export function aircraftReady(item){
   return Boolean(item.model&&item.model.ready!==false&&!item.loading&&item.modelTexturesReady!==false&&
-    !item.modelPartsPending&&item.modelAttached!==false&&!(item.upgrade&&(item.upgrade.model||item.upgrade.exterior)));
+    !item.modelPartsPending&&item.modelAttached!==false&&!(item.upgrade&&!item.upgrade.reserve&&(item.upgrade.model||item.upgrade.exterior)));
 }
 
 // Only the models requested at this camera's LOD can delay the view.

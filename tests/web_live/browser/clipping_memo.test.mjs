@@ -36,6 +36,50 @@ function cesium(){
 }
 const volume=(x,r)=>({intersectPlane:p=>{const d=p.normal.x*x+p.distance;return d>r?1:d<-r?-1:0;}});
 
+test('camera and shadow frusta reuse the current planes, never the answer for a moving model',()=>{
+  const {C}=cesium(),{INSIDE,OUTSIDE,INTERSECTING}=C.Intersect;
+  let copies=0;
+  const read=(v,out=new C.Plane(new C.Cartesian3(),0))=>{
+    copies++;
+    Object.assign(out.normal,{x:v.x,y:v.y,z:v.z});out.distance=v.w;
+    return out;
+  };
+  C.VERSION='1.143.0';C.Plane.fromCartesian4=read;
+  C.CullingVolume=class{
+    constructor(){this.planes=[{x:1,y:0,z:0,w:1},{x:-1,y:0,z:0,w:1}];}
+    computeVisibility(box){
+      const hits=this.planes.map(v=>box.intersectPlane(read(v)));
+      return hits.includes(OUTSIDE)?OUTSIDE:hits.includes(INTERSECTING)?INTERSECTING:INSIDE;
+    }
+  };
+  const camera=new C.CullingVolume(),light=new C.CullingVolume(),original=camera.computeVisibility;
+  const memo=installClippingMemos(C);
+  for(const view of [camera,light,camera,light]){
+    assert.equal(view.computeVisibility(volume(.2,.1)),INSIDE);
+    assert.equal(view.computeVisibility(volume(.9,.2)),INTERSECTING);
+    assert.equal(view.computeVisibility(volume(1.5,.4)),OUTSIDE);
+  }
+  assert.equal(copies,4);
+  const target=volume(2,.1);
+  camera.planes[1].w=3;
+  assert.equal(camera.computeVisibility(target),INSIDE);
+  assert.equal(light.computeVisibility(target),OUTSIDE);
+  assert.equal(copies,5);
+  for(const k of ['x','y','z','w']){
+    camera.planes[0][k]-=.25;
+    const hits=[];
+    camera.computeVisibility({intersectPlane(p){hits.push([p.normal.x,p.normal.y,p.normal.z,p.distance]);return INSIDE;}});
+    assert.deepEqual(hits[0],Object.values(camera.planes[0]));
+  }
+  camera.planes=[{x:-1,y:0,z:0,w:-1}];
+  assert.equal(camera.computeVisibility(target),OUTSIDE);
+  camera.planes=[];
+  assert.equal(camera.computeVisibility(target),INSIDE);
+  memo.release();assert.equal(camera.computeVisibility,original);
+  C.VERSION='1.144.0';installClippingMemos(C);
+  assert.equal(camera.computeVisibility,original);
+});
+
 test('an outline this app built never re-proves its rectangle; others keep Cesium behaviour',()=>{
   const {C,counts}=cesium(),memo=installClippingMemos(C);
   assert.ok(memo);assert.equal(installClippingMemos(C),memo,'installed once');
@@ -67,6 +111,21 @@ test('transformed clipping planes are reused until any input changes, with every
   }
   assert.equal(reference.counts.transform>=calls*1,true);
   assert.ok(patched.counts.transform<reference.counts.transform/20,`${patched.counts.transform} transforms instead of ${reference.counts.transform}`);
+});
+
+test('clipping has no stale planes after the footprint shrinks, clears or grows',()=>{
+  const reference=cesium(),patched=cesium();installClippingMemos(patched.C);
+  const make=({C})=>{
+    const collection=new C.ClippingPlaneCollection([]);
+    collection.modelMatrix[0]=1;
+    const planes=[1,-1,1,-1].map((x,i)=>new C.Plane(new C.Cartesian3(x,0,0),i-2));
+    return count=>{
+      collection._planes=planes.slice(0,count);
+      return [-4,-1,0,1,4].map(x=>collection.computeIntersectionWithBoundingVolume(volume(x,.5)));
+    };
+  };
+  const actual=make(patched),expected=make(reference);
+  for(const count of [4,1,0,2,4,4,0])assert.deepEqual(actual(count),expected(count));
 });
 
 test('unchanged origin and local matrices are multiplied only once across tile tests',()=>{

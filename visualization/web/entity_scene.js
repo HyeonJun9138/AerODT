@@ -8,6 +8,7 @@ import {WholeLabelOcclusion} from './whole_label_occlusion.js';
 import {DisplaySamples,chooseLod,displayHeading} from './display_samples.js';
 import {loadVisualModel,visualModelScale,visualModelChoice,visualRotors} from './visual_asset_loader.js';
 import {stageAirframe} from './parallel_shader_compile.js';
+import {prepareSpareCabin} from './airframe_loading.js';
 import {projectView,projectMap,categoryRange,drawsSymbol,screenCell,nearLabelPolicy,inLabelBand} from './render_policy.js';
 import {RotorObservationPose as RotorSpin} from './rotor_observation_pose.js';
 import {ControlSurfacePose} from './control_surface_pose.js';
@@ -107,6 +108,9 @@ export const MODEL_PREPARATION_HOLD_MS=2000;
 const RIGS_KEPT=2;
 export const RIG_REST_MS=2000;
 const RIG_CHECK_MS=250;
+// This clock starts only after the exterior is ready and the camera cover has lifted.
+const FOLLOWED_SEAT_MS=450;
+const roomForSeat=nav=>nav?.deviceMemory>=8&&nav.hardwareConcurrency>=6;
 const CAMERA_TRAFFIC_LIMIT=8;
 const CAMERA_TRAFFIC_RANGE_M=4000;
 const CAMERA_TRAFFIC_TAN_HALF=Math.tan(95*Math.PI/360);
@@ -374,7 +378,8 @@ export class EntityScene {
     upgrade.abort?.abort();
     upgrade.removeReady?.();upgrade.removeError?.();upgrade.removeTextures?.();
     upgrade.rotors?.detach();
-    if(upgrade.model)this.layers[item.entity.kind]?.models.remove(upgrade.model);
+    if(upgrade.apart)upgrade.model.destroy();
+    else if(upgrade.model)this.layers[item.entity.kind]?.models.remove(upgrade.model);
   }
   attachModelForFrame(item,active) {
     if(!item.model)return;
@@ -408,7 +413,7 @@ export class EntityScene {
     let count=this.pendingModels;
     for(const item of this.residentModels){
       if(item.model?.ready===false && !item.failed)count++;
-      if(item.upgrade?.model && (item.upgrade.model.ready===false || !item.upgrade.texturesReady))count++;
+      if(item.upgrade?.model&&!item.upgrade.apart&&(item.upgrade.model.ready===false||!item.upgrade.texturesReady))count++;
     }
     return count;
   }
@@ -463,6 +468,14 @@ export class EntityScene {
     if(item.modelVariant==='full'||item.upgrade||this.detailedLoadItems?.has(item))return true;
     const max=this.performance.maxDetailedModels??ENTITY_PERFORMANCE_DEFAULTS.maxDetailedModels;
     if(this.detailedSlotCount()<max)return true;
+    // A suspended cabin can be resumed on a quick return, but it must not
+    // occupy the last slot needed by the next selection (especially on phones).
+    for(const other of this.upgradingModels??[]){
+      if(other===item||(!other.upgrade?.reserve&&other.upgrade?.pausedAt===undefined)||other.selected||
+         this.pilotOwned(other)||this.destinationItems?.has(other))continue;
+      this.discardDetailedUpgrade(other);
+      if(this.detailedSlotCount()<max)return true;
+    }
     // Invisible full rigs have no frame value. Release one before denying a
     // nearby aircraft; the visible lightweight exterior remains independent.
     const stale=[...this.residentModels].filter(other=>other!==item && other.modelVariant==='full' &&
@@ -816,7 +829,8 @@ export class EntityScene {
         wait();
         // Its programs are linked beside the frames and its draws withheld (parallel_shader_compile.js). Where the
         // driver cannot do that, it is drawn for a moment under the ground instead.
-        entry.staged=stageAirframe(C,scene,model,()=>{entry.linked=true;model.show=false;return false;},{aside:true});
+        entry.staged=stageAirframe(C,scene,model,()=>{entry.linked=true;model.show=false;return false;},
+          {aside:!entry.opening,prepareSun:entry.opening===true&&this.deferAnchors?.()===true});
         model.show=entry.staged;
         const shown=()=>{if(this.disposed || !entry.pending || entry.model!==model)return;
           clearTimeout(entry.timer);wait();
@@ -895,20 +909,99 @@ export class EntityScene {
     for(const item of this.residentModels)if(item.assetId===assetId&&(item.modelVariant==='full'||item.upgrade&&!item.upgrade.exterior))return true;
     return false;
   }
-  // The cabin rigs (6 to 40 MB of file and 16 to 370 MB of textures each) come after everything the view itself
-  // needs. Never on a handheld or lean page, which draws one only for the aircraft somebody is with. Elsewhere one
+  // At overview height only navigation lights are drawn. Decode the most
+  // common silhouettes while the map opens. Never wait for these to uncover.
+  prepareWatchPictures(signal,nav=globalThis.navigator) {
+    const {far}=this,layer=this.layers.uam,network=nav?.connection;
+    if(!far?.draws||this.disposed||!layer.visible||layer.showModels===false||signal?.aborted||
+       network?.saveData||network?.type==='cellular'||/^(slow-2g|2g|3g)$/.test(network?.effectiveType))return;
+    const count=new Map();
+    for(const {entity,assetId,failed} of this.items.values()){
+      if(!assetId||failed||entity.kind!=='uam'||entity.source!=='scenario'||GROUND_PHASES.has(entity.flight_phase))continue;
+      count.set(assetId,(count.get(assetId)??0)+1);
+    }
+    // 832 × 896, RGBA + RG, including mipmaps is under 6 MiB per type.
+    const limit=far.small&&!(nav?.deviceMemory>=6)?2:5;
+    return far.listing.then(()=>{
+      if(this.disposed||signal?.aborted||!far.draws||!far.scene.aerodtCovered||!layer.visible||layer.showModels===false)return;
+      const ranked=[...count].filter(([id])=>far.pictures(id)).sort((a,b)=>b[1]-a[1]);
+      for(const [id] of ranked.slice(0,limit))far.ready(id);
+    });
+  }
+  // A regional overview draws symbols. There is no nearby model for rigTypes to choose.
+  // Prepare just one transferable model, for the most common type in flight today.
+  prepareWatchRig() {
+    const layer=this.layers.uam,connection=globalThis.navigator?.connection;
+    if(this.disposed||handheld()||this.leanRigs()||!layer.visible||layer.showModels===false||
+       connection?.saveData||/^(slow-2g|2g|3g)$/.test(connection?.effectiveType)||(this.rigs?.size??0)>=RIGS_KEPT)return;
+    const counts=new Map();
+    for(const {entity,assetId,failed} of this.items.values()){
+      if(failed||entity.kind!=='uam'||entity.source!=='scenario'||GROUND_PHASES.has(entity.flight_phase))continue;
+      const visual=this.assets.get(assetId)?.flight_visual;
+      if(visual?.uri&&visual.distant_uri)counts.set(assetId,(counts.get(assetId)??0)+1);
+    }
+    const [id]=[...counts].sort((a,b)=>b[1]-a[1])[0]??[];
+    if(!id||this.rigs?.has(id)||this.hasResidentRig(id))return;
+    const entry={assetId:id,model:null,pending:true,opening:true,showUntil:0,abort:new AbortController()};
+    (this.rigs??=new Map()).set(id,entry);
+    // Resolve the versioned URL after the cockpit catalogue arrives, like the other anchors.
+    this.warmQueue=(this.warmQueue??Promise.resolve()).then(()=>{
+      if(entry.pending&&!this.disposed)return this.loadWarmAsset(id,entry,false);
+    }).catch(()=>this.finishWarmAsset(entry,true));
+    return entry;
+  }
+  finishWatchRig(entry,opened) {
+    if(!entry||this.rigs?.get(entry.assetId)!==entry)return;
+    entry.opening=false;
+    if(opened&&!entry.broken&&entry.model?.ready&&(entry.textureReady||entry.model.texturesReady)){
+      // The deadline can precede the last shader link. A real pick stages the
+      // model with its own lighting anyway, so keep the decoded GLB in that case.
+      if(entry.pending)this.finishWarmAsset(entry);
+      return;
+    }
+    this.rigs.delete(entry.assetId);
+    this.finishWarmAsset(entry,true);
+  }
+  // A phone can spend several seconds preparing the cabin after a tap. Use the
+  // existing detailed slot only for a sustained follow on a capable device.
+  // Keep drawing the light exterior until the usual size or seat test passes.
+  prepareTrackedSeat(now,nav=globalThis.navigator) {
+    const network=nav?.connection;
+    const item=this.cameraFollowing&&this.leanRigs()&&this.frameItems.find(i=>i.selected&&i.lod==='model'&&
+      i.entity.kind==='uam'&&i.entity.source==='scenario');
+    if(!item||item.failed||item.modelVariant!=='distant'||!item.model?.ready||item.modelPartsPending||
+       !this.assets.get(item.assetId)?.cockpit||!this.layers.uam.visible||this.layers.uam.showModels===false||
+       !roomForSeat(nav)||!network||network.saveData||
+       network.effectiveType!=='4g'||network.type==='cellular'||this.viewer.scene.aerodtCovered){
+      this.seatCandidate=null;
+      return;
+    }
+    if(this.seatCandidate!==item){
+      this.seatCandidate=item;this.seatCandidateSince=now;return;
+    }
+    // The camera moves throughout a flight. Respect the moving upload limit.
+    // After an explicit entry, leave future requests to the pilot until the
+    // selection changes. Otherwise a long chase could reload the same cabin.
+    const slots=this.modelsMoving?this.performance.movingModelLoads:this.performance.modelLoads;
+    if(now-this.seatCandidateSince<FOLLOWED_SEAT_MS||item.upgrade||item.loading||item.seatWantedUntil!==undefined||
+       this.wantsFullRig(item)||this.detailedSlotCount()||this.preparingModels()>=slots)return;
+    void this.requestDetailedModel(item,false,{reserve:true});
+  }
+  // Further cabin rigs (6 to 40 MB per file and 16 to 370 MB of textures each) wait for the visible view.
+  // Never on a handheld or lean page, which draws one only for the aircraft somebody is with. Elsewhere one
   // at a time, for the types near the camera, and only once no cover stands over the map, its tiles are loaded
   // and the camera has rested (`viewLoaded` is the map's answer to the first two). The first aircraft of the type
   // to be picked or approached takes the finished rig over (takeWarmAsset); until then its exterior is drawn.
   prepareRigs(now) {
     if(!this.viewLoaded || this.disposed || now-(this.rigsCheckedAt??-Infinity)<RIG_CHECK_MS)return;
     this.rigsCheckedAt=now;
+    this.prepareTrackedSeat(now);
     const layer=this.layers.uam,rigs=this.rigs??=new Map();
     const types=handheld()||this.leanRigs()||!layer.visible||layer.showModels===false?[]:this.rigTypes();
     let busy=false;
     for(const [id,entry] of rigs){
       if(!entry.pending)continue;
-      if(types.includes(id))busy=true;
+      if(entry.opening||types.includes(id))busy=true;
       else{rigs.delete(id);this.finishWarmAsset(entry,true);}   // the view has moved on: so does the line
     }
     const next=busy?undefined:types.find(id=>!rigs.has(id)&&!this.hasResidentRig(id));
@@ -933,7 +1026,7 @@ export class EntityScene {
     entry.model=null;this.rigs.delete(assetId);
     this.finishWarmAsset(entry,true);
     if(!model)return null;
-    // The aircraft stages the rig again with its own rotors and light. All its programs are linked by then.
+    // The aircraft stages the rig again with its own rotors and light, including any remaining links.
     if(entry.staged)delete model.update;
     model.show=false;
     return model;
@@ -991,6 +1084,8 @@ export class EntityScene {
   // `seat`: asked for by a cockpit entry or a manual assignment, which need the full rig (see leanRigs).
   prepareFocus(item,now=performance.now(),seat=false) {
     if(!item || this.layers[item.entity.kind]?.showModels===false || !this.assets.has(item.assetId))return false;
+    // The camera can still be far from an aircraft requested a second time.
+    if(item.upgrade)item.upgrade.wasSelected=false;
     if(seat){item.seatWantedUntil=now+MODEL_PREPARATION_HOLD_MS;
       if(item.model && (item.model.show===false || item.modelAttached===false))this.applyVisibility(item,item.selected);}
     // The hold goes on before the sweep, or this call retires its own request.
@@ -1118,6 +1213,9 @@ export class EntityScene {
       item.modelPartsPending=articulatedFlight(item.entity)&&stageAirframe(this.C,this.viewer.scene,model,()=>{
         item.modelPartsPending=false;item.modelAttachmentDirty=true;
       },{transparentParts:()=>item.rotors?.stagingSweeps(),
+         busySelection:warm&&priority?()=>item.selected&&this.busySelection?.():undefined,
+         temporaryExterior:visual.distant?()=>item.selected&&item.upgrade&&!item.upgrade.exterior&&
+           !item.upgrade.reserve&&this.busySelection?.(item.upgrade):undefined,
          // During a monitor pick, compile the current lighting while the
          // environment map finishes. Still wait for the airframe's materials.
          reflectionWaitMs:item.entity.monitor_replay&&item.selected?120:undefined});
@@ -1181,7 +1279,7 @@ export class EntityScene {
   // Keep the cheap exterior drawn while Cesium fetches and prepares the
   // selected/close-up rig. Collection changes happen in updatePositions, not
   // in a Cesium ready/error callback during primitive traversal.
-  async requestDetailedModel(item,exterior=false) {
+  async requestDetailedModel(item,exterior=false,{reserve=false}={}) {
     const priority=item.selected||this.pilotOwned(item);
     const limit=priority?this.performance.modelLoads+1:
       this.modelsMoving?this.performance.movingModelLoads:this.performance.modelLoads;
@@ -1194,7 +1292,8 @@ export class EntityScene {
       compact:back&&!item.compactFailed&&item.pixels>0&&item.pixels<this.compactBelow(item)});
     if(exterior&&!visual.distant)return false;
     if(!visual.uri || visual.uri===item.model.url)return false;
-    const upgrade={model:null,startedAt:performance.now(),texturesReady:false,error:false,exterior,compact:Boolean(visual.compact),abort:new AbortController()};
+    const upgrade={model:null,startedAt:performance.now(),texturesReady:false,error:false,exterior,reserve,compact:Boolean(visual.compact),abort:new AbortController()};
+    upgrade.wasSelected=Boolean(item.selected);
     item.upgrade=upgrade;(this.upgradingModels??=new Set()).add(item);this.pendingModels++;
     const rotors=articulatedFlight(item.entity)?visualRotors(this.assets.get(item.assetId),visual):null;
     try{
@@ -1211,7 +1310,20 @@ export class EntityScene {
       model.silhouetteColor=item.model.silhouetteColor;model.silhouetteSize=item.model.silhouetteSize;
       upgrade.staging=stageAirframe(this.C,this.viewer.scene,model,()=>{
         upgrade.staging=false;model.show=false;return false;
-      },{transparentParts:()=>upgrade.rotors?.stagingSweeps()});
+      },{transparentParts:()=>upgrade.rotors?.stagingSweeps(),
+         seatBudget:priority&&!exterior&&this.leanRigs()&&scheduled(item.entity)&&roomForSeat(globalThis.navigator)?
+           ()=>{
+             if(!item.selected||item.upgrade!==upgrade)return 0;
+             if(upgrade.reserve)return 1;
+             return performance.now()<item.seatWantedUntil?1.5:0;
+           }:undefined,
+         // A cold cabin can arrive a few frames after a pick. It shares the
+         // same live tile budget as a warm rig until the destination settles.
+         busySelection:priority&&!reserve&&!exterior?()=>item.selected&&this.busySelection?.():undefined});
+      if (reserve && upgrade.staging && !exterior && !model.ready) {
+        model.update = prepareSpareCabin(this.C, this.viewer.scene, model, model.update,
+          () => upgrade.reserve, () => performance.now());
+      }
       model.show=upgrade.staging;
       upgrade.model=this.layers[item.entity.kind].models.add(model);
       // The exposure shader changes every material on the airframe. Attach it
@@ -1231,7 +1343,24 @@ export class EntityScene {
     }catch{if(item.upgrade===upgrade){this.onModelPrepared?.(0,true);this.discardDetailedUpgrade(item);item.upgradeRetryAt=performance.now()+5000;if(upgrade.compact)item.compactFailed=true;}return false;}
     finally{this.pendingModels--;}
   }
-  promoteDetailedModels(now=performance.now()) {
+  // Retain only the seat just vacated, in its existing detailed slot. Remove
+  // it from traversal entirely. Keep its poses with it: reattaching a surface
+  // to a deflected node would make that angle the new neutral.
+  parkVisitedSeat(item,now,nav) {
+    const layer=this.layers.uam;
+    if(!item.selected||!this.cameraFollowing||!this.leanRigs()||item.modelVariant!=='full'||
+       !roomForSeat(nav)||!(this.performance.modelCacheSeconds>0)||item.seatWantedUntil===undefined||
+       !scheduled(item.entity)||!this.assets.get(item.assetId)?.cockpit||!item.model?.ready||
+       item.failed||item.modelAttached===false||item.hiddenInterior||!item.modelTexturesReady||
+       item.modelPartsPending||!layer.visible||layer.showModels===false)return null;
+    const seat={model:item.model,apart:true,reserve:true,texturesReady:true,rotors:item.rotors,
+      rotorSpec:item.rotorSpec,gear:item.gear,gearChecked:item.gearChecked,controlSurfaces:item.controlSurfaces,
+      keptUntil:now+Math.min(6,this.performance.modelCacheSeconds)*1000};
+    withdrawModel(layer.models,seat.model);
+    item.model=null;item.rotors=null;
+    return seat;
+  }
+  promoteDetailedModels(now=performance.now(),nav=globalThis.navigator) {
     if(!this.upgradingModels?.size)return;
     const picked=this.pickedOnItsWay();
     for(const item of [...this.upgradingModels]){
@@ -1240,24 +1369,53 @@ export class EntityScene {
       if(upgrade.exterior&&item.modelVariant==='full'&&this.wantsFullRig(item)){this.discardDetailedUpgrade(item);continue;}
       // The file has its own, longer limit (loadVisualModel). Ended here with it, a 40 MB cabin that needs more than
       // ten seconds of the line would be cut off and begun again for ever. One nobody is with any more is let go.
-      const awaited=upgrade.exterior||this.wantsFullRig(item)||now<(item.modelHeldUntil??0)||this.destinationItems?.has(item);
+      const wanted=this.wantsFullRig(item);
+      // show=false still decodes textures, links shaders and issues uploads.
+      // Suspend only a superseded detail request. A planned arrival or seat
+      // request can legitimately be outside the frustum. The exterior stays.
+      if(item.selected)upgrade.wasSelected=true;
+      if(upgrade.wasSelected&&!item.selected&&!upgrade.reserve&&!upgrade.exterior&&!upgrade.error&&
+         scheduled(item.entity)&&item.lod==='hidden'&&!this.pilotOwned(item)&&
+         !(now<item.seatWantedUntil)&&item.model!==this.cockpitModel&&!this.destinationItems?.has(item)){
+        upgrade.pausedAt??=now;
+        if(now-upgrade.pausedAt>=MODEL_PREPARATION_HOLD_MS)this.discardDetailedUpgrade(item);
+        else if(upgrade.model)this.setApart(upgrade,true);
+        continue;
+      }
+      if(upgrade.pausedAt!==undefined){
+        if(upgrade.arrivedAt!==undefined)upgrade.arrivedAt+=now-Math.max(upgrade.pausedAt,upgrade.arrivedAt);
+        upgrade.pausedAt=undefined;
+        if(upgrade.apart&&!upgrade.error)this.setApart(upgrade,false);
+      }
+      if(upgrade.reserve){
+        if(wanted)upgrade.reserve=false;
+        else if(!item.selected||!this.cameraFollowing||!this.layers.uam.visible||this.layers.uam.showModels===false||
+                (upgrade.keptUntil!==undefined?now>=upgrade.keptUntil:this.seatCandidate!==item)){
+          this.discardDetailedUpgrade(item);continue;
+        }else if(upgrade.apart&&!upgrade.error)continue;
+      }
+      const awaited=upgrade.exterior||wanted||upgrade.reserve||now<(item.modelHeldUntil??0)||this.destinationItems?.has(item);
       if(!upgrade.model&&!awaited){
         this.discardDetailedUpgrade(item);continue;
       }
       const linking=awaited&&upgrade.model&&upgrade.model.ready!==false&&(!picked||picked===item);
       const limit=linking?MODEL_PROGRAMS_TIMEOUT_MS:MODEL_PREPARATION_TIMEOUT_MS;
-      if(upgrade.error||now-(upgrade.arrivedAt??now)>=limit){
+      if(upgrade.error||(!upgrade.apart&&now-(upgrade.arrivedAt??now)>=limit)){
         this.onModelPrepared?.(0,true);
         this.discardDetailedUpgrade(item);item.upgradeRetryAt=now+5000;
         if(upgrade.compact)item.compactFailed=true;
         continue;
       }
       if(!upgrade.model||upgrade.model.ready===false||!upgrade.texturesReady||upgrade.staging)continue;
-      this.onModelPrepared?.(performance.now()-upgrade.startedAt,false);
+      if(upgrade.reserve){this.setApart(upgrade,true);continue;}
+      if(upgrade.apart)this.setApart(upgrade,false);
+      if(upgrade.keptUntil===undefined)this.onModelPrepared?.(performance.now()-upgrade.startedAt,false);
       const model=upgrade.model;
       upgrade.removeReady?.();upgrade.removeError?.();upgrade.removeTextures?.();
       const angles=item.rotors?.displayAngles?.()??item.rotorAngles,spunAt=item.spunAt;
+      const seat=upgrade.exterior?this.parkVisitedSeat(item,now,nav):null;
       item.upgrade=null;this.upgradingModels.delete(item);this.releaseModel(item);
+      if(seat){item.upgrade=seat;this.upgradingModels.add(item);}
       item.model=model;item.modelVariant=upgrade.exterior?'distant':'full';item.modelAttached=true;this.residentModels.add(item);
       item.compact=upgrade.compact===true;
       item.rotorAngles=angles;item.spunAt=spunAt;
@@ -1272,6 +1430,10 @@ export class EntityScene {
       }
       item.controlSurfaceSpec=item.rotorSpec?.control_surfaces;
       item.gearSpec=!upgrade.exterior&&articulatedFlight(item.entity)?rig?.landing_gear??asset?.landing_gear??null:null;item.gear=null;item.gearChecked=false;
+      if(upgrade.keptUntil!==undefined){
+        item.gear=upgrade.gear;item.gearChecked=upgrade.gearChecked;
+        item.controlSurfaces=upgrade.controlSurfaces;
+      }
       item.removeModelError=model.errorEvent?.addEventListener(()=>{if(item.model!==model)return;
         this.modelFailed(item);this.applyVisibility(item,item.selected,true);});
       this.applyVisibility(item,item.selected);
@@ -1614,6 +1776,7 @@ export class EntityScene {
       if(this.singleReplay && item.entity.source==='scenario')continue;
       const layer=this.layers[item.entity.kind];if(!layer.visible)continue;
       item.previousLod=item.lod;item.selected=item.entity.entity_id===selectedId;
+      if(!item.selected&&item.seatWantedUntil!==undefined&&performance.now()>=item.seatWantedUntil)item.seatWantedUntil=undefined;
       // Fresh sampled positions ensure hidden targets can re-enter the view.
       this.refreshPosition(item,now);item.projection ??= {};
       let projected;
@@ -1880,6 +2043,7 @@ export class EntityScene {
     this.needsLod=false;
   }
   destroy(){
+    this.seatCandidate=null;
     for(const unit of this.carriers?.values()??[])unit.destroy();
     this.carriers?.clear();
     this.far?.destroy();

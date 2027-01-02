@@ -57,6 +57,23 @@ test('the key guide of the map names what each key does the way the aircraft fli
   for(const row of [...up.values(),...wing.values()])assert.doesNotMatch(row,/[\u00b7\u2192]/);
 });
 
+test('a delayed seat never takes back the camera after a new view or chase direction',()=>{
+  const app=readFileSync(platformWebResource('app.js'),'utf8');
+  const source=app.slice(app.indexOf('const mapViews=(()=>{'),app.indexOf("document.addEventListener('keydown',mapViews.key);"));
+  let cancelled=0;
+  const cockpit={eligible:()=>true,cancelEntry(){cancelled++;this.pendingEntry=null;}};
+  const globe={cockpit,selected:'u',items:new Map([['u',{entity:{kind:'uam'}}]]),is2D:()=>false,
+    watchView:{end(){},show(){}},setFollowStyle:()=>true,detailsTracked:()=>true,stopTracking(){}};
+  const page={planPanel:{},manualFlight:{},liveGlobe:globe,document:{},viewVeil:()=>({}),changesAtOnce:()=>false,
+    soundCue(){},viewCue:()=>[], $:()=>({append(){}})};
+  const {view,chase}=new Function('page','with(page){'+source+'return mapViews.actions;}')(page);
+  for(const target of ['map','chase','fpv','top']){
+    cockpit.pendingEntry={};assert.equal(view(target),true);assert.equal(cockpit.pendingEntry,null);
+  }
+  cockpit.pendingEntry={};assert.equal(view('missing'),false);assert.equal(cancelled,4);
+  chase('right');assert.equal(cancelled,5);
+});
+
 test('P, C and V on the map act on what flies there, and Space is the blue step of the strip while a pilot flies by hand',()=>{
   const app=readFileSync(platformWebResource('app.js'),'utf8');
   const source=app.slice(app.indexOf('const mapViews=(()=>{'),app.indexOf("document.addEventListener('keydown',mapViews.key);"));
