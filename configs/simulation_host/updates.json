@@ -1486,5 +1486,17 @@
       "Change the sky, precipitation, storms and visibility mid-flight. The scene and sound update immediately. Select Departure weather to restore them.",
       "Raindrops hitting the aircraft sound softer and quieter, without the repeated high notes. The background rain is unchanged."
     ]
+  },
+  {
+    "ko": [
+      "로터가 땅으로 내뿜는 공기를 회전수에 맞춰 보이게 했습니다. 천천히 돌 때는 옅게, 이륙할 때는 착륙장 전체로 퍼집니다.",
+      "색은 누런 흙먼지 대신 흰 공기와 고운 입자이며, 비가 오면 물안개와 물방울, 눈이 오면 눈가루가 날립니다.",
+      "VoloCity에서 이 효과와 기체 등이 조종석 밖 시점에 나오지 않던 문제를 고쳤습니다."
+    ],
+    "en": [
+      "The air that the rotors drive along the ground now follows their speed: faint when they turn slowly, right across the pad at lift-off",
+      "It is white air and fine particles instead of tan dust; rain turns it into mist and drops, snow into powder",
+      "VoloCity now shows this effect and its own lights in every view, not from the cockpit alone"
+    ]
   }
 ]

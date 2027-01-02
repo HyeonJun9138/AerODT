@@ -1067,6 +1067,13 @@ test('the name of a vertiport gives way to the aircraft, the instruments and the
   assert(other<-34,'and the next one makes room');
 });
 
+test('an aircraft with a cockpit has its flight frame in every view: its lamps and the air on the ground stand on it',()=>{
+  const source=readFileSync(new URL('solutions/aam/flight_simulation/ui/drone_scene.js',repo),'utf8');
+  const place=source.lastIndexOf('if (',source.indexOf('this.dronePosition, this.pilotMatrix)'));
+  const condition=source.slice(place,source.indexOf('{',place));
+  assert.match(condition,/model\.cockpit/);assert.doesNotMatch(condition,/this\.view/,'not from the cockpit alone');
+});
+
 test('VDT reserves the projected airframe and the operating waypoint, not an enclosing sphere or deck centre',()=>{
   class Point{constructor(x,y,z){Object.assign(this,{x,y,z});}}
   const C={Cartesian3:Point,Cartesian2:class{},Matrix4:{multiplyByPoint:(_m,p)=>p},

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DUST_QUADS,RotorDust,washOf,shaftShare} from '../../../visualization/web/rotor_dust.js';
+import {DUST_QUADS,RotorDust,blowOf,washOf,shaftShare} from '../../../visualization/web/rotor_dust.js';
 import {FlightAirflow} from '../../../visualization/web/flight_airflow.js';
 import {lookParameters} from '../../../visualization/web/scene_look.js';
 
@@ -43,15 +43,42 @@ test('dust comes up gently under turning rotors close over a dry deck',()=>{
   assert.deepEqual(draw(),[],'a second eye draws none');
 });
 
-test('no dust in cruise, over open ground, with rotors at rest, in rain, far away or where motion is not wanted',()=>{
+test('nothing in cruise, over open ground, with rotors at rest, far away or where motion is not wanted',()=>{
   for(const [name,options,p,step] of [['high',{height:30}],['far',{away:200}],['still rotors',{spin:.1}],
-    ['rain',{},look('rain')],['snow',{},look('snow')],['reduced motion',{},look(),{still:true}]]){
+    ['reduced motion',{},look(),{still:true}]]){
     const {dust,draw,blow,made}=rig(options);
     blow(40,step,p);
     assert.equal(draw().length,0,name);assert.equal(made(),0,name);assert.equal(dust.force,0,name);
   }
   const {dust,decks,blow}=rig();decks.clear();blow(40);
   assert.equal(dust.force,0,'away from the decks');
+});
+
+test('rain raises mist and snow raises powder, out of the same draw, and one turns into the other',()=>{
+  const {dust,draw,blow,made}=rig();
+  let i=blow(50);
+  const u=draw()[0].uniformMap;
+  assert.deepEqual({...u.u_fallen()},{x:0,y:0});
+  i=blow(20,{},look('rain'),i);assert.equal(draw().length,1);
+  assert.ok(u.u_fallen().x>.9&&u.u_fallen().y===0);
+  i=blow(20,{},look('snow'),i);assert.equal(draw().length,1);
+  assert.ok(u.u_fallen().y>.9&&u.u_fallen().x===0);
+  blow(1,{},look(),i);assert.deepEqual({...u.u_fallen()},{x:0,y:0});
+  assert.ok(dust.force>.5);assert.equal(made(),1);
+});
+
+test('the air is white in the light of the hour: no colour of soil is written into it, and nothing else flies',()=>{
+  const {draw,blow}=rig();
+  let i=blow(50);
+  const [command]=draw(),u=command.uniformMap,noon={...u.u_sky()},shader=command.shaderProgram.fragmentShaderSource.sources.join('');
+  assert.deepEqual([noon.x,noon.y,noon.z],[...look().tones.horizon].slice(0,3));
+  const night=lookParameters({weather:'clear',time:'night',quality:'high'});
+  blow(1,{},night,i);assert.ok(draw().length);
+  assert.ok(Math.max(u.u_sky().x,u.u_sky().y,u.u_sky().z)<Math.max(noon.x,noon.y,noon.z),'darker at night');
+  // Every fixed colour of the shader would be three different numbers.
+  for(const [,r,g,b] of shader.matchAll(/vec3\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/g))
+    assert.ok(r===g&&g===b,`a colour of its own: ${r}, ${g}, ${b}`);
+  assert.doesNotMatch(shader+command.shaderProgram.vertexShaderSource.sources.join(''),/leaf|petal|soil_colour/);
 });
 
 test('it is weaker while the aircraft stands on its gear, stands still with the flight, and goes when the rotors stop',()=>{
@@ -94,7 +121,7 @@ test('touchdown stops emitting grains and lets only the suspended dust drift out
   model.customShader.uniforms.u_rotorExposure.value.x=1;
   i=blow(18,{},look(),i);assert.equal(draw()[0].uniformMap.u_settling(),0);
   model.customShader.uniforms.u_rotorExposure.value.x=0;
-  blow(1,{standing:true},look('rain'),i);
+  blow(60,{standing:true},look('rain'),i);
   assert.equal(dust.force,0);assert.deepEqual(draw(),[]);
 });
 
@@ -113,11 +140,11 @@ test('a type without blur meshes blows as well: the speed is read from its blade
 
 test('a phone and a lean display draw a handful, out of the same buffer',()=>{
   const phone=rig({handheld:true});phone.blow(60);
-  assert.equal(phone.draw()[0].count,12*6);
+  assert.equal(phone.draw()[0].count,64*6);
   const {dust,draw,blow,made,gone}=rig();
   let i=blow(60);draw();i=blow(1,{lean:true},look(),i);
   const [command]=draw();
-  assert.equal(command.count,8*6);assert.ok(command.offset+command.count<=DUST_QUADS*6);
+  assert.equal(command.count,64*6);assert.ok(64<DUST_QUADS/4);assert.ok(command.offset+command.count<=DUST_QUADS*6);
   assert.equal(made(),1);
   dust.destroy();assert.equal(gone(),2);
 });
@@ -130,9 +157,9 @@ test('a busy flight keeps all four fans with a fading outer budget in the same d
   i=blow(1,{detail:.46},look(),i);
   draw();
   const mid=cmd.count;
-  assert.ok(mid>6*48&&mid<6*DUST_QUADS);
+  assert.ok(mid>6*96&&mid<6*DUST_QUADS);
   i=blow(1,{detail:0},look(),i);draw();
-  assert.equal(cmd.count,6*48);
+  assert.equal(cmd.count,6*96);
   assert.equal(made(),1);
 });
 
@@ -147,9 +174,9 @@ test('dust starts at the downwash on the pavement and narrows as rotors tilt out
   assert.deepEqual(u.u_jets()[2],{x:-4,y:3,z:1.3,w:.4});
   assert.equal(u.u_jets()[1].w,0);
   const vertex=command.shaderProgram.vertexShaderSource.sources.join('');
-  assert.match(vertex,/at\.xy\s*\+=\s*jet\.xy\s*\+\s*way\s*\*\s*reach/,'each fan spreads from its own rotor footprint');
+  assert.match(vertex,/at\.xy\s*\+=\s*jet\.xy\s*\+\s*way\s*\*\s*\(\s*jet\.z/,'each fan spreads from its own rotor footprint');
   assert.ok(u.u_blow().z>0&&u.u_blow().w<0);
-  assert.ok(command.count>32*6);
+  assert.ok(command.count>64*6);
   assert.equal('u_leaf' in u,false,'seasonal debris never enters the airfield draw');
   const jet=u.u_jets()[0];
   i=blow(1,{disks},look('clear','autumn'),i);
@@ -165,7 +192,7 @@ test('a field with its own measured ground height can lift fine dust without a v
   let i=blow(50,{fieldHeight:1.5});
   assert.equal(draw().length,1);
   assert.equal(dust.under.z,-7.5);
-  i=blow(1,{fieldHeight:1.5},look('rain'),i);assert.equal(draw().length,0);
+  i=blow(1,{fieldHeight:1.5},look('rain'),i);assert.equal(draw().length,1,'the wet ground of a field as well');
   i=blow(1,{fieldHeight:25},look(),i);assert.equal(draw().length,0);
   i=blow(1,{fieldHeight:NaN},look(),i);assert.equal(draw().length,0);
   i=blow(10,{fieldHeight:4},look(),i);assert.ok(dust.force>0);
@@ -204,7 +231,27 @@ test('measured RPM drives the speed, density and reach of the plume even with fu
   assert.equal(shaftShare({},null,null),null);
 });
 
-test('wide airframes keep all working footprints, soil warms the plume only off a paved deck',()=>{
+test('the air follows the thrust of a measured shaft, on its gear as in the hover, and nothing is left at rest',()=>{
+  assert.equal(blowOf(0),0);assert.equal(blowOf(.1),0);assert.equal(blowOf(null),0);assert.equal(blowOf(1),1);
+  const half=blowOf(.5),most=blowOf(.9);
+  assert.ok(half>.2&&half<.3&&most>.85,'a quarter of the thrust at half the speed');
+  const disks=[{east:0,north:0,visibility:1,r:1.17}],of=(shaft,standing)=>{const {dust,blow}=rig({height:.2});blow(90,{shaft,standing,disks});return dust.force;};
+  assert.ok(Math.abs(of(.9,true)-of(.9,false))<1e-9,'the run-up on the pad is not held back');
+  assert.ok(of(.9,true)>2.5*of(.5,true));
+});
+
+test('a small rotor blows a small ring and a large aircraft a wide one',()=>{
+  const size=(n,r)=>{const {draw,blow}=rig();
+    blow(40,{disks:Array.from({length:n},(_,i)=>({east:i,north:0,visibility:1,r}))});return draw()[0].uniformMap.u_lift().w;};
+  const drone=size(4,.13),kp2a=size(4,1.17),joby=size(6,1.45);
+  assert.ok(drone<.15&&Math.abs(kp2a-1)<.01&&joby>1.4&&joby<=1.7);
+  // While its rotors stop being drawn the size of an aircraft stays what it was.
+  const {dust,blow}=rig(),disks=[{east:0,north:0,visibility:1,r:1.17}];
+  const i=blow(20,{disks}),was=dust.lift.w;blow(1,{disks:[{...disks[0],visibility:0}]},look(),i);
+  assert.equal(dust.lift.w,was);
+});
+
+test('wide airframes keep all working footprints, loose ground thickens the plume only off a paved deck',()=>{
   const {blow,draw,decks}=rig(),disks=Array.from({length:18},(_,i)=>({visibility:i>14?.98:0,east:i,north:0,r:.9}));
   let i=blow(35,{disks,loose:true});
   const u=draw()[0].uniformMap;
@@ -214,7 +261,7 @@ test('wide airframes keep all working footprints, soil warms the plume only off 
   assert.equal(u.u_jets()[17].w,.98);
   assert.equal(u.u_jets()[0].w,0);
   i=blow(2,{disks,lean:true},look(),i);
-  assert.equal(draw()[0].count,18*6,'an 18-rotor type keeps all of them in the low detail pass');
+  assert.equal(draw()[0].count,64*6,'an 18-rotor type keeps all of them in the low detail pass');
   decks.clear();
   i=blow(8,{disks,fieldHeight:2,loose:true},look(),i);
   assert.equal(draw()[0].uniformMap.u_lift().y,1);

@@ -2110,8 +2110,9 @@ export class DroneScene {
     this.effects.seatPilot(state);
     // What the other pilots of a 동시 접속 비행 draw of this aircraft (peer_aircraft.js).
     this.sharedPose = sharedPose(this, state, time);
-    if (this.vdt || this.mount || (model.cockpit && this.view === 'pilot')) {
-      // The seat uses the flight frame (+X nose, +Z up). The entity's mount correction below is for its GLB.
+    if (this.vdt || this.mount || model.cockpit) {
+      // The seat uses the flight frame (+X nose, +Z up), and so do the lamps and the air of the rotors on the ground
+      // (own_aircraft_effects.js) in every view. The entity's mount correction below is for its GLB.
       C.Matrix4.fromRotationTranslation(C.Matrix3.fromQuaternion(this.droneOrientation, this.pilotRotation),
         this.dronePosition, this.pilotMatrix);
     }
