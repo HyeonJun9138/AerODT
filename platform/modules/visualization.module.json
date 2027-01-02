@@ -524,6 +524,7 @@
     "visualization/web/globe_style.js",
     "visualization/web/globe_tile_retention.js",
     "visualization/web/graphics_time.js",
+    "visualization/web/ground_programs.js",
     "visualization/web/ground_detail.js",
     "visualization/web/ground_tile_values.js",
     "visualization/web/ground_grain.js",

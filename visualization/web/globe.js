@@ -24,8 +24,9 @@ import {localToWorld, loungeStations, texturedAppearance} from './vertiport_laye
 import {LAMP_BEAT_MS,VertiportWorld,paintNames} from './vertiport_world.js';
 import {installOutlineStarts} from './clip_tileset.js';
 import {compactShaderKeys, retainShaderPrograms} from './shader_retention.js';
-import {compileShadersInParallel,direct3D11,prelinkEnvironment,prepareShadowTarget,prepareTranslucency,rehearseEnvironment} from './parallel_shader_compile.js';
+import {compileShadersInParallel,direct3D11,fillTableLater,prelinkEnvironment,prepareShadowTarget,prepareTranslucency,rehearseEnvironment} from './parallel_shader_compile.js';
 import {retainGlobeTiles} from './globe_tile_retention.js';
+import {fewerGroundPrograms} from './ground_programs.js';
 import {keepLocalGeometryWhole} from './local_geometry.js';
 import {budgetTileProcessing,focusUploadBudget,paceMapUploads} from './tile_processing_budget.js';
 import {releaseBatchMaterials} from './material_release.js';
@@ -289,8 +290,10 @@ export class LiveGlobe {
     // 0.1 and 0.3 to 0.5 s at the first vertiport beside such trees on every device (measured 2026-12-29). A handheld page
     // keeps no unused programs, so there these four, 33 KB of source, are held.
     const environment=prelinkEnvironment(C,v.scene,{hold:this.handheld});
+    fillTableLater(C,v.scene,environment);
     rehearseEnvironment(C,v.scene,environment);
     const prepareTerrain=!this.handheld&&globalThis.navigator?.hardwareConcurrency>=8&&direct3D11(v.scene.context?._gl);
+    fewerGroundPrograms(C,v.scene.globe);
     this.globeTileRetention=retainGlobeTiles(v.scene,this.parallelCompile,{C:prepareTerrain?C:null});
     v.scene.postRender.addEventListener(()=>this.parallelCompile?.sweep(v.scene.context?._gl));
     // A batch of city tiles is finished one per frame rather than all in the
@@ -897,6 +900,7 @@ export class LiveGlobe {
     // The opening screen can paint several decks synchronously. On a live
     // switch keep the worker, nearest-first staging and gradual retirement.
     this.vertiports?.cover(covered&&!interactive);
+    this.parallelCompile?.cover?.(this.viewer?.scene?.context?._gl,covered&&!interactive);
     if(this.viewer?.scene)this.viewer.scene.aerodtCovered=covered;   // aircraft then appear without small turns (stageAirframe)
     this.tileBudget?.allow(covered&&!interactive?COVERED_TILE_MS:undefined);
   }

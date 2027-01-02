@@ -138,8 +138,8 @@ test('an overview can prelink the matching packed terrain without a draw or a ch
     },
   }};
   const source={defines:['APPLY_MATERIAL','','INCLUDE_WEB_MERCATOR_Y'],clone(){return {defines:this.defines.slice()};}};
-  const two={defines:['APPLY_MATERIAL','TEXTURE_UNITS 2']};
-  Object.assign(f.root.shader,{vertexShaderSource:source,fragmentShaderSource:two,
+  const three={defines:['APPLY_MATERIAL','TEXTURE_UNITS 3']};
+  Object.assign(f.root.shader,{vertexShaderSource:source,fragmentShaderSource:three,
     _attributeLocations:{position3DAndHeight:0,textureCoordAndEncodedNormals:1,geodeticSurfaceNormal:2}});
   f.scene.camera={positionCartographic:{height:36000}};
   f.scene.updateDerivedCommands=cmd=>{
@@ -160,11 +160,10 @@ test('an overview can prelink the matching packed terrain without a draw or a ch
   assert.equal(acquired.length,1);
   assert.equal(acquired[0].vertexShaderSource.defines[1],'QUANTIZATION_BITS12');
   assert.equal(source.defines[1],'');
-  assert.equal(acquired[0].fragmentShaderSource,two);
+  assert.equal(acquired[0].fragmentShaderSource,three);
   assert.deepEqual(acquired[0].attributeLocations,{compressed0:0,compressed1:1,geodeticSurfaceNormal:2});
   assert.equal(f.prepared.filter(s=>s.packedLog).length,1);
   // A context may be torn down between selection and prelink. Leave the live commands alone.
-  f.root.shader.fragmentShaderSource={defines:['APPLY_MATERIAL','TEXTURE_UNITS 3']};
   C.ShaderProgram.fromCache=()=>{throw Error('context unavailable');};
   assert.equal(f.frame([f.root]).commandList[0].shaderProgram,f.root.shader);
   control.release();
@@ -181,8 +180,8 @@ function photoOverview(){
     },
   }};
   const vs={defines:['APPLY_MATERIAL','','INCLUDE_WEB_MERCATOR_Y'],clone(){return {...this,defines:this.defines.slice()};}};
-  const fs={defines:['APPLY_MATERIAL','TEXTURE_UNITS 2','APPLY_SATURATION'],
-    sources:['original','color = sampleAndBlend(u_dayTextures[0],v[0]);color = sampleAndBlend(u_dayTextures[1],v[1]);return color;'],
+  const fs={defines:['APPLY_MATERIAL','TEXTURE_UNITS 3','APPLY_SATURATION'],
+    sources:['original','color = sampleAndBlend(u_dayTextures[0],v[0]);color = sampleAndBlend(u_dayTextures[1],v[1]);color = sampleAndBlend(u_dayTextures[2],v[2]);return color;'],
     clone(){return {...this,defines:this.defines.slice(),sources:this.sources.slice()};}};
   const before=JSON.stringify([vs,fs]);
   Object.assign(f.root.shader,{vertexShaderSource:vs,fragmentShaderSource:fs,
@@ -214,19 +213,19 @@ test('only opening a watch primes upcoming blends, at most one per frame, withou
   f.scene.aerodtCovered=true;
   f.show(3);f.show(3);assert.equal(f.images.length,2);
   for(let n=4;n<22;n++)f.show(n);
-  assert.equal(f.images.length,12);
-  assert.equal(f.held.length,11);
-  assert.deepEqual(f.linked,[2,3,4,5,6,7,8,9,10,11,12]);
+  assert.equal(f.images.length,4);
+  assert.equal(f.held.length,3);
+  assert.deepEqual(f.linked,[2,3,4]);
   assert.equal(JSON.stringify([f.vs,f.fs]),f.before);
   for(const [idx,opts] of f.images.slice(1).entries()){
-    const count=[4,6,1,4,5,6,7,8,9,10,11][idx];
-    assert.equal(opts.vertexShaderSource.defines[1],idx<2?'':'QUANTIZATION_BITS12');
+    const count=[6,6,11][idx];
+    assert.equal(opts.vertexShaderSource.defines[1],idx<1?'':'QUANTIZATION_BITS12');
     assert.equal(opts.fragmentShaderSource.defines[1],'TEXTURE_UNITS '+count);
     assert.equal(opts.fragmentShaderSource.sources.at(-1),Array.from({length:count},(_,i)=>
       'color = sampleAndBlend(u_dayTextures['+i+'],v['+i+']);').join('')+'return color;');
   }
-  f.api.prepareOverview();f.show(23);assert.equal(f.images.length,12);
-  f.api.release();assert.equal(f.released.length,12);
+  f.api.prepareOverview();f.show(23);assert.equal(f.images.length,4);
+  f.api.release();assert.equal(f.released.length,4);
 });
 
 test('a busy linker caps pending photo programs and a live view never resumes the loading queue',()=>{

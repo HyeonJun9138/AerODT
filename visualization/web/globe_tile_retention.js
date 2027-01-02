@@ -72,6 +72,8 @@ function terrainShadow(scene,frame,parallel,gl){
 }
 
 // Turns the layers that fade in or out off where they show and on, unseen, where they do not. Returns how to turn them back.
+import {PICTURE_STEPS} from './ground_programs.js';
+
 const FAINT = .004;
 function turnFading(layers) {
   const were = [];
@@ -133,7 +135,7 @@ function imageryLayers(fs,count,next) {
 function prepareTerrain(C, scene, parallel, gl) {
   if(!C?.VERSION?.startsWith?.('1.143.')||!C.ShaderProgram?.fromCache||
       !C.DrawCommand?.shallowClone||!scene.updateDerivedCommands)return null;
-  const held=[], remaining=new Set(['TEXTURE_UNITS 2','TEXTURE_UNITS 3']);
+  const held=[], remaining=new Set(['TEXTURE_UNITS 3']);
   const pending=[];
   let variants,attempted=false,lastFrame;
   function variant(command,frame,vs,fs,packed){
@@ -162,9 +164,10 @@ function prepareTerrain(C, scene, parallel, gl) {
     prepareOverview(){
       if(attempted||!parallel.warm||C.VERSION!=='1.143.0')return;
       attempted=true;
-      // Two uncompressed parents then the compressed photo tiles seen on
-      // the descent. Sizes 2 and 3 already have priority on every overview.
-      variants=[[4,false],[6,false],...[1,4,5,6,7,8,9,10,11].map(n=>[n,true])];
+      // An uncompressed parent, then the compressed photo tiles seen on
+      // the descent. The smallest has priority on every overview.
+      const [,...more]=PICTURE_STEPS;
+      variants=[[more[0],false],...more.map(n=>[n,true])];
     },
     finishOverview,
     offer(command,frame){
@@ -173,7 +176,7 @@ function prepareTerrain(C, scene, parallel, gl) {
       const key=fs?.defines?.[1],layout=base?._attributeLocations;
       // The orbital atmosphere drops out before the first close-up. Keep
       // the warm-up slots for the versions actually used on the way down.
-      if((key!=='TEXTURE_UNITS 2'&&key!=='TEXTURE_UNITS 3')||vs?.defines?.[0]!=='APPLY_MATERIAL'||
+      if(key!=='TEXTURE_UNITS '+PICTURE_STEPS[0]||vs?.defines?.[0]!=='APPLY_MATERIAL'||
           vs.defines[1]!==''||vs.defines.includes('GROUND_ATMOSPHERE')||!vs.clone||
           layout?.position3DAndHeight!==0||layout.textureCoordAndEncodedNormals!==1||
           layout.geodeticSurfaceNormal!==2)return;
@@ -188,7 +191,7 @@ function prepareTerrain(C, scene, parallel, gl) {
         lastFrame=frame.frameNumber;
         if(variants.length&&pending.length<2){
           const [units,packed]=variants.shift();
-          const layers=imageryLayers(fs,key==='TEXTURE_UNITS 2'?2:3,units);
+          const layers=imageryLayers(fs,PICTURE_STEPS[0],units);
           const program=layers&&variant(command,frame,vs,layers,packed);
           if(!program){finishOverview();return;}
           pending.push(program);

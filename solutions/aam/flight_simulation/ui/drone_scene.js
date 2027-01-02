@@ -2,9 +2,10 @@ import {shedSnow} from '/visualization/snow_spray.js';
 import {showSnow} from '/visualization/aircraft_snow.js';
 import {CAMPUS_GROUND_COLOR, mountDroneCampus, runwayPoint} from '/visualization/drone_campus.js';
 import {mountDroneField, northEast} from '/visualization/drone_field.js';
-import {compileShadersInParallel, prelinkEnvironment, prepareShadowTarget, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
+import {compileShadersInParallel, fillTableLater, prelinkEnvironment, prepareShadowTarget, prepareTranslucency, stageAirframe, stageReflections} from '/visualization/parallel_shader_compile.js';
 import {compactShaderKeys, retainShaderPrograms} from '/visualization/shader_retention.js';
 import {retainGlobeTiles} from '/visualization/globe_tile_retention.js';
+import {fewerGroundPrograms} from '/visualization/ground_programs.js';
 import {linkSkyBeside} from '/visualization/sky_program.js';
 import {airIsWhole, holdUntil} from '/visualization/held_picture.js';
 import {keepEnvironmentMapWorkInItsScene} from '/visualization/environment_map_queue.js';
@@ -275,11 +276,15 @@ export class DroneScene {
         compactShaderKeys(C,scene);
         retainShaderPrograms(scene,HAND?{limit:HANDHELD.retainedPrograms}:undefined);
         linkSkyBeside(C,scene);
+        fewerGroundPrograms(C,scene.globe);
         const tiles=retainGlobeTiles(scene,compiler);
         const stop=scene.postRender.addEventListener(()=>compiler?.sweep(scene.context?._gl));
+        // What is made ready behind the loading screen leaves processors to the picture that moves on it.
+        const room=scene.preUpdate.addEventListener(()=>compiler?.cover(scene.context?._gl,this.preparing));
         const release=prelinkEnvironment(C,scene);
+        fillTableLater(C,scene,release);
         if(scene===this.map.scene)this.probeLoading=release?.pending;
-        return ()=>{stop();release?.();tiles?.release();releaseGeometry();};
+        return ()=>{stop();room();release?.();tiles?.release();releaseGeometry();};
       });
       this.lightingLinks.push(this.map.scene.primitives.primitiveAdded.addEventListener(primitive=>{
         if (this.drone && primitive.id===this.drone && primitive instanceof C.Model) this.stageAircraft(primitive);

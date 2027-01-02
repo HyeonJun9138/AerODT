@@ -412,6 +412,56 @@ test('behind a loading screen more of them link at once, but never so many that 
   assert.equal(started(card,0),7);assert.equal(started('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)',4),7);
 });
 
+test('behind a loading screen all programs together leave three processors to the picture that moves on it',()=>{
+  const view=(renderer='ANGLE (NVIDIA Direct3D11 vs_5_0 ps_5_0, D3D11)')=>{
+    const gl=glWith(),known=gl.getExtension;
+    gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);
+    gl.getParameter=()=>renderer;return gl;
+  };
+  const links=(...views)=>views.flatMap(gl=>gl.calls.filter(call=>call[0]==='link').map(call=>call[1]));
+  const kinds=['#define LIGHTING_PBR\n'+'x'.repeat(30000),'vec4 aerodtGround(vec4 photo) {}','small '];
+  const make=(C,n)=>Array.from({length:n},(_,i)=>new C.DrawCommand({pass:C.Pass.OPAQUE,_shaderProgram:{...shaderProgram(),_fragmentShaderText:kinds[i%3]+i}}));
+  const draw=(gl,frameNumber,commands)=>{for(const c of commands)c.execute({_gl:gl,uniformState:{frameState:{frameNumber}}});};
+  for(const [processors,most] of [[2,2],[4,2],[8,5],[32,12]]){
+    const {C}=cesium(),gl=view(),compiler=compileShadersInParallel(C,{processors}),commands=make(C,40);
+    compiler.cover(gl,true);draw(gl,1,commands);
+    assert.equal(links(gl).length,most,processors+' processors');
+    gl.done.add(links(gl)[0]);draw(gl,2,commands);
+    assert.equal(links(gl).length,most+1,'the next one as soon as one is there');
+    compiler.cover(gl,false);draw(gl,3,commands);
+    assert.ok(links(gl).length>most+1,'nothing is held back for it on an open view');
+    compiler.release();
+  }
+  // The two views of a flight room have the same processors.
+  const {C}=cesium(),near=view(),far=view(),compiler=compileShadersInParallel(C,{processors:8});
+  for(const gl of [near,far]){compiler.cover(gl,true);draw(gl,1,make(C,20));}
+  assert.equal(links(near,far).length,5);
+  for(const p of links(near))near.done.add(p);
+  draw(far,2,make(C,20));
+  assert.equal(links(far).length,5,'what one view has finished is room for the other');
+  compiler.release();
+  // Where another driver translates, nothing changes.
+  const other=cesium(),metal=view('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)'),there=compileShadersInParallel(other.C,{processors:8});
+  there.cover(metal,true);draw(metal,1,make(other.C,40).filter((_,i)=>i%3));
+  assert.equal(links(metal).length,26);there.release();
+});
+
+test('the table for the light on models is filled when its program is there, and the frames before go on',async()=>{
+  const {fillTableLater}=await import('../../../visualization/web/parallel_shader_compile.js');
+  class Table{get colorTexture(){return this._colorTexture;} update(frame){if(!this._colorTexture){filled.push(frame.n);this._colorTexture='table';}}}
+  const filled=[],even='even',C={VERSION:'1.143.0'};let waiting=true;
+  const links={pending:()=>waiting},scene={_brdfLutGenerator:new Table(),context:{defaultTexture:even}},table=scene._brdfLutGenerator;
+  assert.equal(fillTableLater(C,scene,links),true);assert.equal(fillTableLater(C,scene,links),false,'once');
+  table.update({n:1});table.update({n:2});
+  assert.deepEqual(filled,[]);assert.equal(table.colorTexture,even,'a model that looks at it finds a picture');
+  waiting=false;table.update({n:3});table.update({n:4});
+  assert.deepEqual(filled,[3]);assert.equal(table.colorTexture,'table');
+  assert.equal(Object.hasOwn(table,'update')||Object.hasOwn(table,'colorTexture'),false,'the engine has its own back');
+  const other={_brdfLutGenerator:new Table(),context:{defaultTexture:even}};
+  assert.equal(fillTableLater(C,other,null),false);assert.equal(fillTableLater(C,other,{pending:()=>false}),false);
+  assert.equal(fillTableLater({VERSION:'1.144.0'},other,{pending:()=>true}),false);
+});
+
 test('a scene with an uninitialized Direct3D 11 MRT uses the two native OIT passes and retains single target outputs',async()=>{
   const {prepareTranslucency}=await import('../../../visualization/web/parallel_shader_compile.js');
   class Layers{

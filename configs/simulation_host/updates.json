@@ -1554,5 +1554,17 @@
       "In practice flights, the aircraft corrects for crosswinds while turning home and slows sideways drift just before landing.",
       "Automatic flight saves a new flight record with the updated trajectory from the time of the change."
     ]
+  },
+  {
+    "ko": [
+      "로딩이 진행되는 동안에도 비행체와 구름이 멈추지 않고 움직입니다. 로딩이 쓰는 처리 장치의 몫을 제한했습니다.",
+      "로딩이 기다리며 잠깐씩 얼어붙던 첫 화면의 계산을 뒤로 옮겼습니다.",
+      "지면을 그리기 위한 준비 작업을 크게 줄여 계획 비행이 더 빨리 열립니다."
+    ],
+    "en": [
+      "The aircraft and the clouds keep moving while a screen loads: loading now leaves part of the processor to them.",
+      "A calculation that froze the first picture of the map for a moment now runs later.",
+      "Far less work is needed before the ground can be drawn, so planned flights open sooner."
+    ]
   }
 ]
