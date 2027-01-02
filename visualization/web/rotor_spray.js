@@ -73,8 +73,9 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   float ppm=czm_viewport.w*czm_projection[1][1]/(2.*cp.w);
   float scale=clamp(czm_viewport.w/850.,.78,2.4);
   float wetRadius=(.002+.003*size)*mix(1.,1.05+size*.64,flake);
-  float r=clamp(ppm*wetRadius+.96*scale,1.,3.6*scale);
-  float span=r+min(mix(.007,.003,flake)*length(dir),mix(7.,2.6,flake)*scale);
+  // Water off the pavement flies in drops as fine as those that fall.
+  float r=clamp(ppm*wetRadius*mix(.5,1.,flake)+mix(.56,.96,flake)*scale,mix(.66,1.,flake),mix(1.9,3.6,flake)*scale);
+  float span=r+min(mix(.006,.003,flake)*length(dir),mix(6.,2.6,flake)*scale);
   if(haze>.5){
     r=min(52.*scale,ppm*(.21+.31*age+.18*size+flake*.09));
     span=r*(1.1+.49*size+flake*(.24+.58*age));
@@ -83,7 +84,7 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   cp.xy+=px*cp.w*2./czm_viewport.zw;
   gl_Position=cp;
   v_beam=precipitationBeam(pos);
-  float weight=mix(.49+size*.22,.064+.018*flake,haze);
+  float weight=mix(mix(.34+size*.16,.49+size*.22,flake),.064+.018*flake,haze);
   // Unlit powder scatters very little at night. Keep light in the beam.
   weight*=mix(mix(.53,.275,haze),1.,max(v_beam,u_particleLight.y));
   v_drop=vec4(weatherCorner,visibility*weight,flake);

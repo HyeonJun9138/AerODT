@@ -100,8 +100,8 @@ void main(){
       vec2 trail=ahead.xy-eye.xy/min(eye.z,-.1)*ahead.z;
       rise=dot(trail,trail)>.0001?normalize(trail):rise;
       float metre=czm_viewport.w*czm_projection[1][1]*.5/max(clip.w,.1);
-      float pixels=max(.01,(.007+.01*seed.y*seed.y)*mix(1.,1.45,max(snow,water*.6))*min(1.,.4+.6*size)*metre);
-      float fine=max(pixels,.95);
+      float pixels=max(.01,(.007+.01*seed.y*seed.y)*mix(1.,1.45,snow)*min(1.,.4+.6*size)*metre);
+      float fine=max(pixels,mix(.95,.74,water));
       // A handful of them in one quad: a cell of it is a third of its width.
       radii=size*(.24+.62*spread)*vec2(1.,1.25);
       speck=vec2(min(.3,fine*1.5/(radii.x*metre)),1.+(1.-age)*power*mix(2.6,.8,snow));

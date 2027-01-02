@@ -12,7 +12,7 @@
 // lines are drawn solid and far names are faded out before the haze reaches them.
 import {EARTH_RADIUS_M,extinctionFrom,lookParameters,terrainFog} from './scene_look.js';
 import {updateAircraftLight} from './kp2_optics.js';
-import {PrecipitationVolume} from './precipitation_volume.js';
+import {PrecipitationVolume,RAIN_FALL,SNOW_FALL} from './precipitation_volume.js';
 import {StormLight,LIGHTNING_GLSL} from './storm_light.js';
 import {AIR_BANKS_GLSL} from './air_banks_shader.js';
 import {DISSOLVE_S,dissolve,fogOf,FOG_IN_BANKS} from './weather_change.js';
@@ -580,7 +580,7 @@ export class SceneAtmosphere {
     const v=this.values,set3=(target,[x,y,z])=>{target.x=x;target.y=y;target.z=z;};
     v.weather.z=p.precipitation.rain;v.weather.w=p.precipitation.snow;
     const {rain,snow}=p.precipitation;
-    const fall=6.5-4.7*snow/Math.max(.001,rain+snow);
+    const fall=RAIN_FALL-(RAIN_FALL-1.44*SNOW_FALL)*snow/Math.max(.001,rain+snow);
     v.lean.x=p.precipitation.wind[0]/fall;v.lean.y=p.precipitation.wind[1]/fall;v.lean.z=fogOf(p);
     v.haze.x=p.haze.extinction*(1-FOG_IN_BANKS*v.lean.z);v.haze.y=p.haze.scaleHeight;v.haze.z=p.haze.strength;
     v.cloud.x=p.cloud.coverage;v.cloud.y=p.cloud.base;v.cloud.z=p.cloud.thickness;v.cloud.w=p.cloud.opacity;

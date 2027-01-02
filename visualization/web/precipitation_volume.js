@@ -17,6 +17,21 @@ const clip=(a,b,x)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const t=clip(0,1,(x-a)/(b-a));return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 
+// How fast an average drop and an average flake fall, in quarters of a metre per second (the clock wraps on those).
+export const RAIN_FALL=8,SNOW_FALL=1.25;
+// What the falling shows of the eye's own way. Left as it is, rain stands still in the picture of an aircraft that sinks
+// as fast as it falls and runs upwards in a faster one, and in cruise it comes level out of one point ahead. Seen
+// through a lens that travels with the aircraft both look like a fault. So the boxes are carried along with the eye by all
+// but a part of its way: slow moves count almost whole, fast ones come up against a limit, and it always falls.
+const ACROSS=11,CLIMB=10,SINK=.4;              // limits: m/s over the ground, m/s up, share of the fall down
+const limited=(speed,most)=>speed/(1+Math.abs(speed)/most);
+export function feltMotion(motion,felt={x:0,y:0,z:0,w:0}){
+  const k=1/(1+Math.hypot(motion.x,motion.y)/ACROSS),{z}=motion;
+  felt.x=motion.x*k;felt.y=motion.y*k;
+  felt.z=limited(z,z>0?CLIMB:SINK*RAIN_FALL);felt.w=limited(z,z>0?CLIMB*.3:SINK*SNOW_FALL);
+  return felt;
+}
+
 // Four numbers a drop: where it is in its box, and what tells it from its neighbours. The whole part of
 // the second says which box; quads seeded above one in the first belong to the rotor's spray.
 const SHARE=[.12,.44];                          // near, middle; the rest is far
@@ -54,9 +69,9 @@ uniform vec3 u_localNorth;
 uniform vec4 u_particleOrigin;
 uniform vec4 u_particleFlow;
 uniform vec4 u_particleLight;
-uniform vec4 u_particleEye;
+uniform vec4 u_particleEye;  // what the falling shows of the eye's own speed: east, north, up for rain, up for snow
 out vec4 v_drop;   // across, along, opacity, 1 for snow
-out vec4 v_shape;  // spray: aspect, size, range, mist. Rain: spacing, seed, softness, 2 + columns. Snow: rotation, aspect, 3.
+out vec4 v_shape;  // spray: aspect, size, range, mist. Rain: spacing, seed, softness, 2 + columns + 32 rows. Snow: rotation, aspect, 3.
 out vec3 v_run;    // rain: half quad, half trail and scatter (px). Snow: relative trail, detail, shape seed.
 out float v_beam;
 out float v_depth; // metres in front of the lens
@@ -132,7 +147,7 @@ void main(){
   float d=length(pos);
   // Each box hands over to the next. Nothing is drawn nearer than the cockpit's glass and frames.
   float edge=1.-smoothstep(.76,.98,max(face.x,max(face.y,face.z)));
-  edge*=layer<.5?smoothstep(1.65,3.1,d)*(1.-smoothstep(6.4,9.6,d)):
+  edge*=layer<.5?smoothstep(mix(2.4,1.65,flake),mix(4.4,3.1,flake),d)*(1.-smoothstep(6.4,9.6,d)):
        (layer<1.5?smoothstep(6.,10.,d)*(1.-smoothstep(22.,30.,d)):smoothstep(19.,31.,d)*(1.-smoothstep(68.,92.,d)));
   float alpha=activeAmount*edge*sqrt(amount)*u_particleLight.x;
   if(alpha<.003)return;
@@ -140,19 +155,21 @@ void main(){
   if(clipPos.w<.08||any(greaterThan(abs(clipPos.xy),vec2(clipPos.w*1.08))))return;
   v_beam=precipitationBeam(pos);
   v_above=smoothstep(-.03,.16,pos.z/d);
-  vec3 speed=vec3(u_particleFlow.xy,-mix(6.5,1.2,flake)-rateOffset)+flutter-u_particleEye.xyz;
+  vec3 speed=vec3(u_particleFlow.xy,-mix(${RAIN_FALL}.,${SNOW_FALL},flake)-rateOffset)+flutter-vec3(u_particleEye.xy,mix(u_particleEye.z,u_particleEye.w,flake));
   vec4 shift=czm_projection*vec4(localToEye*speed,0.);
   vec2 flow=(clipPos.w*shift.xy-shift.w*clipPos.xy)*czm_viewport.zw/(2.*clipPos.w*clipPos.w);
   float pace=length(flow),flying=length(u_particleEye.xyz);
   vec2 along=pace>.01?flow/pace:vec2(0.,1.);
   float pixelsPerMeter=czm_viewport.w*czm_projection[1][1]/(2.*clipPos.w);
   float pixelScale=clamp(czm_viewport.w/850.,.78,2.4);
+  // A phone held upright is tall and not wide: a drop measured by its height alone would be a dash there.
+  pixelScale=mix(min(pixelScale,max(.78,czm_viewport.z*1.3/850.)),pixelScale,flake);
   // A shutter of a film camera for rain; a shorter one for snow, which else draws a tunnel in flight.
-  float exposure=mix(.0205,.0045,flake)/(1.+mix(.012,.02,flake)*flying);
+  float exposure=mix(.0165,.0045,flake)/(1.+mix(.012,.02,flake)*flying);
   float trail=pace*exposure*(.62+.6*seed.x);
   // Beyond ten metres the eye reads the direction rather than the length.
-  trail=max(trail,mix(mix(0.,6.5,smoothstep(5.,14.,d)),0.,flake)*(.6+.8*seed.x)*pixelScale);
-  trail=min(trail,mix(64.,8.,flake)*pixelScale);
+  trail=max(trail,mix(mix(0.,5.6,smoothstep(5.,14.,d)),0.,flake)*(.6+.8*seed.x)*pixelScale);
+  trail=min(trail,mix(44.,8.,flake)*pixelScale);
   vec2 acrossFlow=vec2(-along.y,along.x);
   if(flake>.5){
     // Give each flake its own world position. Several points on one
@@ -182,29 +199,29 @@ void main(){
     v_run=vec3(streak/radius,detail,grain);
     return;
   }
-  // Rain keeps long streaks and can share one quad across distant drops.
-  float broad=(.0010+.0022*size*size)*(1.+.45*heavy)*pixelsPerMeter;
-  float soft=max(.5*broad,.92*pixelScale)+max(0.,2.1/d-.42)*pixelScale;
-  trail*=1.+.45*heavy;
-  float columns=layer<.5?1.:(layer<1.5?2.:5.);
-  float column=layer<.5?2.*soft:clamp((layer<1.5?.17:.36)*pixelsPerMeter,2.8*soft,(layer<1.5?11.:12.5)*pixelScale);
+  // A drop is a millimetre or two across: never more than a hair in the picture, and there are very many of them.
+  // So a quad further off is a little window of drops in columns and rows, each with a place of its own in its cell.
+  float broad=(.0008+.0013*size*size)*(1.+.1*heavy)*pixelsPerMeter;
+  float soft=max(max(.5*broad,.6*pixelScale),.66)+max(0.,1.5/d-.34)*pixelScale;
+  trail*=1.+.15*heavy;
+  float columns=layer<.5?1.:(layer<1.5?2.:8.),rows=layer<.5?1.:(layer<1.5?2.:3.);
+  float column=layer<.5?2.*soft:clamp((layer<1.5?.24:.27)*pixelsPerMeter,3.2*soft,(layer<1.5?15.:8.5)*pixelScale);
   float halfWidth=.5*column*columns;
-  // Bound unused alpha around distant drops. The shorter randomized offset
-  // still breaks up straight rows without paying for a broad empty quad.
-  float room=layer<.5?0.:column*columns*.83;
-  float halfLength=.5*trail+soft+.5*room;
+  // How far a drop may stand from the middle of its cell, so that no rows are seen.
+  float room=layer<.5?0.:(layer<1.5?22.:14.)*pixelScale;
+  float halfLength=.5*rows*(trail+2.*soft+room);
   vec2 px=acrossFlow*weatherCorner.x*halfWidth+along*weatherCorner.y*halfLength;
   clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
   gl_Position=clipPos;
   v_depth=clipPos.w;
   // Light spread over a long streak or a wide soft disc is thinner. Few are bright, most are faint.
   float glint=.88+.12*sin(phase*17.+clock*1.5);
-  float weight=mix(.46,.27,smoothstep(3.,60.,d));
-  weight*=(.42+.58*seed.x*seed.x+.34*size)*glint*(1.+.85*heavy);
+  float weight=mix(.40,.25,smoothstep(3.,60.,d));
+  weight*=(.5+.4*seed.x*seed.x+.3*size)*glint*(1.-.16*heavy);
   weight*=inversesqrt(1.+.030*trail/pixelScale);
   weight*=1.-.35*smoothstep(12.,60.,flying)*(1.-smoothstep(5.,16.,d));
   v_drop.z=alpha*min(weight,.92);
-  v_shape=vec4(column,seed.z,soft,2.+columns);
+  v_shape=vec4(column,seed.z,soft,2.+columns+32.*rows);
   v_run=vec3(halfLength,.5*trail,room);
 }`;
 
@@ -267,15 +284,16 @@ void main(){
     }
     a=v_drop.z*density;
   }else{
-    float n=v_shape.w-2.,x=(v_drop.x*.5+.5)*n,column=min(floor(x),n-1.);
-    vec2 chance=n>1.5?fract(vec2(column*.618+v_shape.y*47.31,column*.377+v_shape.y*91.7)):vec2(.5);
-    float y=v_drop.y*v_run.x-(chance.y-.5)*v_run.z;
-    vec2 q=vec2((x-column-mix(.22,.78,chance.x))*v_shape.x,max(0.,abs(y)-v_run.y))/v_shape.z;
+    float code=floor(v_shape.w-1.5);
+    vec2 cells=vec2(mod(code,32.),floor(code/32.)),at=(v_drop.xy*.5+.5)*cells,cell=min(floor(at),cells-1.);
+    vec2 chance=cells.x>1.5?fract(vec2(dot(cell,vec2(.618,.377))+v_shape.y*47.31,dot(cell,vec2(.377,.731))+v_shape.y*91.7)):vec2(.5);
+    float y=(at.y-cell.y-.5)*2.*v_run.x/cells.y-(chance.y-.5)*v_run.z;
+    float own=fract(chance.x*7.+chance.y*3.),reach=v_run.y*(cells.x>1.5?.5+.5*fract(own*5.3+chance.y):1.);
+    vec2 q=vec2((at.x-cell.x-mix(.14,.86,chance.x))*v_shape.x,max(0.,abs(y)-reach))/v_shape.z;
     float core=1.-smoothstep(0.,1.,dot(q,q));
-    float taper=.46+.54*smoothstep(-1.,.55,y/(v_run.y+v_shape.z));
-    float own=fract(chance.x*7.+chance.y*3.);
-    float head=1.-smoothstep(0.,1.,abs(y-v_run.y)/v_shape.z);
-    a=v_drop.z*core*taper*(n>1.5?.27+.97*own*own:.91)*(.84+.55*head);
+    // Clear water on its way: no head and no tail, it only thins out towards both ends.
+    float along=clamp(y/(reach+v_shape.z),-1.,1.);
+    a=v_drop.z*core*(1.-.72*along*along)*(cells.x>1.5?.3+.9*own*own:.91);
   }
   a*=1.+v_beam*.8;
   // Most of a quad is empty: what stands behind it is only asked where there is a drop.
@@ -323,6 +341,8 @@ export class PrecipitationVolume {
   constructor(C,scene,count=15360){
     this.C=C;this.scene=scene;this.count=count;
     this.primitive=null;this.lastTime=null;
+    // The eye's own speed (m/s), and how far the boxes have come along with it (m; fourth: those of the snow, upwards).
+    this.motion={x:0,y:0,z:0};this.carried={x:0,y:0,z:0,w:0};
     this.spray=new RotorSpray(C);
   }
   follow(rig,decks,lamps){
@@ -406,13 +426,18 @@ export class PrecipitationVolume {
   update(p,v,height,visible){
     if(!this.place(p,v,height,visible)){this.lastTime=null;return;}
     const t=v.view.z,x=v.view.x,y=v.view.y;
-    const motion=this.uniforms.u_particleEye;
-    const dt=this.lastTime==null?0:t-this.lastTime;
+    const {motion,carried}=this,felt=this.uniforms.u_particleEye;
+    const fresh=this.lastTime==null,dt=fresh?0:t-this.lastTime;
     const dx=x-this.lastX,dy=y-this.lastY,dz=height-this.lastZ;
-    if(dt>.0001&&dt<.25&&Math.hypot(dx,dy,dz)<dt*115){
-      const f=1-Math.exp(-dt*14);
-      motion.x+=f*(dx/dt-motion.x);motion.y+=f*(dy/dt-motion.y);motion.z+=f*(dz/dt-motion.z);
-    }else motion.x=motion.y=motion.z=0;
+    if(dt>.0001&&dt<.25){
+      // A jump to another view, or a flight on fast forward, is no speed: the falling stays as it stands before the lens.
+      const f=1-Math.exp(-dt*9),flown=(1-smooth(90,180,Math.hypot(dx,dy,dz)/dt))/dt;
+      motion.x+=f*(dx*flown-motion.x);motion.y+=f*(dy*flown-motion.y);motion.z+=f*(dz*flown-motion.z);
+      feltMotion(motion,felt);
+      // The rest of the way the boxes come along, so that the drops move as their streaks say.
+      carried.x+=dx-felt.x*dt;carried.y+=dy-felt.y*dt;carried.z+=dz-felt.z*dt;carried.w+=dz-felt.w*dt;
+      this.stand(x,y,height,t,v.weather);
+    }else if(dt||fresh){motion.x=motion.y=motion.z=0;feltMotion(motion,felt);}
     this.lastX=x;this.lastY=y;this.lastZ=height;this.lastTime=t;
   }
   // The volume round the scene's eye as it stands, without learning how
@@ -440,15 +465,18 @@ export class PrecipitationVolume {
     this.primitive.instances=this.spray.rotors.x?this.count+Math.floor(this.count*1008/15360):fallingCount(this.count,rain,snow);
     // x/y are in whole metres in JS doubles until the final modulo. The
     // boxes are 108, 36 and 12 m across, so each wraps exactly.
-    const origin=u.u_particleOrigin;
-    origin.x=wrap(x+v.weather.x);origin.y=wrap(y+v.weather.y);
-    origin.z=wrap(height+t*6.5);origin.w=wrap(height+t*1.2);
+    this.stand(x,y,height,t,v.weather);
     const flow=u.u_particleFlow;
     flow.x=wind[0];flow.y=wind[1];flow.z=rain;flow.w=snow;
     const light=u.u_particleLight;
     light.x=fade;light.y=p.tones.daylight;light.z=t%PRECIPITATION_WRAP;light.w=t%(8*Math.PI);
     dropLight(p,height,u.u_dropLight,u.u_flakeLight);
     return true;
+  }
+  stand(x,y,height,t,drift){
+    const origin=this.uniforms.u_particleOrigin,{carried}=this;
+    origin.x=wrap(x-carried.x+drift.x);origin.y=wrap(y-carried.y+drift.y);
+    origin.z=wrap(height-carried.z+t*RAIN_FALL);origin.w=wrap(height-carried.w+t*SNOW_FALL);
   }
   destroy(){
     this.follow(null,null);

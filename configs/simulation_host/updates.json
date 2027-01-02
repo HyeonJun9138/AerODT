@@ -1528,5 +1528,15 @@
       "The loading screens no longer stutter: the aircraft and the line move evenly while the map and the city are prepared behind them.",
       "Pages that open inside the program, such as vertiports, routes, coverage, timetables and the day's results, load with the same scene."
     ]
+  },
+  {
+    "ko": [
+      "빗줄기를 더 가늘고 짧게, 대신 훨씬 촘촘하게 바꿨습니다. 로터가 튀기는 물방울도 같은 크기로 맞췄습니다.",
+      "기체가 빠르게 하강해도 비와 눈이 항상 아래로 떨어집니다. 상승과 순항 중에도 방향이 급하게 바뀌지 않습니다."
+    ],
+    "en": [
+      "Rain is now drawn in finer, shorter and far more streaks, and the water thrown up by the rotors matches it",
+      "Rain and snow always fall downwards, even in a fast descent, and no longer swing about as the aircraft climbs or cruises"
+    ]
   }
 ]

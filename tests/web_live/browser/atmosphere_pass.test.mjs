@@ -508,7 +508,7 @@ test('the falling drops are bounded and always the same, and are hidden by what 
   assert.match(RAIN_FRAGMENT,/textureLod\(u_sceneDepth,/);
   assert.match(RAIN_FRAGMENT,/a\*=clamp\(openBehind\(\)\*through\*4\.,0\.,1\.\);\s*if\(a<\.005\)discard;/);
   // Nothing falls nearer than the glass and frames of a cockpit.
-  assert.match(RAIN_VERTEX,/smoothstep\(1\.65,/);
+  assert.match(RAIN_VERTEX,/smoothstep\(mix\(2\.4,1\.65,flake\),/);
 });
 
 test('rain reflections and snow cover run in one depth pass and never cover the nearby cockpit',()=>{
@@ -568,7 +568,7 @@ test('rain and snow vary in fall speed without frame-by-frame mesh rewrites',asy
  const {RAIN_VERTEX}=await import('../../../visualization/web/precipitation_volume.js');
  assert.match(RAIN_VERTEX,/pos\.z-=rateOffset/);
  assert.match(RAIN_VERTEX,/speed=vec3\(.*rateOffset/);
- assert.match(RAIN_VERTEX,/speed=vec3\(.*\+flutter-u_particleEye/);
+ assert.match(RAIN_VERTEX,/speed=vec3\(.*\+flutter-vec3\(u_particleEye\.xy,mix\(u_particleEye\.z,u_particleEye\.w,flake\)\)/);
  // Rotor spray has a separate flake branch before main. Invisible falling
  // particles must still exit before the flutter and spin in main.
  const falling=RAIN_VERTEX.slice(RAIN_VERTEX.indexOf('void main()'));
@@ -1065,7 +1065,7 @@ test('a second eye on the same scene is placed without a frame going by, and the
 });
 
 test('rain placed round a second eye keeps the speed the first eye measured',async()=>{
- const {PrecipitationVolume}=await import('../../../visualization/web/precipitation_volume.js');
+ const {PrecipitationVolume,feltMotion}=await import('../../../visualization/web/precipitation_volume.js');
  class V{constructor(x=0,y=0,z=0,w=0){Object.assign(this,{x,y,z,w});}
    static clone(v,r=new V()){r.x=v.x;r.y=v.y;r.z=v.z;return r;}}
  const C={Cartesian3:V,Cartesian4:V};
@@ -1076,8 +1076,10 @@ test('rain placed round a second eye keeps the speed the first eye measured',asy
  // The operator's eye flies east at 40 m/s, a frame every tenth of a second.
  const fly=k=>{v.view.x=4*k;v.view.z=10+.1*k;camera.positionWC=new V(100+4*k,0,0);rain.update(p,v,300,true);};
  for(let k=0;k<12;k++)fly(k);
- const motion=rain.uniforms.u_particleEye,flown=motion.x;
+ const motion=rain.motion,felt=rain.uniforms.u_particleEye,flown=motion.x;
  assert.ok(flown>39&&flown<=40,`the streaks lean with the flight (${flown})`);
+ assert.equal(felt.x,feltMotion(motion).x);
+ const leaning=felt.x;
  // The lens, 25 m ahead and 18 m up, in the same frame: placed, not flown to.
  const seat={x:v.view.x,eye:camera.positionWC},origin=rain.uniforms.u_particleOrigin;
  const own={x:origin.x,z:origin.z},turn=(to,from)=>(((to-from)%216)+216)%216;
@@ -1086,17 +1088,81 @@ test('rain placed round a second eye keeps the speed the first eye measured',asy
  assert.equal(added.length,1);
  assert.ok(Math.abs(turn(origin.x,own.x)-25)<1e-9,'the volume stands round the lens');
  assert.ok(Math.abs(turn(origin.z,own.z)-18)<1e-9);
- assert.equal(motion.x,flown);
+ assert.equal(motion.x,flown);assert.equal(felt.x,leaning);
  v.view.x=seat.x;camera.positionWC=seat.eye;
  rain.place(p,v,300,true);
  assert.equal(origin.x,own.x,'and round the operator again');
  fly(12);
  assert.ok(Math.abs(motion.x-40)<1,'the jump between the two eyes was never taken for speed');
- // An update from the lens would have been: the next frame starts from rest.
- v.view.x=seat.x+29;camera.positionWC=new V(seat.eye.x+29,0,18);rain.update(p,v,318,true);
- assert.equal(motion.x,0);
+ // A change of view is no flight either: 400 m in one frame slows what is felt, and never turns it round.
+ const before=motion.x;v.view.x+=400;v.view.z+=.1;camera.positionWC=new V(seat.eye.x+400,0,18);rain.update(p,v,318,true);
+ assert.ok(motion.x<before&&motion.x>=0&&motion.z===0);
  // No rain, or an eye above the cloud: nothing to draw, and place says so.
  assert.equal(rain.place({...p,precipitation:{rain:0,snow:0,wind:[0,0]}},v,300,true),false);
  assert.equal(added[0].show,false);
  assert.equal(rain.place(p,v,300,false),false);
+});
+
+test('rain and snow fall in the picture however fast the aircraft climbs, sinks or flies',async()=>{
+ const {feltMotion,RAIN_FALL,SNOW_FALL,RAIN_VERTEX}=await import('../../../visualization/web/precipitation_volume.js');
+ const spread=RAIN_VERTEX.match(/rateOffset=\.25\*floor\(\.5\+\(size-\.5\)\*mix\((\d+)\.,(\d+)\.,flake\)\)/);
+ const [rainSpread,snowSpread]=[1,2].map(k=>.125*Number(spread[k]));
+ for(const sink of [0,.5,2,6,13,20,45]){
+  const felt=feltMotion({x:0,y:0,z:-sink});
+  assert.ok(RAIN_FALL-rainSpread+felt.z>2.5,`the slowest drop still falls at ${sink} m/s down`);
+  assert.ok(SNOW_FALL-snowSpread+felt.w>.2,`and the slowest flake (${felt.w})`);
+  const up=feltMotion({x:0,y:0,z:sink});
+  assert.ok(up.z>=0&&up.z<10&&up.w>=0&&up.w<3.01);
+ }
+ // Cruise leans the rain, and does not lay it level.
+ const cruise=feltMotion({x:36,y:48,z:0});
+ assert.ok(Math.hypot(cruise.x,cruise.y)<11);
+ assert.ok(Math.abs(cruise.x/cruise.y-.75)<1e-12,'the way it leans is the way it flies');
+ assert.ok(Math.atan2(Math.hypot(cruise.x,cruise.y),RAIN_FALL)*180/Math.PI<55);
+ // A slow move is felt almost whole, and more speed is never felt as less.
+ const slow=feltMotion({x:.3,y:0,z:-.1});
+ assert.ok(slow.x>.28&&slow.z<-.09);
+ let last=0;
+ for(let v=1;v<80;v++){const {z}=feltMotion({x:0,y:0,z:-v});assert.ok(z<last);last=z;}
+});
+
+test('the drops move past the lens the way their streaks point',async()=>{
+ const {PrecipitationVolume,RAIN_FALL,SNOW_FALL}=await import('../../../visualization/web/precipitation_volume.js');
+ class V{constructor(x=0,y=0,z=0,w=0){Object.assign(this,{x,y,z,w});}
+   static clone(v,r=new V()){r.x=v.x;r.y=v.y;r.z=v.z;return r;}}
+ const camera={positionWC:new V(100,0,0)};
+ const rain=new PrecipitationVolume({Cartesian3:V,Cartesian4:V},{camera,primitives:{add:p=>p,remove(){}}},64);
+ const p={precipitation:{rain:.64,snow:0,wind:[0,0]},cloud:{base:930},tones:{daylight:0}};
+ const v={view:{x:0,y:0,z:10},weather:{x:0,y:0},east:new V(1,0,0),north:new V(0,1,0)};
+ rain.update(p,v,400,true);
+ const {u_particleOrigin:origin,u_particleEye:felt}=rain.uniforms,step=(to,from)=>((to-from+324)%216+216)%216-108;
+ const dt=1/30;let height=400;
+ for(let k=0;k<120;k++){
+  // Out over the river at 30 m/s and down at 16 m/s; halfway the aircraft pulls up into a climb of 20 m/s.
+  const was={...origin};
+  v.view.x+=30*dt;v.view.z+=dt;height+=(k<60?-16:20)*dt;
+  rain.update(p,v,height,true);
+  // The origin is how far the drops have gone against the eye.
+  assert.ok(Math.abs(step(origin.x,was.x)-felt.x*dt)<1e-6);
+  assert.ok(Math.abs(step(origin.z,was.z)-(felt.z+RAIN_FALL)*dt)<1e-6);
+  assert.ok(Math.abs(step(origin.w,was.w)-(felt.w+SNOW_FALL)*dt)<1e-6);
+  assert.ok(step(origin.z,was.z)>0&&step(origin.w,was.w)>0,'down the picture in every frame');
+ }
+ // A held clock leaves the drops where they are in the air, and the view may still go round them.
+ const held={...origin};v.view.x+=3;rain.update(p,v,height,true);
+ assert.ok(Math.abs(step(origin.x,held.x)-3)<1e-6);assert.equal(origin.z,held.z);
+});
+
+test('a drop is a hair across in the picture, and a quad further off holds many of them',async()=>{
+ const {RAIN_VERTEX,RAIN_FRAGMENT}=await import('../../../visualization/web/precipitation_volume.js');
+ const width=RAIN_VERTEX.match(/float broad=\((\.\d+)\+(\.\d+)\*size\*size\)/);
+ assert.ok(Number(width[1])+Number(width[2])<=.0022,'two millimetres at the most');
+ assert.match(RAIN_VERTEX,/columns=layer<\.5\?1\.:\(layer<1\.5\?2\.:8\.\),rows=layer<\.5\?1\.:\(layer<1\.5\?2\.:3\.\)/);
+ // The fragment stage takes the columns and rows out of one number.
+ assert.match(RAIN_VERTEX,/2\.\+columns\+32\.\*rows/);
+ assert.match(RAIN_FRAGMENT,/code=floor\(v_shape\.w-1\.5\)/);
+ for(const [columns,rows] of [[1,1],[2,2],[8,3]]){
+  const code=Math.floor(2+columns+32*rows-1.5);
+  assert.deepEqual([code%32,Math.floor(code/32)],[columns,rows]);
+ }
 });

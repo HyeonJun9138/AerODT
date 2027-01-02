@@ -2,7 +2,7 @@
 // leave on the city, and the way one weather goes over into the next.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PrecipitationVolume,precipitationSeeds,fallingCount,dropLight,RAIN_VERTEX,RAIN_FRAGMENT} from '../../../visualization/web/precipitation_volume.js';
+import {SNOW_FALL,PrecipitationVolume,precipitationSeeds,fallingCount,dropLight,RAIN_VERTEX,RAIN_FRAGMENT} from '../../../visualization/web/precipitation_volume.js';
 import {StormLight} from '../../../visualization/web/storm_light.js';
 import {mixLooks,dissolve,fogOf,DISSOLVE_S} from '../../../visualization/web/weather_change.js';
 import {AIR_BANKS_GLSL} from '../../../visualization/web/air_banks_shader.js';
@@ -258,7 +258,7 @@ test('snow keeps an independent footprint per seed and a single draw across a wi
   assert.equal(storm.clock,light.clock,'no rotation while the clock is paused');
   v.view.z+=.1;v.weather.x+=.5;
   const next=draw(15,[-5,0]);
-  assert.ok(Math.abs(next.origin.w-storm.origin.w-.12)<1e-6);
+  assert.ok(Math.abs(next.origin.w-storm.origin.w-.1*SNOW_FALL)<1e-6);
   assert.ok(Math.abs(next.origin.x-storm.origin.x-.5)<1e-6);
   assert.ok(next.clock>storm.clock);
   assert.deepEqual(made,['array','program']);
