@@ -57,7 +57,7 @@ test('an arrival reports that it is working before modules load, without inventi
   }
   const css=read('loading.css');
   for(const target of ['#loading-progress','.domain-arrival__progress']){
-    assert.ok(css.split('}').some(rule=>rule.includes(target)&&rule.includes('adt-loader-sweep')));
+    assert.ok(css.split('}').some(rule=>rule.includes(target)&&rule.includes('loading-sweep')));
     assert.ok(css.split('}').some(rule=>rule.includes(target)&&rule.includes('adt-loader-breathe')));
   }
 });

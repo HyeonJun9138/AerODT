@@ -370,7 +370,7 @@ test('programs of the ground come a few at a time where something stands in for 
   const queue=({compiler,gl,grounds})=>{for(const s of grounds)compiler.warm(gl,s,1);};
   assert.deepEqual([0,2,4,8,16,32].map(processors=>started(processors,queue)),[2,1,1,1,2,3]);
   assert.equal(started(16,({compiler,gl,grounds})=>{for(const s of grounds)compiler.prepare(gl,s,1);}),12,'a hole is not left open');
-  assert.equal(started(16,({compiler,gl,grounds})=>{for(const s of grounds)compiler.warm(gl,s,1,0,true);}),12,'behind a loading screen nobody waits');
+  assert.equal(started(16,({compiler,gl,grounds})=>{for(const s of grounds)compiler.warm(gl,s,1,0,true);}),12,'a browser whose driver is not Direct3D 11 has nothing to share out behind a loading screen');
   started(32,({compiler,gl,grounds,count})=>{
     queue({compiler,gl,grounds});
     gl.done.add(gl.calls.find(call=>call[0]==='link')[1]);
@@ -394,6 +394,22 @@ test('on Direct3D 11 no more than a quarter of the processors link materials: th
   assert.deepEqual([2,4,8,12,16,32].map(processors=>started(card,processors)),[2,2,2,3,4,7]);
   assert.equal(started(card,0),7,'a browser that does not say how many');
   assert.equal(started('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)',4),7,'other drivers keep what they had');
+});
+
+test('behind a loading screen more of them link at once, but never so many that the loading screen itself stands still',()=>{
+  const started=(renderer,processors,start='#define LIGHTING_PBR\n'+'x'.repeat(30000))=>{
+    const {C}=cesium(),gl=glWith(),known=gl.getExtension;
+    gl.getExtension=name=>name==='WEBGL_debug_renderer_info'?{UNMASKED_RENDERER_WEBGL:9}:known(name);
+    gl.getParameter=()=>renderer;
+    const compiler=compileShadersInParallel(C,{processors});
+    for(let i=0;i<32;i++)compiler.warm(gl,{...shaderProgram(),_fragmentShaderText:start+i},1,0,true);
+    compiler.release();
+    return gl.calls.filter(call=>call[0]==='link').length;
+  };
+  const card='ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  assert.deepEqual([2,4,8,12,16,32].map(processors=>started(card,processors)),[2,2,4,6,7,7]);
+  assert.deepEqual([2,4,8,16].map(processors=>started(card,processors,'vec4 aerodtGround(vec4 photo) {}')),[2,2,3,6],'the ground too');
+  assert.equal(started(card,0),7);assert.equal(started('ANGLE (Apple, ANGLE Metal Renderer: Apple GPU)',4),7);
 });
 
 test('a scene with an uninitialized Direct3D 11 MRT uses the two native OIT passes and retains single target outputs',async()=>{

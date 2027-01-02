@@ -164,6 +164,7 @@ import {CameraRenderBudget,cockpitBudgetPose,scenarioAnimationBudget} from './re
 import {performanceProfile,layerBudgets,PRESET_CHOICE,HANDHELD_FRAME} from './performance_profile.js';
 import {DETAIL,HAND_DETAIL,detailFor} from './detail_grades.js';
 import {FRAME_RATE,paceWidget} from './frame_pace.js';
+import {spareCovered} from './covered_pictures.js';
 import {linkSkyBeside} from './sky_program.js';
 import {WHOLE_AIR,WATCH_VIEW,airIsWhole,dissolve,focusView,keepStill,viewGain} from './held_picture.js';
 import {DisplayResolution,LOADING_TILES} from './display_resolution.js';
@@ -325,6 +326,8 @@ export class LiveGlobe {
     // a coin toss between 33 and 50 ms.
     v.targetFrameRate=undefined;
     paceWidget(v);
+    // Behind a loading screen only some pictures are drawn in full: the screen in front keeps moving evenly.
+    spareCovered(v.scene,()=>this.covers>0&&!(this.covers===1&&this.heldPicture?.covers)&&this.displayResolution?.result?.status!=='sampling');
     v.resolutionScale=1;
     this.displayResolution=new DisplayResolution(v);
     // What a picture costs the graphics card, for the two that decide how many pixels it gets. A handheld page is
@@ -879,7 +882,7 @@ export class LiveGlobe {
       };
     }}).finally(()=>{if(!inView)this.coverMap(-1);});
   }
-  // Mostly a cover stands over the map while a view is waited for: nobody sees a long frame, and the cover lifts the sooner
+  // Mostly a cover stands over the map while a view is waited for: nobody sees a long frame of it, and the cover lifts the sooner
   // the more each frame gets done. Counted, because one wait may begin before another has ended.
   coverMap(change,watch=false) {
     this.covers=Math.max(0,(this.covers??0)+change);
@@ -3220,7 +3223,7 @@ export class LiveGlobe {
       paceMs,cpuMs:this.renderBudget?.recentCpuMs,wholeMs:this.renderBudget?.wholeMs,
       lastMs:this.timing.lastMs,arrived:this.renderBudget?.arrived,
       loading,
-      moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder||handover)});
+      moving:moving&&!this.cockpit?.active,scripted:Boolean(this.travelling||this.entryActive||this.opening?.settling||this.transitioning||this.recorder||handover||v.scene.aerodtSparing)});
     // 성능 우선, or a display graded down in 자동 (display_resolution.js `lean`): the decoration is given up with the pixels.
     const efficient=Boolean(this.displayResolution?.lean);
     if((efficient!==(this.leanBudget??false)||(this.displayResolution?.eased||0)!==(this.easedBudget??0))&&this.performanceOptions)

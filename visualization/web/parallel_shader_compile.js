@@ -218,12 +218,22 @@ function materialLinks(gl, processors) {
   if (!(processors > 0) || !direct3D11(gl)) return MAX_MATERIAL_LINKS;
   return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 2));
 }
+// Behind a loading screen there is no stop to be seen in the scene, but there is one in the loading screen: with seven
+// at a time and every program of the ground at once, a computer of eight processors had none left for the threads that show
+// it, and its moving picture stood for up to half a second (2027-01-03). Half of the processors: twice what the open scene
+// takes, and still some for the page.
+function coveredLinks(gl, processors) {
+  if (!(processors > 0) || !direct3D11(gl)) return MAX_MATERIAL_LINKS;
+  return Math.max(2, Math.min(MAX_MATERIAL_LINKS, processors >> 1));
+}
 // The ground needs a program for every number of pictures on a tile, with shadows and without: some twenty in the first
 // minute, each of them seconds of work. Asked for all at once they held every core of the computer, and nothing moved on
 // the screen for up to ten seconds although neither the page nor the graphics card had anything to do. Where something
 // already stands in their place they come a few at a time; a tile with nothing under it does not wait for its turn.
 const MAX_GROUND_LINKS = 3;
 const groundLinks = processors => processors > 0 ? Math.max(1, Math.min(MAX_GROUND_LINKS, processors >> 3)) : 2;
+// Behind a loading screen nothing stands in their place, so more of them may come at once.
+const coveredGrounds = (gl, processors) => processors > 0 && direct3D11(gl) ? Math.max(2, Math.ceil(processors * 3 / 8)) : Infinity;
 // D3D11 can wait for the city's fragment translation on the GPU thread when
 // compile and link arrive together. Even an unrelated KHR query then waits
 // behind it. Submit the two sources first, and link on a later warm pass.
@@ -283,7 +293,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
   };
   // True when Cesium may link now (already linked, background link done, or a
   // program this cannot mirror); false while the background link runs.
-  const ready = (gl, state, shader, consume = true, frame, links = state.links, drawing = true, queued = false) => {
+  const ready = (gl, state, shader, consume = true, frame, links = state.links, drawing = true, grounds = 0) => {
     let entry = state.pending.get(shader);
     if (!entry) {
       const vs = shader._vertexShaderText, fs = shader._fragmentShaderText;
@@ -291,7 +301,7 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       const material=fs.length>26000 && fs.includes('#define LIGHTING_PBR');
       const ground=!material && fs.includes('vec4 aerodtGround(');
       if (material && !availableSlot(state,gl,frame,links,'materials')) return false;
-      if (ground && queued && !availableSlot(state,gl,frame,groundLinks(processors),'grounds')) return false;
+      if (ground && grounds && !availableSlot(state,gl,frame,grounds,'grounds')) return false;
       const vertex = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vertex, vs); gl.compileShader(vertex);
       const fragment = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fragment, fs); gl.compileShader(fragment);
       const program = gl.createProgram();
@@ -380,13 +390,13 @@ export function compileShadersInParallel(C, {now = () => performance.now(), proc
       return last !== undefined && frame - last <= 1;
     },
     // One reflection a frame, or as many as fit into the context's shared time budget.
-    // `covered`: a loading screen stands in front, no stop can be seen. `patient`: something else is shown until then.
+    // `covered`: a loading screen stands in front, which has to go on moving. `patient`: something else is shown until then.
     warm(gl,shader,frame,spendMs=0,covered=spendMs>0,patient=false){
       if(!shader||shader._program)return true;
       const state=stateOf(gl);
       if(!state)return true;
       const again=state.linkedFrame===frame;
-      if(!ready(gl,state,shader,false,frame,covered?MAX_MATERIAL_LINKS:undefined,false,!covered)||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
+      if(!ready(gl,state,shader,false,frame,covered?coveredLinks(gl,processors):undefined,false,covered?coveredGrounds(gl,processors):groundLinks(processors))||again&&!(state.linkedMs<spendMs)||patient&&resting(state.pending.get(shader)))return false;
       const began=now();
       ready(gl,state,shader);
       forgetFirstLook(shader);

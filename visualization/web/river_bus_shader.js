@@ -10,7 +10,7 @@ export const AFLOAT=254/255,MIRRORED=245/255,PLAIN=246/255;
 
 const M={hull:1,glass:2,deck:3,metal:4,solar:5,lamp:6,line:7,beacon:8,coach:9,wood:10};
 export const RIVER_BUS_VERTEX=`
-in vec4 corner;                 // metres ahead, to port and up; along the wall or across the planks
+in vec4 corner;                 // metres ahead, to port and up; along the wall or across the planks (shares of 32767 units)
 in vec4 normal;                 // and the material
 in vec4 look;                   // colour, and which thing it belongs to in the far picture of all (128 more: never left out)
 uniform vec4 u_place[${RIVER_BUS_SLOTS}];   // from the eye, and how much has come in
@@ -31,8 +31,10 @@ void main(){
     if(u_draw.x<0.){slot=mark&15;part=vec2(mark>=128||u_part.z>0.?0.:u_ahead[slot].w,1.);}
     vec4 at=u_place[slot];
     vec3 ahead=u_ahead[slot].xyz,up=u_rise[slot].xyz,left=cross(up,ahead);
-    float material=floor(normal.w*127.+.5),shown=at.w,d,along=corner.w*u_draw.w;
-    vec3 p=corner.xyz*u_draw.w,n=normal.xyz,delta=at.xyz+ahead*p.x+left*p.y+up*p.z,turned=ahead*n.x+left*n.y+up*n.z;
+    float material=floor(normal.w*127.+.5),shown=at.w,d;
+    vec4 spot=floor(corner*32767.+.5)*u_draw.w;
+    float along=spot.w;
+    vec3 p=spot.xyz,n=normal.xyz,delta=at.xyz+ahead*p.x+left*p.y+up*p.z,turned=ahead*n.x+left*n.y+up*n.z;
     v_local=p;v_along=along;v_colour=look.rgb;
     v_eye=-vec3(dot(at.xyz,ahead),dot(at.xyz,left),dot(at.xyz,up));
     if(material==${M.line}.){

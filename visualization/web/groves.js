@@ -715,7 +715,9 @@ export class Groves{
   }
   build(field=this.scene.aerodtShadeField??null){
     const {C}=this,context=this.scene.context;
-    const corners=new Int8Array(PIECE*16),index=new Uint16Array(PIECE*6);
+    // Plain floats: Direct3D has no such whole numbers for a shader that reads floats, and ANGLE would translate each of
+    // the plants' programs again in its first draw, 0.1 s each with the picture standing (2027-01-03).
+    const corners=new Float32Array(PIECE*16),index=new Uint16Array(PIECE*6);
     for(let q=0;q<PIECE;q++){
       [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([x,y],k)=>corners.set([x,y,q,0],16*q+4*k));
       index.set([4*q,4*q+1,4*q+2,4*q,4*q+2,4*q+3],6*q);
@@ -730,7 +732,7 @@ export class Groves{
     const eight=(at,offsetInBytes)=>({index:at,vertexBuffer:this.instances,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT,
       offsetInBytes,strideInBytes:32,instanceDivisor:1});
     this.array=new C.VertexArray({context,indexBuffer:this.quads,attributes:[
-      {index:0,vertexBuffer:this.cornerBuffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.BYTE},eight(1,0),eight(2,16)]});
+      {index:0,vertexBuffer:this.cornerBuffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT},eight(1,0),eight(2,16)]});
     this.uniforms={
       u_plants:()=>this.plants,u_kind:()=>this.kindShape,u_tint:()=>this.tints,u_east:()=>this.east,u_north:()=>this.north,u_up:()=>this.up,
       u_year:()=>this.year,u_reach:()=>this.reach,u_sheet:()=>this.sheet,u_heights:()=>this.heights,u_color:()=>this.color,u_normal:()=>this.normal,u_cells:()=>this.cells,
@@ -962,7 +964,7 @@ export class Groves{
       const eight=(at,offsetInBytes)=>({index:at,vertexBuffer:buffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT,
         offsetInBytes,strideInBytes:32,instanceDivisor:1});
       set={values,buffer,array:new C.VertexArray({context,indexBuffer:this.quads,attributes:[
-        {index:0,vertexBuffer:this.cornerBuffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.BYTE},eight(1,0),eight(2,16)]})};
+        {index:0,vertexBuffer:this.cornerBuffer,componentsPerAttribute:4,componentDatatype:C.ComponentDatatype.FLOAT},eight(1,0),eight(2,16)]})};
       this.crownProgram();
       held.set(key,set);
     }

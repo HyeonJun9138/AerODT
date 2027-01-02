@@ -3,8 +3,8 @@
    (shell/scenes/scene.css), and at its lower left, at the same places in all of them, stand the mark or name of what opens,
    one thin line, one short word of what is on its way, and the two buttons there can be (취소, and 다시 시도 after a
    failure). The line shows work that is done where that is known and only that something moves where it is not; nothing
-   here advances on a timer. A studio page (.studio-shell__loading, shell/studio_shell.js) opens inside the program's own
-   frame and keeps its colours: the same line and word, in the middle of its place. */
+   here advances on a timer. A place inside the page that is still opening (.stage-loading, shell/scenes/stage_loading.js) is
+   the same cover within its own edges. It comes up softly after a moment, so that a page that is there at once shows none of it. */
 :is(#loading,.domain-arrival,#operations-loading){
   --pad:clamp(24px,4.6vw,88px);--track:min(440px,74vw);--foot:60px;
   box-sizing:border-box;background:var(--scene-night);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:left
@@ -13,35 +13,39 @@
   display:grid;grid-template-columns:minmax(0,1fr);align-content:end;justify-items:start;gap:0;overflow:hidden;
   padding:var(--pad) max(var(--pad),env(safe-area-inset-right)) max(calc(var(--pad) - 24px),calc(env(safe-area-inset-bottom) + 18px)) max(var(--pad),env(safe-area-inset-left))
 }
-:is(#loading,.domain-arrival,#operations-loading)>:not(.scene){position:relative;z-index:1}
-.studio-shell__loading{
-  --art:min(34vh,300px,46vw);--track:240px;--under-art:24px;--foot:56px;
-  box-sizing:border-box;background:var(--adt-color-bg);color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:center
+/* Without weight of its own: what stands in the sky (below) leaves the rows of the words. */
+:where(#loading,.domain-arrival,#operations-loading)>:where(:not(.scene)){position:relative;z-index:1}
+.stage-loading{
+  --pad:clamp(20px,3.2vw,56px);--track:min(340px,100%);
+  box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);align-content:end;overflow:hidden;padding:var(--pad);
+  color:var(--adt-color-text-1);font-family:var(--adt-font);text-align:left
 }
-.studio-shell__loading .adt-loader{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:0;padding:var(--adt-space-4)}
+.stage-loading .adt-loader{position:relative;z-index:1;justify-items:start;gap:0;min-height:0;padding:0;text-align:left}
 /* The name, the line, the word: the same three in every one of them. */
 :is(.domain-arrival__name,#operations-loading-title,.loading-flight-name){
   margin:0;font-size:clamp(32px,3.1vw,60px);font-weight:var(--adt-weight-bold);line-height:1.16;letter-spacing:-.022em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
 }
-.studio-shell__loading .adt-loader__label{
-  margin:var(--under-art) 0 0;font-size:var(--adt-text-page);font-weight:var(--adt-weight-semibold);line-height:28px;letter-spacing:-.01em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
+.stage-loading .adt-loader__label{
+  margin:0;font-size:clamp(26px,2.2vw,44px);font-weight:var(--adt-weight-bold);line-height:1.16;letter-spacing:-.022em;color:var(--adt-color-text-1);text-wrap:balance;word-break:keep-all
 }
-:is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.studio-shell__loading .adt-loader__bar){
+:is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar){
   position:relative;display:block;flex:none;box-sizing:border-box;width:var(--track);max-width:74vw;height:3px;margin:20px 0 0;overflow:hidden;border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-pressed)
 }
-:is(#loading-progress,.domain-arrival__progress,.operations-loading-bar)::after{
-  content:"";display:block;width:var(--loading-progress,var(--arrival-progress,0%));height:100%;border-radius:inherit;background:var(--adt-color-accent)
+/* The line is pushed along, not made longer: a push is carried by the browser itself, evenly, while the page's own
+   thread is taken by what is being loaded. A growing width stood still with it and then jumped. */
+:is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar)::after{
+  content:"";display:block;width:100%;height:100%;margin:0;border-radius:inherit;background:var(--adt-color-accent);
+  translate:calc(var(--loading-progress,var(--arrival-progress,0%)) - 100%);animation:none
 }
-:is(#loading-step,.domain-arrival__status,#operations-loading-label,.studio-shell__loading .adt-loader__status){
+:is(#loading-step,.domain-arrival__status,#operations-loading-label,.stage-loading .adt-loader__status){
   box-sizing:border-box;min-height:22px;margin:14px 0 0;max-width:min(440px,84vw);font-size:var(--adt-text-strong);font-weight:var(--adt-weight-medium);line-height:22px;color:var(--adt-color-text-2);
   font-variant-numeric:tabular-nums;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere
 }
 /* The room of the buttons is kept where there are none, so nothing stands higher in one than in another. */
 .operations-loading-actions,.loading-actions{display:flex;justify-content:flex-start;gap:var(--adt-space-2);height:var(--foot);padding-top:20px;box-sizing:border-box}
 .operations-loading-actions>[hidden],.loading-actions>[hidden]{display:none}
-#operations-loading .operations-loading-actions .adt-btn:not(.adt-btn--primary){background:var(--adt-color-surface-pressed)}
+:is(#operations-loading .operations-loading-actions,.stage-loading .loading-actions) .adt-btn:not(.adt-btn--primary){background:var(--adt-color-surface-pressed)}
 .domain-arrival::after{content:"";display:block;height:var(--foot)}
-.studio-shell__loading .adt-loader{padding-bottom:calc(var(--adt-space-4) + var(--foot))}
 
 /* ---- The start of the program: the mark is picture and name in one ---- */
 :root[data-edge="right"] #loading{right:calc(-1*var(--adt-edge-right))}
@@ -80,13 +84,14 @@
 }
 .loading-flight-art{position:fixed}
 :is(#operations-loading-aircraft,.loading-flight-art){display:grid;place-items:center}
-:is(#operations-loading-aircraft,.loading-flight-art) :is(img,canvas){display:block;width:100%;height:100%;object-fit:contain}
+:is(#operations-loading-aircraft,.loading-flight-art) :is(img,canvas){grid-area:1/1;display:block;width:100%;height:100%;object-fit:contain}
 .kp2-drafting{opacity:0;pointer-events:none;color:var(--adt-color-accent-hover);stroke-dasharray:1;fill-opacity:0}
 /* No portrait of what is flown (the map of many flights, a slow line), or the KP-2A, which is the scene's own aircraft:
    that one is there. */
-#operations-loading[data-portrait] .scene__craft,#loading:has(.loading-flight-art>*) .scene__craft{display:none}
-#operations-loading[data-workspace=drone] #operations-loading-aircraft:empty{background:url("./shell/branding/rotors/drone_camera.webp") center/contain no-repeat}
-#operations-loading[data-workspace=drone]:has(#operations-loading-aircraft:empty) .scene__craft{display:none}
+#operations-loading[data-portrait] .scene__craft,#loading:has([data-portrait]) .scene__craft{opacity:0;visibility:hidden;animation:none;transition:opacity .3s ease,visibility 0s .3s}
+:is(#operations-loading-aircraft,.loading-flight-art)>*{animation:portrait-in .32s ease-out backwards}
+:is(#operations-loading-aircraft,.loading-flight-art)>[data-leaving]{animation:none;opacity:0;transition:opacity .3s ease .08s}
+@keyframes portrait-in{from{opacity:0}}
 
 /* ---- The map or a flight ---- */
 #operations-loading:is([open],[data-leaving]){position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;outline:none}
@@ -95,29 +100,29 @@
    closed and no longer modal: the map can be used from the first moment it is seen. */
 #operations-loading[data-leaving]{z-index:100;opacity:0;pointer-events:none;transition:opacity 400ms ease-in-out}
 /* How much is left is not known: the line only says that something moves. */
-:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
-  width:40%;animation:adt-loader-sweep 1.2s ease-in-out infinite alternate;transition:none
+:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
+  width:40%;translate:-100%;animation:loading-sweep 1.2s ease-in-out infinite alternate;transition:none
 }
+@keyframes loading-sweep{from{transform:translateX(100%)}to{transform:translateX(250%)}}
 #operations-loading .operations-loading-bar[hidden]{display:block;visibility:hidden}
 #operations-loading[data-failed] #operations-loading-label{color:var(--adt-color-status-danger)}
 
 /* ---- A studio page, in the page's own place under the bar ---- */
-.studio-shell__loading .adt-loader{width:100%;height:100%}
-.studio-shell__loading .adt-loader__bar[aria-valuenow]::after{animation:none;width:var(--loading-progress);margin:0}
 /* Transfers and driver work can hold the same step for seconds. Only
    the completed part softens. Its length still comes from actual work. */
-:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,#operations-loading[open] .operations-loading-bar,.studio-shell__loading .adt-loader__bar)[aria-valuenow]:not([aria-valuenow="0"],[aria-valuenow="100"])::after{
+:is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,#operations-loading[open] .operations-loading-bar,.stage-loading .adt-loader__bar)[aria-valuenow]:not([aria-valuenow="0"],[aria-valuenow="100"])::after{
   animation:adt-loader-breathe 1.6s ease-in-out .8s infinite alternate-reverse
 }
 /* The clock can be narrow on a phone. Its line stays within its own width. */
 .adt-loader__bar.adt-loader__bar--compact{position:absolute;inset:auto 0 -3px;width:100%;height:2px;pointer-events:none}
 .adt-loader__bar--compact[hidden]{display:none}
-.adt-loader__bar--compact[aria-valuenow]::after{animation:none;width:var(--models-ready,var(--loading-progress));margin:0}
+.adt-loader__bar--compact::after{translate:-100%;animation-name:loading-sweep}
+.adt-loader__bar--compact[aria-valuenow]::after{animation:none;width:100%;translate:calc(var(--models-ready,var(--loading-progress)) - 100%);margin:0}
 @media(prefers-reduced-motion:no-preference){
-  .adt-loader__bar--compact[aria-valuenow]::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
+  .stage-loading>*{animation:stage-loading-in .45s ease-in-out .24s backwards}
+  @keyframes stage-loading-in{from{opacity:0}}
+  .adt-loader__bar--compact[aria-valuenow]::after{transition:translate 1s var(--adt-ease)}
 }
-.studio-shell__loading .workspace-approach{display:grid;place-items:end center;height:var(--art)}
-.studio-shell__loading .adt-loader__mark{width:72px;height:72px;color:var(--adt-color-accent)}
 
 @keyframes entry-form-out{to{opacity:0}}
 @media(prefers-reduced-motion:no-preference){
@@ -136,7 +141,9 @@
     0%,100%{transform:translateY(3px) rotate(-.45deg)}
     50%{transform:translateY(-7px) rotate(.55deg)}
   }
-  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar[aria-valuenow],.studio-shell__loading .adt-loader__bar[aria-valuenow])::after{transition:width var(--adt-motion-panel) var(--adt-ease)}
+  /* Long enough that one step runs into the next, short at the end. */
+  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar[aria-valuenow],.stage-loading .adt-loader__bar[aria-valuenow])::after{transition:translate 1.4s var(--adt-ease)}
+  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar)[aria-valuenow="100"]::after{transition-duration:.3s}
   /* The drawing of the design room is traced, as on its card. */
   .domain-arrival[data-domain=flight_design]:has(.kp2-drafting) .domain-arrival__art,
   .domain-arrival[data-domain=flight_design] .kp2-drafting{animation:kp2-paper var(--adt-motion-entry) ease-in-out both}
@@ -165,12 +172,13 @@
   /* Match LoadingScreen's shorter hand-over. */
   #loading{transition:opacity 80ms ease}
   /* Still moving, in place: a loading screen that stands perfectly still reads as one that has stopped. */
-  :is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
-    animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto
+  :is(#loading[data-phase=loading] #loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar):is(:not([aria-valuenow]),[aria-valuenow="0"])::after{
+    translate:none;animation:adt-loader-breathe 1.4s ease-in-out infinite alternate;margin-inline:auto
   }
+  .adt-loader__bar--compact:not([aria-valuenow])::after{translate:none;animation-name:adt-loader-breathe}
 }
-@media(max-height:480px){:is(#loading,.domain-arrival,#operations-loading){--pad:clamp(18px,3vw,32px);--foot:52px}.studio-shell__loading{--under-art:12px;--foot:48px}}
+@media(max-height:480px){:is(#loading,.domain-arrival,#operations-loading){--pad:clamp(18px,3vw,32px);--foot:52px}.stage-loading{--pad:16px}}
 @media(forced-colors:active){
-  :is(#loading,.domain-arrival,#operations-loading,.studio-shell__loading){background:Canvas;color:CanvasText}
-  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar)::after{forced-color-adjust:none;background:Highlight}
+  :is(#loading,.domain-arrival,#operations-loading,.stage-loading){background:Canvas;color:CanvasText}
+  :is(#loading-progress,.domain-arrival__progress,.operations-loading-bar,.stage-loading .adt-loader__bar)::after{forced-color-adjust:none;background:Highlight}
 }

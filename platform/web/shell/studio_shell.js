@@ -1,9 +1,8 @@
-import {iconNode} from './icons.js';
 import {loadingWord} from '../loading.js';
 import {DOMAIN_LOADING_WORDS} from './domain_loading.js';
-import {studioBrand} from './studio_brand.js';
+import {leaveStage,stageLoading,stageProgress} from './scenes/stage_loading.js';
 import {StudioToolbar} from './studio_toolbar.js';
-import {workspaceIcon,workspaceLabel,pageBack,pageTitle} from '../domains/workspace_tasks.js';
+import {workspaceLabel,pageBack,pageTitle} from '../domains/workspace_tasks.js';
 import {LANGUAGE_EVENT,readHomeLanguage,shellWords,homeWords} from './home_language.js';
 import {partOf,sameField} from './home_domain.js';
 import {soundCue} from './sound/cue.js';
@@ -209,27 +208,19 @@ export class StudioShell{
     // In that case compose the actual page behind it, including the first render.
     const loader=options.covered?null:this.loader(item);
     if(loader){host.dataset.loading='';host.append(loader);}
-    const track=loader?.querySelector('.adt-loader__bar'),status=loader?.querySelector('.adt-loader__status');
     let shown=0;
     const advance=host.studioFrame.loadProgress=(share,words)=>{
       if(host.studioFrame.loadProgress!==advance||this.opened.get(item.opens)!==entry||!Number.isFinite(share))return;
       if(share<shown)return;
       shown=Math.min(1,share);
       if(sight())options.onProgress?.(shown,words);
-      if(!track)return;
-      const value=Math.floor(shown*100);
-      track.setAttribute('aria-valuenow',String(value));
-      track.style.setProperty('--loading-progress',value+'%');
-      if(words&&status)status.textContent=loadingWord(words);
+      if(loader)stageProgress(loader,shown,words&&loadingWord(words));
     };
     const settle=()=>{
       if(this.opened.get(item.opens)!==entry)return;
       // The page is there: it is heard arriving as its cover goes (shell/sound).
       if(this.current===item.opens)soundCue('trn.enter',{},this.document);
-      if(!loader?.isConnected)return;
-      loader.dataset.leaving='';
-      const remove=()=>{loader.remove();delete host.dataset.loading;};
-      if(this.document.defaultView?.setTimeout)this.document.defaultView.setTimeout(remove,220);else remove();
+      leaveStage(loader,()=>{delete host.dataset.loading;});
     };
     entry.loading=Promise.resolve().then(()=>this.pages[item.opens](host,item,initialModel)).then(async studio=>{
       if(this.opened.get(item.opens)!==entry){studio?.destroy?.();return null;}
@@ -274,21 +265,8 @@ export class StudioShell{
     if(layout)this.root.dataset.layout=layout;else delete this.root.dataset.layout;
   }
   loader(item){
-    const d=this.document,box=d.createElement('div');box.className='studio-shell__loading';box.setAttribute('role','status');
-    if(this.solution)box.dataset.domain=partOf(this.solution,item);
-    const inner=d.createElement('div');inner.className='adt-loader';
     const name=this.solution?this.name(this.solution,item):item.label;
-    const brand=studioBrand(d,item.opens,name);
-    const mark=brand?.mark??iconNode(d,workspaceIcon(this.solution,item),{size:44,className:'adt-loader__mark'});
-    if(mark?.classList)mark.classList.add('adt-loader__mark');
-    const label=d.createElement('p');label.className='adt-loader__label';label.textContent=name;
-    const status=d.createElement('span');status.className='adt-loader__status';status.textContent=this.words.preparing;
-    const bar=d.createElement('div');bar.className='adt-loader__bar';
-    bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',name);
-    const ring=d.createElement('div');ring.className='workspace-approach';ring.setAttribute('aria-hidden','true');
-    if(mark)ring.append(mark);
-    inner.append(ring,label,bar,status);box.append(inner);
-    return box;
+    return stageLoading(this.document,{domain:this.solution?partOf(this.solution,item):null,name,status:this.words.preparing});
   }
   close(){
     this.visit=null;

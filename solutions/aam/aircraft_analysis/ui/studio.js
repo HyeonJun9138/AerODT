@@ -122,8 +122,8 @@ export class FlightLab{
       onTab:id=>{this.page=id;this.panel(true);},onToggle:()=>{this.place();paintBar(this);}});
     this.sheet.root.classList.add('fl-panel');this.sheet.body.classList.add('fl-scroll');
     this.controls=this.document.createElement('div');this.controls.className='fl-controls';this.sheet.body.append(this.controls);
-    this.wait=this.document.createElement('div');this.wait.className='fl-wait';this.wait.hidden=true;
-    this.wait.innerHTML='<div class="fl-spinner"></div><span role="status"></span>';this.sheet.root.append(this.wait);
+    this.wait=this.document.createElement('div');this.wait.className='fl-wait adt-loader';this.wait.hidden=true;this.wait.setAttribute('role','status');
+    this.wait.innerHTML='<p class="adt-loader__label"></p><div class="adt-loader__bar" aria-hidden="true"></div>';this.sheet.root.append(this.wait);
     this.host.append(this.root);
     this.sound=new LabSound({window:this.window,document:this.document,lab:this,root:this.root});
     const opts={signal:this.events.signal};
@@ -703,10 +703,7 @@ export class FlightLab{
   }
   waiting(label){
     this.busy=!!label;
-    const node=this.wait;node.hidden=!label;
-    node.querySelector('span').textContent=label||'';
-    if(!node.querySelector('progress'))node.append(this.document.createElement('progress'));
-    if(!label)node.querySelector('progress').removeAttribute('value');
+    this.wait.hidden=!label;this.wait.firstChild.textContent=label||'';
     this.query('.fl-scroll').inert=this.busy;
     this.sheet.root.setAttribute('aria-busy',String(this.busy));this.strip.root.inert=this.busy;
   }

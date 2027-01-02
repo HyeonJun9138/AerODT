@@ -3,6 +3,7 @@ import {releaseWidgetContext} from '/visualization/webgl_release.js';
 import {paceWidget} from '/visualization/frame_pace.js';
 import {loadVWorldBuildings} from '/visualization/building_streaming.js';
 import {iconNode} from '../../../../../platform/web/shell/icons.js';
+import {leaveStage,stageLoading} from '../../../../../platform/web/shell/scenes/stage_loading.js';
 import {CLASS_PAINT} from './class_paint.js';
 import {elevation,propagationFrame,replayPaths,startReplay} from './link_replay.js';
 
@@ -131,8 +132,7 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,pa
   const root=el('section','cs-globe'),canvas=el('div','cs-globe-scene');
   root.setAttribute('aria-label',area.name+' 3D 지형과 건물');root.dataset.state='loading';
   // Until the area is drawn the view shows its loader; a failure is one short line in its place.
-  const cover=el('div','cs-globe-loading'),loader=el('div','adt-loader');cover.setAttribute('role','status');
-  loader.append(mark('cube',48,'adt-icon adt-loader__mark'),el('p','adt-loader__label','3D 지형과 건물 준비 중'),el('div','adt-loader__bar'));
+  const cover=el('div','cs-globe-loading'),loader=stageLoading(document,{domain:'uam',name:'3D 지형과 건물',status:'준비 중'});
   cover.append(loader);
   // What it credits: Cesium's own block (Cesium keeps writing into it wherever it stands) and the area's sources.
   const credits=el('div','cs-globe-credits'),sources=el('div','cs-globe-sources');
@@ -218,7 +218,7 @@ export function openCommGlobe({document,window,host,area,sites,settings,probe,pa
     const remove=scene.postRender.addEventListener(()=>{
       if(sketch.primitive && !sketch.primitive.ready)return;
       root.dataset.state='ready';root.dataset.triangles=String(triangles);root.dataset.outlines=String(sketch.count);remove();
-      cover.hidden=true;
+      leaveStage(loader,()=>{cover.hidden=true;});
     });
     observer=new window.ResizeObserver(()=>{if(!closed){widget.resize();scene.requestRender();}});observer.observe(canvas);
     native.ready=Boolean(config.vworld_buildings);

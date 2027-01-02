@@ -46,6 +46,8 @@ import {shareGeometryWorkers} from '/visualization/geometry_workers.js';
 import {DisplayResolution} from '/visualization/display_resolution.js';
 import {ViewPace} from '/visualization/view_pace.js';
 import {calmResize} from '/visualization/frame_pace.js';
+import {spareCovered} from '/visualization/covered_pictures.js';
+import {firstCornerSpeaks} from '/visualization/first_corner.js';
 import {TerrainDetail} from '/visualization/terrain_detail.js';
 import {DroneBuildings} from './drone_buildings.js';
 import {DronePropellers, PracticePropellers} from './drone_propellers.js';
@@ -256,6 +258,8 @@ export class DroneScene {
       releaseWidgetContext(this.map);
       throw error;
     }
+    // Behind the loading screen only some pictures are drawn in full: the screen in front keeps moving evenly.
+    for (const viewer of [this.map, this.feed]) spareCovered(viewer.scene, () => this.preparing && this.displays?.[0]?.result?.status !== 'sampling');
     if (this.city) {
       this.displays = [this.map, this.feed].map(viewer => new DisplayResolution(viewer));
       this.viewPace = new ViewPace(this.map, this.displays[0], {handheld: HAND});
@@ -1052,6 +1056,8 @@ export class DroneScene {
       orderIndependentTranslucency: picture.oit,
     });
     const {scene, camera} = viewer;
+    // As on the operations map: no extra stage in front of every program with a flat value (first_corner.js).
+    firstCornerSpeaks(scene);
     // Only the ground observer reads the previous frame's picking depth.
     // This controls Cesium's extra copy, not depth testing or shaders.
     if (this.city) scene.useDepthPicking = !capture && this.view === 'ground';

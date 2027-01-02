@@ -5,8 +5,7 @@
 .cs-globe-scene{position:absolute;inset:0}
 .cs-globe-scene .cesium-widget,.cs-globe-scene canvas{width:100%;height:100%;display:block}
 /* Opening: the view's loader over it. A failure: one line in its place. */
-.cs-globe-loading{position:absolute;inset:0;display:grid;place-items:center;background:var(--adt-color-bg)}
-.cs-globe-loading .adt-loader__mark{width:48px;height:48px}
+.cs-globe-loading{position:absolute;inset:0;display:grid;place-items:center}
 .cs-globe-fail.adt-empty{margin:0;font-size:var(--adt-text-body);color:var(--adt-color-text-2)}
 /* What it credits, wherever the frame's 출처 lists it: lines, never placed over anything. */
 .cs-globe-sources{display:grid;gap:var(--adt-space-1)}

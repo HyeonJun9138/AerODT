@@ -515,6 +515,7 @@
     "visualization/web/frame_cadence.js",
     "visualization/web/frame_capture.js",
     "visualization/web/frame_clock.js",
+    "visualization/web/covered_pictures.js",
     "visualization/web/frame_pace.js",
     "visualization/web/frame_timing.js",
     "visualization/web/gear_pose.js",

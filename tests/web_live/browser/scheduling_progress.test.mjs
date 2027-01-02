@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fakeDocument} from './fake_dom.mjs';
-import {SchedulingProgress, progressCard, readPercent, runScheduleJob}
+import {SchedulingProgress, progressCover, readPercent, runScheduleJob}
   from '../../../solutions/aam/integrated_operations/ui/planning/scheduling_progress.js';
 
 test('the share is a whole number between nothing and all', () => {
@@ -22,10 +22,10 @@ test('a job never goes backwards, keeps the last hundredth for its answer and te
   progress.close(); assert.equal(progress.state, 'idle');
 });
 
-test('the card says what is being done and how far it is', () => {
-  const card = progressCard(fakeDocument, '시간표 생성'), meter = [...card.root.walk()].find(node => node.getAttribute?.('role') === 'progressbar');
-  card.paint({percent: 42, message: '항로 계산 중'});
-  assert.equal(meter.getAttribute('aria-valuenow'), '42'); assert.match(card.root.textContent, /시간표 생성.*42%.*항로 계산 중/);
+test('the cover says what is being done and how far it is', () => {
+  const cover = progressCover(fakeDocument, '시간표 생성'), meter = [...cover.root.walk()].find(node => node.getAttribute?.('role') === 'progressbar');
+  cover.paint({percent: 42, message: '항로 계산 중'});
+  assert.equal(meter.getAttribute('aria-valuenow'), '42'); assert.match(cover.root.textContent, /시간표 생성.*항로 계산 중, 42%/);
 });
 
 test('generation checks server review support before posting a preview and pins status to its own job', async () => {

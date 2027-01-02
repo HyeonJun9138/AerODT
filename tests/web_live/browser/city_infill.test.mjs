@@ -233,7 +233,7 @@ test('a quarter without a photo city dissolves in, and out again when one arrive
   // lie thousands of kilometres off, and nothing would show, without an error.
   const vertex = list[0].shaderProgram.vertexShaderSource.sources.join('');
   assert.doesNotMatch(vertex,/if\s*\(v_show\s*<=/, 'adjacent vertices can straddle the distance fade and must stay on the same wall');
-  assert.ok(list[0].modelMatrix); assert.match(vertex, /czm_modelView\*vec4\(place\.xyz/); assert.doesNotMatch(vertex, /CameraPosition/);
+  assert.ok(list[0].modelMatrix); assert.match(vertex, /czm_modelView\*vec4\(at\.xyz/); assert.doesNotMatch(vertex, /CameraPosition/);
   assert.equal(infill.standing().length, 1);
   focus.tileset.root.children = [{_header: region(...cell.bounds)}]; focus.tileset._statistics.numberOfTilesTotal++;
   step(1000); for (let k = 0; k < 3; k++) step(100);

@@ -17,7 +17,7 @@ from flows import MAP, apply_schedule, clock, close_windows, fleet, flying, play
 from steps import NotShown, numbers, scene
 
 AREA = 'The flights of AAM'
-COVER = '#operations-loading[open], .studio-shell__loading, .drs-loading, .drs-swap:not([hidden]), .fd-wait, [aria-busy="true"]'
+COVER = '#operations-loading[open], .stage-loading, .drs-loading, .drs-swap:not([hidden]), .fd-wait, [aria-busy="true"]'
 # What the screen says while a person waits, and how long: the time runs from the press itself, in the clock of the page.
 WAITING = """([shown, cover]) => {
   const w = globalThis.tourWait = {asked: performance.now(), pressed: null, shown: null, words: []}, take = () => {w.pressed ??= performance.now()};
@@ -46,7 +46,7 @@ SEEN = "() => {const w = globalThis.tourWatch; w.ends.forEach(end => end()); ret
 # The aircraft and its place are drawn: nothing covers the room and the model is whole.
 ROOM_STANDS = f"""() => {{const s = {STUDIO}; return s?.scene?.aircraftReady?.() && !s.swap && !s.scene.preparing && !document.querySelector('#operations-loading[open]')
   && !document.querySelector('.drs-swap:not([hidden])') && [...document.querySelectorAll('#drone-start, .drs-side-foot .adt-btn--primary')].some(n => n.checkVisibility() && !n.disabled)
-  && ![...document.querySelectorAll('.drs-loading, .studio-shell__loading')].some(n => n.checkVisibility())}}"""
+  && ![...document.querySelectorAll('.drs-loading, .stage-loading')].some(n => n.checkVisibility())}}"""
 IN_THE_SEAT = f"() => {{const s = {STUDIO}; return s?.state && s.view === 'pilot' && s.scene.hasCabin}}"
 BEHIND = f"() => {{const s = {STUDIO}; return s?.state && s.view === 'chase'}}"
 GLASS = "() => [...document.querySelectorAll('.drs-studio .drs-glass, .drs-studio .drs-flight')].filter(n => n.checkVisibility()).map(n => n.innerText.replace(/\\s+/g, ' ').trim())"

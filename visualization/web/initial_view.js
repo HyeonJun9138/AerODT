@@ -91,6 +91,7 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
     let remaining=timeoutMs,deadlineStarted=now(),drawn=null,lost=0,excused=0;
     const finish=error=>{
       if(settled)return;settled=true;
+      scene.aerodtWhole=false;
       removeFrame?.();removeError?.();removeCamera?.();removeVisibility?.();clearTimer(timer);signal?.removeEventListener('abort',cancel);
       error?reject(error instanceof Error?error:new Error(error)):resolve();
     };
@@ -98,7 +99,7 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
     if(signal?.aborted){cancel();return;}
     signal?.addEventListener('abort',cancel,{once:true});
     removeError=scene.renderError.addEventListener(()=>finish('지구 렌더링 실패, WebGL 상태 확인 후 다시 시도'));
-    const reset=()=>{start=null;frames=0;};
+    const reset=()=>{start=null;frames=0;scene.aerodtWhole=false;};
     const closeGap=()=>{if(drawn!==null&&now()-drawn>GAP_MS){lost+=now()-drawn-GAP_MS;drawn=now()-GAP_MS;}};
     if(!follow)removeCamera=scene.camera?.changed?.addEventListener(reset);
     removeFrame=scene.postRender.addEventListener(()=>{
@@ -125,7 +126,10 @@ export function waitForInitialView({scene,read,onStatus=()=>{},signal,
         if(!ready)reset();
         else {
           if(start===null)start=now();
-          if(++frames>=3 && now()-start>=stableMs){finish();return;}
+          // Behind a cover only some pictures are drawn in full (covered_pictures.js). The last ones all are, and only they count.
+          scene.aerodtWhole=true;
+          if(!scene.aerodtSpare)frames++;
+          if(frames>=3 && now()-start>=stableMs){finish();return;}
         }
         // Cached tiles may not request another frame. Keep drawing until the
         // stable window has been observed, even with requestRenderMode enabled.

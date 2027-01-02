@@ -1,5 +1,5 @@
 // A timetable is made by the server, in a while: how far it is, for the page that shows it (day_page.js), and the job itself.
-import {buildElement, updateReadout} from '../../../../../platform/web/dom_builder.js';
+import {leaveStage, stageLoading, stageProgress} from '../../../../../platform/web/shell/scenes/stage_loading.js';
 
 export function readPercent(percent) {
   const value = Number(percent);
@@ -25,14 +25,10 @@ export class SchedulingProgress {
   fail(message = '시간표 생성 실패') {Object.assign(this, {state: 'error', message}); this.onChange();}
   close() {Object.assign(this, {state: 'idle', percent: 0, message: '', stages: []}); this.onChange();}
 }
-// The bar of it: its name, what is being done, the share.
-export function progressCard(document, title) {
-  const share = buildElement(document, 'b'), message = buildElement(document, 'span'), bar = buildElement(document, 'i');
-  const track = buildElement(document, 'div', {class: 'day-making__track', role: 'progressbar', 'aria-label': title, 'aria-valuemin': 0, 'aria-valuemax': 100}, bar);
-  const root = buildElement(document, 'div', {class: 'day-making', role: 'status'}, buildElement(document, 'div', {class: 'day-making__head'}, buildElement(document, 'strong', {text: title}), share), track, message);
-  return {root, paint(progress) {
-    updateReadout(share, progress.percent + '%'); updateReadout(message, progress.message); bar.style.transform = `scaleX(${progress.percent / 100})`; track.setAttribute('aria-valuenow', String(progress.percent));
-  }};
+// Its cover over the timetable that is not there yet: what is being done and how far it is.
+export function progressCover(document, name) {
+  const root = stageLoading(document, {domain: 'uam', name, status: ''});
+  return {root, paint: ({percent, message}) => stageProgress(root, percent / 100, `${message}, ${percent}%`), leave: () => leaveStage(root)};
 }
 
 // Two jobs go through here, both answered with a job to ask about: making a timetable, and putting one on the decks

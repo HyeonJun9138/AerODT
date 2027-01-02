@@ -93,6 +93,7 @@ body[data-app-sidebar] #studio-shell{left:var(--app-sidebar-width)}
 .stage-credit:hover{opacity:1}
 /* A page of its own lies over the map: the logo of what that page draws lies over the page. */
 body[data-app-surface="studio"] .stage-credit{z-index:91}
+body:has(.stage-loading) .stage-credit{opacity:0;pointer-events:none}
 /* A phone's sheet covers the foot of the map, and the logo with it. */
 @media(max-width:640px){body:has(#map-stage[data-panel="open"]) .stage-credit{visibility:hidden}}
 .stage-credit:focus-visible{outline:2px solid var(--adt-color-focus)}

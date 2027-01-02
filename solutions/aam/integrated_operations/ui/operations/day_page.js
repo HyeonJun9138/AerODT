@@ -9,7 +9,7 @@ import {interiorText} from '../../../../../platform/web/shell/interior_language.
 import {readHomeLanguage} from '../../../../../platform/web/shell/home_language.js';
 import {DaySetup} from '../planning/day_setup.js';
 import {DayTimetable} from '../planning/day_timetable.js';
-import {progressCard} from '../planning/scheduling_progress.js';
+import {progressCover} from '../planning/scheduling_progress.js';
 import {DayResults} from '../analysis/day_results.js';
 import {MONITORED, flightsCsv} from '../analysis/monitored_day.js';
 import {roomForPanel} from '../integrated_operations/watch_side.js';
@@ -68,7 +68,7 @@ export class DayPage {
     this.setup = new DaySetup({document, plan, body: this.setupPanel.body, weather: this.weather, rules: {text: () => '기본', open: () => void go('#/uam/design_analysis/psu')}, network: this.network && {text: this.network.text, open: () => this.editNetwork()}, onArea: on => this.area(on), areaOn: () => Boolean(this.scrap), speeds: this.speeds, notify: this.notify,
       onRegion: () => this.showScope(), onLook: () => {if (this.pinned) this.pins(true);}});
     this.table = new DayTimetable({document, window: this.window, plan, host: stage, body: this.tablePanel.body, network: () => plan.api.network?.(), onEdit: () => this.go('setup'), ...this.tableOptions});
-    this.making = progressCard(document, '시간표 생성');
+    this.making = null;
     this.panel = new RunningPanel({document, window: this.window, stage, globe: this.globe, onOpen: () => this.paintBar(), notify: this.notify, rules: () => void go('#/uam/design_analysis/psu'), ...this.running});
     this.panel.setWhole(this.strip.whole); if (this.strip.decks) this.panel.setDecks(this.strip.decks, this.environment());
     if (this.flying) {this.panel.setStatus(this.control.status); this.step = 'run';} else if (this.step === 'run') this.step = plan.review ? 'timetable' : 'setup';
@@ -154,9 +154,10 @@ export class DayPage {
   }
   progressed() {
     if (this.mode !== 'day') return;
-    this.making.paint(this.progress);
     const wanted = this.step === 'timetable' && this.plan.making && this.progress.state !== 'idle';
-    if (wanted && !this.making.root.isConnected) this.table.root?.append(this.making.root); else if (!wanted) this.making.root.remove();
+    if (wanted && !this.making && this.table.root) {this.making = progressCover(this.document, '시간표 생성'); this.table.root.append(this.making.root);}
+    else if (!wanted) {this.making?.leave(); this.making = null;}
+    this.making?.paint(this.progress);
     this.table.root?.toggleAttribute('data-making', Boolean(wanted));
   }
   opened() {if (this.mode === 'day') {this.panel.setWhole(this.strip.whole); this.panel.setStatus(this.control.status); this.go('run');}}

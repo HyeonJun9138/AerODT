@@ -7,7 +7,7 @@
    stand at the same moment, and one can take the other's place unseen. */
 :root{--scene-night:#101c36}
 /* Words, lines and buttons that stand on a scene: the same in a light and a dark program, as the scene is. */
-:is(#loading,.domain-arrival,#operations-loading,.home-card){
+:is(#loading,.domain-arrival,#operations-loading,.stage-loading,.home-card){
   --adt-color-text-1:#f7faff;--adt-color-text-2:#d3dfee;--adt-color-accent:#9bd6ff;--adt-color-accent-hover:#b9e2ff;--adt-color-on-accent:#06203a;--adt-color-status-danger:#ffbdb1;
   --adt-color-surface-raised:rgba(11,26,54,.74);--adt-color-surface-raised-hover:rgba(30,54,94,.86);--adt-color-surface-pressed:rgba(255,255,255,.2);--adt-shadow-primary:none;
   color-scheme:dark

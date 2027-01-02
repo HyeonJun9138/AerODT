@@ -84,6 +84,13 @@
 .day-decks__row input{box-sizing:border-box;width:100%;height:32px;padding:0 6px;border:1px solid var(--adt-color-border);border-radius:var(--adt-radius-control);background:var(--adt-color-surface-overlay-solid);color:var(--adt-color-text-1);font:inherit;text-align:center;font-variant-numeric:tabular-nums}
 .day-decks__head{font-size:var(--adt-text-meta);color:var(--adt-color-text-3)}
 .day-wait{display:grid;place-content:center;min-height:120px;margin:0;color:var(--adt-color-text-3)}
+/* On its way: the line of every loader (design_system/base.css .adt-loader__bar), after a moment. */
+.day-wait[aria-busy=true]{grid-template-columns:168px;align-items:center}
+.day-wait[aria-busy=true]::before,.day-wait[aria-busy=true]::after{content:"";grid-area:1/1;height:3px;border-radius:var(--adt-radius-pill);background:var(--adt-color-surface-pressed)}
+.day-wait[aria-busy=true]::before{animation:day-wait-in .3s ease-out .25s backwards}
+.day-wait[aria-busy=true]::after{width:40%;background:var(--adt-color-accent);animation:day-wait-in .3s ease-out .25s backwards,adt-loader-sweep 1.2s ease-in-out infinite alternate}
+@keyframes day-wait-in{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.day-wait[aria-busy=true]::after{margin-inline:auto;animation:adt-loader-breathe 1.4s ease-in-out infinite alternate}}
 .day-network{display:grid;gap:12px}
 .day-error{flex:1;margin:0;color:var(--adt-color-status-danger);line-height:1.45}
 .day-note{margin:0;color:var(--adt-color-text-2);line-height:1.45}
@@ -137,11 +144,6 @@ body:has(.day-sheet) :is(#attribution,.stage-credit){display:none!important}
 .day-sheet__body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin}
 .day-sheet[data-empty]>.day-sheet__body{align-items:center;justify-content:center}
 .day-sheet[data-making]>.day-sheet__body{visibility:hidden}
-.day-making{position:absolute;inset:0;margin:auto;width:min(360px,calc(100% - 32px));height:fit-content;box-sizing:border-box;padding:20px;border-radius:var(--adt-radius-panel);background:var(--adt-color-surface-float);box-shadow:var(--adt-shadow-overlay)}
-.day-making__head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.day-making__track{display:block;height:6px;margin:14px 0 10px;border-radius:var(--adt-radius-pill);background:var(--adt-color-track);overflow:hidden}
-.day-making__track>i{display:block;height:100%;border-radius:inherit;background:var(--adt-color-accent);transform:scaleX(0);transform-origin:left}
-.day-making>span{color:var(--adt-color-text-2)}
 .day-table{overflow:auto;height:100%;scrollbar-width:thin}
 .day-table:focus-visible{outline:2px solid var(--adt-color-focus);outline-offset:-2px}
 .day-table>table{width:100%;border-collapse:separate;border-spacing:0}
@@ -252,7 +254,6 @@ html[lang=en] .day-figure>span::first-letter{text-transform:uppercase}
 
 @media(prefers-reduced-motion:no-preference){
   .res-column__bars>i,.res-share__track>i{transition:opacity var(--adt-motion-hover) ease,height var(--adt-motion-page) var(--adt-ease),width var(--adt-motion-page) var(--adt-ease)}
-  .day-making__track>i{transition:transform var(--adt-motion-page) var(--adt-ease)}
   .day-chip,.day-table td{transition:background var(--adt-motion-hover) ease}
 }
 @keyframes day-map-wait{from{clip-path:inset(0 100% 0 0 round 3px)}50%{clip-path:inset(0 20% 0 20% round 3px)}to{clip-path:inset(0 0 0 100% round 3px)}}

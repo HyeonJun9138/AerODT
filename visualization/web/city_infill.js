@@ -42,7 +42,7 @@ const MOSTLY=.55;
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 const VERTEX=`
-in vec4 place;   // metres east, north and up of the cell's middle, in fiftieths; how much building it is, in tenths
+in vec4 place;   // metres east, north and up of the cell's middle, in fiftieths; how much building it is, in tenths (shares of 32767)
 in vec2 along;
 in vec2 extent;
 in vec4 paint;
@@ -56,12 +56,15 @@ out float v_show;
 // stand there as a sieve for as long as the camera stays.
 float inTurn(float share,float turn){return clamp((share-turn*.88)/.12,0.,1.);}
 void main(){
+  // Handed over as shares: Direct3D has no whole numbers for a shader that reads floats, and ANGLE would translate the
+  // program again in its first draw, with the picture standing (2027-01-03).
+  vec4 at=floor(place*32767.+.5);
   // From the cell's own frame straight to the camera's: the engine multiplies the two in doubles, so nothing trembles.
-  v_positionEC=(czm_modelView*vec4(place.xyz*${STEP_M.toFixed(4)},1.)).xyz;
+  v_positionEC=(czm_modelView*vec4(at.xyz*${STEP_M.toFixed(4)},1.)).xyz;
   float away=length(v_positionEC);
   // A shed of a pixel or two goes before it can sparkle, the whole city at its rim.
-  float turn=fract(place.w*.618034);
-  v_show=u_infill.x*inTurn(smoothstep(.95,1.7,place.w*.1*u_infill.z/max(1.,away)),turn)*inTurn(1.-smoothstep(.84*u_infill.y,.97*u_infill.y,away),turn);
+  float turn=fract(at.w*.618034);
+  v_show=u_infill.x*inTurn(smoothstep(.95,1.7,at.w*.1*u_infill.z/max(1.,away)),turn)*inTurn(1.-smoothstep(.84*u_infill.y,.97*u_infill.y,away),turn);
   // Adjacent corners have different distances. Moving just one to a clip corner stretches a triangle over the
   // skyline. Cull complete groups with the index count, and finish the distance fade per fragment.
   v_along=along;v_extent=extent;v_paint=paint;
@@ -366,7 +369,7 @@ export class CityInfill{
       indexDatatype:wide?C.IndexDatatype.UNSIGNED_INT:C.IndexDatatype.UNSIGNED_SHORT});
     const short=C.ComponentDatatype.UNSIGNED_SHORT,part=(at,count,type,offset,normalize)=>({index:at,vertexBuffer:buffer,componentsPerAttribute:count,
       componentDatatype:type,offsetInBytes:offset,strideInBytes:VERTEX_BYTES,normalize});
-    const array=new C.VertexArray({context,indexBuffer:index,attributes:[part(0,4,C.ComponentDatatype.SHORT,0,false),
+    const array=new C.VertexArray({context,indexBuffer:index,attributes:[part(0,4,C.ComponentDatatype.SHORT,0,true),
       part(1,2,short,8,true),part(2,2,short,12,true),part(3,4,C.ComponentDatatype.UNSIGNED_BYTE,16,true)]});
     const [w,s,e,n]=cell.bounds,origin=C.Cartesian3.fromDegrees((w+e)/2,(s+n)/2,ground0),frame=C.Transforms.eastNorthUpToFixedFrame(origin);
     const look=new C.Cartesian4();

@@ -100,7 +100,7 @@ def start_shelf(t):
 def open_page(t, name):
     address, shown = PAGES[name]
     t.open(MAP + address, timeout=180)
-    t.until("() => !document.querySelector('.studio-shell__loading') && !document.querySelector('.domain-arrival')", 'the page opens', 120)
+    t.until("() => !document.querySelector('.stage-loading') && !document.querySelector('.domain-arrival')", 'the page opens', 120)
     t.see(shown, 60)
     quiet(t)
     t.settle()

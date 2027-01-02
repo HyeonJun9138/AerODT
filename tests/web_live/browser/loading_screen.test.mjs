@@ -231,7 +231,7 @@ test('the start screen has the brand, one line, one word and one button',()=>{
 
 test('the loading line shows work that is done, in one flat colour, the same in every loading screen',()=>{
   const css=readFileSync(new URL('../../../platform/web/loading.css',import.meta.url),'utf8');
-  assert.match(css,/width:var\(--loading-progress,var\(--arrival-progress,0%\)\)/);
+  assert.match(css,/translate:calc\(var\(--loading-progress,var\(--arrival-progress,0%\)\) - 100%\)/);
   assert.doesNotMatch(css,/gradient\(|#[0-9a-f]{3,8}\b(?!["')])/i,'one colour, from the tokens');
   // An unknown graph may move while there is no count. A measured step must hold its actual width.
   for(const [,selectors,body] of css.matchAll(/([^{}]*#loading-progress[^{}]*)\{([^}]+)\}/g)){

@@ -166,8 +166,8 @@
 @keyframes adt-bar-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 @keyframes adt-float-in{from{opacity:0;transform:translate(var(--adt-from-x,0px),var(--adt-from-y,0px))}to{opacity:1;transform:none}}
 
-/* A page that is still opening shows the studio's mark and a bar, never an empty frame. */
+/* A page that is still opening shows the scene of its field (loading.css), never an empty frame. */
 .studio-shell__page[data-loading]{position:relative}
-.studio-shell__loading{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:var(--adt-color-bg);
+.stage-loading{position:absolute;inset:0;z-index:30;background:var(--adt-color-bg);
   opacity:1;transition:opacity var(--adt-motion-panel) ease}
-.studio-shell__loading[data-leaving]{opacity:0;pointer-events:none}
+.stage-loading[data-leaving]{opacity:0;pointer-events:none}

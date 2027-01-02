@@ -249,7 +249,7 @@ export class RiverBuses{
       const indexBuffer=C.Buffer.createIndexBuffer({context,typedArray:indices,usage:C.BufferUsage.STATIC_DRAW,indexDatatype:C.IndexDatatype.UNSIGNED_SHORT});
       const {SHORT,UNSIGNED_BYTE,BYTE}=C.ComponentDatatype;
       return new C.VertexArray({context,indexBuffer,attributes:[
-        {index:0,vertexBuffer,componentsPerAttribute:4,componentDatatype:SHORT,normalize:false,offsetInBytes:0,strideInBytes:16},
+        {index:0,vertexBuffer,componentsPerAttribute:4,componentDatatype:SHORT,normalize:true,offsetInBytes:0,strideInBytes:16},
         {index:1,vertexBuffer,componentsPerAttribute:4,componentDatatype:BYTE,normalize:true,offsetInBytes:8,strideInBytes:16},
         {index:2,vertexBuffer,componentsPerAttribute:4,componentDatatype:UNSIGNED_BYTE,normalize:true,offsetInBytes:12,strideInBytes:16}]});
     };

@@ -5,21 +5,28 @@ import {wakeScene} from './scenes/scene.js';
 
 const OWN_CRAFT = /\/civilian\/kp2a\//;
 
+// How long one picture takes to give way to the next (loading.css portrait-in).
+const CROSSED_MS = 420;
 // Keep the selected still for slow connections, reduced motion and retries.
 // A late canvas from the setup desk cannot replace an already spinning rig.
 function aircraftView(dialog, art, runway, active) {
   const doc = dialog.ownerDocument;
-  let source, stop, moving, still, photo;
+  let source, stop, moving, still, photo, shown = null, coming = false;
+  // What is flown comes up in an empty sky: while its picture is on its way no other aircraft stands there. The picture
+  // after it comes up as the one before goes.
   function paint() {
     if (!active()) return;
-    const visible = moving ?? still;
-    if (visible) {
-      if (art.firstChild !== visible) art.replaceChildren(visible);
-      dialog.dataset.portrait = 'true';
-    } else {
-      art.replaceChildren();
-      delete dialog.dataset.portrait;
-    }
+    const visible = moving ?? still ?? null, before = shown;
+    if (visible || coming) dialog.dataset.portrait = 'true';
+    else delete dialog.dataset.portrait;
+    if (visible === before) return;
+    shown = visible;
+    if (!visible) return art.replaceChildren();
+    delete visible.dataset?.leaving;
+    if (!before) return art.replaceChildren(visible);
+    art.replaceChildren(visible, before);
+    if (before.dataset) before.dataset.leaving = '';
+    setTimeout(() => { if (shown !== before) before.remove?.(); }, CROSSED_MS);
   }
   return {
     preview(url, modelUrl) {
@@ -29,19 +36,27 @@ function aircraftView(dialog, art, runway, active) {
       if (next !== source) {
         source = next;
         photo = still = null;
+        coming = Boolean(url || next);
         stop?.();
         if (!stop) paint();
         stop = playRotorView(doc, source, image => {moving = image; paint();});
       }
       if (!url || photo?.getAttribute?.('src') === url) return;
       const image = photo = doc.createElement('img');
+      coming = true;
       image.alt = '';
       image.onload = () => {
         if (photo !== image || !active()) return;
         still = image;
         paint();
       };
+      image.onerror = () => {
+        if (photo !== image) return;
+        coming = false;
+        paint();
+      };
       image.src = url;
+      paint();
     },
     portrait(canvas) {
       still = canvas;

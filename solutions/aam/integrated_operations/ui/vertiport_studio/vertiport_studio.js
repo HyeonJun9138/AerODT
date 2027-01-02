@@ -6,6 +6,7 @@ import {History,emptyDesign,findItem,updateItem,removeItem,countsOf,pointsOf,FAT
 import {PlanView,TOOLS} from './plan_view.js';
 import {DeckView3d,DECK_CONTROLS} from './deck_view3d.js';
 import {DeckScene3d,VIEWS} from './deck_scene3d.js';
+import {leaveStage,stageLoading} from '../../../../../platform/web/shell/scenes/stage_loading.js';
 import {replayMoment,clock,STATE_LABELS,VISIBLE_HOLDS} from './playback.js';
 import {hourlyChart,usageBars,limitBars,gantt,number,money,duration,percent} from './studio_charts.js';
 import {failure} from '../studio_kit.js';
@@ -535,8 +536,7 @@ export class VertiportStudio extends DesignPage{
   async openTerminal(){
     if(this.tycoon||this.openingTerminal){this.tycoon?.activate();return;}
     this.openingTerminal=true;
-    const mark=this.icon('vertiport',44);mark?.classList?.add('adt-loader__mark');
-    const loading=this.h('div',{class:'vs-loading',role:'status'},this.h('div',{class:'adt-loader'},mark,this.h('p',{class:'adt-loader__label',text:'터미널 준비 중'}),this.h('div',{class:'adt-loader__bar'})));
+    const loading=stageLoading(this.document,{domain:'uam',name:'터미널',status:'화면 준비 중'});
     this.terminalHost.append(loading);
     try{
       const {TerminalTycoon}=await import('./terminal_tycoon.js');
@@ -564,7 +564,7 @@ export class VertiportStudio extends DesignPage{
       if(this.disposed||session!==this.session)return;
       if(this.inTerminal){this.paint();this.settle();}
     }catch(error){this.fail('터미널 열기 실패',error);}
-    finally{this.openingTerminal=false;loading.remove();}
+    finally{this.openingTerminal=false;leaveStage(loading);}
   }
   passengersIn(t){return (this.tycoon.result?.replay.passengers??[]).filter(p=>p.track[0]<=t&&p.track.at(-TRACK_STRIDE)>t).length;}
   closeTerminal(){this.tycoon?.destroy();this.tycoon=null;this.terminalChecks=null;}

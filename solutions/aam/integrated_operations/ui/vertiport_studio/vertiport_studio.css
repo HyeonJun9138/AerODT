@@ -243,9 +243,6 @@
 .vs-legend__item[data-series=reserved]::before{background:var(--adt-color-text-3)}
 /* ---- the analysis: who is on the deck now ---- */
 
-/* A part of the page that is still opening: the loader over it, never an empty area. */
-.vs-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:var(--adt-color-surface-overlay-solid)}
-.vs-loading .adt-icon.adt-loader__mark{width:48px;height:48px}
 
 @media (prefers-reduced-motion:reduce){.vs-checks__item,.vs-zoom__button,.vs-select,.vs-input{transition:none}}
 

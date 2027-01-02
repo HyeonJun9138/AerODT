@@ -98,7 +98,8 @@ export class MissionScene extends MissionMap {
     this.drawPins(); this.fit(false);
     if (this.lands.has(id)) {this.raise(land); return;}
     this.lands.set(id, land); this.scene.add(land.root);
-    this.opened = land.load().then(() => {if (this.area === id) this.raise(land); return land.build();}).then(() => {this.tint(); this.draw(0);});
+    const ready = () => Promise.all([this.flight.programs(this.scene, this.camera, this.scene), this.flight.programs(this.flight.over, this.camera)]).catch(() => {});
+    this.opened = land.load().then(ready).then(() => {if (this.area === id) this.raise(land); return land.build();}).then(() => {this.tint(); this.draw(0);});
     this.opened.catch(() => {});
     this.first = new Promise(done => {this.shownFirst = done;});
   }

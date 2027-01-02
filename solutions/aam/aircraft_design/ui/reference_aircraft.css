@@ -95,11 +95,8 @@
 .fd-past{max-width:420px}
 
 /* a test on the screen */
-.fd-test-flight,.fd-cover{position:absolute;inset:0;z-index:20;background:var(--adt-color-bg)}
+.fd-test-flight{position:absolute;inset:0;z-index:20;background:var(--adt-color-bg)}
 .fd-test-flight>*{height:100%}
-.fd-cover{z-index:21;display:grid;place-content:center;justify-items:center;gap:16px}
-.fd-cover p{margin:0;font-size:var(--adt-text-strong);font-weight:var(--adt-weight-semibold)}
-.fd-cover .fd-progress{width:260px}
 
 @media (max-width:640px),(max-height:500px) and (pointer:coarse){
   .fd-twin{height:auto;min-height:100%}

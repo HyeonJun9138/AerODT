@@ -1518,5 +1518,15 @@
       "Snow gradually collects on parked aircraft. Close views show a raised layer shaped to the fuselage and wings.",
       "Rotor wash and increasing airspeed blow snow off the aircraft. Warming and rain melt it, leaving a wet sheen."
     ]
+  },
+  {
+    "ko": [
+      "로딩 중에 장면이 뚝뚝 끊기던 것을 고쳤습니다. 뒤에서 지도와 도시를 준비하는 동안에도 기체와 진행 선이 고르게 움직입니다.",
+      "버티포트, 항로, 통신 범위, 시간표 계산, 하루 결과처럼 안에서 열리는 화면의 로딩도 같은 장면으로 맞췄습니다."
+    ],
+    "en": [
+      "The loading screens no longer stutter: the aircraft and the line move evenly while the map and the city are prepared behind them.",
+      "Pages that open inside the program, such as vertiports, routes, coverage, timetables and the day's results, load with the same scene."
+    ]
   }
 ]

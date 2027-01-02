@@ -9,6 +9,7 @@ import {button,openMenu,picker,reading,segmented} from '../../../../platform/web
 import {StepPage} from './step_page.js';
 import {fill} from './design_steps.js';
 import {sureToDelete} from './aircraft_menu.js';
+import {leaveStage,stageLoading,stageProgress} from '../../../../platform/web/shell/scenes/stage_loading.js';
 
 const FLIGHT_CSS=new URL('../../aircraft_analysis/ui/vehicle_vdt/flight_sim.css',import.meta.url).href;
 const ENGINES={python:['기본','Standard'],kfds:['정밀','Fine'],vdt_dynamic:['신규 동역학','New dynamics']};
@@ -304,7 +305,7 @@ export class ReferenceCheck extends StepPage{
   // ---- a test on the screen: the flight room lies over the page until its last flight has landed
   async fly(test,receipt,body){
     const {desk,twin,t}=this,{room}=twin,{document,window}=desk,frame=room.host.studioFrame;
-    const box=this.flightBox=this.el('div',{class:'fd-test-flight'}),cover=this.el('div',{class:'fd-cover',role:'status'},this.el('p',{text:t('비행 화면 준비 중','Preparing the flight')}),this.el('div',{class:'fd-progress','data-open':''},this.el('i',{})),button(document,{label:t('취소','Cancel'),press:()=>this.land()}));
+    const box=this.flightBox=this.el('div',{class:'fd-test-flight'}),cover=stageLoading(document,{domain:'uam',name:t('검증 비행','Verification'),status:t('비행 화면 준비 중','Preparing the flight'),action:button(document,{label:t('취소','Cancel'),press:()=>this.land()})});
     room.root.append(box,cover);this.cover=cover;
     const here=()=>this.flightBox===box&&!desk.signal.aborted;
     try{
@@ -320,9 +321,9 @@ export class ReferenceCheck extends StepPage{
         test:{id:test.id,cases:test.cases.map(({index,label,plan,wind})=>({index,label,plan,wind})),finished:()=>{this.land();this.turnTo('results');void twin.loadRecent();},compute:()=>void twin.computeRest()}}}).start();
       if(!here()){flight.destroy();return;}
       this.flight=flight;
-      await flight.prepare(share=>{if(here()){cover.children[1].removeAttribute('data-open');cover.children[1].firstChild.style.width=Math.round(share*100)+'%';}});
+      await flight.prepare(share=>{if(here())stageProgress(cover,share);});
       if(!here())return;
-      cover.remove();box.dataset.ready='';flight.beginTest();
+      leaveStage(cover);box.dataset.ready='';flight.beginTest();
     }catch(error){if(here()){this.land();desk.say(error.message,true);}}
   }
   // The engine of the map comes with the program. A page opened by its address runs without it until a test is watched.

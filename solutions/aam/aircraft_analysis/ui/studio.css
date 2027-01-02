@@ -167,10 +167,7 @@
 .fl-warnings p{display:flex;align-items:flex-start;gap:6px}
 .fl-warnings p+p{margin-top:8px}
 .fl-warnings svg{flex:none;margin-top:1px}
-.fl-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:var(--adt-color-surface-float);border-radius:inherit;gap:16px;font-weight:600;z-index:2}
-.fl-spinner{width:30px;height:30px;border-radius:50%;border:3px solid var(--edge);border-top-color:var(--brand);animation:fl-spin 1s linear infinite}
-@keyframes fl-spin{to{transform:rotate(360deg)}}
+.fl-wait{position:absolute;inset:0;background:var(--adt-color-surface-float);border-radius:inherit;z-index:2}
 @container (width < 500px) or (height < 445px){
   .fl-overlays{display:none}
   .fl-hint-walk{top:22%;font-size:var(--adt-text-meta)}
@@ -200,7 +197,7 @@
   .fl-panel .fl-cases{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fl-panel .fl-stats{gap:3px}
 }
-@media(prefers-reduced-motion:reduce){.fl-spinner{animation:none}}
+@media(prefers-reduced-motion:no-preference){.fl-wait{animation:fl-wait-in .24s ease-out backwards}@keyframes fl-wait-in{from{opacity:0}}}
 
 
 .fl-studio[data-preview] [data-do="spin"]{display:none}
@@ -211,8 +208,6 @@
 .fl-rpm span[data-failed="true"] b{color:var(--adt-color-danger,var(--brand))}
 
 
-.fl-wait progress{width:52%;height:5px;accent-color:var(--brand)}
-.fl-wait progress:not([value]){display:none}
 
 .fl-studio .fl-heading .fl-accent{background:var(--brand);color:var(--adt-color-on-accent,#fff);border-color:transparent}
 .fl-plans{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-block:12px}

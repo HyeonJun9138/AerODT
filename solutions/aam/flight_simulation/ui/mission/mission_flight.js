@@ -86,6 +86,8 @@ export class MissionFlight {
     room.add(new T.Mesh(ball, new T.MeshBasicMaterial({vertexColors: true, side: T.BackSide})));
     this.environment = maker.fromScene(room, .04); scene.environment = this.environment.texture; scene.environmentIntensity = .7;
     ball.dispose(); room.children[0].material.dispose(); maker.dispose();
+    // The programs of what is to be shown are made beside the picture, not in it.
+    this.programs = (object, camera = new T.PerspectiveCamera(), among = scene) => renderer.compileAsync?.(object, camera, among) ?? Promise.resolve();
   }
   line(ways, {wide, share, flow = 0, soft = 0, colour = this.colour, order = 4, add = false, depth = true}) {
     const mesh = new T.Mesh(lineOf(ways), new T.ShaderMaterial({uniforms: {...this.shared, wide: {value: wide}, share: {value: share}, flow: {value: flow}, soft: {value: soft}, colour, light: this.light},
@@ -142,6 +144,7 @@ export class MissionFlight {
     this.wanted = key;
     let rig = null;
     try {rig = await (this.loads.get(key) ?? this.loads.set(key, this.read(folder, model, key)).get(key));} catch {this.loads.delete(key);}
+    if (rig && this.wanted === key && rig !== this.rig) try {await this.programs?.(rig.root);} catch {}
     if (this.wanted !== key || rig === this.rig) return;
     this.rig?.root.removeFromParent(); this.rig = rig; this.came = 0;
     if (rig) this.craft.add(rig.root);
