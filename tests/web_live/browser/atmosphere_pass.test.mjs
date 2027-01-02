@@ -569,8 +569,11 @@ test('rain and snow vary in fall speed without frame-by-frame mesh rewrites',asy
  assert.match(RAIN_VERTEX,/pos\.z-=rateOffset/);
  assert.match(RAIN_VERTEX,/speed=vec3\(.*rateOffset/);
  assert.match(RAIN_VERTEX,/speed=vec3\(.*\+flutter-u_particleEye/);
- assert.ok(RAIN_VERTEX.indexOf('if(activeAmount<.003)return;')>0);
- assert.ok(RAIN_VERTEX.indexOf('if(activeAmount<.003)return;')<RAIN_VERTEX.indexOf('if(flake>.5)'));
+ // Rotor spray has a separate flake branch before main. Invisible falling
+ // particles must still exit before the flutter and spin in main.
+ const falling=RAIN_VERTEX.slice(RAIN_VERTEX.indexOf('void main()'));
+ const gate=falling.indexOf('if(activeAmount<.003)return;');
+ assert.ok(gate>0&&gate<falling.indexOf('if(flake>.5)')&&gate<falling.indexOf('float spin='));
 });
 
 test('a nearby transparent surface stays in front of the sky and haze, including on buffer replacement',()=>{

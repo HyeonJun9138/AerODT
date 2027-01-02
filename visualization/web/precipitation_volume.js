@@ -56,8 +56,8 @@ uniform vec4 u_particleFlow;
 uniform vec4 u_particleLight;
 uniform vec4 u_particleEye;
 out vec4 v_drop;   // across, along, opacity, 1 for snow
-out vec4 v_shape;  // spray: length over width, size, metres off, mist. Falling: column (px), chance, softness (px), 2 + columns
-out vec3 v_run;    // half the quad, half the trail and the room for chance along it (px)
+out vec4 v_shape;  // spray: aspect, size, range, mist. Rain: spacing, seed, softness, 2 + columns. Snow: rotation, aspect, 3.
+out vec3 v_run;    // rain: half quad, half trail and scatter (px). Snow: relative trail, detail, shape seed.
 out float v_beam;
 out float v_depth; // metres in front of the lens
 out float v_above; // seen against the sky or against the ground
@@ -115,13 +115,20 @@ void main(){
   pos=mod(pos-centre+span*.5,span)-span*.5;
   vec3 face=abs(pos)/(span*.5);
   pos+=centre;
-  // A rolling gust across neighbouring streaks, stronger for powder. The
-  // phase follows the unwrapped travel within a box and repeats with it.
+  // A rolling gust moves neighbours together. A second, slower eddy
+  // carries the light flakes further, even when the snowfall is sparse.
   float gustPhase=dot(pos.xy+u_particleOrigin.xy,vec2(1.,-1.)*(6.2831853/24.))+clock*1.5;
   float gustScale=heavy*mix(.105,.51,flake);
   vec2 across=vec2(.76,.65);
   pos.xy+=across*(gustScale*sin(gustPhase));
   flutter.xy+=across*(gustScale*1.5*cos(gustPhase));
+  if(flake>.5){
+    vec2 side=vec2(-across.y,across.x);
+    float eddy=dot(pos.xy+u_particleOrigin.xy,vec2(1.,1.)*(6.2831853/12.))+.75*clock;
+    float sweep=(.16+.22*heavy)*(1.2-.55*size);
+    pos.xy+=side*(sweep*sin(eddy));
+    flutter.xy+=side*(sweep*.75*cos(eddy));
+  }
   float d=length(pos);
   // Each box hands over to the next. Nothing is drawn nearer than the cockpit's glass and frames.
   float edge=1.-smoothstep(.76,.98,max(face.x,max(face.y,face.z)));
@@ -140,36 +147,62 @@ void main(){
   vec2 along=pace>.01?flow/pace:vec2(0.,1.);
   float pixelsPerMeter=czm_viewport.w*czm_projection[1][1]/(2.*clipPos.w);
   float pixelScale=clamp(czm_viewport.w/850.,.78,2.4);
-  // How much of a pixel the drop itself covers, and the haze of focus round a near one.
-  float broad=mix(.0010+.0022*size*size,.012+.030*size*size,flake)*(1.+mix(.45,.40,flake)*heavy)*pixelsPerMeter;
-  float blur=max(0.,mix(2.1,3.6,flake)/d-mix(.42,.5,flake))*mix(1.,1.75,flake)*pixelScale;
-  float soft=max(.5*broad,mix(.92,1.14,flake)*pixelScale)+blur;
   // A shutter of a film camera for rain; a shorter one for snow, which else draws a tunnel in flight.
   float exposure=mix(.0205,.0045,flake)/(1.+mix(.012,.02,flake)*flying);
   float trail=pace*exposure*(.62+.6*seed.x);
   // Beyond ten metres the eye reads the direction rather than the length.
   trail=max(trail,mix(mix(0.,6.5,smoothstep(5.,14.,d)),0.,flake)*(.6+.8*seed.x)*pixelScale);
-  trail=min(trail,mix(64.,20.,flake)*pixelScale);
-  trail*=1.+.45*heavy*(1.-flake);
-  // Far off, one quad carries a handful of drops, loosely enough that no handful is seen as one.
-  float columns=layer<.5?1.:(layer<1.5?mix(2.,3.,flake):5.);
+  trail=min(trail,mix(64.,8.,flake)*pixelScale);
+  vec2 acrossFlow=vec2(-along.y,along.x);
+  if(flake>.5){
+    // Give each flake its own world position. Several points on one
+    // billboard would rotate in formation when the camera banks.
+    float grain=fract(seed.z*41.9+seed.y*139.5);
+    float aggregate=size*size*size;
+    float extent=(.004+.012*aggregate)*(1.+.28*heavy)*pixelsPerMeter;
+    float footprint=(1.36+.58*grain+.27*heavy)*pixelScale;
+    float defocus=(1.-smoothstep(2.,5.4,d))*pixelScale;
+    float radius=min(6.8*pixelScale,length(vec2(extent,footprint))+defocus);
+    float detail=smoothstep(1.75,3.6,radius/pixelScale);
+    float spin=phase+clock*(.5+.25*floor(grain*6.))*sign(seed.x-.5);
+    vec2 axis=vec2(cos(spin),sin(spin));
+    float faceOn=abs(sin(phase*3.+clock*(.75+.25*floor(5.*seed.y))));
+    float aspect=1.+detail*(.12+.86*(1.-faceOn));
+    float streak=min(.5*trail,radius*1.25);
+    vec2 px=acrossFlow*weatherCorner.x*radius+along*weatherCorner.y*(radius+streak);
+    clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
+    gl_Position=clipPos;
+    v_depth=clipPos.w;
+    float opacity=(.49+.36*grain+.18*size)*(.78+.22*faceOn)*(1.+.32*heavy);
+    opacity*=1.-.52*smoothstep(14.,76.,d);
+    opacity*=1.-.55*smoothstep(12.,60.,flying)*(1.-smoothstep(5.,16.,d));
+    opacity*=inversesqrt(1.+.16*trail/pixelScale+defocus/pixelScale);
+    v_drop.z=alpha*min(opacity,.9);
+    v_shape=vec4(dot(axis,acrossFlow),dot(axis,along),aspect,3.);
+    v_run=vec3(streak/radius,detail,grain);
+    return;
+  }
+  // Rain keeps long streaks and can share one quad across distant drops.
+  float broad=(.0010+.0022*size*size)*(1.+.45*heavy)*pixelsPerMeter;
+  float soft=max(.5*broad,.92*pixelScale)+max(0.,2.1/d-.42)*pixelScale;
+  trail*=1.+.45*heavy;
+  float columns=layer<.5?1.:(layer<1.5?2.:5.);
   float column=layer<.5?2.*soft:clamp((layer<1.5?.17:.36)*pixelsPerMeter,2.8*soft,(layer<1.5?11.:12.5)*pixelScale);
   float halfWidth=.5*column*columns;
   // Bound unused alpha around distant drops. The shorter randomized offset
   // still breaks up straight rows without paying for a broad empty quad.
   float room=layer<.5?0.:column*columns*.83;
   float halfLength=.5*trail+soft+.5*room;
-  vec2 px=vec2(-along.y,along.x)*weatherCorner.x*halfWidth+along*weatherCorner.y*halfLength;
+  vec2 px=acrossFlow*weatherCorner.x*halfWidth+along*weatherCorner.y*halfLength;
   clipPos.xy+=px*clipPos.w*2./czm_viewport.zw;
   gl_Position=clipPos;
   v_depth=clipPos.w;
   // Light spread over a long streak or a wide soft disc is thinner. Few are bright, most are faint.
-  float glint=.88+.12*sin(phase*17.+clock*(1.5+flake));
-  if(flake>.5)glint*=.86+.26*abs(sin(phase*5.+clock*(1.5+.25*floor(4.*seed.y))));
-  float weight=mix(mix(.46,.27,smoothstep(3.,60.,d)),mix(.50,.95,smoothstep(2.,7.,d))-.30*smoothstep(14.,70.,d),flake);
-  weight*=(.42+.58*seed.x*seed.x+.34*size)*glint*(1.+mix(.85,.75,flake)*heavy);
-  weight*=inversesqrt(1.+mix(.030,.11,flake)*trail/pixelScale);
-  weight*=1.-mix(.35,.55,flake)*smoothstep(12.,60.,flying)*(1.-smoothstep(5.,16.,d));
+  float glint=.88+.12*sin(phase*17.+clock*1.5);
+  float weight=mix(.46,.27,smoothstep(3.,60.,d));
+  weight*=(.42+.58*seed.x*seed.x+.34*size)*glint*(1.+.85*heavy);
+  weight*=inversesqrt(1.+.030*trail/pixelScale);
+  weight*=1.-.35*smoothstep(12.,60.,flying)*(1.-smoothstep(5.,16.,d));
   v_drop.z=alpha*min(weight,.92);
   v_shape=vec4(column,seed.z,soft,2.+columns);
   v_run=vec3(halfLength,.5*trail,room);
@@ -208,23 +241,41 @@ void main(){
     a=v_drop.z*mix(drop,core*(.67+.33*core),v_drop.w);
     if(v_shape.w>1.) {
       float grain=sin(v_drop.x*7.+v_shape.y*17.)*sin(v_drop.y*5.+v_shape.y*35.);
+      if(v_drop.w>.5){
+        // A broken leading edge and a softer wake for lofted powder.
+        float edge=dot(q,q)+.15*grain+.12*v_drop.y;
+        core=1.-smoothstep(.0,1.,edge);
+      }
       a=v_drop.z*core*core*(.92+.15*grain);
       through=.45;
     }
+  }else if(v_drop.w>.5){
+    // Preserve a soft, stable footprint below a few pixels. Only the
+    // closest flakes resolve into a tumbling, uneven cluster of crystals.
+    vec2 p=vec2(v_drop.x,v_drop.y*(1.+v_run.x));
+    p.y-=clamp(p.y,-v_run.x,v_run.x);
+    float r2=dot(p,p);
+    if(r2>=1.)discard;
+    float density=1.-smoothstep(.015,.94,r2);
+    if(v_run.y>.0){
+      vec2 q=vec2(dot(p,v_shape.xy),dot(p,vec2(-v_shape.y,v_shape.x))*v_shape.z);
+      vec2 lobe=q-vec2(.39,.54*(v_run.z-.5));
+      vec2 tail=q+vec2(.35,.18);
+      float clump=max(1.-smoothstep(.01,.49,dot(q,q)),
+        max(.84*(1.-smoothstep(.0,.24,dot(lobe,lobe))),.68*(1.-smoothstep(.0,.32,dot(tail,tail)))));
+      density=mix(density,clump,v_run.y*.82);
+    }
+    a=v_drop.z*density;
   }else{
     float n=v_shape.w-2.,x=(v_drop.x*.5+.5)*n,column=min(floor(x),n-1.);
     vec2 chance=n>1.5?fract(vec2(column*.618+v_shape.y*47.31,column*.377+v_shape.y*91.7)):vec2(.5);
     float y=v_drop.y*v_run.x-(chance.y-.5)*v_run.z;
     vec2 q=vec2((x-column-mix(.22,.78,chance.x))*v_shape.x,max(0.,abs(y)-v_run.y))/v_shape.z;
-    // A tumbling flake has a narrower, soft core. A rain streak has a
-    // pinpoint at its leading end, fading towards the tail.
-    q.x*=mix(1.,.80+.62*chance.y,v_drop.w);
     float core=1.-smoothstep(0.,1.,dot(q,q));
-    // A streak is drawn out behind its drop; a flake is a soft disc.
-    float taper=mix(.46+.54*smoothstep(-1.,.55,y/(v_run.y+v_shape.z)),1.,v_drop.w);
+    float taper=.46+.54*smoothstep(-1.,.55,y/(v_run.y+v_shape.z));
     float own=fract(chance.x*7.+chance.y*3.);
     float head=1.-smoothstep(0.,1.,abs(y-v_run.y)/v_shape.z);
-    a=v_drop.z*core*taper*(n>1.5?.27+.97*own*own:.91)*mix(.84+.55*head,.87,v_drop.w);
+    a=v_drop.z*core*taper*(n>1.5?.27+.97*own*own:.91)*(.84+.55*head);
   }
   a*=1.+v_beam*.8;
   // Most of a quad is empty: what stands behind it is only asked where there is a drop.

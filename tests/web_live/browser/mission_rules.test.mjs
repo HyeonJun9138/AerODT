@@ -269,14 +269,69 @@ test('random direction is chosen once per start, never by redraws, and released 
   assert.equal(departures[2].flight_weather.wind_east_mps, 6);
 });
 
-test('a mission aircraft keeps its screen span across wheel and pinch zoom, tilted views and flight heights', async () => {
+test('map snowfall distinguishes powder, normal snow and the heavy end of the slider', () => {
+  const {page, view} = missionInWind(crafts.find(c => c.plan === 'kp2a'));
+  const much = (weather, amount) => {
+    view.set({look: {weather, amount}});
+    return page.sky().much;
+  };
+  const light = much('snow', .1), normal = much('snow', 1.8), heavy = much('snow', 6), maximum = much('snow', 15);
+  assert.ok(light > 0 && light < .4);
+  assert.equal(normal, 1);
+  assert.ok(normal < heavy && heavy < maximum);
+  assert.equal(much('rain', 12), 1);
+  assert.equal(much('rain', 100), 1.4);
+});
+
+function missionSceneImports() {
   const three = new URL('../../../data/workspace/environment/visual_assets/node_modules/three/', import.meta.url);
-  const hooks = registerHooks({resolve(id, context, next) {
+  return registerHooks({resolve(id, context, next) {
     if (id === 'three') return next(new URL('build/three.module.js', three).href, context);
     if (id.startsWith('three/addons/')) return next(new URL('examples/jsm/' + id.slice(13), three).href, context);
     if (id === '/visualization/route_curves.js') return next(new URL('../../../visualization/web/route_curves.js', import.meta.url).href, context);
     return next(id, context);
   }});
+}
+
+test('map snow keeps travelling through a turn, a wind edit and a transition to rain', async () => {
+  const hooks = missionSceneImports();
+  try {
+    const T = await import('three');
+    const {MissionScene} = await import('../../../solutions/aam/flight_simulation/ui/mission/mission_scene.js');
+    const shared = {tint: {value: new T.Vector3()}, haze: {}, cover: {}, white: {}, drift: {value: new T.Vector2()}};
+    const map = Object.assign(Object.create(MissionScene.prototype), {
+      document: {documentElement: {dataset: {}}}, land3: {shared}, view: {yaw: 0}, size: {width: 1280, height: 720},
+      sky: {wind: {from: 270, speed: 6}}, flight: {over: new T.Scene(), shared: {time: {value: 3599}, unit: {value: 1}}},
+      mood: {snow: 1, rain: 0, wind: 0, red: 1, green: 1, blue: 1}, goalMood: {snow: 1, rain: 0},
+    });
+    map.makeAir();
+    const fall = map.falling.material.uniforms, travel = fall.snowTravel.value;
+    map.blow(100);
+    assert.ok(map.falling.visible && travel.x > 0 && travel.y < 0, 'a west wind carries flakes right and down');
+    const before = travel.clone();
+    map.view.yaw = Math.PI;
+    map.flight.shared.time.value = 0;
+    map.blow(0);
+    assert.deepEqual(travel, before, 'a new heading never moves a flake without elapsed time');
+    for (let i = 0; i < 30; i++) map.blow(32);
+    assert.ok(travel.x < before.x && travel.y < before.y);
+    map.sky.wind.from = 90;
+    for (let i = 0; i < 50; i++) map.blow(32);
+    assert.ok(travel.x > 0);
+    map.goalMood = {snow: 0, rain: 1};
+    map.blow(75);
+    assert.ok(fall.rain.value > 0 && fall.snow.value > 0);
+    const pause = travel.clone();
+    map.still = true;
+    map.blow(100);
+    assert.ok(!map.falling.visible);
+    assert.deepEqual(travel, pause);
+    for (const mesh of [map.falling, map.wind]) {mesh.geometry.dispose(); mesh.material.dispose();}
+  } finally {hooks.deregister();}
+});
+
+test('a mission aircraft keeps its screen span across wheel and pinch zoom, tilted views and flight heights', async () => {
+  const hooks = missionSceneImports();
   try {
     const T = await import('three');
     const {MissionScene} = await import('../../../solutions/aam/flight_simulation/ui/mission/mission_scene.js');

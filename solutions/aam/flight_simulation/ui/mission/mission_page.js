@@ -259,7 +259,9 @@ export class MissionPage {
   craftLook() {const {craft} = this.state ?? {}; return craft ? {preview: craft.preview, model: craft.item?.modelUrl ?? null} : null;}
   sky() {
     const {scene: {normalize, defaults, choices}} = this.service, look = normalize({...defaults, ...this.view.value.look}), {falls, station, coverage = 0} = choices?.weather?.[look.weather] ?? {};
-    const usual = falls && station?.[falls.field], much = usual ? Math.min(1.4, Math.max(.5, .55 + .45 * (look.amount ?? usual) / usual)) : 1;
+    const usual = falls && station?.[falls.field], rate = usual ? (look.amount ?? usual) / usual : 1;
+    // Keep the whole snow slider useful, including powder below and squalls above the preset.
+    const much = look.weather === 'snow' ? Math.sqrt(rate) : Math.min(1.4, Math.max(.5, .55 + .45 * rate));
     return {hour: look.time, weather: look.weather, cover: (look.coverage ?? coverage * 100) / 100,
       mist: look.mist, thunder: look.thunder, much, wind: missionWind(this.view, this.state)};
   }

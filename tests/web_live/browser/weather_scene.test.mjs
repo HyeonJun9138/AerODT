@@ -235,6 +235,40 @@ test('the cover prepares one hidden rain and snow program, reused across clear w
   rain.destroy();assert.deepEqual(gone,made);
 });
 
+test('snow keeps an independent footprint per seed and a single draw across a wind change and a pause',()=>{
+  const {C,host,list,made,v}=scene(),volume=new PrecipitationVolume(C,host,4096);
+  const frame={passes:{render:true},mode:3,context:host.context,useLogDepth:true,commandList:[]};
+  function draw(amount,wind){
+    const sky=lookParameters({weather:'snow',amount,observedWind:wind});
+    volume.update(sky,v,220,true);
+    list[0].update(frame);
+    assert.equal(frame.commandList.length,1);
+    const command=frame.commandList.pop(), uniforms=command.uniformMap;
+    assert.equal(command.instanceCount,fallingCount(4096,0,sky.precipitation.snow));
+    assert.equal(command.count,4);
+    return {command,count:command.instanceCount,origin:{...uniforms.u_particleOrigin()},
+      clock:uniforms.u_particleLight().w,wind:uniforms.u_particleFlow().x};
+  }
+  const light=draw(.1,[3,0]),storm=draw(15,[-5,0]);
+  assert.ok(light.count<storm.count);
+  assert.equal(storm.count,4096);
+  assert.equal(light.command,storm.command);
+  assert.equal(storm.wind,-5);
+  assert.deepEqual(storm.origin,light.origin,'changing wind cannot teleport snow');
+  assert.equal(storm.clock,light.clock,'no rotation while the clock is paused');
+  v.view.z+=.1;v.weather.x+=.5;
+  const next=draw(15,[-5,0]);
+  assert.ok(Math.abs(next.origin.w-storm.origin.w-.12)<1e-6);
+  assert.ok(Math.abs(next.origin.x-storm.origin.x-.5)<1e-6);
+  assert.ok(next.clock>storm.clock);
+  assert.deepEqual(made,['array','program']);
+  // The distant rain columns must not be used for snow, even at high speed.
+  assert.match(RAIN_VERTEX,/streak=min\(\.5\*trail,radius\*1\.25\)/);
+  assert.match(RAIN_VERTEX,/v_run=vec3\(streak\/radius,detail,grain\);\s*return;/);
+  assert.match(RAIN_FRAGMENT,/else if\(v_drop\.w>\.5\)/);
+  volume.destroy();
+});
+
 test('rain is one draw after the air pass, only in the picture itself, and waits for its program',()=>{
   const {C,host,list,made,gone,v}=scene(),rain=new PrecipitationVolume(C,host,640);
   rain.update(look('rain'),v,200,true);

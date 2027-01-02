@@ -20,23 +20,40 @@ const AIRS = {clear: {}, fair: {cover: .15}, broken: {cover: .5}, cloudy: {cover
 // Rain and snow over the whole picture, in three depths. p counts in thousands of points of the page, y upward.
 const FALLING = {
   vertex: 'varying vec2 at;void main(){at=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
-  fragment: `varying vec2 at; uniform vec2 size, slide; uniform float time, rain, snow, slant; uniform vec3 drop, flake;
+  fragment: `varying vec2 at; uniform vec2 size, slide, snowTravel; uniform float time, rain, snow, slant; uniform vec3 drop, flake;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float streaks(vec2 p,float n,float fast,float k){
   p.x+=p.y*slant; vec2 q=vec2(p.x*n,p.y*n*.06); float c=floor(q.x); q.y+=time*fast+hash(vec2(c,k))*37.;
   float h=hash(vec2(c,floor(q.y))+k); vec2 f=fract(q);
   return step(.5,h)*smoothstep(1.5*n/1000.,0.,abs(f.x-.25-.5*fract(h*17.)))*smoothstep(.36,.02,f.y)*smoothstep(0.,.02,f.y);
 }
-float flakes(vec2 p,float n,float fall,float k){
-  p=p*n+vec2(slant*time*fall,time*fall); vec2 c=floor(p), f=fract(p)-.5; float h=hash(c+k), r=.05+.055*h;
-  vec2 o=(vec2(hash(c+k+3.1),hash(c+k+7.7))-.5)*.6; o.x+=.13*sin(time*(.5+h)+h*6.3);
-  return smoothstep(r,r*.2,length(f-o))*step(.3,h);
+float flakes(vec2 p,float n,float depth,float k){
+  // Neighbouring flakes keep their identities as a gust moves the layer.
+  vec2 grid=(p+(slide-snowTravel)*depth)*n, c=floor(grid)+k;
+  float h=hash(c), density=snow/(1.+snow);
+  float live=smoothstep(h-.075,h+.075,density);
+  if(live<.003)return 0.;
+  vec2 seed=vec2(hash(c+3.1),hash(c+7.7));
+  vec2 q=fract(grid)-.5-(seed-.5)*.60;
+  float phase=seed.x*6.283-snowTravel.y*(12.+20.*seed.y);
+  q-=vec2(.055*sin(phase),.026*cos(phase*1.5+seed.y));
+  if(max(abs(q.x),abs(q.y))>.13)return 0.;
+  // Small grains predominate. A few are joined in soft, tumbling clumps.
+  float grain=hash(c+17.2), radius=.035+.048*grain*grain+.009*density;
+  q/=radius;
+  vec2 axis=vec2(cos(phase),sin(phase));
+  q=vec2(dot(q,axis),dot(q,vec2(-axis.y,axis.x))*(1.08+.46*seed.x));
+  float core=1.-smoothstep(.015,1.,dot(q,q));
+  vec2 lobe=q-vec2(.56,.22);
+  float clump=smoothstep(.68,.97,grain)*(1.-smoothstep(.0,.45,dot(lobe,lobe)));
+  return live*max(core,.68*clump)*(.52+.34*seed.y+.12*sin(phase));
 }
 void main(){
-  vec2 p=at*size/1000.; float a=0.; vec3 c=drop;
-  if(rain>.004)a=(streaks(p+slide,40.,4.6,1.)+.75*streaks(p+slide*.8+.37,64.,5.2,5.)+.55*streaks(p+slide*.6+.71,96.,6.,9.))*rain*.36;
-  if(snow>.004){a=(flakes(p+slide,11.,.62,2.)*.9+flakes(p+slide*.8,19.,.8,6.)*.85+flakes(p+slide*.6,31.,1.,11.)*.7)*snow; c=flake;}
-  if(a<.004)discard; gl_FragColor=vec4(c,min(a,.95));
+  vec2 p=at*size/1000.; float wet=0., white=0.;
+  if(rain>.004)wet=(streaks(p+slide,40.,4.6,1.)+.75*streaks(p+slide*.8+.37,64.,5.2,5.)+.55*streaks(p+slide*.6+.71,96.,6.,9.))*rain*.36;
+  if(snow>.004)white=(flakes(p,17.,1.,2.)+.84*flakes(p,28.,.68,6.)+.62*flakes(p,43.,.43,11.))*min(1.15,sqrt(snow));
+  float a=wet+white;
+  if(a<.004)discard; gl_FragColor=vec4(mix(drop,flake,white/a),min(a,.95));
 }`};
 // The wind: soft streaks that go over the map the way it blows, longer and faster in a stronger wind.
 const WIND = {
@@ -112,7 +129,8 @@ export class MissionScene extends MissionMap {
   // --- what is in the air ------------------------------------------------------------------------------------------
   makeAir() {
     const wide = new T.BufferGeometry(); wide.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.falling = new T.Mesh(wide, new T.ShaderMaterial({uniforms: {size: {value: new T.Vector2(1, 1)}, slide: {value: new T.Vector2()}, time: this.flight.shared.time, rain: {value: 0}, snow: {value: 0}, slant: {value: 0}, drop: {value: raw('#ffffff')}, flake: {value: raw('#ffffff')}},
+    this.snowDrift = 0;
+    this.falling = new T.Mesh(wide, new T.ShaderMaterial({uniforms: {size: {value: new T.Vector2(1, 1)}, slide: {value: new T.Vector2()}, snowTravel: {value: new T.Vector2()}, time: this.flight.shared.time, rain: {value: 0}, snow: {value: 0}, slant: {value: 0}, drop: {value: raw('#ffffff')}, flake: {value: raw('#ffffff')}},
       vertexShader: FALLING.vertex, fragmentShader: FALLING.fragment, transparent: true, depthWrite: false, depthTest: false}));
     const count = this.light ? 36 : 72, seeds = new Float32Array(count * 3), flat = new T.PlaneGeometry(1, 1); flat.rotateX(-Math.PI / 2);
     for (let i = 0; i < count; i++) seeds.set([i * .7548777 % 1, i * .5698403 % 1, i * .618034 % 1], i * 3);
@@ -141,6 +159,12 @@ export class MissionScene extends MissionMap {
     // Seen from the side the camera looks from.
     const across = Math.cos(view.yaw) * east + Math.sin(view.yaw) * south;
     fall.size.value.set(this.size.width, this.size.height); fall.rain.value = mood.rain; fall.snow.value = mood.snow; fall.slant.value = clamp(across * speed * .05, -.6, .6);
+    // Integrate displacement instead of multiplying a new direction by the age of the page.
+    if (mood.snow > .004) {
+      this.snowDrift += (across * speed - this.snowDrift) * (1 - Math.exp(-seconds * 3));
+      fall.snowTravel.value.x += this.snowDrift * .007 * seconds;
+      fall.snowTravel.value.y -= .063 * seconds;
+    }
     fall.drop.value.copy(raw(dark ? '#bcdcf0' : '#3f6785')); fall.flake.value.copy(raw(dark ? '#eef5fa' : '#ffffff'));
   }
 

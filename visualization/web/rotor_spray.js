@@ -39,7 +39,8 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   float visibility=puff*sqrt(wet)*hub.w*u_particleLight.x;
   if(visibility<.02)return;
   float turn=mix(-1.,1.,step(.5,fract(seed.x*14.7)));
-  float angle=seed.y*6.2831853+.21*sin(4.*age+seed.x*63.)+turn*age*(.16+.59*flake+.28*haze);
+  float swing=4.*age+seed.x*63.,twist=turn*(.16+.59*flake+.28*haze);
+  float angle=seed.y*6.2831853+.21*sin(swing)+twist*age;
   vec2 axis=vec2(cos(angle),sin(angle));
   float travel=age*(1.37-.37*age);
   float lengthM=(3.4+size*2.1)*(.31+.69*hub.w);
@@ -47,13 +48,23 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   vec2 drift=u_particleFlow.xy*mix(.13,.36,flake);
   float dt=age/rate;
   vec3 pos=hub.xyz;
-  pos.xy+=axis*((.48+seed.w*.92)*u_washRotors.y+lengthM*travel)+drift*dt;
+  float radial=(.48+seed.w*.92)*u_washRotors.y+lengthM*travel;
+  pos.xy+=axis*radial+drift*dt;
   float lift=4.*age*(1.-age);
-  pos.z+=.025+heightM*lift*(.66+.34*age+.27*flake*sin(8.*age+seed.x*34.));
+  float curl=8.*age+seed.x*34.;
+  float loft=.66+.34*age+.27*flake*sin(curl);
+  pos.z+=.025+heightM*lift*loft;
   float d=length(pos);
   visibility*=(1.-smoothstep(18.,26.,d/u_washRotors.z))*smoothstep(1.6,4.2,d);
   if(visibility<.018)return;
   vec3 velocity=vec3(drift+axis*(lengthM*(1.37-.74*age)*rate),heightM*(4.-8.*age)*rate);
+  if(flake>.5){
+    // A grain turns around the rotor and rolls over the crest of the plume.
+    // Align its short trail with the tangent of that exact path.
+    velocity.xy+=vec2(-axis.y,axis.x)*(radial*(.84*cos(swing)+twist)*rate);
+    velocity.z=heightM*rate*((4.-8.*age)*loft+lift*(.34+2.16*cos(curl)));
+    velocity-=u_particleEye.xyz;
+  }
   vec4 cp=czm_projection*vec4(localToEye*pos,1.);
   if(cp.w<.08||any(greaterThan(abs(cp.xy),vec2(cp.w*1.25))))return;
   vec4 shift=czm_projection*vec4(localToEye*velocity,0.);
@@ -61,18 +72,18 @@ void sprayMotion(vec4 seed,mat3 localToEye) {
   vec2 along=length(dir)>.01?normalize(dir):vec2(0.,1.);
   float ppm=czm_viewport.w*czm_projection[1][1]/(2.*cp.w);
   float scale=clamp(czm_viewport.w/850.,.78,2.4);
-  float wetRadius=(.002+.003*size)*mix(1.,2.65,flake);
+  float wetRadius=(.002+.003*size)*mix(1.,1.05+size*.64,flake);
   float r=clamp(ppm*wetRadius+.96*scale,1.,3.6*scale);
-  float span=r+min(.007*length(dir),7.*scale);
+  float span=r+min(mix(.007,.003,flake)*length(dir),mix(7.,2.6,flake)*scale);
   if(haze>.5){
-    r=min(52.*scale,ppm*(.21+.31*age+.18*size+flake*.21));
-    span=r*(1.1+.49*size);
+    r=min(52.*scale,ppm*(.21+.31*age+.18*size+flake*.09));
+    span=r*(1.1+.49*size+flake*(.24+.58*age));
   }
   vec2 px=vec2(-along.y,along.x)*weatherCorner.x*r+along*weatherCorner.y*span;
   cp.xy+=px*cp.w*2./czm_viewport.zw;
   gl_Position=cp;
   v_beam=precipitationBeam(pos);
-  float weight=mix(.49+size*.22,.064+.031*flake,haze);
+  float weight=mix(.49+size*.22,.064+.018*flake,haze);
   // Unlit powder scatters very little at night. Keep light in the beam.
   weight*=mix(mix(.53,.275,haze),1.,max(v_beam,u_particleLight.y));
   v_drop=vec4(weatherCorner,visibility*weight,flake);

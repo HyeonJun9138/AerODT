@@ -1454,5 +1454,15 @@
       "Rain and snow move more naturally. Dust and spray spread and settle with rotor speed and surface conditions during takeoff and landing.",
       "Ground crews leave the lounge for flight and charging tasks, signal as aircraft move and return when their work is done."
     ]
+  },
+  {
+    "ko": [
+      "눈송이가 거리와 바람에 따라 다른 크기와 속도로 흩날립니다. 비행 중 눈이 줄지어 보이거나 시야를 크게 가리는 현상을 줄였습니다.",
+      "임무 지도에서 풍향을 바꿔도 눈이 부드럽게 이동하고, 이착륙 때 로터에 날리는 눈가루가 소용돌이를 따라 퍼집니다."
+    ],
+    "en": [
+      "Snowflakes vary in size and motion with distance and wind. Fewer large flakes obscure the view, and distant flakes no longer move in rows.",
+      "Snow drifts smoothly as wind changes on the mission map. During takeoff and landing, loose powder curls outward with the rotor wash."
+    ]
   }
 ]
